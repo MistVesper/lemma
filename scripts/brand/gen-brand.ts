@@ -60,7 +60,7 @@ function buildAllTargets(colors: BrandColors): Map<string, Buffer> {
     );
     utf8("web/public/favicon.svg", markSvg);
 
-    const resBase = "mobile/androidApp/src/main/res";
+    const resBase = "android-native/src/main/res";
     utf8(
         `${resBase}/drawable/ic_launcher_background.xml`,
         renderAndroidBackgroundXml(colors),

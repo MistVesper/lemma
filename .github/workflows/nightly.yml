@@ -40,9 +40,9 @@ jobs:
       full: true
     secrets: inherit
 
-  mobile:
-    name: Mobile
-    uses: ./.github/workflows/mobile-ci.yml
+  android:
+    name: Android
+    uses: ./.github/workflows/android-ci.yml
     with:
       full: true
     secrets: inherit
@@ -63,7 +63,7 @@ jobs:
       - rust
       - web
       - desktop
-      - mobile
+      - android
       - codeql
     if: ${{ always() }}
     steps:
@@ -75,7 +75,7 @@ jobs:
             "rust=${{ needs.rust.result }}" \
             "web=${{ needs.web.result }}" \
             "desktop=${{ needs.desktop.result }}" \
-            "mobile=${{ needs.mobile.result }}" \
+            "android=${{ needs.android.result }}" \
             "codeql=${{ needs.codeql.result }}"; do
             echo "${entry}"
             if [ "${entry#*=}" != "success" ]; then

@@ -1,4 +1,4 @@
-name: Mobile CI
+name: Android CI
 
 on:
   workflow_dispatch:
@@ -16,7 +16,7 @@ on:
     branches:
       - main
     paths:
-      - "mobile/**"
+      - "android-native/**"
       - "crates/lemma-core/**"
       - "crates/lemma-surface/**"
       - "crates/lemma-store/**"
@@ -39,11 +39,11 @@ on:
       - "codecov.yml"
       - "justfile"
       - "mise.toml"
-      - ".github/actions/setup-mobile/**"
-      - ".github/workflows/mobile-ci.yml"
+      - ".github/actions/setup-android/**"
+      - ".github/workflows/android-ci.yml"
   pull_request:
     paths:
-      - "mobile/**"
+      - "android-native/**"
       - "crates/lemma-core/**"
       - "crates/lemma-surface/**"
       - "crates/lemma-store/**"
@@ -66,11 +66,11 @@ on:
       - "codecov.yml"
       - "justfile"
       - "mise.toml"
-      - ".github/actions/setup-mobile/**"
-      - ".github/workflows/mobile-ci.yml"
+      - ".github/actions/setup-android/**"
+      - ".github/workflows/android-ci.yml"
 
 concurrency:
-  group: mobile-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: android-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -89,20 +89,20 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Setup mobile toolchain
-        uses: ./.github/actions/setup-mobile
+      - name: Setup Android toolchain
+        uses: ./.github/actions/setup-android
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
 
       - name: Format check
-        run: just mobile-fmt-check
+        run: just android-fmt-check
 
       - name: Lint
-        run: just mobile-android-lint-check
+        run: just android-lint-check
 
       - name: Build
-        run: just mobile-android-build ${{ inputs.full && '-Plemma.android.abis=all' || '' }}
+        run: just android-build ${{ inputs.full && '-Plemma.android.abis=all' || '' }}
 
   # The host build that generates the UniFFI bindings picks the library file
   # per operating system, so the full run also tests on Windows and macOS.
@@ -118,28 +118,28 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Setup mobile toolchain
-        uses: ./.github/actions/setup-mobile
+      - name: Setup Android toolchain
+        uses: ./.github/actions/setup-android
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
 
       - name: Test
         if: matrix.os != 'ubuntu-latest'
-        run: just mobile-android-test
+        run: just android-test
 
       - name: Coverage
         id: coverage
         if: matrix.os == 'ubuntu-latest'
-        run: just mobile-android-cov
+        run: just android-cov
 
       - name: Upload to Codecov
         if: ${{ !cancelled() && steps.coverage.outcome != 'skipped' }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
-          files: mobile/androidApp/build/reports/kover/report.xml
-          flags: mobile
+          files: android-native/build/reports/kover/report.xml
+          flags: android
 
   check:
     name: check
@@ -153,6 +153,6 @@ jobs:
         run: |
           if [ "${{ needs.android.result }}" != "success" ] || \
              [ "${{ needs.test.result }}" != "success" ]; then
-            echo "Mobile CI failed"
+            echo "Android CI failed"
             exit 1
           fi

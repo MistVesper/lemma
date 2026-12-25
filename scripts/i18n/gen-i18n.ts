@@ -8,10 +8,7 @@ import { renderWeb } from "./render-web.ts";
 
 const SOURCE_DIR = path.join(ROOT_DIR, MESSAGE_DIR);
 const LOCALE_DIR = path.join(ROOT_DIR, "web/src/i18n/locales");
-const ANDROID_RESOURCE_DIR = path.join(
-    ROOT_DIR,
-    "mobile/shared/src/commonMain/composeResources",
-);
+const ANDROID_RESOURCE_DIR = path.join(ROOT_DIR, "android-native/src/main/res");
 const ANDROID_VALUE_DIRS = { en: "values", zh: "values-zh" } as const;
 
 function main(): void {

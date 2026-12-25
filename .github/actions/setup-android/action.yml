@@ -1,4 +1,4 @@
-name: Setup mobile toolchain
+name: Setup Android toolchain
 description: Install the tools and script dependencies the Android build runs.
 
 runs:

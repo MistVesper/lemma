@@ -88,9 +88,9 @@ void test("selectChecks runs every client's checks when lemma-core sources chang
     assert.ok(plan.commands.includes("just web-test"));
     assert.ok(plan.commands.includes("just desktop-build"));
     assert.deepEqual(plan.consentRequired, [
-        "just mobile-android-lint-check",
-        "just mobile-android-build",
-        "just mobile-android-test",
+        "just android-lint-check",
+        "just android-build",
+        "just android-test",
     ]);
 
     const testPlan = selectChecks(
@@ -118,9 +118,9 @@ void test("selectChecks runs every client's checks and the wasm lint when lemma-
     );
     assert.ok(plan.commands.includes(wasmLint));
     assert.deepEqual(plan.consentRequired, [
-        "just mobile-android-lint-check",
-        "just mobile-android-build",
-        "just mobile-android-test",
+        "just android-lint-check",
+        "just android-build",
+        "just android-test",
     ]);
 
     const corePlan = selectChecks(
@@ -148,7 +148,7 @@ void test("selectChecks maps each client's host crate to that client's checks", 
         ["crates/lemma-uniffi/uniffi.toml"],
         DEPENDENTS,
     );
-    assert.ok(uniffiPlan.consentRequired.includes("just mobile-android-test"));
+    assert.ok(uniffiPlan.consentRequired.includes("just android-test"));
     assert.ok(!uniffiPlan.commands.includes("just desktop-build"));
 });
 
@@ -161,15 +161,15 @@ void test("selectChecks rebuilds web and desktop when the wire generator changes
 
 void test("selectChecks marks workspace Rust and Android checks as requiring consent", () => {
     const plan = selectChecks(
-        ["Cargo.toml", "mobile/shared/build.gradle.kts"],
+        ["Cargo.toml", "android-native/build.gradle.kts"],
         DEPENDENTS,
     );
     assert.deepEqual(plan.consentRequired, [
         "just rust-lint-check",
         "just rust-test",
-        "just mobile-android-lint-check",
-        "just mobile-android-build",
-        "just mobile-android-test",
+        "just android-lint-check",
+        "just android-build",
+        "just android-test",
     ]);
 });
 
@@ -184,7 +184,7 @@ void test("selectChecks includes glossary-check and client checks when i18n sour
     const plan = selectChecks(["i18n/messages/provider.yaml"], DEPENDENTS);
     assert.ok(plan.commands.includes("just glossary-check"));
     assert.ok(plan.commands.includes("just web-test"));
-    assert.ok(plan.consentRequired.includes("just mobile-android-test"));
+    assert.ok(plan.consentRequired.includes("just android-test"));
 });
 
 void test("selectChecks runs lemma-core checks when copy its tests read changes", () => {
@@ -227,13 +227,13 @@ void test("selectChecks runs format checks across all TypeScript scopes when .ox
 
 void test("selectChecks ignores Markdown documentation files when selecting build checks", () => {
     const plan = selectChecks(
-        ["crates/AGENTS.md", "mobile/AGENTS.md"],
+        ["crates/AGENTS.md", "android-native/AGENTS.md"],
         DEPENDENTS,
     );
     assert.ok(plan.commands.includes("just docs-lint-check"));
     assert.ok(plan.commands.includes("just glossary-check"));
     assert.ok(!plan.commands.includes("just rust-lint-check"));
     assert.ok(!plan.commands.includes("just rust-test"));
-    assert.ok(!plan.commands.includes("just mobile-android-build"));
+    assert.ok(!plan.commands.includes("just android-build"));
     assert.deepEqual(plan.consentRequired, []);
 });

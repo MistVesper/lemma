@@ -108,7 +108,7 @@ private fun ModelButton(label: String, onClick: () -> Unit) {
             Modifier.minimumInteractiveComponentSize()
                 .widthIn(max = 160.dp)
                 .clip(LemmaTheme.shapes.sm)
-                .background(LemmaTheme.colors.selected)
+                .background(LemmaTheme.colors.fill)
                 .clickable(
                     role = Role.Button,
                     onClickLabel = stringResource(R.string.session_select_model),
@@ -119,7 +119,7 @@ private fun ModelButton(label: String, onClick: () -> Unit) {
         Text(
             text = label,
             style = LemmaTheme.typography.caption,
-            color = LemmaTheme.colors.mutedForeground,
+            color = LemmaTheme.colors.textSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

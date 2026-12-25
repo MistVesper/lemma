@@ -20,7 +20,7 @@ fun LemmaIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    tint: Color = LemmaTheme.colors.foreground,
+    tint: Color = LemmaTheme.colors.text,
 ) {
     IconButton(
         onClick = onClick,

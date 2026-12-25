@@ -124,7 +124,7 @@ private fun WorkspaceRow(
             Icon(
                 painter = painterResource(R.drawable.icon_folder),
                 contentDescription = null,
-                tint = LemmaTheme.colors.mutedForeground,
+                tint = LemmaTheme.colors.textSecondary,
                 modifier = Modifier.size(18.dp),
             )
             DirectoryNameText(name, modifier = Modifier.weight(1f).padding(horizontal = 10.dp))
@@ -141,7 +141,7 @@ private fun WorkspaceRow(
             icon = R.drawable.icon_trash_2,
             contentDescription = stringResource(R.string.session_delete_workspace, name),
             onClick = onDelete,
-            tint = LemmaTheme.colors.mutedForeground,
+            tint = LemmaTheme.colors.textSecondary,
         )
     }
 }

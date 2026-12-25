@@ -24,13 +24,13 @@ fun LemmaField(
         Text(
             text = label,
             style = LemmaTheme.typography.body.copy(fontWeight = FontWeight.Medium),
-            color = LemmaTheme.colors.foreground,
+            color = LemmaTheme.colors.text,
         )
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = description,
             style = LemmaTheme.typography.small,
-            color = LemmaTheme.colors.mutedForeground,
+            color = LemmaTheme.colors.textSecondary,
         )
         Spacer(modifier = Modifier.height(8.dp))
         content()
@@ -39,7 +39,7 @@ fun LemmaField(
             Text(
                 text = error,
                 style = LemmaTheme.typography.small,
-                color = LemmaTheme.colors.destructive,
+                color = LemmaTheme.colors.danger,
             )
         }
     }

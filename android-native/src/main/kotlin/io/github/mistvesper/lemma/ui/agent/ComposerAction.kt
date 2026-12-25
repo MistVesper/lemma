@@ -33,7 +33,7 @@ internal fun ComposerAction(
             } else {
                 LemmaTheme.typography.small
             },
-        color = if (primary) LemmaTheme.colors.primaryForeground else LemmaTheme.colors.foreground,
+        color = if (primary) LemmaTheme.colors.onPrimary else LemmaTheme.colors.text,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier =

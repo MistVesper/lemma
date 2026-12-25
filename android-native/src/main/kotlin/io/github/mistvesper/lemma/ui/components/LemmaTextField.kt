@@ -72,7 +72,7 @@ fun LemmaTextField(
             lineLimits =
                 if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.Default,
             keyboardOptions = keyboardOptions,
-            textStyle = textStyle.copy(color = LemmaTheme.colors.foreground),
+            textStyle = textStyle.copy(color = LemmaTheme.colors.text),
             cursorBrush = SolidColor(LemmaTheme.colors.brand),
             modifier =
                 Modifier.fillMaxWidth()
@@ -122,8 +122,8 @@ internal fun LemmaFieldFrame(
                 .heightIn(min = 52.dp)
                 .alpha(if (enabled) 1f else DISABLED_ALPHA)
                 .clip(LemmaTheme.shapes.md)
-                .background(LemmaTheme.colors.surface)
-                .border(1.dp, LemmaTheme.colors.input, LemmaTheme.shapes.md)
+                .background(LemmaTheme.colors.surfaceHigh)
+                .border(1.dp, LemmaTheme.colors.outline, LemmaTheme.shapes.md)
                 .padding(start = 16.dp, end = if (trailingContent == null) 16.dp else 4.dp)
                 .padding(vertical = if (trailingContent == null) 14.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -132,7 +132,7 @@ internal fun LemmaFieldFrame(
             Icon(
                 painter = painterResource(leadingIcon),
                 contentDescription = null,
-                tint = LemmaTheme.colors.subtleForeground,
+                tint = LemmaTheme.colors.textTertiary,
                 modifier = Modifier.size(18.dp),
             )
             Spacer(modifier = Modifier.width(10.dp))
@@ -141,7 +141,7 @@ internal fun LemmaFieldFrame(
             if (isEmpty) {
                 Text(
                     text = placeholder,
-                    color = LemmaTheme.colors.subtleForeground,
+                    color = LemmaTheme.colors.textTertiary,
                     style = LemmaTheme.typography.body,
                     maxLines = 1,
                 )

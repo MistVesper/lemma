@@ -31,7 +31,7 @@ import org.intellij.markdown.flavours.gfm.GFMTokenTypes
 private val NUMBER = Regex("""[-+]?[$€£¥]?\d[\d,]*(\.\d+)?%?""")
 
 /**
- * The markdown table in [model] inside a thin border, its header row on the selected fill and thin
+ * The markdown table in [model] inside a thin border, its header row on the static fill and thin
  * lines between rows. Digits take tabular widths, and a column whose body cells are all numbers
  * aligns to the end.
  */
@@ -55,11 +55,10 @@ internal fun MarkdownTableBlock(model: MarkdownComponentModel) {
                     numeric = numeric,
                     style =
                         style.copy(
-                            color = LemmaTheme.colors.mutedForeground,
+                            color = LemmaTheme.colors.textSecondary,
                             fontWeight = FontWeight.SemiBold,
                         ),
-                    modifier =
-                        Modifier.background(LemmaTheme.colors.selected).semantics { heading() },
+                    modifier = Modifier.background(LemmaTheme.colors.fill).semantics { heading() },
                 )
             },
             rowBlock = { content, row, _, style ->

@@ -37,8 +37,8 @@ internal fun ComposerLockOverlay(
     ) {
         Row(
             modifier =
-                Modifier.background(LemmaTheme.colors.surface, CircleShape)
-                    .border(1.dp, LemmaTheme.colors.border, CircleShape)
+                Modifier.background(LemmaTheme.colors.surfaceHigh, CircleShape)
+                    .border(1.dp, LemmaTheme.colors.outline, CircleShape)
                     .padding(horizontal = 10.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -48,8 +48,7 @@ internal fun ComposerLockOverlay(
             } else {
                 Box(
                     modifier =
-                        Modifier.size(6.dp)
-                            .background(LemmaTheme.colors.subtleForeground, CircleShape)
+                        Modifier.size(6.dp).background(LemmaTheme.colors.textTertiary, CircleShape)
                 )
             }
             Text(
@@ -62,7 +61,7 @@ internal fun ComposerLockOverlay(
                         }
                     ),
                 style = LemmaTheme.typography.caption,
-                color = LemmaTheme.colors.mutedForeground,
+                color = LemmaTheme.colors.textSecondary,
             )
         }
     }

@@ -75,7 +75,7 @@ internal fun ReplyOutcome(
                 Text(
                     text = stringResource(R.string.agent_aborted_notice),
                     style = LemmaTheme.typography.small,
-                    color = LemmaTheme.colors.subtleForeground,
+                    color = LemmaTheme.colors.textTertiary,
                 )
                 MessageActions(
                     content = row.reply?.text.orEmpty(),
@@ -91,7 +91,7 @@ internal fun ReplyOutcome(
                     Text(
                         text = stringResource(R.string.session_content_filtered),
                         style = LemmaTheme.typography.small,
-                        color = LemmaTheme.colors.subtleForeground,
+                        color = LemmaTheme.colors.textTertiary,
                     )
                 }
                 MessageActions(
@@ -133,7 +133,7 @@ private fun MessageActions(
                 Icon(
                     painter = painterResource(R.drawable.icon_refresh_cw),
                     contentDescription = stringResource(R.string.session_regenerate),
-                    tint = LemmaTheme.colors.subtleForeground,
+                    tint = LemmaTheme.colors.textTertiary,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -155,7 +155,7 @@ private fun FooterNote(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         style = LemmaTheme.typography.caption,
-        color = LemmaTheme.colors.subtleForeground,
+        color = LemmaTheme.colors.textTertiary,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier,

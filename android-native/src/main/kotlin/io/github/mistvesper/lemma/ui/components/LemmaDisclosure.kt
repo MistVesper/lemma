@@ -41,7 +41,7 @@ fun LemmaDisclosureChevron(
     expanded: Boolean,
     modifier: Modifier = Modifier,
     size: Dp = 14.dp,
-    tint: Color = LemmaTheme.colors.subtleForeground,
+    tint: Color = LemmaTheme.colors.textTertiary,
 ) {
     val rotation by animateFloatAsState(if (expanded) 180f else 0f)
     Icon(

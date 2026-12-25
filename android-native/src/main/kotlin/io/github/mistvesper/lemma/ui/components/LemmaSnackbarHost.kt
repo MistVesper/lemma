@@ -22,7 +22,7 @@ internal fun LemmaSnackbarHost(
         Snackbar(
             snackbarData = it,
             shape = LemmaTheme.shapes.md,
-            containerColor = LemmaTheme.colors.surface,
+            containerColor = LemmaTheme.colors.surfaceHigh,
             contentColor = contentColor,
         )
     }

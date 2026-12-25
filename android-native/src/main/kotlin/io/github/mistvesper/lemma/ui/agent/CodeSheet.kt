@@ -41,7 +41,7 @@ internal fun CodeSheet(code: String, language: String?, onDismiss: () -> Unit) {
                     Modifier.fillMaxWidth()
                         .weight(1f, fill = false)
                         .clip(LemmaTheme.shapes.md)
-                        .background(LemmaTheme.colors.muted)
+                        .background(LemmaTheme.colors.fill)
             ) {
                 itemsIndexed(chunks, key = { index, _ -> index }) { _, chunk ->
                     SelectionContainer {

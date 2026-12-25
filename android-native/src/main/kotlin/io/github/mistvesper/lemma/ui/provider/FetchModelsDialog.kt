@@ -64,8 +64,8 @@ internal fun FetchModelsDialog(
     val checkboxColors =
         CheckboxDefaults.colors(
             checkedColor = LemmaTheme.colors.primary,
-            uncheckedColor = LemmaTheme.colors.input,
-            checkmarkColor = LemmaTheme.colors.primaryForeground,
+            uncheckedColor = LemmaTheme.colors.outline,
+            checkmarkColor = LemmaTheme.colors.onPrimary,
             disabledCheckedColor = LemmaTheme.colors.primary.copy(alpha = DISABLED_ALPHA),
             disabledIndeterminateColor = LemmaTheme.colors.primary.copy(alpha = DISABLED_ALPHA),
         )
@@ -74,7 +74,7 @@ internal fun FetchModelsDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Column(modifier = Modifier.fillMaxSize().background(LemmaTheme.colors.background)) {
+        Column(modifier = Modifier.fillMaxSize().background(LemmaTheme.colors.canvas)) {
             LemmaTopBar(
                 title = stringResource(R.string.provider_pick_models_title),
                 onBack = onDismiss,
@@ -88,7 +88,7 @@ internal fun FetchModelsDialog(
                             remote.size,
                         ),
                     style = LemmaTheme.typography.body,
-                    color = LemmaTheme.colors.mutedForeground,
+                    color = LemmaTheme.colors.textSecondary,
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 LemmaTextField(
@@ -123,14 +123,14 @@ internal fun FetchModelsDialog(
                     Text(
                         text = stringResource(R.string.provider_select_all),
                         style = LemmaTheme.typography.body,
-                        color = LemmaTheme.colors.mutedForeground,
+                        color = LemmaTheme.colors.textSecondary,
                     )
                 }
                 if (visible.isEmpty()) {
                     Text(
                         text = stringResource(R.string.provider_no_models),
                         style = LemmaTheme.typography.body,
-                        color = LemmaTheme.colors.mutedForeground,
+                        color = LemmaTheme.colors.textSecondary,
                         modifier = Modifier.padding(vertical = 12.dp),
                     )
                 }
@@ -162,15 +162,15 @@ internal fun FetchModelsDialog(
                                 text = model,
                                 style = LemmaTheme.typography.body,
                                 color =
-                                    if (added) LemmaTheme.colors.mutedForeground
-                                    else LemmaTheme.colors.foreground,
+                                    if (added) LemmaTheme.colors.textSecondary
+                                    else LemmaTheme.colors.text,
                                 modifier = Modifier.weight(1f),
                             )
                             if (added) {
                                 Text(
                                     text = stringResource(R.string.provider_model_added),
                                     style = LemmaTheme.typography.caption,
-                                    color = LemmaTheme.colors.subtleForeground,
+                                    color = LemmaTheme.colors.textTertiary,
                                     modifier = Modifier.padding(end = 8.dp),
                                 )
                             }

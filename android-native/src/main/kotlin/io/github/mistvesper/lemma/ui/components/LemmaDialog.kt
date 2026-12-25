@@ -35,13 +35,13 @@ fun LemmaDialog(
         Column(
             modifier =
                 Modifier.clip(LemmaTheme.shapes.lg)
-                    .background(LemmaTheme.colors.surface)
+                    .background(LemmaTheme.colors.surfaceHigh)
                     .padding(20.dp)
         ) {
             Text(
                 text = title,
                 style = LemmaTheme.typography.title,
-                color = LemmaTheme.colors.foreground,
+                color = LemmaTheme.colors.text,
             )
             content()
             Spacer(modifier = Modifier.height(20.dp))

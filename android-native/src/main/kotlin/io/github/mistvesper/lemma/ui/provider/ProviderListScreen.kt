@@ -49,7 +49,7 @@ internal fun ProviderListScreen(
     onNew: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxSize().background(LemmaTheme.colors.background)) {
+    Column(modifier = modifier.fillMaxSize().background(LemmaTheme.colors.surfaceLow)) {
         LemmaTopBar(title = stringResource(R.string.settings_ai_providers), onBack = onBack) {
             LemmaIconButton(
                 icon = R.drawable.icon_plus,
@@ -88,7 +88,7 @@ internal fun ProviderListScreen(
                         Text(
                             text = stringResource(R.string.provider_empty_list),
                             style = LemmaTheme.typography.body,
-                            color = LemmaTheme.colors.mutedForeground,
+                            color = LemmaTheme.colors.textSecondary,
                             modifier = Modifier.align(Alignment.CenterHorizontally),
                         )
                     } else {
@@ -145,20 +145,20 @@ private fun ProviderRow(provider: Provider, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            modifier = Modifier.size(32.dp).clip(CircleShape).background(LemmaTheme.colors.surface),
+            modifier = Modifier.size(32.dp).clip(CircleShape).background(LemmaTheme.colors.fill),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = (provider.name.firstOrNull() ?: '?').uppercase(),
                 style = LemmaTheme.typography.body,
-                color = LemmaTheme.colors.foreground,
+                color = LemmaTheme.colors.text,
             )
         }
         Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = provider.name,
             style = LemmaTheme.typography.body,
-            color = LemmaTheme.colors.foreground,
+            color = LemmaTheme.colors.text,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -168,7 +168,7 @@ private fun ProviderRow(provider: Provider, onClick: () -> Unit) {
         Icon(
             painter = painterResource(R.drawable.icon_chevron_right),
             contentDescription = null,
-            tint = LemmaTheme.colors.subtleForeground,
+            tint = LemmaTheme.colors.textTertiary,
             modifier = Modifier.size(20.dp),
         )
     }

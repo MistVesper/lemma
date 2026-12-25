@@ -67,7 +67,7 @@ internal fun RunningStatusRow(run: RunView, onStop: () -> Unit) {
             Text(
                 text = run.activity(),
                 style = LemmaTheme.typography.small,
-                color = LemmaTheme.colors.foreground,
+                color = LemmaTheme.colors.text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -81,7 +81,7 @@ internal fun RunningStatusRow(run: RunView, onStop: () -> Unit) {
                             run.queuedCount,
                         ),
                     style = LemmaTheme.typography.caption,
-                    color = LemmaTheme.colors.mutedForeground,
+                    color = LemmaTheme.colors.textSecondary,
                     maxLines = 1,
                 )
             }
@@ -89,7 +89,7 @@ internal fun RunningStatusRow(run: RunView, onStop: () -> Unit) {
                 Text(
                     text = formatDuration(it, live = true),
                     style = LemmaTheme.typography.caption.copy(fontFeatureSettings = "tnum"),
-                    color = LemmaTheme.colors.subtleForeground,
+                    color = LemmaTheme.colors.textTertiary,
                 )
             }
             ComposerAction(

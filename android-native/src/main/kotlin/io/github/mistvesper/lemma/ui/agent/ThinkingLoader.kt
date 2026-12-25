@@ -48,7 +48,7 @@ internal fun ThinkingLoader() {
         Text(
             text = stringResource(R.string.agent_thinking_pending),
             style = LemmaTheme.typography.body,
-            color = LemmaTheme.colors.mutedForeground,
+            color = LemmaTheme.colors.textSecondary,
             modifier = Modifier.alpha(pulse),
         )
     }

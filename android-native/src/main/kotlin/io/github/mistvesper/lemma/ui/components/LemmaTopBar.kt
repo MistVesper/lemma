@@ -37,7 +37,7 @@ fun LemmaTopBar(
         Text(
             text = title,
             style = LemmaTheme.typography.display,
-            color = LemmaTheme.colors.foreground,
+            color = LemmaTheme.colors.text,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),

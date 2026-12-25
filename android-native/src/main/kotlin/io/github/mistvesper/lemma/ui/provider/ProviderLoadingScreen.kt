@@ -16,7 +16,7 @@ import io.github.mistvesper.lemma.ui.components.LemmaTopBar
 /** The page a provider shows while the provider list loads. */
 @Composable
 internal fun ProviderLoadingScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier = modifier.fillMaxSize().background(LemmaTheme.colors.background)) {
+    Column(modifier = modifier.fillMaxSize().background(LemmaTheme.colors.surfaceLow)) {
         LemmaTopBar(title = stringResource(R.string.settings_ai_providers), onBack = onBack)
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(color = LemmaTheme.colors.brand)

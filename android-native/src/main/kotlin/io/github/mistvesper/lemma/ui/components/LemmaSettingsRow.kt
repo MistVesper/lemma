@@ -38,20 +38,20 @@ fun LemmaSettingsRow(
         Icon(
             painter = painterResource(icon),
             contentDescription = null,
-            tint = LemmaTheme.colors.mutedForeground,
+            tint = LemmaTheme.colors.textSecondary,
             modifier = Modifier.size(22.dp),
         )
         Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = title,
             style = LemmaTheme.typography.body,
-            color = LemmaTheme.colors.foreground,
+            color = LemmaTheme.colors.text,
             modifier = Modifier.weight(1f),
         )
         Icon(
             painter = painterResource(R.drawable.icon_chevron_right),
             contentDescription = null,
-            tint = LemmaTheme.colors.subtleForeground,
+            tint = LemmaTheme.colors.textTertiary,
             modifier = Modifier.size(20.dp),
         )
     }

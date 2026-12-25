@@ -60,7 +60,7 @@ internal fun ModelPickerSheet(
                             text = provider.name,
                             style =
                                 LemmaTheme.typography.caption.copy(fontWeight = FontWeight.Medium),
-                            color = LemmaTheme.colors.subtleForeground,
+                            color = LemmaTheme.colors.textTertiary,
                             modifier = Modifier.padding(vertical = 4.dp),
                         )
                     }
@@ -100,7 +100,7 @@ private fun ModelRow(name: String, selected: Boolean, onClick: () -> Unit) {
         Text(
             text = name,
             style = LemmaTheme.typography.body,
-            color = LemmaTheme.colors.foreground,
+            color = LemmaTheme.colors.text,
             modifier = Modifier.weight(1f),
         )
         if (selected) {

@@ -47,7 +47,7 @@ internal fun EnvironmentSection(
                 Text(
                     text = it,
                     style = LemmaTheme.typography.body,
-                    color = LemmaTheme.colors.mutedForeground,
+                    color = LemmaTheme.colors.textSecondary,
                 )
             }
             rows()
@@ -83,7 +83,7 @@ internal fun EnvironmentRow(
             contentDescription = removeLabel,
             onClick = onRemove,
             enabled = enabled,
-            tint = LemmaTheme.colors.mutedForeground,
+            tint = LemmaTheme.colors.textSecondary,
         )
     }
 }

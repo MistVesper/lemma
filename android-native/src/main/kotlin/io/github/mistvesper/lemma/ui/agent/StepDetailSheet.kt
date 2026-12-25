@@ -105,7 +105,7 @@ private fun LazyListScope.proseItems(chunks: List<MarkdownChunk>) {
         SelectionContainer {
             MarkdownChunkView(
                 chunk = chunk,
-                color = LemmaTheme.colors.mutedForeground,
+                color = LemmaTheme.colors.textSecondary,
                 style = LemmaTheme.typography.reading,
             )
         }
@@ -121,7 +121,7 @@ private fun LazyListScope.codeItems(chunks: List<String>, language: String?) {
                 modifier =
                     Modifier.fillMaxWidth()
                         .clip(LemmaTheme.shapes.md)
-                        .background(LemmaTheme.colors.muted),
+                        .background(LemmaTheme.colors.fill),
             )
         }
     }
@@ -133,7 +133,7 @@ private fun LazyListScope.webItems(detail: WebDetail, uriHandler: UriHandler) {
             Text(
                 text = note,
                 style = LemmaTheme.typography.small,
-                color = LemmaTheme.colors.mutedForeground,
+                color = LemmaTheme.colors.textSecondary,
             )
         }
     }
@@ -152,7 +152,7 @@ private fun LazyListScope.webItems(detail: WebDetail, uriHandler: UriHandler) {
             Text(
                 text = source.title,
                 style = LemmaTheme.typography.body.copy(fontWeight = FontWeight.Medium),
-                color = LemmaTheme.colors.foreground,
+                color = LemmaTheme.colors.text,
             )
             Text(
                 text = source.url,
@@ -165,7 +165,7 @@ private fun LazyListScope.webItems(detail: WebDetail, uriHandler: UriHandler) {
                 Text(
                     text = source.snippet,
                     style = LemmaTheme.typography.small,
-                    color = LemmaTheme.colors.mutedForeground,
+                    color = LemmaTheme.colors.textSecondary,
                 )
             }
         }
@@ -178,7 +178,7 @@ private fun LazyListScope.outputItems(step: StepView, fullText: String, chunks: 
             Text(
                 text = stringResource(R.string.agent_tool_call_waiting),
                 style = LemmaTheme.typography.small,
-                color = LemmaTheme.colors.mutedForeground,
+                color = LemmaTheme.colors.textSecondary,
             )
         }
     } else {
@@ -187,14 +187,12 @@ private fun LazyListScope.outputItems(step: StepView, fullText: String, chunks: 
                 Text(
                     text = chunk,
                     style = LemmaTheme.typography.small.copy(fontFamily = FontFamily.Monospace),
-                    color =
-                        if (step.isError) LemmaTheme.colors.destructive
-                        else LemmaTheme.colors.foreground,
+                    color = if (step.isError) LemmaTheme.colors.danger else LemmaTheme.colors.text,
                     modifier =
                         Modifier.fillMaxWidth()
                             .clip(LemmaTheme.shapes.md)
                             .border(1.dp, LemmaTheme.colors.border, LemmaTheme.shapes.md)
-                            .background(LemmaTheme.colors.muted)
+                            .background(LemmaTheme.colors.fill)
                             .padding(12.dp),
                 )
             }
@@ -216,25 +214,25 @@ private fun StepHeader(step: StepView) {
         Text(
             text = stepVerb(step.label).text(),
             style = LemmaTheme.typography.caption.copy(fontWeight = FontWeight.Medium),
-            color = LemmaTheme.colors.mutedForeground,
+            color = LemmaTheme.colors.textSecondary,
             maxLines = 1,
             modifier =
                 Modifier.clip(LemmaTheme.shapes.sm)
-                    .background(LemmaTheme.colors.muted)
+                    .background(LemmaTheme.colors.fill)
                     .padding(horizontal = 6.dp, vertical = 2.dp),
         )
         SelectionContainer(modifier = Modifier.weight(1f)) {
             Text(
                 text = stepArgument(step).text(),
                 style = stepArgumentStyle(step),
-                color = LemmaTheme.colors.foreground,
+                color = LemmaTheme.colors.text,
             )
         }
         (stepFailure(step)?.text() ?: step.via)?.let {
             Text(
                 text = it,
                 style = LemmaTheme.typography.caption,
-                color = LemmaTheme.colors.subtleForeground,
+                color = LemmaTheme.colors.textTertiary,
                 maxLines = 1,
             )
         }

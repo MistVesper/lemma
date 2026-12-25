@@ -79,16 +79,16 @@ impl<A> SessionHandle<A> {
         };
         let trimmed = label.trim();
         let label = (!trimmed.is_empty()).then(|| trimmed.to_owned());
-        let created_at = Utc::now();
         let record = SessionEntry::Label {
             target_id: message_id,
             label: label.clone(),
-            created_at,
+            created_at: Utc::now(),
         };
-        self.edit(session, record, |tree| {
-            tree.apply_label(index, label, created_at)
-        })
-        .await
+        let labeled = self
+            .edit(session, record, |tree| tree.apply_label(index, label))
+            .await?;
+        self.table.republish(self.session_id);
+        Ok(labeled)
     }
 
     pub(crate) async fn rename(&self, title: &str) -> Result<Session, SessionError> {
@@ -98,15 +98,12 @@ impl<A> SessionHandle<A> {
         }
         let mut state = self.state.lock().await;
         let session = self.load(&mut state).await?;
-        let updated_at = Utc::now();
         let record = SessionEntry::SessionInfo {
             title: title.to_owned(),
-            updated_at,
+            updated_at: Utc::now(),
         };
-        self.edit(session, record, |tree| {
-            tree.apply_rename(title.to_owned(), updated_at);
-        })
-        .await?;
+        self.edit(session, record, |tree| tree.apply_rename(title.to_owned()))
+            .await?;
         Ok(session.tree.meta.clone())
     }
 

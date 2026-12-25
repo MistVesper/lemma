@@ -210,7 +210,7 @@ pub(crate) fn model(id: &str) -> Model {
         id: id.to_owned(),
         name: String::new(),
         enabled: true,
-        context_window: 128_000,
+        context_window: Some(128_000),
         vendor: String::new(),
         release_date: String::new(),
         capabilities: ModelCapabilities::default(),
@@ -366,13 +366,13 @@ pub(crate) async fn setup<A: Adapter + 'static>(
     adapter: A,
     tool_calling: bool,
 ) -> Result<TestEnv<A>, Box<dyn Error>> {
-    setup_with_window(adapter, tool_calling, 128_000).await
+    setup_with_window(adapter, tool_calling, Some(128_000)).await
 }
 
 pub(crate) async fn setup_with_window<A: Adapter + 'static>(
     adapter: A,
     tool_calling: bool,
-    context_window: u32,
+    context_window: Option<u32>,
 ) -> Result<TestEnv<A>, Box<dyn Error>> {
     let data_dir = TempDir::new()?;
     let sessions = SessionService::open(&data_dir.0).await?;

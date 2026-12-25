@@ -853,6 +853,62 @@ class AgentViewModelTest {
     }
 
     @Test
+    fun aLaterLaunchReopensTheSessionLastOpen() = runTest {
+        api.onListMessages = { forkedTree() }
+        open(viewModel(), trip)
+
+        val launched = viewModel()
+        assertEquals("trip", launched.openSession?.id)
+        assertEquals(listOf("q1", "q3"), launched.turns.map { it.question })
+
+        launched.newSession()
+        assertNull(settings.getOpenSessionId())
+        assertNull(viewModel().openSession)
+    }
+
+    @Test
+    fun aSessionCreatedOnSendIsReopenedUntilItIsDeleted() = runTest {
+        val viewModel = viewModel()
+        send(viewModel, "Hello")
+        assertEquals("session-1", settings.getOpenSessionId())
+
+        sessions.deleteSession(work)
+        advanceUntilIdle()
+        assertEquals("session-1", settings.getOpenSessionId())
+
+        sessions.deleteSession(sampleSession("session-1"))
+        advanceUntilIdle()
+        assertNull(settings.getOpenSessionId())
+        assertNull(viewModel.openSession)
+    }
+
+    @Test
+    fun aRestoredSessionThatIsGoneGivesWayToANewOneWithoutAnError() = runTest {
+        settings.setOpenSessionId("trip")
+        api.drafts[null] = "new-session draft"
+        api.onListMessages = { throw ServiceException(gone) }
+
+        val viewModel = viewModel()
+
+        assertNull(viewModel.openSession)
+        assertNull(viewModel.error)
+        assertNull(settings.getOpenSessionId())
+        assertEquals("new-session draft", viewModel.input)
+    }
+
+    @Test
+    fun aRestoredSessionThatFailsToLoadOtherwiseStaysOpen() = runTest {
+        settings.setOpenSessionId("trip")
+        api.onListMessages = { throw ServiceException(engineDisconnectedFailure()) }
+
+        val viewModel = viewModel()
+
+        val unreachable = SurfacePhase.LoadFailed(engineDisconnectedFailure())
+        assertEquals(unreachable, viewModel.openSession?.status?.phase)
+        assertEquals("trip", settings.getOpenSessionId())
+    }
+
+    @Test
     fun aFailingDraftLoadShowsItsReasonAndLeavesTheInputEmpty() = runTest {
         api.drafts[null] = "unreachable"
         api.onGetDraft = { throw ServiceException(engineDisconnectedFailure()) }

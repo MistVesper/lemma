@@ -29,7 +29,10 @@ export function runLabel(run: RunView, t: TFunction): string {
     if (run.reconnecting) {
         return t("agent.reconnecting");
     }
-    return run.runningTool === undefined
-        ? t("agent.thinkingInProgress")
-        : t("agent.runningTool", { name: run.runningTool });
+    if (run.runningTool !== undefined) {
+        return t("agent.runningTool", { name: run.runningTool });
+    }
+    return run.replying
+        ? t("agent.replyingInProgress")
+        : t("agent.thinkingInProgress");
 }

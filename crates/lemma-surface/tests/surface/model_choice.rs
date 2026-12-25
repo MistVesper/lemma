@@ -10,7 +10,7 @@ fn model(id: &str, enabled: bool) -> Model {
         id: id.to_owned(),
         name: id.to_owned(),
         enabled,
-        context_window: 1,
+        context_window: Some(1),
         vendor: String::new(),
         release_date: String::new(),
         capabilities: ModelCapabilities::default(),

@@ -16,7 +16,7 @@ import io.github.mistvesper.lemma.ui.components.LemmaTextField
 
 /**
  * The API key, base URL, and request path fields of a provider of [apiFormat]; [baseUrlError] is
- * the violation the engine reported for the base URL.
+ * the violation the engine reported for the base URL, and [baseUrlModifier] applies to its field.
  */
 @Composable
 internal fun ProviderConnectionFields(
@@ -29,6 +29,7 @@ internal fun ProviderConnectionFields(
     apiPath: String,
     onApiPathChange: (String) -> Unit,
     modifier: Modifier = Modifier,
+    baseUrlModifier: Modifier = Modifier,
 ) {
     val placeholders = connectionPlaceholders(apiFormat)
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -45,6 +46,7 @@ internal fun ProviderConnectionFields(
         LemmaField(
             label = stringResource(R.string.provider_base_url),
             description = stringResource(R.string.provider_base_url_desc),
+            modifier = baseUrlModifier,
             error = baseUrlError,
         ) {
             LemmaTextField(

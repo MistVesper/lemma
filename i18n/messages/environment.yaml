@@ -11,6 +11,10 @@ environment:
     platforms: [web, android]
     en: "Applies to the commands the agent runs, from the next turn on. Values are not added to the environment information sent to the model."
     zh: "从下一轮起应用于智能体执行的命令。变量值不会写入发送给模型的环境信息。"
+  discardDescription:
+    platforms: [android]
+    en: "The environment changes on this page will be lost."
+    zh: "本页对执行环境的修改将会丢失。"
   keyPlaceholder:
     platforms: [web, android]
     en: "Name"

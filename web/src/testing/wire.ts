@@ -52,6 +52,12 @@ export const wireModel = ({
     ...init,
 });
 
+/** `wireModel` whose context window is unknown. */
+export const wireModelWithoutWindow = (init: Partial<Model> = {}): Model => {
+    const { contextWindow: _, ...model } = wireModel(init);
+    return model;
+};
+
 /**
  * An enabled custom OpenAI Chat Completions provider without models, named
  * after its id.

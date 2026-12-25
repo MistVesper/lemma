@@ -8,7 +8,4 @@ interface EngineOpener {
      * [ServiceException] or a native library load failure.
      */
     suspend fun open(): LemmaApi
-
-    /** Requests asynchronous shutdown of the running engine when the host exits. */
-    fun shutdown()
 }

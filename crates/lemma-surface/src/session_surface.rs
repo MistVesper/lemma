@@ -7,7 +7,7 @@ mod watching;
 
 use std::mem;
 
-use lemma_core::wire::Reply;
+use lemma_core::wire::{Reply, Session};
 
 use crate::activity::Activity;
 use crate::client_failure::ClientFailure;
@@ -25,7 +25,7 @@ use crate::tree_row::TreeRow;
 use crate::tree_rows;
 use crate::turn_list::TurnList;
 
-use self::controlling::{Follow, ListedState};
+use self::controlling::Follow;
 
 /// View state of one open session.
 ///
@@ -46,7 +46,8 @@ pub struct SessionSurface {
     control: ComposerControl,
     /// Draft the locked composer shows; `None` until the first one arrives.
     mirrored: Option<String>,
-    listed_state: Option<ListedState>,
+    /// The session as the list last described it.
+    last_row: Option<Session>,
     follow: Follow,
     /// Messages waiting for a call that decides what they attach to, in the order given.
     held: Vec<HeldInput>,
@@ -81,7 +82,7 @@ impl SessionSurface {
             rewind: None,
             control: ComposerControl::Active,
             mirrored: None,
-            listed_state: None,
+            last_row: None,
             follow: Follow::Nothing,
             held: Vec::new(),
             turns: TurnList::default(),

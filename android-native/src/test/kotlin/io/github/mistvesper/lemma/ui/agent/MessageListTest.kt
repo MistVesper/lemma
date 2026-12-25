@@ -1,5 +1,6 @@
 package io.github.mistvesper.lemma.ui.agent
 
+import android.content.ClipboardManager
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -19,6 +20,7 @@ import kotlin.test.assertEquals
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 
 @RunWith(RobolectricTestRunner::class)
 class MessageListTest {
@@ -71,11 +73,32 @@ class MessageListTest {
         )
 
         val buttons = compose.onAllNodesWithContentDescription("Regenerate")
-        buttons.assertCountEquals(2)
-        buttons[0].performClick()
-        buttons[1].performClick()
+        buttons.assertCountEquals(3)
+        for (index in 0..2) buttons[index].performClick()
 
-        assertEquals(setOf("q1", "q3"), regenerated.toSet())
+        assertEquals(setOf("q1", "q2", "q3"), regenerated.toSet())
+    }
+
+    @Test
+    fun aStoppedReplyCopiesItsPartialTextAndCanBeAskedAgain() {
+        show(turnViewOf("q1", TurnState.Aborted, replyViewOf("a1", "Partial")))
+
+        compose.onNodeWithText("Generation stopped.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Copy").performClick()
+        val clipboard =
+            RuntimeEnvironment.getApplication().getSystemService(ClipboardManager::class.java)
+        assertEquals("Partial", clipboard.primaryClip?.getItemAt(0)?.text.toString())
+        compose.onNodeWithContentDescription("Regenerate").performClick()
+        assertEquals(listOf("q1"), regenerated)
+    }
+
+    @Test
+    fun aTurnStoppedBeforeItsReplyHasNothingToCopy() {
+        show(turnViewOf("q1", TurnState.Aborted))
+
+        compose.onNodeWithText("Generation stopped.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Copy").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Regenerate").assertIsDisplayed()
     }
 
     @Test

@@ -45,12 +45,11 @@ import io.github.mistvesper.lemma.ui.components.splitMarkdownChunks
 /**
  * A virtualized sheet showing the [detail] of [step], once it is known, under the step's verb,
  * argument, and backend or failure: chunked reasoning Markdown, line-chunked code, web results with
- * safe URI handling, or line-chunked command output.
+ * safe URI handling, or line-chunked command output. Code and output copy as a whole.
  */
 @Composable
 internal fun StepDetailSheet(step: StepView, detail: StepDetail?, onDismiss: () -> Unit) {
     val uriHandler = LocalUriHandler.current
-    val code = (detail as? StepDetail.Code)?.v1
     val proseChunks =
         remember(detail) {
             if (detail is StepDetail.Prose) splitMarkdownChunks(detail.v1) else emptyList()
@@ -68,14 +67,16 @@ internal fun StepDetailSheet(step: StepView, detail: StepDetail?, onDismiss: () 
     LemmaBottomSheet(onDismiss = onDismiss, title = stringResource(R.string.agent_step_details)) {
         StepHeader(step)
         Spacer(modifier = Modifier.height(12.dp))
-        if (code != null) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                LemmaCopyButton(
-                    text = code.code,
-                    label = stringResource(R.string.common_copy_code),
-                    iconSize = 14.dp,
-                )
-            }
+        when (detail) {
+            is StepDetail.Code ->
+                DetailCopyRow(detail.v1.code, stringResource(R.string.common_copy_code))
+            is StepDetail.Output ->
+                if (detail.v1.isNotEmpty()) {
+                    DetailCopyRow(detail.v1, stringResource(R.string.common_copy))
+                }
+            is StepDetail.Prose,
+            is StepDetail.Web,
+            null -> Unit
         }
         LazyColumn(
             modifier = Modifier.weight(1f, fill = false).fillMaxWidth(),
@@ -89,6 +90,13 @@ internal fun StepDetailSheet(step: StepView, detail: StepDetail?, onDismiss: () 
                 null -> Unit
             }
         }
+    }
+}
+
+@Composable
+private fun DetailCopyRow(text: String, label: String) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        LemmaCopyButton(text = text, label = label, iconSize = 14.dp)
     }
 }
 

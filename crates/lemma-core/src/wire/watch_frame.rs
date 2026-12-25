@@ -46,7 +46,8 @@ pub struct SessionFrame {
 pub struct SessionListFrame {
     /// True in the first frame of a watch, whose `sessions` are the complete list.
     pub reset: bool,
-    /// Created and changed sessions, most recently updated first.
+    /// Created and changed sessions, most recently updated first. A session that equals its
+    /// previous row has a message that changed in place, as a label does.
     pub sessions: Vec<Session>,
     /// Ids of the sessions deleted since the previous frame.
     pub deleted: Vec<String>,

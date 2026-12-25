@@ -18,6 +18,7 @@ use crate::agent::run::Run;
 use crate::agent::send_input::{InputDelivery, InputDisposition};
 use crate::agent::session_event::{EndedRun, SessionEventKind, TurnOutcome};
 use crate::agent::session_table::SessionTable;
+use crate::agent::session_title;
 use crate::agent::transition::{self, Change, Input, UserInput};
 use crate::agent::work::{self, Work};
 use crate::failure_log;
@@ -205,13 +206,20 @@ impl<A> SessionHandle<A> {
         if messages.is_empty() {
             return Ok(());
         }
-        let records: Vec<_> = messages
+        let title = session_title::initial_title(&session.tree.meta, messages);
+        let mut records: Vec<_> = messages
             .iter()
             .map(|message| SessionEntry::from(message.as_ref()))
             .collect();
+        if let Some((title, updated_at)) = title.clone() {
+            records.push(SessionEntry::SessionInfo { title, updated_at });
+        }
         self.save(session, &records, |tree| {
             for message in messages {
                 tree.push(Arc::clone(message));
+            }
+            if let Some((title, _)) = title {
+                tree.apply_rename(title);
             }
         })
         .await
@@ -348,7 +356,7 @@ mod tests {
                 model: "m".to_owned(),
                 adapter: (),
                 api_format: ApiFormat::AnthropicMessages,
-                context_window: 1000,
+                context_window: Some(1000),
                 plan,
             });
             let input = UserInput {
@@ -428,9 +436,15 @@ mod tests {
         session.set_read_only(false)?;
 
         assert!(matches!(sent, Err(AgentError::Store(_))), "{sent:?}");
-        assert!(session.handle.read().await?.0.messages.is_empty());
+        let (tree, row) = session.handle.read().await?;
+        assert!(tree.messages.is_empty(), "{tree:?}");
+        assert_eq!(row.session.title, "", "no title without its message");
         let work = session.handle.first_work().await?;
         assert!(work.is_none(), "no run starts: {work:?}");
+        session.send(Uuid::new_v4()).await?;
+        let (tree, row) = session.handle.read().await?;
+        assert_eq!(row.session.title, "hello");
+        assert_eq!(row.session.updated_at, tree.messages[0].created_at);
         Ok(())
     }
 

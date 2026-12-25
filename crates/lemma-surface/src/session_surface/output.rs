@@ -74,16 +74,17 @@ impl SessionSurface {
             .turns
             .last()
             .filter(|turn| turn.state == TurnState::Open);
-        let running_tool = turn.and_then(|turn| {
-            let mut running = turn
-                .steps
-                .iter()
-                .filter(|step| step.state == StepState::Running);
-            running.find_map(|step| step.label.tool_name())
-        });
+        let mut running_steps = turn
+            .iter()
+            .flat_map(|turn| &turn.steps)
+            .filter(|step| step.state == StepState::Running)
+            .peekable();
+        let is_step_running = running_steps.peek().is_some();
+        let running_tool = running_steps.find_map(|step| step.label.tool_name());
         Some(RunView {
             started_at: turn.map(|turn| turn.asked_at),
             running_tool: running_tool.map(str::to_owned),
+            replying: turn.is_some() && !is_step_running && self.turns.last_ends_with_text(),
             queued_count: i32::try_from(queued_count).unwrap_or(i32::MAX),
             reconnecting,
         })

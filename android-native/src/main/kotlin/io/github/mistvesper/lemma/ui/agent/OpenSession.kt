@@ -10,6 +10,7 @@ import io.github.mistvesper.lemma.core.Request
 import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.surface.CallEffect
 import io.github.mistvesper.lemma.surface.CallReply
+import io.github.mistvesper.lemma.surface.ClientFailure
 import io.github.mistvesper.lemma.surface.ComposerControl
 import io.github.mistvesper.lemma.surface.DetailPatch
 import io.github.mistvesper.lemma.surface.EffectFailure
@@ -88,6 +89,9 @@ internal class OpenSession(
     /** The directories the tools work in, as last reported; null until the engine told them. */
     var directories by mutableStateOf<List<String>?>(null)
 
+    /** Receives why the messages could not be loaded, after unsent text returned to [host]. */
+    var onLoadFailed: (ClientFailure) -> Unit = {}
+
     /** The model of the latest reply on the active path. */
     val lastModel: ModelChoice? by derivedStateOf { status.lastModel }
 
@@ -146,8 +150,11 @@ internal class OpenSession(
                     surface.apply(input, Clock.System.now().toEpochMilliseconds())
                 }
             if (input is SurfaceInput.Inspect) detail = null
+            val previous = status.phase
             show(output)
             output.effects.forEach { perform(it, effects) }
+            val phase = output.status.phase
+            if (phase is SurfacePhase.LoadFailed && phase != previous) onLoadFailed(phase.v1)
         }
     }
 

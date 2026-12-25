@@ -220,7 +220,7 @@ class PredefinedProviderDetailViewModelTest {
     }
 
     @Test
-    fun switchingTheFormatShowsItsModelsAndDropsTheUnsavedKeyAndTheOldCheck() = runTest {
+    fun switchingTheFormatShowsItsModelsAndDropsTheOldCheck() = runTest {
         val chat = switchable.copy(apiKey = "sk-saved")
         val messages =
             chat.copy(
@@ -233,7 +233,6 @@ class PredefinedProviderDetailViewModelTest {
         advanceUntilIdle()
         assertEquals(CheckResult.Passed, viewModel.checkResult)
         api.calls.clear()
-        viewModel.apiKey = "sk-draft"
 
         viewModel.switchFormat(ApiFormat.ANTHROPIC_MESSAGES)
         viewModel.switchFormat(ApiFormat.ANTHROPIC_MESSAGES)
@@ -244,8 +243,43 @@ class PredefinedProviderDetailViewModelTest {
         assertEquals(messages, viewModel.provider)
         assertEquals(listOf(messages), changes)
         assertEquals("sk-saved", viewModel.apiKey)
+        assertFalse(viewModel.dirty)
         assertEquals("deepseek-v4-pro", viewModel.checkModel)
         assertNull(viewModel.checkResult)
+    }
+
+    @Test
+    fun anUnsavedKeyStaysAcrossAFormatSwitchAndIsSavedAfterIt() = runTest {
+        var current = switchable.copy(apiKey = "sk-saved")
+        val answer = CompletableDeferred<Unit>()
+        api.onUpdateProvider = { req ->
+            answer.await()
+            current =
+                current.copy(
+                    apiFormat = req.apiFormat ?: current.apiFormat,
+                    apiKey = req.apiKey ?: current.apiKey,
+                )
+            current
+        }
+        val viewModel = viewModel(current)
+        viewModel.apiKey = "sk-dra"
+
+        viewModel.switchFormat(ApiFormat.ANTHROPIC_MESSAGES)
+        advanceUntilIdle()
+        viewModel.apiKey = "sk-draft"
+        answer.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(ApiFormat.ANTHROPIC_MESSAGES, viewModel.provider.apiFormat)
+        assertEquals("sk-saved", viewModel.provider.apiKey)
+        assertEquals("sk-draft", viewModel.apiKey)
+        assertTrue(viewModel.dirty)
+
+        viewModel.save()
+        advanceUntilIdle()
+        assertEquals("sk-draft", current.apiKey)
+        assertEquals(ApiFormat.ANTHROPIC_MESSAGES, current.apiFormat)
+        assertFalse(viewModel.dirty)
     }
 
     @Test

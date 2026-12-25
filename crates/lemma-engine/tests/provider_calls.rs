@@ -139,10 +139,16 @@ async fn a_provider_is_created_listed_updated_and_deleted() -> Result<(), Box<dy
             api_path: Some(" /v2/chat ".to_owned()),
             models_path: Some(" /v2/models ".to_owned()),
             enabled: Some(false),
-            models: Some(vec![Model {
-                context_window: u32::MAX.into(),
-                ..model("m2")
-            }]),
+            models: Some(vec![
+                Model {
+                    context_window: Some(u32::MAX.into()),
+                    ..model("m2")
+                },
+                Model {
+                    context_window: None,
+                    ..model("m3")
+                }
+            ]),
             ..unchanged(&created.id)
         })
     );
@@ -183,11 +189,18 @@ async fn a_provider_is_created_listed_updated_and_deleted() -> Result<(), Box<dy
             base_url: "https://proxy.example.com/v1".to_owned(),
             api_path: "/v2/chat".to_owned(),
             models_path: "/v2/models".to_owned(),
-            models: vec![Model {
-                name: "m2".to_owned(),
-                context_window: 4_294_967_295,
-                ..model("m2")
-            }],
+            models: vec![
+                Model {
+                    name: "m2".to_owned(),
+                    context_window: Some(4_294_967_295),
+                    ..model("m2")
+                },
+                Model {
+                    name: "m3".to_owned(),
+                    context_window: None,
+                    ..model("m3")
+                }
+            ],
             ..created
         }
     );
@@ -411,7 +424,7 @@ async fn parameters_are_stored_in_catalog_order_and_unknown_ones_are_internal_er
 async fn a_provider_input_reports_every_violation_in_one_failure() -> Result<(), Box<dyn Error>> {
     let (_dir, engine) = open_engine().await?;
     let window = |id: &str, context_window: i64| Model {
-        context_window,
+        context_window: Some(context_window),
         ..model(id)
     };
     let inverted = ParamDomain::FloatRange {
@@ -428,12 +441,16 @@ async fn a_provider_input_reports_every_violation_in_one_failure() -> Result<(),
             ..window("m2", 4_294_967_296)
         },
         window("m3", i64::MIN),
+        Model {
+            context_window: None,
+            ..model("m4")
+        },
     ];
     let row_violations = vec![
         (Field::ModelId { model_index: 0 }, FieldRule::Required),
         (
             Field::ModelContextWindow { model_index: 1 },
-            FieldRule::Required,
+            FieldRule::OutOfRange,
         ),
         (Field::ModelId { model_index: 2 }, FieldRule::Taken),
         (

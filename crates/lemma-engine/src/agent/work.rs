@@ -190,7 +190,7 @@ mod tests {
             model: "model".to_owned(),
             adapter: (),
             api_format: ApiFormat::AnthropicMessages,
-            context_window: 1000,
+            context_window: Some(1000),
             plan,
         })
     }

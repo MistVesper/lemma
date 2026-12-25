@@ -148,6 +148,38 @@ fn a_reused_call_id_pairs_with_the_result_of_its_own_reply() {
 }
 
 #[test]
+fn a_command_that_exits_non_zero_or_is_stopped_fails_until_a_later_call_succeeds() {
+    let bash = |id: &str, parent_id: &str, call_id: &str, details: &str| {
+        let mut answered = result(id, parent_id, call_id, "output");
+        if let Some(result) = &mut answered.tool_result {
+            result.details = Some(details.to_owned());
+        }
+        answered
+    };
+    let calls = || {
+        let blocks = ["c1", "c2", "c3", "c4"].map(|id| call(id, "bash", PWD));
+        assistant("a1", "u1", blocks.to_vec())
+    };
+    let host = turn_of(vec![
+        calls(),
+        bash("r1", "a1", "c1", r#"{"exit_code":1}"#),
+        bash("r2", "r1", "c2", r#"{"stopped":"aborted"}"#),
+        bash("r3", "r2", "c3", r#"{"exit_code":0}"#),
+        bash("r4", "r3", "c4", r#"{"exit_code":2}"#),
+    ]);
+    let other_tool = turn_of(vec![
+        assistant("a1", "u1", vec![call("c1", "custom", "{}")]),
+        bash("r1", "a1", "c1", r#"{"exit_code":1}"#),
+    ]);
+
+    assert_eq!(
+        healing(&host),
+        [(true, true), (true, true), (false, false), (true, false)]
+    );
+    assert_eq!(healing(&other_tool), [(false, false)]);
+}
+
+#[test]
 fn calls_run_until_their_result_settles_and_never_after_the_turn_closed() {
     let mut host = Host::running(vec![user("u1", None, "q1")], "u1");
     let (ticket, _) = host.watch();
@@ -191,6 +223,56 @@ fn thinking_runs_until_other_content_follows() {
 
     assert_eq!(states(&host), [("a1:0", StepState::Done)]);
     assert_eq!(host.last_reply(), "Hello");
+}
+
+#[test]
+fn a_run_replies_while_text_follows_its_latest_step() {
+    let mut host = Host::running(vec![user("u1", None, "q1")], "u1");
+    let (ticket, _) = host.watch();
+    let activity = |host: &Host| match &host.status().run {
+        Some(run) => (run.running_tool.clone(), run.replying),
+        None => panic!("no run is active"),
+    };
+    let (thinks, replies) = ((None, false), (None, true));
+    assert_eq!(activity(&host), thinks);
+
+    host.frame(
+        ticket,
+        vec![step_started("a1", "u1"), thinking_delta(0, "Plan")],
+    );
+    assert_eq!(activity(&host), thinks);
+    host.frame(ticket, vec![text_delta(1, "")]);
+    assert_eq!(activity(&host), thinks, "no text has arrived");
+    host.frame(ticket, vec![text_delta(1, "Checking.")]);
+    assert_eq!(activity(&host), replies);
+
+    let blocks = vec![
+        thinking("Plan", Some(1_000), Some(1_500)),
+        text("Checking."),
+        call("c1", "bash", PWD),
+    ];
+    host.frame(
+        ticket,
+        vec![
+            settled(assistant("a1", "u1", blocks)),
+            tool_started(2, "c1", PWD),
+        ],
+    );
+    assert_eq!(activity(&host), (Some("bash".to_owned()), false));
+    host.frame(ticket, vec![settled(result("r1", "a1", "c1", "ok"))]);
+    assert_eq!(activity(&host), thinks, "the text precedes the call");
+    host.frame(
+        ticket,
+        vec![step_started("a2", "r1"), thinking_delta(0, "Sum up")],
+    );
+    assert_eq!(activity(&host), thinks);
+    host.frame(ticket, vec![text_delta(1, "Done.")]);
+    assert_eq!(activity(&host), replies);
+    host.frame(ticket, vec![settled(answer("a2", "r1", "Done."))]);
+    assert_eq!(activity(&host), replies, "the text has settled");
+
+    host.frame(ticket, vec![SessionEventKind::TurnDone]);
+    assert_eq!(host.status().run, None);
 }
 
 #[test]

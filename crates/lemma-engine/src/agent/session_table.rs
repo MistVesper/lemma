@@ -157,6 +157,12 @@ impl SessionTable {
         });
     }
 
+    /// Sends the unchanged row of `session_id` to the watchers again, which tells them that one
+    /// of its messages changed in place.
+    pub(crate) fn republish(&self, session_id: Uuid) {
+        self.change(session_id, |_, _| true);
+    }
+
     /// Unlists `session_id`, whose files are gone.
     pub(crate) fn remove(&self, session_id: Uuid) {
         self.table
@@ -399,6 +405,22 @@ mod tests {
         table.release(Uuid::from_u128(1), ConnectionId::ENGINE);
 
         assert_eq!(ready(&mut changes), None);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_republished_row_reaches_the_watchers_unchanged() -> Result<(), SessionError> {
+        let table = empty_table().await?;
+        table.record(&session(1));
+        let before = table.find(Uuid::from_u128(1));
+        let mut changes = watch(&table);
+        ready(&mut changes);
+
+        table.republish(Uuid::from_u128(1));
+        table.republish(Uuid::from_u128(2));
+
+        assert_eq!(ready(&mut changes), Some((false, vec![1], vec![])));
+        assert_eq!(table.find(Uuid::from_u128(1)), before);
         Ok(())
     }
 

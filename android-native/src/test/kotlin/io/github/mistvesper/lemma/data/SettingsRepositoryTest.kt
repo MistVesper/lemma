@@ -43,4 +43,17 @@ class SettingsRepositoryTest {
         repo.setModelChoice(ModelChoice("openai", "gpt-4o"))
         assertEquals(ModelChoice("openai", "gpt-4o"), repo.getModelChoice())
     }
+
+    @Test
+    fun storesTheOpenSessionUntilItIsCleared() {
+        val preferences = inMemoryPreferences()
+        val repo = SettingsRepository(preferences)
+        assertNull(repo.getOpenSessionId())
+
+        repo.setOpenSessionId("trip")
+        assertEquals("trip", SettingsRepository(preferences).getOpenSessionId())
+
+        repo.setOpenSessionId(null)
+        assertNull(SettingsRepository(preferences).getOpenSessionId())
+    }
 }

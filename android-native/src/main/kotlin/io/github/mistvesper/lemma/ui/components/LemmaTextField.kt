@@ -30,6 +30,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -38,8 +40,8 @@ import io.github.mistvesper.lemma.theme.DISABLED_ALPHA
 import io.github.mistvesper.lemma.theme.LemmaTheme
 
 /**
- * An input on the elevated surface; [trailingContent] takes the place of the end and vertical
- * padding.
+ * An input on the elevated surface; [focusRequester] moves the keyboard focus into it, and
+ * [trailingContent] takes the place of the end and vertical padding.
  */
 @Composable
 fun LemmaTextField(
@@ -52,6 +54,7 @@ fun LemmaTextField(
     @DrawableRes leadingIcon: Int? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     textStyle: TextStyle = LemmaTheme.typography.body,
+    focusRequester: FocusRequester? = null,
     trailingContent: (@Composable () -> Unit)? = null,
 ) {
     val state = rememberSyncedTextFieldState(value = value, onValueChange = onValueChange)
@@ -71,7 +74,9 @@ fun LemmaTextField(
             keyboardOptions = keyboardOptions,
             textStyle = textStyle.copy(color = LemmaTheme.colors.foreground),
             cursorBrush = SolidColor(LemmaTheme.colors.brand),
-            modifier = Modifier.fillMaxWidth(),
+            modifier =
+                Modifier.fillMaxWidth()
+                    .then(focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier),
         )
     }
 }

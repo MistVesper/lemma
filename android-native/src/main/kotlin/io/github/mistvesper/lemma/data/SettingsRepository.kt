@@ -11,8 +11,9 @@ private const val KEY_DEFAULT_PROVIDER_ID = "lemma_default_provider_id"
 private const val KEY_DEFAULT_MODEL = "lemma_default_model"
 private const val KEY_THEME = "lemma_theme"
 private const val KEY_LANGUAGE = "lemma_language"
+private const val KEY_OPEN_SESSION_ID = "lemma_open_session_id"
 
-/** The stored appearance and default model for the whole process. */
+/** The stored appearance, default model, and open session for the whole process. */
 class SettingsRepository(private val preferences: SharedPreferences) {
     private val _theme =
         MutableStateFlow(
@@ -51,5 +52,12 @@ class SettingsRepository(private val preferences: SharedPreferences) {
             putString(KEY_DEFAULT_PROVIDER_ID, choice.providerId)
             putString(KEY_DEFAULT_MODEL, choice.model)
         }
+    }
+
+    /** Returns the session the app last had open, or null for a session not created yet. */
+    fun getOpenSessionId(): String? = preferences.getString(KEY_OPEN_SESSION_ID, null)
+
+    fun setOpenSessionId(id: String?) {
+        preferences.edit { putString(KEY_OPEN_SESSION_ID, id) }
     }
 }

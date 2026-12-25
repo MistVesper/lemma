@@ -107,7 +107,8 @@ private fun RunView.activity(): String {
     val tool = runningTool
     return when {
         reconnecting -> stringResource(R.string.agent_reconnecting)
-        tool == null -> stringResource(R.string.agent_thinking_in_progress)
-        else -> stringResource(R.string.agent_running_tool, tool)
+        tool != null -> stringResource(R.string.agent_running_tool, tool)
+        replying -> stringResource(R.string.agent_replying_in_progress)
+        else -> stringResource(R.string.agent_thinking_in_progress)
     }
 }

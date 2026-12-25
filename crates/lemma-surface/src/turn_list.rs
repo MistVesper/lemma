@@ -26,11 +26,18 @@ struct ShownTurn {
     /// turn that can still change.
     settled: Vec<usize>,
     view: TurnView,
+    /// Whether reply text follows the latest step.
+    ends_with_text: bool,
 }
 
 impl TurnList {
     pub(crate) fn last(&self) -> Option<&TurnView> {
         self.shown.last().map(|turn| &turn.view)
+    }
+
+    /// Whether reply text follows the latest step of the last turn.
+    pub(crate) fn last_ends_with_text(&self) -> bool {
+        self.shown.last().is_some_and(|turn| turn.ends_with_text)
     }
 
     /// Keeps `key` for the turn whose question got the id `question_id`.
@@ -89,6 +96,7 @@ impl TurnList {
                     turn.to_vec()
                 },
                 view: source.view(question, &mut self.calls),
+                ends_with_text: source.ends_with_text(),
             };
             if self.place(index, shown) {
                 keep = keep.min(index);
@@ -98,6 +106,7 @@ impl TurnList {
             let shown = ShownTurn {
                 settled: Vec::new(),
                 view: last.view(question.clone(), &mut self.calls),
+                ends_with_text: last.ends_with_text(),
             };
             if self.place(settled.len(), shown) {
                 keep = keep.min(settled.len());

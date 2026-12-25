@@ -23,7 +23,8 @@ import io.github.mistvesper.lemma.theme.LemmaTheme
 
 /**
  * The [dock] notice atop the composer: the rewind banner, whose action calls [onRestore], or the
- * actions that resolve a failed turn, where a retry asks its question again on [model].
+ * actions that resolve a failed turn, where a retry asks its question again on [model] and shortens
+ * a long model name to leave room for the other actions.
  */
 @Composable
 internal fun ComposerDock(
@@ -61,6 +62,9 @@ internal fun ComposerDock(
                                 FailureAction.NEW_SESSION -> onNewSession()
                             }
                         },
+                        modifier =
+                            if (action == FailureAction.RETRY) Modifier.weight(1f, fill = false)
+                            else Modifier,
                     )
                 }
             }

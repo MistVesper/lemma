@@ -42,21 +42,26 @@ class AppViewModelTest {
         Dispatchers.resetMain()
     }
 
-    @Test
-    fun opensTheEngineOnStartIgnoresRetryUnlessFailedAndShutsDownOnClear() = runTest {
-        val opening = CompletableDeferred<Unit>()
-        engineOpener.onOpen = {
-            opening.await()
-            api
-        }
-        val store = ViewModelStore()
+    /** The view model of an activity that keeps its view models in [store]. */
+    private fun viewModelIn(store: ViewModelStore): AppViewModel {
         val factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T =
                     AppViewModel(engineOpener) as T
             }
-        val viewModel = ViewModelProvider.create(store, factory)[AppViewModel::class]
+        return ViewModelProvider.create(store, factory)[AppViewModel::class]
+    }
+
+    @Test
+    fun opensTheEngineOnStartIgnoresRetryUnlessFailedAndOpensAgainForANewActivity() = runTest {
+        val opening = CompletableDeferred<Unit>()
+        engineOpener.onOpen = {
+            opening.await()
+            api
+        }
+        val store = ViewModelStore()
+        val viewModel = viewModelIn(store)
         runCurrent()
 
         assertEquals(AppState.Opening, viewModel.state)
@@ -72,7 +77,12 @@ class AppViewModelTest {
         assertEquals(1, engineOpener.openCalls)
 
         store.clear()
-        assertEquals(1, engineOpener.shutdownCalls)
+        assertEquals(1, engineOpener.openCalls)
+
+        val recreated = viewModelIn(ViewModelStore())
+        advanceUntilIdle()
+        assertEquals(AppState.Ready(api), recreated.state)
+        assertEquals(2, engineOpener.openCalls)
     }
 
     @Test
@@ -116,19 +126,12 @@ class AppViewModelTest {
     fun anEngineStartCancelledWithTheViewModelStaysOpening() = runTest {
         engineOpener.onOpen = { awaitCancellation() }
         val store = ViewModelStore()
-        val factory =
-            object : ViewModelProvider.Factory {
-                @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                    AppViewModel(engineOpener) as T
-            }
-        val viewModel = ViewModelProvider.create(store, factory)[AppViewModel::class]
+        val viewModel = viewModelIn(store)
         runCurrent()
 
         store.clear()
         advanceUntilIdle()
 
         assertEquals(AppState.Opening, viewModel.state)
-        assertEquals(1, engineOpener.shutdownCalls)
     }
 }

@@ -122,11 +122,9 @@ impl LoadedTree {
         &mut self,
         index: usize,
         label: Option<String>,
-        updated_at: DateTime<Utc>,
     ) -> Arc<StoredMessage> {
         let message = Arc::make_mut(&mut self.messages[index]);
         message.label = label;
-        self.meta.updated_at = updated_at;
         Arc::clone(&self.messages[index])
     }
 
@@ -135,9 +133,8 @@ impl LoadedTree {
         self.meta.updated_at = updated_at;
     }
 
-    pub(crate) fn apply_rename(&mut self, title: String, updated_at: DateTime<Utc>) {
+    pub(crate) fn apply_rename(&mut self, title: String) {
         self.meta.title = title;
-        self.meta.updated_at = updated_at;
     }
 
     pub(crate) fn apply_directories(
@@ -375,10 +372,8 @@ mod tests {
         ));
         assert!(!tree.owes_reply(), "a missing leaf owes nothing");
 
-        let renamed_at = DateTime::from_timestamp_nanos(1);
-        tree.apply_rename("Renamed".to_owned(), renamed_at);
+        tree.apply_rename("Renamed".to_owned());
         assert_eq!(tree.meta.title, "Renamed");
-        assert_eq!(tree.meta.updated_at, renamed_at);
 
         let prompt = push(&mut tree, None, user("hi"));
         assert!(matches!(
@@ -421,7 +416,7 @@ mod tests {
             Some(Some(reply))
         );
 
-        tree.apply_leaf(Some(prompt), renamed_at);
+        tree.apply_leaf(Some(prompt), DateTime::UNIX_EPOCH);
         assert!(!tree.owes_reply(), "an answered input owes nothing");
 
         let tool_under_user = push(&mut tree, Some(prompt), tool_result("c1", "bash"));

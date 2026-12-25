@@ -90,7 +90,7 @@ async fn a_step_over_the_window_after_tool_results_fails_without_sending_it()
             input_tokens: 200_000,
         },
         true,
-        128_000,
+        Some(128_000),
     )
     .await?;
 
@@ -146,7 +146,34 @@ async fn a_step_within_the_window_is_sent() -> Result<(), Box<dyn Error>> {
             input_tokens: 1_000,
         },
         true,
-        128_000,
+        Some(128_000),
+    )
+    .await?;
+
+    let events = env.run(env.request()).await?;
+
+    assert_eq!(calls.load(Ordering::SeqCst), 2, "both steps are sent");
+    assert!(
+        matches!(
+            events.last().map(|event| &event.kind),
+            Some(SessionEventKind::TurnDone)
+        ),
+        "{events:?}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_model_without_a_known_window_takes_a_request_of_any_size() -> Result<(), Box<dyn Error>>
+{
+    let calls = Arc::new(AtomicUsize::new(0));
+    let env = setup_with_window(
+        ToolThenOverWindow {
+            calls: Arc::clone(&calls),
+            input_tokens: 200_000_000,
+        },
+        true,
+        None,
     )
     .await?;
 
@@ -167,7 +194,7 @@ async fn a_step_within_the_window_is_sent() -> Result<(), Box<dyn Error>> {
 async fn a_first_request_over_the_window_fails_before_any_model_call() -> Result<(), Box<dyn Error>>
 {
     let calls = Arc::new(AtomicUsize::new(0));
-    let env = setup_with_window(TextOnly(Arc::clone(&calls)), false, 1).await?;
+    let env = setup_with_window(TextOnly(Arc::clone(&calls)), false, Some(1)).await?;
 
     let events = env.run(env.request()).await?;
 

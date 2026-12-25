@@ -3,11 +3,12 @@ use lemma_core::{
     ParamDomain, ParamKey, ParamSpec, RegistryModel, TemplateDomain,
 };
 
-use crate::provider::provider_model::{DEFAULT_CONTEXT_WINDOW, ProviderModel};
+use crate::provider::provider_model::ProviderModel;
 
 /// Smallest thinking budget the Anthropic Messages API accepts.
 const MIN_THINKING_BUDGET_TOKENS: i64 = 1_024;
-/// Default output limit of a model whose published limit would leave no room for the prompt.
+/// Default output limit of a model whose published limit would leave no room for the prompt, or
+/// whose context window is unknown.
 const DEFAULT_OUTPUT_TOKENS: i64 = 32_768;
 
 /// Builds a model from the metadata models.dev publishes for it and the defaults of
@@ -23,8 +24,7 @@ pub(crate) fn build(
     published: &RegistryModel,
     vendor_models: &[ProviderModel],
 ) -> ProviderModel {
-    let context_window = published.context_window.unwrap_or(DEFAULT_CONTEXT_WINDOW);
-    let defaults = ProviderModel::new(id, api_format, context_window);
+    let defaults = ProviderModel::new(id, api_format, published.context_window);
     let params = PARAM_CATALOG
         .iter()
         .filter(|entry| entry.api_format == api_format)
@@ -88,8 +88,10 @@ fn published_domain(entry: &ParamCatalogEntry, published: &RegistryModel) -> Opt
     match entry.key {
         ParamKey::MaxTokens if is_anthropic => {
             let limit = published.max_output_tokens.map(i64::from)?;
-            let context = i64::from(published.context_window.unwrap_or(DEFAULT_CONTEXT_WINDOW));
-            let default_value = if limit < context {
+            let leaves_room = published
+                .context_window
+                .is_some_and(|context| limit < i64::from(context));
+            let default_value = if leaves_room {
                 limit
             } else {
                 limit.min(DEFAULT_OUTPUT_TOKENS)

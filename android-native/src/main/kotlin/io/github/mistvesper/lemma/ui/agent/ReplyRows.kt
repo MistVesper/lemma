@@ -58,8 +58,9 @@ internal fun ReplyText(
 }
 
 /**
- * How [row]'s turn ended: a stop notice, the failure line of a failed turn, or the actions on the
- * reply's text with its [source], the tokens of the turn, and [onRegenerate].
+ * How [row]'s turn ended: the failure line of a failed turn, or the actions on the reply's text and
+ * [onRegenerate], below a stop notice for a stopped turn and beside the [source] of the reply and
+ * the tokens of the turn for a done one.
  */
 @Composable
 internal fun ReplyOutcome(
@@ -70,12 +71,19 @@ internal fun ReplyOutcome(
 ) {
     when (val state = row.state) {
         TurnState.Aborted ->
-            Text(
-                text = stringResource(R.string.agent_aborted_notice),
-                style = LemmaTheme.typography.small,
-                color = LemmaTheme.colors.subtleForeground,
-                modifier = modifier,
-            )
+            Column(modifier = modifier) {
+                Text(
+                    text = stringResource(R.string.agent_aborted_notice),
+                    style = LemmaTheme.typography.small,
+                    color = LemmaTheme.colors.subtleForeground,
+                )
+                MessageActions(
+                    content = row.reply?.text.orEmpty(),
+                    source = null,
+                    usage = null,
+                    onRegenerate = onRegenerate,
+                )
+            }
         is TurnState.Failed -> FailureNoticeText(failureNotice(state.v1), modifier)
         TurnState.Done ->
             Column(modifier = modifier) {

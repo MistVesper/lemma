@@ -1,5 +1,5 @@
 use lemma_core::wire::{ToolCallBlock, ToolResult};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::code_language::code_language;
 use crate::step_detail::{CodeDetail, StepDetail};
@@ -53,6 +53,14 @@ pub(crate) fn read_tool_output(
     }
 }
 
+/// Whether the command behind `details` exited with a non-zero code or was stopped. The engine
+/// reports both as an answered call, because the command itself ran.
+pub(crate) fn bash_failed(details: Option<&str>) -> bool {
+    details.and_then(parse_object).is_some_and(|run| {
+        failed_exit_code(&run).is_some() || non_empty_text(&run, "stopped").is_some()
+    })
+}
+
 fn read_file(call: &ToolCallBlock, details: &str, output: String) -> ToolOutput {
     let path = parse_object(details)
         .and_then(|details| non_empty_text(&details, "path").map(str::to_owned))
@@ -76,23 +84,24 @@ fn bash(details: &str, output: String) -> ToolOutput {
         return ToolOutput::plain(output);
     };
     let stopped = non_empty_text(&run, "stopped").map(|reason| format!("[{reason}]"));
+    let failed_exit = failed_exit_code(&run).map(|code| format!("exit {code}"));
     let printed: Vec<&str> = [
         text(&run, "stdout"),
         text(&run, "stderr"),
         stopped.as_deref(),
+        failed_exit.as_deref(),
     ]
     .into_iter()
     .flatten()
     .filter(|part| !part.is_empty())
     .collect();
-    if !printed.is_empty() {
-        return ToolOutput::plain(printed.join("\n"));
-    }
-    let failed_code = run
-        .get("exit_code")
+    ToolOutput::plain(printed.join("\n"))
+}
+
+fn failed_exit_code(run: &Map<String, Value>) -> Option<i64> {
+    run.get("exit_code")
         .and_then(Value::as_i64)
-        .filter(|&code| code != 0);
-    ToolOutput::plain(failed_code.map_or_else(String::new, |code| format!("exit {code}")))
+        .filter(|&code| code != 0)
 }
 
 #[cfg(test)]
@@ -163,15 +172,41 @@ mod tests {
     }
 
     #[test]
-    fn bash_joins_its_streams_or_names_a_failed_exit() {
+    fn bash_joins_its_streams_and_names_a_failed_exit() {
         let stopped = r#"{"stdout":"out","stderr":"err","stopped":"timeout"}"#;
+        let killed = r#"{"stdout":"out","stopped":"timeout","exit_code":137}"#;
         for (output, details, expected) in [
             ("out", Some(stopped), "out\nerr\n[timeout]"),
+            ("out", Some(killed), "out\n[timeout]\nexit 137"),
             ("", Some(r#"{"stdout":"","exit_code":2}"#), "exit 2"),
+            (
+                "",
+                Some(r#"{"stdout":"out","stderr":"err","exit_code":-1}"#),
+                "out\nerr\nexit -1",
+            ),
+            ("", Some(r#"{"stdout":"out","exit_code":0}"#), "out"),
             ("", Some(r#"{"exit_code":0}"#), ""),
             (r#"{"name":"lemma"}"#, None, r#"{"name":"lemma"}"#),
         ] {
             assert_eq!(read("bash", "{}", output, details), plain(expected));
+        }
+    }
+
+    #[test]
+    fn bash_fails_on_a_non_zero_exit_or_a_stop() {
+        for (details, expected) in [
+            (Some(r#"{"exit_code":1}"#), true),
+            (Some(r#"{"exit_code":-1}"#), true),
+            (Some(r#"{"exit_code":null,"stopped":"aborted"}"#), true),
+            (Some(r#"{"exit_code":0,"stopped":"timeout"}"#), true),
+            (Some(r#"{"exit_code":0,"stopped":""}"#), false),
+            (Some(r#"{"exit_code":0}"#), false),
+            (Some(r#"{"exit_code":"1"}"#), false),
+            (Some("{}"), false),
+            (Some("exit_code: 1"), false),
+            (None, false),
+        ] {
+            assert_eq!(bash_failed(details), expected, "{details:?}");
         }
     }
 

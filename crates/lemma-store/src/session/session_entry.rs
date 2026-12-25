@@ -24,7 +24,7 @@ pub enum SessionEntry {
         /// Creation timestamp.
         created_at: DateTime<Utc>,
     },
-    /// Session rename record.
+    /// Session rename record. Like a label, it leaves the `updated_at` of the session alone.
     SessionInfo {
         /// Updated session title.
         title: String,
@@ -90,7 +90,8 @@ pub enum SessionEntry {
 /// Complete session state reconstructed by replaying a `.jsonl` log.
 #[derive(Debug)]
 pub(crate) struct ParsedSessionLog {
-    /// Metadata of the header, latest rename, bound directories, active leaf, and latest mutation.
+    /// Metadata of the header, latest rename, bound directories, and active leaf, updated at the
+    /// latest message, leaf, or directories record.
     pub(crate) session: Session,
     /// All settled messages in append order with labels projected.
     pub(crate) messages: Vec<Message>,
@@ -152,12 +153,8 @@ pub(crate) fn parse_session_log(raw: &[u8]) -> Result<ParsedSessionLog, SessionE
                 ));
             }
             SessionEntry::SessionInfo {
-                title: next_title,
-                updated_at: at,
-            } => {
-                title = next_title;
-                updated_at = at;
-            }
+                title: next_title, ..
+            } => title = next_title,
             SessionEntry::Directories {
                 directories: next_directories,
                 updated_at: at,
@@ -206,16 +203,13 @@ pub(crate) fn parse_session_log(raw: &[u8]) -> Result<ParsedSessionLog, SessionE
                 });
             }
             SessionEntry::Label {
-                target_id,
-                label,
-                created_at: at,
+                target_id, label, ..
             } => {
                 let Some(&idx) = index_by_id.get(&target_id) else {
                     return Err(SessionError::Store(format!(
                         "label for unknown message {target_id}"
                     )));
                 };
-                updated_at = at;
                 messages[idx].label = label;
             }
             SessionEntry::Leaf {

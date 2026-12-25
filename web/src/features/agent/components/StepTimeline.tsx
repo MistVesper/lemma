@@ -81,6 +81,9 @@ export function StepTimeline({
     const { t } = useTranslation();
     const listId = useId();
     const [open, setOpen] = useState(false);
+    const hasUnhealedFailure = steps.some(
+        (step) => step.isError && !step.selfHealed,
+    );
 
     return (
         <div
@@ -109,6 +112,11 @@ export function StepTimeline({
                 <span className="min-w-0 flex-1 truncate font-medium">
                     {stepsSummary(summary, t)}
                 </span>
+                {hasUnhealedFailure && !open && (
+                    <span className="shrink-0 text-caption text-warning">
+                        {t("agent.toolCall.failed")}
+                    </span>
+                )}
                 <span className="shrink-0 text-caption text-subtle-foreground tabular-nums">
                     {t("agent.stepCount", { count: steps.length })}
                 </span>

@@ -39,7 +39,7 @@ function ProviderGroup({
     const { t } = useTranslation();
     return (
         <div className={cn("flex flex-col gap-0.5", spaced && "mt-3.5")}>
-            <div className="px-2 pb-1 text-caption font-medium text-subtle-foreground">
+            <div className="px-2 pb-1 text-caption font-medium text-text-tertiary">
                 {label}
             </div>
             {providers.map((provider) => {
@@ -63,15 +63,13 @@ function ProviderGroup({
                                 aria-hidden="true"
                                 className={cn(
                                     "size-1.5 shrink-0 rounded-full",
-                                    provider.enabled
-                                        ? "bg-foreground"
-                                        : "bg-input",
+                                    provider.enabled ? "bg-text" : "bg-outline",
                                 )}
                             />
                             <span className="min-w-0 flex-1 truncate">
                                 {displayName}
                             </span>
-                            <span className="shrink-0 text-caption text-subtle-foreground tabular-nums">
+                            <span className="shrink-0 text-caption text-text-tertiary tabular-nums">
                                 {provider.models.length}
                             </span>
                         </TooltipTrigger>

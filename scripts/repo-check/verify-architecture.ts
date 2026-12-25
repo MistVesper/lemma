@@ -4,7 +4,9 @@ import path from "node:path";
 import { ROOT_DIR, git, readText } from "../shared/repository.ts";
 import {
     ARCHITECTURE_PATH_RULES,
+    CRATE_DAG,
     checkCrateArchitecture,
+    checkCrateDag,
     checkAndroidBoundaries,
     checkNpmDependencyRanges,
     checkPathRuleCoverage,
@@ -35,6 +37,7 @@ const workspaceCargo = readText("Cargo.toml") ?? "";
 const crateManifests = loadEntries(
     (file) => file.startsWith("crates/") && file.endsWith("/Cargo.toml"),
 );
+checkCrateDag(CRATE_DAG, crateManifests, problems);
 checkCrateArchitecture(workspaceCargo, crateManifests, problems);
 
 const npmManifests = loadEntries(

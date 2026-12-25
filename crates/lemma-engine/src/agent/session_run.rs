@@ -1,20 +1,18 @@
 use std::sync::Arc;
 
 use chrono::Utc;
-use lemma_core::{Adapter, Failure, FailureReason, ToolCall};
-use lemma_exec::tool::{CancelToken, ExecEnv};
-use lemma_store::session::{Message as StoredMessage, SessionError};
+use lemma_core::{Failure, FailureReason, ToolCall};
+use lemma_session::{Message as StoredMessage, SessionError};
+use lemma_workspace::{CancelToken, ExecEnv};
 use uuid::Uuid;
 
-use crate::agent::context_limit;
-use crate::agent::history;
 use crate::agent::session_event::SessionEventKind;
 use crate::agent::session_handle::SessionHandle;
-use crate::agent::stream;
 use crate::agent::tool_runtime::ToolRuntime;
 use crate::agent::transition::{self, Input};
 use crate::agent::turn::Turn;
 use crate::agent::work::Work;
+use crate::agent::{context_limit, history, stream};
 
 /// Never changes within a session, so that the provider's prompt cache holds; what can change
 /// is recorded with the user messages.
@@ -28,14 +26,14 @@ const SYSTEM_PROMPT: &str = "Your tools work in the directories of the session. 
 /// Performs the work of one session run outside the session lock and reports each result
 /// back. Every turn of the run shares its tools.
 #[derive(Debug)]
-pub(crate) struct SessionRun<E, A> {
-    pub(crate) handle: Arc<SessionHandle<A>>,
+pub(crate) struct SessionRun<E> {
+    pub(crate) handle: Arc<SessionHandle>,
     pub(crate) tools: ToolRuntime<E>,
     pub(crate) cancel: CancelToken,
     pub(crate) shutdown: CancelToken,
 }
 
-impl<E: ExecEnv, A: Adapter + 'static> SessionRun<E, A> {
+impl<E: ExecEnv> SessionRun<E> {
     /// Works until the run ends. Engine shutdown cancels the work in flight at once.
     pub(crate) async fn run(self) {
         let work = self.work();
@@ -65,7 +63,7 @@ impl<E: ExecEnv, A: Adapter + 'static> SessionRun<E, A> {
         Ok(())
     }
 
-    async fn perform(&self, work: Work<A>) -> Result<Input, Failure> {
+    async fn perform(&self, work: Work) -> Result<Input, Failure> {
         if self.cancel.is_cancelled() {
             return Ok(Input::Stopped);
         }
@@ -82,7 +80,7 @@ impl<E: ExecEnv, A: Adapter + 'static> SessionRun<E, A> {
 
     async fn run_step(
         &self,
-        turn: &Turn<A>,
+        turn: &Turn,
         parent_id: Uuid,
         step: u32,
         context: &[Arc<StoredMessage>],
@@ -166,11 +164,6 @@ fn internal(err: &SessionError) -> Failure {
         | SessionError::NotFound
         | SessionError::MessageNotFound
         | SessionError::InvalidBranchPoint
-        | SessionError::DirectoryNotFound(_)
-        | SessionError::DataDirForbidden(_)
-        | SessionError::InvalidWorkspaceName(_)
-        | SessionError::WorkspaceNotFound
-        | SessionError::WorkspaceInUse
         | SessionError::Store(_) => format!("store error: {err}"),
     };
     Failure::new(FailureReason::Internal, detail)

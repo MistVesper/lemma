@@ -65,7 +65,7 @@ export function ContextWindowField({
                         {TICK_LABELS.map((label) => (
                             <span
                                 key={label}
-                                className="flex w-0 justify-center text-caption whitespace-nowrap text-subtle-foreground tabular-nums"
+                                className="flex w-0 justify-center text-caption whitespace-nowrap text-text-tertiary tabular-nums"
                             >
                                 {label}
                             </span>

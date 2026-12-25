@@ -2,7 +2,7 @@ use std::cmp::Reverse;
 use std::collections::HashMap;
 
 use futures::{Stream, stream};
-use lemma_exec::tool::CancelToken;
+use lemma_workspace::CancelToken;
 use tokio::sync::watch;
 use uuid::Uuid;
 

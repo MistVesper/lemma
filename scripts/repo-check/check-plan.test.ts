@@ -1,21 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { CRATE_DAG, crateDependents } from "./architecture-rules.ts";
 import { selectChecks } from "./check-plan.ts";
 
-const DEPENDENTS: Readonly<Record<string, readonly string[]>> = {
-    "lemma-core": [
-        "lemma-engine",
-        "lemma-exec",
-        "lemma-store",
-        "lemma-surface",
-        "lemma-uniffi",
-    ],
-    "lemma-engine": ["lemma-daemon", "lemma-napi", "lemma-uniffi"],
-    "lemma-exec": ["lemma-engine"],
-    "lemma-store": ["lemma-engine"],
-    "lemma-surface": ["lemma-uniffi"],
-};
+const HOSTS = ["lemma-daemon", "lemma-napi", "lemma-uniffi"];
+const DEPENDENTS: Readonly<Record<string, readonly string[]>> = crateDependents(
+    Object.entries(CRATE_DAG).map(([name, deps]) => ({
+        path: `crates/${name}/Cargo.toml`,
+        text: `[package]\nname = "${name}"\n[dependencies]\n${deps.map((dep) => `${dep}.workspace = true\n`).join("")}`,
+    })),
+);
+
+function packages(...names: string[]): string {
+    return names.map((name) => `-p ${name}`).join(" ");
+}
 
 void test("selectChecks cascades web/src/ui changes into web, desktop, source, and deadcode checks", () => {
     const plan = selectChecks(
@@ -30,26 +29,26 @@ void test("selectChecks cascades web/src/ui changes into web, desktop, source, a
     assert.deepEqual(plan.consentRequired, []);
 });
 
-void test("selectChecks includes direct crate dependents in combined cargo commands", () => {
-    const storePlan = selectChecks(
-        ["crates/lemma-store/src/session.rs"],
+void test("selectChecks includes transitive crate dependents in combined cargo commands", () => {
+    const sessionPlan = selectChecks(
+        ["crates/lemma-session/src/session.rs"],
         DEPENDENTS,
     );
-    assert.ok(storePlan.commands.includes("just rust-fmt-check"));
-    assert.ok(
-        storePlan.commands.includes(
-            "cargo clippy -p lemma-engine -p lemma-store --all-targets -- -D warnings",
-        ),
+    const selected = packages(
+        "lemma-daemon",
+        "lemma-engine",
+        "lemma-napi",
+        "lemma-session",
+        "lemma-uniffi",
     );
-    assert.ok(
-        storePlan.commands.includes(
-            "cargo nextest run -p lemma-engine -p lemma-store",
-        ),
-    );
-    assert.ok(!storePlan.commands.includes("just rust-lint-check"));
-    assert.ok(!storePlan.commands.includes("just rust-test"));
-    assert.ok(!storePlan.commands.includes("just dup-check"));
-    assert.deepEqual(storePlan.consentRequired, []);
+    assert.deepEqual(sessionPlan.commands, [
+        "just rust-fmt-check",
+        `cargo clippy ${selected} --all-targets -- -D warnings`,
+        `cargo nextest run ${selected}`,
+        "just glossary-check",
+        "just source-check",
+    ]);
+    assert.deepEqual(sessionPlan.consentRequired, []);
 
     const hostPlan = selectChecks(
         ["crates/lemma-daemon/src/main.rs"],
@@ -77,6 +76,30 @@ void test("selectChecks expands lemma-engine edits to direct host dependents", (
         ),
     );
     assert.deepEqual(plan.consentRequired, []);
+});
+
+void test("selectChecks tests the engine and hosts but no client when a backend crate changes", () => {
+    for (const crate of [
+        "lemma-fs",
+        "lemma-http",
+        "lemma-ai",
+        "lemma-provider",
+        "lemma-session",
+        "lemma-workspace",
+        "lemma-tool",
+        "lemma-engine",
+    ]) {
+        const plan = selectChecks([`crates/${crate}/src/lib.rs`], DEPENDENTS);
+        const tests = `${plan.commands.find((command) => command.startsWith("cargo nextest run ")) ?? ""} `;
+        for (const tested of [crate, "lemma-engine", ...HOSTS]) {
+            assert.ok(tests.includes(`-p ${tested} `), `${crate}: ${tested}`);
+        }
+        const clients = plan.commands.filter((command) =>
+            /^just (?:web|desktop|android)-/u.test(command),
+        );
+        assert.deepEqual(clients, [], crate);
+        assert.deepEqual(plan.consentRequired, [], crate);
+    }
 });
 
 void test("selectChecks runs every client's checks when lemma-core sources change", () => {
@@ -204,12 +227,12 @@ void test("selectChecks runs lemma-core checks when copy its tests read changes"
     }
 
     const mixedPlan = selectChecks(
-        ["i18n/messages/failure.yaml", "crates/lemma-store/src/session.rs"],
+        ["i18n/messages/failure.yaml", "crates/lemma-session/src/session.rs"],
         DEPENDENTS,
     );
     assert.ok(
         mixedPlan.commands.includes(
-            "cargo nextest run -p lemma-core -p lemma-engine -p lemma-store",
+            `cargo nextest run ${packages("lemma-core", "lemma-daemon", "lemma-engine", "lemma-napi", "lemma-session", "lemma-uniffi")}`,
         ),
     );
 

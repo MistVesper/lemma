@@ -1,12 +1,13 @@
+use lemma_core::Failure;
 use lemma_core::wire::{self, SendInputReply};
-use lemma_core::{Connector, Failure};
+use lemma_session::BranchTarget;
 
-use crate::agent::{BranchTarget, InputDelivery, InputDisposition, SendInputRequest};
+use crate::agent::{InputDelivery, InputDisposition, SendInputRequest};
 use crate::request::request_failure::{from_agent, parse_id};
 
 use super::RequestHandler;
 
-impl<C: Connector> RequestHandler<C> {
+impl RequestHandler {
     pub(super) async fn send_input(
         &self,
         request: wire::SendInputRequest,

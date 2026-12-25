@@ -1,27 +1,27 @@
 use std::sync::Arc;
 
 use lemma_core::wire::{Reply, Request, SetDraftRequest};
-use lemma_core::{Connector, Failure, FailureReason};
-use lemma_store::environment::EnvironmentService;
-use lemma_store::provider::ProviderService;
+use lemma_core::{Failure, FailureReason};
+use lemma_provider::ProviderService;
+use lemma_workspace::EnvironmentService;
 
 use crate::agent::{Agent, ConnectionId};
 use crate::request::request_failure::{parse_id, rejected};
 
 /// Answers the wire requests of one connection with the engine's services, whichever host they
 /// arrive through.
-pub(crate) struct RequestHandler<C: Connector> {
-    pub(super) providers: Arc<ProviderService<C>>,
+pub(crate) struct RequestHandler {
+    pub(super) providers: Arc<ProviderService>,
     pub(super) environment: Arc<EnvironmentService>,
-    pub(super) agent: Arc<Agent<C>>,
+    pub(super) agent: Arc<Agent>,
     pub(super) caller: ConnectionId,
 }
 
-impl<C: Connector> RequestHandler<C> {
+impl RequestHandler {
     pub(crate) fn new(
-        providers: Arc<ProviderService<C>>,
+        providers: Arc<ProviderService>,
         environment: Arc<EnvironmentService>,
-        agent: Arc<Agent<C>>,
+        agent: Arc<Agent>,
         caller: ConnectionId,
     ) -> Self {
         Self {

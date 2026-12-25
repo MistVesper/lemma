@@ -144,7 +144,7 @@ export function AnchoredPicker({
                     <Popover.Popup
                         initialFocus={searchInputRef}
                         onKeyDown={handleKeyDown}
-                        className="w-85 origin-(--transform-origin) overflow-hidden rounded-lg border border-border bg-surface text-foreground shadow-overlay duration-fast ease-enter outline-none data-[side=bottom]:slide-in-from-top-1 data-[side=top]:slide-in-from-bottom-1 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:duration-fast data-closed:ease-exit data-closed:fade-out-0 data-closed:zoom-out-95"
+                        className="w-85 origin-(--transform-origin) overflow-hidden rounded-lg border border-outline bg-surface-high text-text shadow-overlay duration-fast ease-enter outline-none data-[side=bottom]:slide-in-from-top-1 data-[side=top]:slide-in-from-bottom-1 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:duration-fast data-closed:ease-exit data-closed:fade-out-0 data-closed:zoom-out-95"
                     >
                         {header !== undefined && (
                             <div className="border-b border-border p-1">
@@ -173,7 +173,7 @@ export function AnchoredPicker({
                             {groupedEntries.length === 0 ? (
                                 <div
                                     role="presentation"
-                                    className="px-2 py-6 text-center text-small text-muted-foreground"
+                                    className="px-2 py-6 text-center text-small text-text-secondary"
                                 >
                                     {emptyText}
                                 </div>
@@ -202,7 +202,7 @@ export function AnchoredPicker({
                                         footerAction.onSelect();
                                         handleOpenChange(false);
                                     }}
-                                    className="flex w-full cursor-pointer items-center rounded-md px-2 py-1.5 text-left text-small text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/60"
+                                    className="flex w-full cursor-pointer items-center rounded-md px-2 py-1.5 text-left text-small text-text-secondary transition-colors outline-none hover:bg-hover hover:text-text focus-visible:ring-2 focus-visible:ring-brand/60"
                                 >
                                     {footerAction.label}
                                 </button>

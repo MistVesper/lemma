@@ -1263,11 +1263,25 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
+name = "lemma-ai"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "futures",
+ "lemma-core",
+ "lemma-http",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "lemma-core"
 version = "0.1.0"
 dependencies = [
  "chrono",
- "futures",
  "serde",
  "serde-saphyr",
  "serde_json",
@@ -1298,12 +1312,18 @@ name = "lemma-engine"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "bytes",
  "chrono",
  "dunce",
  "futures",
+ "lemma-ai",
  "lemma-core",
- "lemma-exec",
- "lemma-store",
+ "lemma-fs",
+ "lemma-http",
+ "lemma-provider",
+ "lemma-session",
+ "lemma-tool",
+ "lemma-workspace",
  "rand 0.10.5",
  "serde_json",
  "thiserror",
@@ -1316,25 +1336,31 @@ dependencies = [
 ]
 
 [[package]]
-name = "lemma-exec"
+name = "lemma-fs"
 version = "0.1.0"
 dependencies = [
- "axum",
- "bytes",
- "dunce",
  "futures",
- "lemma-core",
- "libc",
- "memchr",
- "reqwest",
- "scraper",
  "serde",
  "serde_json",
  "thiserror",
  "tokio",
- "tokio-util",
  "uuid",
- "windows-sys 0.101.0",
+]
+
+[[package]]
+name = "lemma-http"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "bytes",
+ "futures",
+ "lemma-core",
+ "memchr",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
 ]
 
 [[package]]
@@ -1350,13 +1376,31 @@ dependencies = [
 ]
 
 [[package]]
-name = "lemma-store"
+name = "lemma-provider"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "futures",
+ "lemma-ai",
+ "lemma-core",
+ "lemma-fs",
+ "lemma-http",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "lemma-session"
 version = "0.1.0"
 dependencies = [
  "chrono",
  "dunce",
- "futures",
  "lemma-core",
+ "lemma-fs",
  "serde",
  "serde_json",
  "thiserror",
@@ -1377,6 +1421,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "lemma-tool"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "futures",
+ "lemma-core",
+ "lemma-http",
+ "lemma-workspace",
+ "scraper",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "lemma-uniffi"
 version = "0.1.0"
 dependencies = [
@@ -1388,6 +1449,22 @@ dependencies = [
  "thiserror",
  "tracing",
  "uniffi",
+]
+
+[[package]]
+name = "lemma-workspace"
+version = "0.1.0"
+dependencies = [
+ "dunce",
+ "lemma-core",
+ "lemma-fs",
+ "libc",
+ "serde",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "uuid",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]

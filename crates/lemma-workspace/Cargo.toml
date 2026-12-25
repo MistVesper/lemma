@@ -1,0 +1,23 @@
+[package]
+name = "lemma-workspace"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+dunce.workspace = true
+lemma-core.workspace = true
+lemma-fs.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+uuid.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+
+[target.'cfg(not(windows))'.dependencies]
+libc.workspace = true
+
+[lints]
+workspace = true

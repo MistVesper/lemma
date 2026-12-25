@@ -1,12 +1,12 @@
-use lemma_core::Connector;
-use lemma_exec::adapter::{DeepSeekWebBackend, ExaWebBackend, NativeWebBackend, ReqwestTransport};
-use lemma_exec::tool::{
-    CancelToken, LocalExecEnv, ToolRegistry, WebFetchBackend, WebFetchTool, WebSearchBackend,
-    WebSearchTool,
-};
-use lemma_store::provider::{
+use lemma_http::HttpTransport;
+use lemma_provider::{
     ProviderService, WebBackend, WebProviderKind, WebSearchBackend as StoredSearch, WebSearchKind,
 };
+use lemma_tool::{
+    DeepSeekWebBackend, ExaWebBackend, NativeWebBackend, ToolRegistry, WebFetchBackend,
+    WebFetchTool, WebSearchBackend, WebSearchTool,
+};
+use lemma_workspace::{CancelToken, LocalExecEnv};
 
 #[derive(Debug)]
 pub(crate) struct PreparedWebBackends {
@@ -14,9 +14,7 @@ pub(crate) struct PreparedWebBackends {
     fetch: Vec<WebBackend>,
 }
 
-pub(crate) async fn load_web_backends<C: Connector>(
-    providers: &ProviderService<C>,
-) -> PreparedWebBackends {
+pub(crate) async fn load_web_backends(providers: &ProviderService) -> PreparedWebBackends {
     PreparedWebBackends {
         search: providers.web_search_backends().await,
         fetch: providers.web_fetch_backends().await,
@@ -26,7 +24,7 @@ pub(crate) async fn load_web_backends<C: Connector>(
 pub(crate) fn mount_web_tools(
     registry: &mut ToolRegistry<LocalExecEnv>,
     prepared: PreparedWebBackends,
-    transport: &ReqwestTransport,
+    transport: &HttpTransport,
     cancel: &CancelToken,
 ) {
     let search = prepared

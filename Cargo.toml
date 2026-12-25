@@ -1,21 +1,31 @@
 [workspace]
 members = [
+    "crates/lemma-ai",
     "crates/lemma-core",
     "crates/lemma-daemon",
     "crates/lemma-engine",
-    "crates/lemma-exec",
+    "crates/lemma-fs",
+    "crates/lemma-http",
     "crates/lemma-napi",
-    "crates/lemma-store",
+    "crates/lemma-provider",
+    "crates/lemma-session",
     "crates/lemma-surface",
+    "crates/lemma-tool",
     "crates/lemma-uniffi",
+    "crates/lemma-workspace",
 ]
 default-members = [
+    "crates/lemma-ai",
     "crates/lemma-core",
     "crates/lemma-daemon",
     "crates/lemma-engine",
-    "crates/lemma-exec",
-    "crates/lemma-store",
+    "crates/lemma-fs",
+    "crates/lemma-http",
+    "crates/lemma-provider",
+    "crates/lemma-session",
     "crates/lemma-surface",
+    "crates/lemma-tool",
+    "crates/lemma-workspace",
 ]
 resolver = "2"
 
@@ -31,11 +41,16 @@ dotenvy = "0.15.7"
 dunce = "1.0.5"
 futures = "0.3.34"
 jni = "0.22.4"
+lemma-ai = { path = "crates/lemma-ai" }
 lemma-core = { path = "crates/lemma-core" }
 lemma-engine = { path = "crates/lemma-engine" }
-lemma-exec = { path = "crates/lemma-exec" }
-lemma-store = { path = "crates/lemma-store" }
+lemma-fs = { path = "crates/lemma-fs" }
+lemma-http = { path = "crates/lemma-http" }
+lemma-provider = { path = "crates/lemma-provider" }
+lemma-session = { path = "crates/lemma-session" }
 lemma-surface = { path = "crates/lemma-surface" }
+lemma-tool = { path = "crates/lemma-tool" }
+lemma-workspace = { path = "crates/lemma-workspace" }
 libc = "0.2.189"
 memchr = "2.8.3"
 napi = { version = "3.15.0", features = ["async"] }

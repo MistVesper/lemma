@@ -1,17 +1,17 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-use lemma_exec::tool::CancelToken;
+use lemma_workspace::CancelToken;
 
 use crate::agent::send_input::{QueueDelivery, QueuedInput};
 use crate::agent::turn::Turn;
 
 /// What an active session run works on and what is queued behind it.
-#[derive(Debug)]
-pub(crate) struct Run<A> {
-    pub(crate) turn: Arc<Turn<A>>,
-    pub(crate) steer: VecDeque<Arc<Turn<A>>>,
-    pub(crate) follow_up: VecDeque<Arc<Turn<A>>>,
+#[derive(Debug, Clone)]
+pub(crate) struct Run {
+    pub(crate) turn: Arc<Turn>,
+    pub(crate) steer: VecDeque<Arc<Turn>>,
+    pub(crate) follow_up: VecDeque<Arc<Turn>>,
     /// Directories the tools of the run work in.
     pub(crate) directories: Arc<[String]>,
     /// Id of the shell that runs the commands of the run.
@@ -20,20 +20,7 @@ pub(crate) struct Run<A> {
     pub(crate) cancel: CancelToken,
 }
 
-impl<A> Clone for Run<A> {
-    fn clone(&self) -> Self {
-        Self {
-            turn: Arc::clone(&self.turn),
-            steer: self.steer.clone(),
-            follow_up: self.follow_up.clone(),
-            directories: Arc::clone(&self.directories),
-            shell: self.shell,
-            cancel: self.cancel.clone(),
-        }
-    }
-}
-
-impl<A> Run<A> {
+impl Run {
     /// Queued inputs in the order they run.
     pub(crate) fn queued(&self) -> Vec<QueuedInput> {
         let steer = self.steer.iter().map(|turn| (turn, QueueDelivery::Steer));

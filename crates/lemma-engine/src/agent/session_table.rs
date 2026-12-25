@@ -4,8 +4,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use futures::Stream;
-use lemma_exec::tool::CancelToken;
-use lemma_store::session::{Session, SessionService};
+use lemma_session::{Session, SessionService};
+use lemma_workspace::CancelToken;
 use tokio::sync::watch;
 use uuid::Uuid;
 
@@ -290,7 +290,7 @@ mod tests {
 
     use chrono::{DateTime, Utc};
     use futures::{FutureExt, StreamExt};
-    use lemma_store::session::SessionError;
+    use lemma_session::SessionError;
 
     use super::*;
 

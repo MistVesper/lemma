@@ -4,7 +4,7 @@ mod google_generative_ai;
 mod openai_chat_completions;
 mod openai_responses;
 
-use crate::endpoint::ApiFormat;
+use crate::api_format::ApiFormat;
 use crate::model_param::{ParamDomain, ParamSpec, ParamSurface};
 use crate::param_key::ParamKey;
 

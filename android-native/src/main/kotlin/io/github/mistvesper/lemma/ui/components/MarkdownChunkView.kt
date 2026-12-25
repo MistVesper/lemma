@@ -1,6 +1,7 @@
 package io.github.mistvesper.lemma.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
@@ -58,7 +59,7 @@ private val MARKDOWN_PARSER =
 fun MarkdownChunkView(
     chunk: MarkdownChunk,
     modifier: Modifier = Modifier,
-    color: Color = LemmaTheme.colors.foreground,
+    color: Color = LemmaTheme.colors.text,
     style: TextStyle = LemmaTheme.typography.reading,
     onOpenCode: ((blockIndex: Int, code: String, language: String?) -> Unit)? = null,
 ) {
@@ -84,7 +85,7 @@ private fun ProseChunkView(
     modifier: Modifier = Modifier,
 ) {
     val inlineCode = LemmaTheme.typography.small.copy(fontFamily = FontFamily.Monospace)
-    val quoteColors = markdownColors(LemmaTheme.colors.mutedForeground)
+    val quoteColors = markdownColors(LemmaTheme.colors.textSecondary)
     Markdown(
         state =
             remember(content) {
@@ -98,7 +99,7 @@ private fun ProseChunkView(
                 h3 = LemmaTheme.typography.title,
                 text = style,
                 paragraph = style,
-                quote = style.copy(color = LemmaTheme.colors.input),
+                quote = style.copy(color = LemmaTheme.colors.outline),
                 code = inlineCode,
                 inlineCode = inlineCode,
                 table = LemmaTheme.typography.small,
@@ -143,7 +144,7 @@ private fun ProseChunkView(
 private fun markdownColors(text: Color): MarkdownColors =
     markdownColor(
         text = text,
-        codeBackground = LemmaTheme.colors.muted,
+        codeBackground = LemmaTheme.colors.fill,
         dividerColor = LemmaTheme.colors.border,
         tableBackground = Color.Transparent,
     )
@@ -162,26 +163,27 @@ private fun FencedCode(
                 .fillMaxWidth()
                 .padding(vertical = 4.dp)
                 .clip(LemmaTheme.shapes.md)
-                .background(LemmaTheme.colors.muted)
+                .background(LemmaTheme.colors.surface)
+                .border(1.dp, LemmaTheme.colors.border, LemmaTheme.shapes.md)
     ) {
         Row(
             modifier =
                 Modifier.fillMaxWidth()
-                    .background(LemmaTheme.colors.sidebar)
+                    .background(LemmaTheme.colors.surfaceLow)
                     .padding(start = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = language?.trim().orEmpty(),
                 style = LemmaTheme.typography.caption.copy(fontFamily = FontFamily.Monospace),
-                color = LemmaTheme.colors.subtleForeground,
+                color = LemmaTheme.colors.textTertiary,
                 modifier = Modifier.weight(1f),
             )
             onOpenCode?.let { open ->
                 Text(
                     text = stringResource(R.string.common_open),
                     style = LemmaTheme.typography.caption.copy(fontWeight = FontWeight.Medium),
-                    color = LemmaTheme.colors.mutedForeground,
+                    color = LemmaTheme.colors.textSecondary,
                     modifier =
                         Modifier.minimumInteractiveComponentSize()
                             .clip(LemmaTheme.shapes.sm)

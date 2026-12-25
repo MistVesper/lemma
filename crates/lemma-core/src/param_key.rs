@@ -191,8 +191,9 @@ impl ParamKey {
         }
     }
 
-    /// Parses a canonical `snake_case` key string.
-    pub(crate) fn parse(raw: &str) -> Option<Self> {
+    /// Parses a canonical `snake_case` key string; `None` for an unknown key.
+    #[must_use]
+    pub fn parse(raw: &str) -> Option<Self> {
         match raw {
             "stream" => Some(Self::Stream),
             "store" => Some(Self::Store),
@@ -244,8 +245,9 @@ impl ParamKey {
 
 #[cfg(test)]
 mod tests {
-    use super::ParamKey;
     use crate::param_catalog_data::PARAM_CATALOG;
+
+    use super::ParamKey;
 
     #[test]
     fn every_catalog_key_parses_from_its_canonical_string() {

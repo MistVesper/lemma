@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::env;
 
 use chrono::{DateTime, FixedOffset};
-use lemma_store::session::ContextUpdate;
+use lemma_session::ContextUpdate;
 
 /// What the context sources read.
 struct ContextInputs<'run> {

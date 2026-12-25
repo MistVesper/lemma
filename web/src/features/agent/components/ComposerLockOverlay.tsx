@@ -28,7 +28,7 @@ export function ComposerLockOverlay({
             onClick={onTakeControl}
             className="absolute inset-0 flex cursor-pointer items-start justify-end p-2 outline-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-inset disabled:cursor-progress"
         >
-            <span className="flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-1 text-caption text-muted-foreground shadow-raised">
+            <span className="flex items-center gap-1.5 rounded-full border border-outline bg-surface-high px-2.5 py-1 text-caption text-text-secondary shadow-raised">
                 {takingControl ? (
                     <span
                         aria-hidden="true"
@@ -39,7 +39,7 @@ export function ComposerLockOverlay({
                 ) : (
                     <span
                         aria-hidden="true"
-                        className="size-1.5 rounded-full bg-subtle-foreground"
+                        className="size-1.5 rounded-full bg-text-tertiary"
                     />
                 )}
                 {takingControl

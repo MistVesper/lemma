@@ -61,15 +61,15 @@ fun LemmaBottomSheet(
                 bottomStart = CornerSize(0.dp),
                 bottomEnd = CornerSize(0.dp),
             ),
-        containerColor = LemmaTheme.colors.background,
-        contentColor = LemmaTheme.colors.foreground,
+        containerColor = LemmaTheme.colors.surfaceHigh,
+        contentColor = LemmaTheme.colors.text,
         tonalElevation = 0.dp,
         scrimColor = LemmaTheme.colors.scrim,
         dragHandle = {
             BottomSheetDefaults.DragHandle(
                 width = 36.dp,
                 height = 4.dp,
-                color = LemmaTheme.colors.input,
+                color = LemmaTheme.colors.outline,
             )
         },
     ) {
@@ -78,7 +78,7 @@ fun LemmaBottomSheet(
                 Text(
                     text = it,
                     style = LemmaTheme.typography.title,
-                    color = LemmaTheme.colors.foreground,
+                    color = LemmaTheme.colors.text,
                     modifier =
                         Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp).semantics {
                             heading()

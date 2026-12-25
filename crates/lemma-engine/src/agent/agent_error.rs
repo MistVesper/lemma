@@ -1,5 +1,6 @@
-use lemma_store::provider::ProviderError;
-use lemma_store::session::SessionError;
+use lemma_provider::ProviderError;
+use lemma_session::SessionError;
+use lemma_workspace::WorkspaceError;
 use thiserror::Error;
 
 /// Failure starting a turn or mutating a session through [`crate::agent::Agent`].
@@ -60,14 +61,22 @@ impl From<SessionError> for AgentError {
             SessionError::NotFound => Self::SessionNotFound,
             SessionError::MessageNotFound => Self::MessageNotFound,
             SessionError::InvalidBranchPoint => Self::InvalidBranchPoint,
-            SessionError::DirectoryNotFound(dir) => Self::DirectoryNotFound(dir),
-            SessionError::DataDirForbidden(dir) => Self::DataDirForbidden(dir),
             other @ (SessionError::TitleRequired
-            | SessionError::InvalidWorkspaceName(_)
-            | SessionError::WorkspaceNotFound
-            | SessionError::WorkspaceInUse
             | SessionError::Missing(_)
             | SessionError::Store(_)) => Self::Store(other.to_string()),
+        }
+    }
+}
+
+impl From<WorkspaceError> for AgentError {
+    fn from(err: WorkspaceError) -> Self {
+        match err {
+            WorkspaceError::DirectoryNotFound(dir) => Self::DirectoryNotFound(dir),
+            WorkspaceError::DataDirForbidden(dir) => Self::DataDirForbidden(dir),
+            other @ (WorkspaceError::InvalidName(_)
+            | WorkspaceError::NotFound
+            | WorkspaceError::InUse
+            | WorkspaceError::Store(_)) => Self::Store(other.to_string()),
         }
     }
 }

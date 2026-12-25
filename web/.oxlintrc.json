@@ -81,8 +81,8 @@
                         "message": "use font-normal, font-medium, or font-semibold weight only"
                     },
                     {
-                        "pattern": "(^|:)rounded(-(t|r|b|l|s|e|tl|tr|br|bl|ss|se|es|ee))?-(xs|xl|2xl|3xl|4xl|\\[(?!inherit\\]).*\\])$",
-                        "message": "use a corner radius: rounded-sm, rounded-md, rounded-lg, or rounded-full"
+                        "pattern": "(^|:)rounded(-(t|r|b|l|s|e|tl|tr|br|bl|ss|se|es|ee))?-(xs|2xl|3xl|4xl|\\[(?!inherit\\]).*\\])$",
+                        "message": "use a corner radius: rounded-sm, rounded-md, rounded-lg, rounded-xl, or rounded-full"
                     },
                     {
                         "pattern": "(^|:)shadow-(2xs|xs|sm|md|lg|xl|2xl)$",
@@ -91,6 +91,10 @@
                     {
                         "pattern": "(^|:)[a-z-]+-(black|white)(/|$)",
                         "message": "use a semantic color role"
+                    },
+                    {
+                        "pattern": "(^|:)!?[a-z-]+-(background|foreground|muted|muted-foreground|subtle-foreground|primary-foreground|sidebar|accent|input|thumb|destructive)(/.+)?!?$",
+                        "message": "use a color role from design/tokens.json, such as bg-canvas, bg-fill, hover:bg-hover, text-text-secondary, border-outline, or text-danger"
                     }
                 ]
             }

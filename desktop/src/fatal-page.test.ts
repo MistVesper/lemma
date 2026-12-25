@@ -21,7 +21,7 @@ it("encodes a themed fatal data URL with escaped texts and a restart link", () =
             logDirectory: String.raw`C:\Users\a & b\logs`,
             restartLabel: "重新启动",
         },
-        { background: "#111111", foreground: "#eeeeee" },
+        { canvas: "#111111", text: "#eeeeee" },
     );
 
     expect(url.startsWith(PREFIX)).toBe(true);

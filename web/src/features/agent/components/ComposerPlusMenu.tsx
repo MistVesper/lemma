@@ -84,7 +84,7 @@ export function ComposerPlusMenu({
                         </DropdownMenuRadioItem>
                     </DropdownMenuRadioGroup>
                     {!builtinWebSearch && (
-                        <p className="px-2 pb-1.5 text-caption text-subtle-foreground">
+                        <p className="px-2 pb-1.5 text-caption text-text-tertiary">
                             {t("session.webSearchBuiltinUnavailable")}
                         </p>
                     )}

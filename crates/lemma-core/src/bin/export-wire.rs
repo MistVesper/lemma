@@ -1,10 +1,9 @@
 //! Exports the wire contracts as TypeScript, replacing the directory given as the only argument.
 //! `npm run gen:wire` in `web/` runs it.
 
-use std::env;
 use std::error::Error;
-use std::fs;
 use std::path::PathBuf;
+use std::{env, fs};
 
 use lemma_core::wire::{ClientFrame, Request, ServerFrame, WatchRequest};
 use ts_rs::{Config, TS};

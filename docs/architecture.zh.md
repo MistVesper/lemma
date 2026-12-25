@@ -8,14 +8,19 @@
 
 | 层 | Crate | 职责 |
 | --- | --- | --- |
-| 契约 | `lemma-core` | 规范消息追踪类型、`Failure` 类型、代数模型参数目录及客户端共用的请求参数与网页搜索模式规则、适配器 trait，以及客户端与引擎交换的 `wire` 类型 |
-| 持久化 | `lemma-store` | 只增不改的 JSONL 会话树与内存会话列表、以原子替换方式写入的 JSON 文件（`providers.json`、`environment.json` 与 `drafts.json`）、命名工作区目录 `workspaces/` 与按会话生成的 `scratch/` 目录，以及含编译期多格式厂商预置的服务商与模型目录（新模型的元数据取自在内存中缓存一天的 `ModelRegistry`） |
+| 契约 | `lemma-core` | 规范消息追踪类型、`Failure` 类型、代数模型参数目录及客户端共用的请求参数与网页搜索模式规则，以及客户端与引擎交换的 `wire` 类型 |
 | 视图状态 | `lemma-surface` | 单个已打开会话的视图状态：以零 I/O 方式将用户操作、引擎应答与订阅帧归约为轮次列表、步骤详情、会话树、词元用量，以及由客户端执行的调用与订阅；由 `WatchSessions` 帧归约出的会话列表；另含模型选择与订阅重连延迟 |
-| 执行 | `lemma-exec` | 厂商线上格式适配器、HTTP 传输、models.dev 注册表下载、网页搜索与抓取后端、宿主机目录列举，以及可取消的文件、终端与网页搜索与抓取工具执行，并将执行环境注入 `shell` 子进程 |
+| 基础设施 | `lemma-fs` | 以原子替换方式写入的 JSON 文件与数据目录独占锁 |
+| 基础设施 | `lemma-http` | HTTP 传输及其超时、服务器发送事件（SSE）分帧、将传输错误归类为 `Failure`，以及凭据脱敏 |
+| 领域 | `lemma-ai` | 四种 API 格式的厂商线上格式适配器、将模型参数解析为请求字段，以及模型列举 |
+| 领域 | `lemma-provider` | 存于 `providers.json` 的服务商与模型目录、编译期多格式厂商预置、取自在内存中缓存一天的 `ModelRegistry` 的新模型元数据，以及连接检查 |
+| 领域 | `lemma-session` | 只增不改的 JSONL 会话树、内存会话列表与存于 `drafts.json` 的草稿 |
+| 领域 | `lemma-workspace` | 命名工作区目录 `workspaces/` 与按会话生成的 `scratch/` 目录、绑定目录的规范化、宿主机目录列举、终端检测、`environment.json`，以及受路径限制的文件访问与注入执行环境、可取消的 `shell` 子进程 |
+| 领域 | `lemma-tool` | 工具接口与注册表、在 `lemma-workspace` 中执行的文件与 `shell` 工具，以及网页搜索与抓取工具及其后端 |
 | 引擎 | `lemma-engine` | 智能体会话运行（`send_input`、`watch_session_frames`、`watch_sessions`、`abort_session`，每个会话由一个状态机驱动）、steer/follow-up 队列、记录已列出会话及其控制连接的 `SessionTable`、应答 `wire` 请求的 `Engine::call` 与 `Engine::watch`，以及供以 JSON 行通信的客户端使用的 `ClientConnection` |
 | 宿主 | `lemma-daemon`、`lemma-napi`、`lemma-uniffi` | 守护进程二进制、Electron Node-API addon 与 Android UniFFI 门面 |
 
-[`architecture-rules.ts`](../scripts/repo-check/architecture-rules.ts) 强制扁平 crate 布局，并在普通、开发、构建与目标平台依赖段中检查每个 crate 只依赖更低层、绝不依赖同层 crate（[crates/AGENTS.md](../crates/AGENTS.md)）。
+[`architecture-rules.ts`](../scripts/repo-check/architecture-rules.ts) 强制扁平 crate 布局、crate 之间的精确依赖（`CRATE_DAG`，一个同时约束开发依赖与构建依赖的无环图）、可使用 `reqwest`、`scraper`、`libc` 与 `windows-sys` 的 crate（`EXTERNAL_OWNERS`），以及需编译为 WebAssembly 的 crate 的依赖（`PURE_CRATES`）（[crates/AGENTS.md](../crates/AGENTS.md)）。
 
 三端共享的会话视图状态与会话列表归约放在 `crates/lemma-surface`，该 crate 不执行任何 I/O。输入框缓冲区、输入法合成（IME）、布局、导航、会话列表分组、本地化文案拼接与单端特有行为留在客户端（`web/`、`desktop/`、`android-native/`）。三端共享的领域状态、持久化、传输契约以及模型与工具执行逻辑放入 `crates/` 下的其他共享 crate。
 
@@ -37,7 +42,7 @@
 ## 传输层契约
 
 - **传输类型**：[`lemma_core::wire`](../crates/lemma-core/src/wire.rs) 以 Rust 类型定义引擎与客户端之间的契约：`Request` 由同名的 `Reply` 变体应答，`WatchRequest` 由 `WatchFrame` 流应答。`ts-rs` 将这些类型导出为网页端与桌面端使用的 TypeScript 类型（`scripts/wire/gen-wire.ts` 写入 Git 忽略的 `web/src/gen/wire/`），UniFFI 将其导出为 `:android-native` 使用的 Kotlin 类型。
-- **失败分类**：引擎拒绝的每个调用或订阅都返回一个 `Failure`：其 `FailureReason` 选择本地化文案（[i18n/README.zh.md](../i18n/README.zh.md#失败文案键)），其中 `InvalidFields` 列出请求的各项 `FieldViolation`；其 `detail` 存放原始英文诊断信息，原因已足够说明时为空。用户无法自行解决的错误以 `Internal` 为原因。`lemma-exec` 依据 HTTP 状态码与各格式的协议错误字段把每个服务商失败归类为 `Failure`，其 `detail` 中的 API 密钥与 URL 凭据经脱敏，且长度截断至 8 KiB；失败的轮次把同一个 `Failure` 存入其回复消息并以携带它的 `TurnError` 结束，连接检查与模型拉取则将它作为该次调用的失败返回。
+- **失败分类**：引擎拒绝的每个调用或订阅都返回一个 `Failure`：其 `FailureReason` 选择本地化文案（[i18n/README.zh.md](../i18n/README.zh.md#失败文案键)），其中 `InvalidFields` 列出请求的各项 `FieldViolation`；其 `detail` 存放原始英文诊断信息，原因已足够说明时为空。用户无法自行解决的错误以 `Internal` 为原因。`lemma-ai` 依据 HTTP 状态码与各格式的协议错误字段把每个服务商失败归类为 `Failure`，其 `detail` 中的 API 密钥与 URL 凭据经脱敏，且长度截断至 8 KiB；失败的轮次把同一个 `Failure` 存入其回复消息并以携带它的 `TurnError` 结束，连接检查与模型拉取则将它作为该次调用的失败返回。
 - **会话输入与事件流**：`SendInput` 同步校验请求并启动会话运行（返回前已将用户消息追加到会话日志），或排入 `steer` / `follow-up` 输入；在无标题会话上启动一轮时，初始标题取自该用户消息的首个非空白行，并在同一次追加中写入；`WatchSession` 按 `(epoch, after_seq)` 游标合并推送带序号的 `SessionEvent` 批次（传递终止性的 `TurnDone`、`TurnAborted` 或 `TurnError` 事件与该次运行的 `TurnOutcome`；游标过期或没有可重放的事件时置 `reset`，客户端据此重新加载会话）。
 - **会话列表流**：`WatchSessions` 由引擎的 `SessionTable` 推送会话列表。首帧置 `reset` 并包含全部会话；后续每帧包含自上一帧以来变更的会话与已删除会话的 id。每个会话行带有标题、当前叶子、绑定目录、运行中的轮、最近一次已结束的运行、控制权状态与草稿。会话创建、消息、当前叶子切换与绑定目录更新会更新 `updated_at`，列表按该值排序；重命名与消息标签不改变 `updated_at`，为消息设置标签时会重新推送未变化的会话行，没有控制权的客户端据此重新加载消息。`lemma-surface` 的 `SessionList` 将这些帧归约为按最近更新排序的行，并标记正在运行的会话，以及在会话未打开期间运行完成或失败的会话。
 - **会话控制权与共享草稿**：一个会话至多由一个连接控制，各连接看到的控制权状态为 `Yours`、`Free` 或 `Elsewhere`。创建会话，或读取空闲会话的消息、变更空闲会话时，即取得控制权；`TakeControl` 从任何其他连接取得控制权；`ReleaseControl` 与关闭连接会释放控制权。变更由其他连接控制的会话时，请求以 `SessionControlledElsewhere` 失败；任何连接都可用 `AbortSession` 停止运行。没有控制权的客户端锁定输入框面板并同步显示草稿：控制方客户端以 `SetDraft` 将草稿存入 `drafts.json`，再由 `WatchSessions` 推送；点击锁定的输入框面板会发送 `TakeControl`。
@@ -53,15 +58,15 @@
 - **绑定目录**：一个会话可绑定零个、一个或多个目录，各目录地位相同，每个目录可以是宿主机目录或命名工作区。`CreateSession` 与 `SetSessionDirectories` 存储其规范路径（经排序与去重），并以 `DataDirForbidden` 拒绝数据目录及其中 `workspaces/<name>` 以外的任何目录；会话运行期间，`SetSessionDirectories` 还会以 `SessionBusy` 失败。会话日志在头部保存最初的目录列表，每次替换追加一条 `SessionEntry::Directories` 记录。`ListDirectories` 为客户端的目录选择器列举宿主机目录，结果不含数据目录，在 Windows 上也不含隐藏目录与系统目录。
 - **命名工作区**：工作区是用户创建的目录 `workspaces/<name>`，可由一个或多个会话绑定。`ListWorkspaces` 列出工作区，`CreateWorkspace` 创建工作区，`DeleteWorkspace` 删除工作区；仍有会话绑定该工作区时，删除以 `WorkspaceInUse` 失败，工作区不存在时以 `WorkspaceNotFound` 失败。
 - **工具路径限制**：文件路径与 `shell` 命令的起始目录必须位于某个绑定目录内；会话的 `directories` 列表为空时，必须位于自动生成的 `scratch/<session id>` 内。只有一个根目录时，相对路径与省略的 `workdir` 以该目录为基准解析；有多个根目录时，文件工具要求绝对路径，`shell` 要求以绝对路径传入 `workdir`。即使某个绑定目录包含数据目录，数据目录的其余部分仍会被拒绝访问。命令启动后不受该限制约束。
-- **执行环境**：`environment.json` 存储所选终端（`shell`）、目录列表（`extra_path`）与环境变量（`variables`），客户端以 `GetEnvironment` 读取、以 `UpdateEnvironment` 修改。`lemma-exec` 在每个进程中检测一次宿主机已安装的终端，并按固定优先级排列；未选择终端或所选终端已卸载时，命令在列表的第一个终端中执行。它仅对 `shell` 子进程将 `extra_path` 前置到 `PATH` 并设置 `variables`。宿主机缺少 `HOME` 时，回退值为会话的唯一根目录，绑定多个根目录时为 `<data_dir>/workspaces`；宿主机缺少 `TMPDIR` 时，回退值为 `<data_dir>/tmp`。`<environment_context>` 写明执行命令的终端标识，模型请求不包含 `extra_path` 与 `variables`。
+- **执行环境**：`environment.json` 存储所选终端（`shell`）、目录列表（`extra_path`）与环境变量（`variables`），客户端以 `GetEnvironment` 读取、以 `UpdateEnvironment` 修改。`lemma-workspace` 在每个进程中检测一次宿主机已安装的终端，并按固定优先级排列；未选择终端或所选终端已卸载时，命令在列表的第一个终端中执行。它仅对 `shell` 子进程将 `extra_path` 前置到 `PATH` 并设置 `variables`。宿主机缺少 `HOME` 时，回退值为会话的唯一根目录，绑定多个根目录时为 `<data_dir>/workspaces`；宿主机缺少 `TMPDIR` 时，回退值为 `<data_dir>/tmp`。`<environment_context>` 写明执行命令的终端标识，模型请求不包含 `extra_path` 与 `variables`。
 - **上下文更新**：系统提示词是静态的。每轮开始时，引擎将可能变化的环境值（目录、操作系统、终端、日期与时区）与上下文路径上最近一次记录的值比较，仅在尚无记录或某个值不同时，才在用户消息上存储 `ContextUpdate`。该更新独立于用户文本，且不包含在 `wire` 消息中。对具备 `inline_instructions` 的模型，适配器将其 `<environment_context>` 块作为 developer 或 system 指令发送；对其他模型，则作为用户消息中独立的文本块发送。
 
 ## 持久化
 
-- **只增不改的 JSONL 会话树与内存会话列表**：`lemma-store` 将每个会话存储为只增不改的 `sessions/<session id>.jsonl` 日志（仅写入已落定的消息与元数据，不写流式占位数据），并在启动时读取全部日志，在内存中列出会话（截断残缺尾部字节，将损坏日志与头部版本不同的日志改名隔离并记录一条错误日志，跳过无法读取的日志）；`lemma-engine` 是每个会话唯一的写入者与校验者：在按会话的单一锁内先将日志截断到最后一条有效记录，以一次写入和一次同步追加一批记录，再将其应用到内存中的会话树、更新会话列表并发布事件，因此追加失败时三者均不改变，已开始的变更在请求被丢弃后仍会完成；会话在首次使用时从日志读入，在没有运行、监听者或调用使用它时离开内存，但已结束且尚无人监听过的运行会保留到首个监听者离开；分支在 `Root` 或更早一轮边界下追加节点而不改写历史，模型请求只折叠从根到叶子的上下文路径，省略兄弟分支、未获回应的工具调用以及仅面向 UI 的工具 `details`。
+- **只增不改的 JSONL 会话树与内存会话列表**：`lemma-session` 将每个会话存储为只增不改的 `sessions/<session id>.jsonl` 日志（仅写入已落定的消息与元数据，不写流式占位数据），并在启动时读取全部日志，在内存中列出会话（截断残缺尾部字节，将损坏日志与头部版本不同的日志改名隔离并记录一条错误日志，跳过无法读取的日志）；`lemma-engine` 是每个会话唯一的写入者与校验者：在按会话的单一锁内先将日志截断到最后一条有效记录，以一次写入和一次同步追加一批记录，再将其应用到内存中的会话树、更新会话列表并发布事件，因此追加失败时三者均不改变，已开始的变更在请求被丢弃后仍会完成；会话在首次使用时从日志读入，在没有运行、监听者或调用使用它时离开内存，但已结束且尚无人监听过的运行会保留到首个监听者离开；分支在 `Root` 或更早一轮边界下追加节点而不改写历史，模型请求只折叠从根到叶子的上下文路径，省略兄弟分支、未获回应的工具调用以及仅面向 UI 的工具 `details`。
 - **以原子替换方式写入的 JSON 文件**：`providers.json`、`environment.json` 与 `drafts.json` 先写入同目录下的临时文件（在 Unix 上仅所有者可访问）并同步到磁盘，再改名覆盖目标文件；每次更新从读取当前值到替换文件始终持有同一把锁，最后才更改内存，因此写入失败时内存保持不变。文件无法解析时，启动失败，错误信息指明该文件，文件保持原样。
 - **会话删除**：删除会话时先拒绝新的输入并中止其运行，再依次删除其草稿、`scratch/<session id>` 目录（如有）与日志；某一步失败时会话仍在列表中且可继续使用，再次删除即可完成。绑定目录与 `workspaces/` 中的命名工作区会保留。
 - **解耦的服务商引用**：消息条目只记录 `provider_id`，删除服务商不会破坏历史会话与消息。
-- **预置补齐与 API 密钥**：预置服务商与网页搜索与抓取服务商由内置预置在编译期写入 `lemma-store`，并在引擎启动时补齐缺少的部分（`seed_defaults`），已有设置保持不变。`providers.json` 以明文存储 API 密钥，服务商相关应答也以明文将其返回客户端。
+- **预置补齐与 API 密钥**：预置服务商与网页搜索与抓取服务商由内置预置在编译期写入 `lemma-provider`，并在引擎启动时补齐缺少的部分（`seed_defaults`），已有设置保持不变。`providers.json` 以明文存储 API 密钥，服务商相关应答也以明文将其返回客户端。
 - **多格式厂商预置**：一个预置服务商对应一个厂商，其预置中的各 API 格式共用 API 密钥与启用状态。`providers.json` 在 `active` 中保存请求所用的格式及其接口地址与模型，在 `inactive` 中保存用户切换离开的格式；`UpdateProvider` 切换格式，两处均未存储的格式采用其预置设置。
-- **新模型的元数据**：预置在相同 API 格式与主机下收录某个模型 id 时，`NewModels` 直接复制该预置模型；其他模型按 `ModelRegistry` 构建，该注册表由 `lemma-exec` 从 models.dev v2 API 下载；注册表不可用或未收录该 id 时，采用 API 格式的默认值，`context_window` 保持未设置（`None`）。
+- **新模型的元数据**：预置在相同 API 格式与主机下收录某个模型 id 时，`NewModels` 直接复制该预置模型；其他模型按 `ModelRegistry` 构建，该注册表由 `lemma-provider` 从 models.dev v2 API 下载；注册表不可用或未收录该 id 时，采用 API 格式的默认值，`context_window` 保持未设置（`None`）。

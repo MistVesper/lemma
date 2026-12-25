@@ -30,10 +30,7 @@ internal fun ModelFeatureList(
 ) {
     Column(
         modifier =
-            modifier
-                .fillMaxWidth()
-                .clip(LemmaTheme.shapes.lg)
-                .background(LemmaTheme.colors.selected)
+            modifier.fillMaxWidth().clip(LemmaTheme.shapes.lg).background(LemmaTheme.colors.surface)
     ) {
         models.forEachIndexed { index, model ->
             if (index > 0) {
@@ -52,13 +49,13 @@ internal fun ModelFeatureList(
                 Text(
                     text = model.id,
                     style = LemmaTheme.typography.body,
-                    color = LemmaTheme.colors.foreground,
+                    color = LemmaTheme.colors.text,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
                     text = stringResource(R.string.provider_tool_calling),
                     style = LemmaTheme.typography.caption,
-                    color = LemmaTheme.colors.mutedForeground,
+                    color = LemmaTheme.colors.textSecondary,
                     modifier = Modifier.padding(end = 8.dp),
                 )
                 LemmaSwitch(
@@ -72,7 +69,7 @@ internal fun ModelFeatureList(
                         icon = R.drawable.icon_x,
                         contentDescription = stringResource(R.string.provider_remove_model),
                         onClick = { remove(model.id) },
-                        tint = LemmaTheme.colors.mutedForeground,
+                        tint = LemmaTheme.colors.textSecondary,
                     )
                 }
             }

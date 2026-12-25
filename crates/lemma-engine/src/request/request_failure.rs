@@ -1,10 +1,9 @@
 #![deny(clippy::wildcard_enum_match_arm)]
 
 use lemma_core::{Failure, FailureReason, Field, FieldRule, FieldViolation};
-use lemma_exec::tool::HostDirectoryError;
-use lemma_store::environment::EnvironmentError;
-use lemma_store::provider::ProviderError;
-use lemma_store::session::SessionError;
+use lemma_provider::ProviderError;
+use lemma_session::SessionError;
+use lemma_workspace::{EnvironmentError, HostDirectoryError, WorkspaceError};
 use uuid::Uuid;
 
 use crate::agent::AgentError;
@@ -46,23 +45,29 @@ pub(super) fn from_environment(error: EnvironmentError) -> Failure {
     }
 }
 
-pub(super) fn from_session(error: SessionError) -> Failure {
+pub(super) fn from_session(error: &SessionError) -> Failure {
     match error {
         SessionError::TitleRequired => broken_field(Field::SessionTitle, FieldRule::Required),
         SessionError::NotFound => rejected(FailureReason::SessionNotFound),
         SessionError::MessageNotFound => rejected(FailureReason::MessageNotFound),
-        SessionError::DirectoryNotFound(directory) => {
-            Failure::new(FailureReason::DirectoryNotFound, directory)
-        }
-        SessionError::DataDirForbidden(directory) => {
-            Failure::new(FailureReason::DataDirForbidden, directory)
-        }
-        SessionError::InvalidWorkspaceName(rule) => broken_field(Field::WorkspaceName, rule),
-        SessionError::WorkspaceNotFound => rejected(FailureReason::WorkspaceNotFound),
-        SessionError::WorkspaceInUse => rejected(FailureReason::WorkspaceInUse),
         SessionError::InvalidBranchPoint | SessionError::Missing(_) | SessionError::Store(_) => {
             internal(error.to_string())
         }
+    }
+}
+
+pub(super) fn from_workspace(error: WorkspaceError) -> Failure {
+    match error {
+        WorkspaceError::DirectoryNotFound(directory) => {
+            Failure::new(FailureReason::DirectoryNotFound, directory)
+        }
+        WorkspaceError::DataDirForbidden(directory) => {
+            Failure::new(FailureReason::DataDirForbidden, directory)
+        }
+        WorkspaceError::InvalidName(rule) => broken_field(Field::WorkspaceName, rule),
+        WorkspaceError::NotFound => rejected(FailureReason::WorkspaceNotFound),
+        WorkspaceError::InUse => rejected(FailureReason::WorkspaceInUse),
+        WorkspaceError::Store(_) => internal(error.to_string()),
     }
 }
 

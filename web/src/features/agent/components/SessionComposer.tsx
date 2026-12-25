@@ -24,7 +24,7 @@ interface SessionComposerProps {
 }
 
 /**
- * 680px composer with an optional top dock, a collapsible `runBar`, an
+ * 768px composer with an optional top dock, a collapsible `runBar`, an
  * auto-growing input, the `footerStart` controls, and the `modelControl` beside
  * send; it owns the per-session draft subscription so typing never re-renders
  * the turn stage, loads the engine-stored draft of `sessionKey`, and saves
@@ -101,7 +101,7 @@ export function SessionComposer({
     };
 
     return (
-        <div className="w-full max-w-170 overflow-hidden rounded-lg border border-input bg-surface shadow-raised transition-colors duration-fast focus-within:border-brand/70">
+        <div className="w-full max-w-192 overflow-hidden rounded-lg border border-outline bg-surface shadow-raised transition-colors duration-fast focus-within:border-brand/70">
             <div
                 className="grid-collapse"
                 data-open={dock !== undefined}
@@ -109,7 +109,7 @@ export function SessionComposer({
             >
                 <div>
                     {dock !== undefined && (
-                        <div className="border-b border-border bg-muted/60 px-3.5 py-2">
+                        <div className="border-b border-border bg-surface-low px-3.5 py-2">
                             {dock}
                         </div>
                     )}
@@ -142,7 +142,7 @@ export function SessionComposer({
                         placeholder={placeholder}
                         aria-label={placeholder}
                         disabled={disabled}
-                        className="block field-sizing-content max-h-48 min-h-14 w-full resize-none bg-transparent px-3.5 pt-3 pb-1.5 text-reading text-foreground outline-none placeholder:text-subtle-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                        className="block field-sizing-content max-h-48 min-h-14 w-full resize-none bg-transparent px-3.5 pt-3 pb-1.5 text-reading text-text outline-none placeholder:text-text-tertiary disabled:cursor-not-allowed disabled:opacity-50"
                     />
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2.5 pb-2">
                         <div className="flex min-w-0 flex-auto flex-wrap items-center gap-1">

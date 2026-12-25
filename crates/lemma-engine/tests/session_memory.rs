@@ -10,27 +10,29 @@ use std::time::Duration;
 
 use chrono::Utc;
 use futures::{StreamExt, stream};
+use lemma_ai::{BoxEventStream, ModelError, ModelRequest, StreamEvent};
 use lemma_core::{
-    Adapter, BoxEventStream, ContentBlock, Failure, FailureReason, Message, ModelError,
-    ModelRequest, StopReason, StreamEvent, TextContent, ToolCall,
+    ContentBlock, Failure, FailureReason, Message, StopReason, TextContent, ToolCall,
 };
 use lemma_engine::agent::{
     SendInputRequest, SessionEvent, SessionEventKind, TurnOutcome, WatchFrame,
 };
-use lemma_store::session::{Message as StoredMessage, MessageStatus};
+use lemma_session::{Message as StoredMessage, MessageStatus};
 use serde_json::json;
 use tokio::sync::Notify;
 use tokio::{task, time};
 use uuid::Uuid;
 
-use crate::common::{TestEnv, append_logged, logged_messages, setup, until_idle, watch_events};
+use crate::common::{
+    Script, TestEnv, append_logged, logged_messages, setup, until_idle, watch_events,
+};
 
 #[derive(Debug, Default)]
 struct Answers {
     requests: Arc<AtomicUsize>,
 }
 
-impl Adapter for Answers {
+impl Script for Answers {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
         self.requests.fetch_add(1, Ordering::SeqCst);
         Ok(Box::pin(stream::iter(answer("done"))))
@@ -40,7 +42,7 @@ impl Adapter for Answers {
 #[derive(Debug)]
 struct AnswersOnceReleased(Arc<Notify>);
 
-impl Adapter for AnswersOnceReleased {
+impl Script for AnswersOnceReleased {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
         self.0.notified().await;
         Ok(Box::pin(stream::iter(answer("released"))))
@@ -50,7 +52,7 @@ impl Adapter for AnswersOnceReleased {
 #[derive(Debug)]
 struct Bursts;
 
-impl Adapter for Bursts {
+impl Script for Bursts {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
         Ok(Box::pin(stream::unfold(0_u8, |part| async move {
             match part {
@@ -125,7 +127,7 @@ fn is_whole_run(events: &[SessionEvent]) -> bool {
     )
 }
 
-async fn replay<A: Adapter + 'static>(env: &TestEnv<A>) -> Result<Vec<WatchFrame>, Box<dyn Error>> {
+async fn replay(env: &TestEnv) -> Result<Vec<WatchFrame>, Box<dyn Error>> {
     Ok(env
         .agent
         .watch_session_frames(env.session_id, 0, 0)?

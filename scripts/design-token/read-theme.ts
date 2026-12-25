@@ -2,7 +2,7 @@ import { checkThemeContrast } from "./check-contrast.ts";
 import { readGroup, tokenKeys } from "./token-tree.ts";
 
 export const THEMES = ["light", "dark"] as const;
-export const WINDOW_ROLES = ["background", "sidebar", "foreground"] as const;
+export const WINDOW_ROLES = ["canvas", "surface-low", "text"] as const;
 
 export type ThemeName = (typeof THEMES)[number];
 

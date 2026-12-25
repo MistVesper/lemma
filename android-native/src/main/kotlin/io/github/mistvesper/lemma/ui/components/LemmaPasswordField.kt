@@ -45,7 +45,7 @@ fun LemmaPasswordField(
                         }
                     ),
                 onClick = { visible = !visible },
-                tint = LemmaTheme.colors.mutedForeground,
+                tint = LemmaTheme.colors.textSecondary,
             )
         },
         modifier = modifier,
@@ -57,7 +57,7 @@ fun LemmaPasswordField(
                 if (visible) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
             keyboardOptions =
                 KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
-            textStyle = LemmaTheme.typography.body.copy(color = LemmaTheme.colors.foreground),
+            textStyle = LemmaTheme.typography.body.copy(color = LemmaTheme.colors.text),
             cursorBrush = SolidColor(LemmaTheme.colors.brand),
             modifier = Modifier.fillMaxWidth(),
         )

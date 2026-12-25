@@ -5,7 +5,7 @@ use futures::stream::FuturesUnordered;
 use futures::{FutureExt, StreamExt};
 use lemma_core::Failure;
 use lemma_core::wire::{ClientFrame, Reply, ServerFrame};
-use lemma_exec::tool::CancelToken;
+use lemma_workspace::CancelToken;
 use thiserror::Error;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 

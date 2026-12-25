@@ -62,7 +62,7 @@ internal fun SessionStage(
     SideEffect(Unit) { viewModel.loadProviders() }
     FailureSnackbar(viewModel.error, snackbar, viewModel::dismissError)
 
-    Column(modifier = modifier.fillMaxSize().background(LemmaTheme.colors.background)) {
+    Column(modifier = modifier.fillMaxSize().background(LemmaTheme.colors.canvas)) {
         SessionTopBar(
             title = stageTitle(isOpen = session != null, sessionTitle = sessionTitle),
             onOpenDrawer = onOpenDrawer,
@@ -97,7 +97,7 @@ internal fun SessionStage(
             if (sheet != SessionSheet.Directories) {
                 LemmaSnackbarHost(
                     snackbar = snackbar,
-                    contentColor = LemmaTheme.colors.destructive,
+                    contentColor = LemmaTheme.colors.danger,
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }

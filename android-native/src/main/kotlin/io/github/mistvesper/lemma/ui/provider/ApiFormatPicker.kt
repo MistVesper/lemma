@@ -43,10 +43,10 @@ internal fun ApiFormatPicker(
                 modifier =
                     Modifier.heightIn(min = 40.dp)
                         .clip(LemmaTheme.shapes.md)
-                        .background(if (selected) LemmaTheme.colors.primary else Color.Transparent)
+                        .background(if (selected) LemmaTheme.colors.selected else Color.Transparent)
                         .border(
                             1.dp,
-                            if (selected) Color.Transparent else LemmaTheme.colors.border,
+                            if (selected) LemmaTheme.colors.outline else LemmaTheme.colors.border,
                             LemmaTheme.shapes.md,
                         )
                         .selectable(
@@ -62,8 +62,7 @@ internal fun ApiFormatPicker(
                     text = option.label(),
                     style = LemmaTheme.typography.body,
                     color =
-                        if (selected) LemmaTheme.colors.primaryForeground
-                        else LemmaTheme.colors.mutedForeground,
+                        if (selected) LemmaTheme.colors.text else LemmaTheme.colors.textSecondary,
                 )
             }
         }

@@ -2,76 +2,184 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+    CRATE_DAG,
     checkCrateArchitecture,
+    checkCrateDag,
     checkAndroidBoundaries,
     checkNpmDependencyRanges,
     checkPathRuleCoverage,
     crateDependents,
 } from "./architecture-rules.ts";
 
-void test("checkCrateArchitecture enforces flat layout, layer ordering, and workspace lints", () => {
-    const problems: string[] = [];
-    checkCrateArchitecture(
-        '[workspace.dependencies]\ntokio = "^1.53"\n',
-        [
-            {
-                path: "crates/lemma-exec/Cargo.toml",
-                text: '[package]\nname = "lemma-exec"\n[dependencies]\nlemma-engine.workspace = true\n',
-            },
-            {
-                path: "crates/nested/lemma-unknown/Cargo.toml",
-                text: '[package]\nname = "lemma-unknown"\n[lints]\nworkspace = true\n',
-            },
-        ],
-        problems,
-    );
-    assert.equal(problems.length, 5);
-});
+const LINTS = "[lints]\nworkspace = true\n";
 
-void test("checkCrateArchitecture applies dependency rules to dev, build, and target sections", () => {
+function manifest(name: string, body: string) {
+    return {
+        path: `crates/${name}/Cargo.toml`,
+        text: `[package]\nname = "${name}"\n${body}${LINTS}`,
+    };
+}
+
+function chronoWorkspace(options: string): string {
+    return `[workspace.dependencies]\nchrono = { version = "0.4.45", ${options} }\n`;
+}
+
+function architectureProblems(
+    workspaceCargoToml: string,
+    ...manifests: { path: string; text: string }[]
+): string[] {
     const problems: string[] = [];
-    checkCrateArchitecture(
-        "",
-        [
-            {
-                path: "crates/lemma-engine/Cargo.toml",
-                text: '[package]\nname = "lemma-engine"\n[dependencies]\nlemma-store.workspace = true\n[dev-dependencies]\nlemma-daemon.workspace = true\n[lints]\nworkspace = true\n',
-            },
-            {
-                path: "crates/lemma-store/Cargo.toml",
-                text: "[package]\nname = \"lemma-store\"\n[build-dependencies]\nlemma-exec.workspace = true\n[target.'cfg(windows)'.dependencies]\nlemma-daemon.workspace = true\n[lints]\nworkspace = true\n",
-            },
-        ],
-        problems,
+    checkCrateArchitecture(workspaceCargoToml, manifests, problems);
+    return problems;
+}
+
+void test("checkCrateArchitecture enforces flat layout, workspace lints, versions, and CRATE_DAG membership", () => {
+    const problems = architectureProblems(
+        '[workspace.dependencies]\ntokio = "^1.53"\n',
+        {
+            path: "crates/lemma-fs/Cargo.toml",
+            text: '[package]\nname = "lemma-fs"\n',
+        },
+        {
+            path: "crates/nested/lemma-unknown/Cargo.toml",
+            text: `[package]\nname = "lemma-unknown"\n${LINTS}`,
+        },
     );
     assert.deepEqual(problems, [
-        "crates/lemma-engine/Cargo.toml: lemma-engine (layer 3) cannot depend on higher-layer lemma-daemon (layer 4)",
-        "crates/lemma-engine/Cargo.toml: shared crate lemma-engine cannot depend on host crate lemma-daemon",
-        "crates/lemma-store/Cargo.toml: lemma-store (layer 1) cannot depend on higher-layer lemma-exec (layer 2)",
-        "crates/lemma-store/Cargo.toml: lemma-store (layer 1) cannot depend on higher-layer lemma-daemon (layer 4)",
-        "crates/lemma-store/Cargo.toml: shared crate lemma-store cannot depend on host crate lemma-daemon",
+        'Cargo.toml: tokio version "^1.53" must write bare release components without range operators',
+        "crates/lemma-fs/Cargo.toml: crate must opt into [lints] workspace = true",
+        "crates/nested/lemma-unknown/Cargo.toml: crates must sit flat under crates/lemma-<name>/Cargo.toml",
+        "crates/nested/lemma-unknown/Cargo.toml: crate lemma-unknown is missing from CRATE_DAG",
     ]);
 });
 
-void test("checkCrateArchitecture rejects dependencies between crates of one shared layer", () => {
-    const problems: string[] = [];
-    checkCrateArchitecture(
-        "",
+void test("checkCrateArchitecture matches normal dependencies with CRATE_DAG exactly", () => {
+    assert.deepEqual(
+        architectureProblems(
+            "",
+            manifest(
+                "lemma-session",
+                "[dependencies]\nlemma-core.workspace = true\n[dependencies.lemma-fs]\nworkspace = true\n",
+            ),
+        ),
+        [],
+        "inline keys and table headers both count",
+    );
+    assert.deepEqual(
+        architectureProblems(
+            "",
+            manifest(
+                "lemma-session",
+                "[dependencies]\nlemma-core.workspace = true\n[target.'cfg(windows)'.dependencies]\nlemma-workspace.workspace = true\n[dev-dependencies]\nlemma-fs.workspace = true\n",
+            ),
+        ),
         [
-            {
-                path: "crates/lemma-surface/Cargo.toml",
-                text: '[package]\nname = "lemma-surface"\n[dependencies]\nlemma-core.workspace = true\nlemma-store.workspace = true\n[lints]\nworkspace = true\n',
-            },
-            {
-                path: "crates/lemma-store/Cargo.toml",
-                text: '[package]\nname = "lemma-store"\n[dev-dependencies]\nlemma-surface.workspace = true\n[lints]\nworkspace = true\n',
-            },
+            "crates/lemma-session/Cargo.toml: lemma-session cannot have lemma-workspace as a normal dependency; CRATE_DAG allows lemma-core, lemma-fs",
+            "crates/lemma-session/Cargo.toml: CRATE_DAG lists lemma-fs for lemma-session, which is no normal dependency of it",
         ],
-        problems,
+    );
+});
+
+void test("checkCrateArchitecture keeps dev and build dependencies within CRATE_DAG", () => {
+    const deps =
+        "[dependencies]\nlemma-core.workspace = true\nlemma-http.workspace = true\n";
+    assert.deepEqual(
+        architectureProblems(
+            "",
+            manifest(
+                "lemma-ai",
+                `${deps}[dev-dependencies]\nlemma-http = { workspace = true, features = ["test-util"] }\n[build-dependencies]\nlemma-core.workspace = true\n`,
+            ),
+        ),
+        [],
+    );
+    assert.deepEqual(
+        architectureProblems(
+            "",
+            manifest(
+                "lemma-ai",
+                `${deps}[dev-dependencies]\nlemma-provider.workspace = true\n[build-dependencies.renamed]\npackage = "lemma-engine"\nworkspace = true\n`,
+            ),
+        ),
+        [
+            "crates/lemma-ai/Cargo.toml: lemma-ai cannot have lemma-provider as a dev dependency; CRATE_DAG allows lemma-core, lemma-http",
+            "crates/lemma-ai/Cargo.toml: lemma-ai cannot have lemma-engine as a build dependency; CRATE_DAG allows lemma-core, lemma-http",
+        ],
+    );
+});
+
+void test("checkCrateArchitecture keeps external crates with their owners", () => {
+    const problems = architectureProblems(
+        "",
+        manifest(
+            "lemma-fs",
+            "[dependencies]\nreqwest.workspace = true\n[dev-dependencies]\nscraper.workspace = true\n[target.'cfg(windows)'.dependencies]\nwindows-sys.workspace = true\n[target.'cfg(not(windows))'.dependencies.libc]\nworkspace = true\n",
+        ),
     );
     assert.deepEqual(problems, [
-        "crates/lemma-surface/Cargo.toml: lemma-surface (layer 1) cannot depend on sibling crate lemma-store (layer 1)",
-        "crates/lemma-store/Cargo.toml: lemma-store (layer 1) cannot depend on sibling crate lemma-surface (layer 1)",
+        "crates/lemma-fs/Cargo.toml: lemma-fs cannot depend on reqwest, which belongs to lemma-http",
+        "crates/lemma-fs/Cargo.toml: lemma-fs cannot depend on scraper, which belongs to lemma-tool",
+        "crates/lemma-fs/Cargo.toml: lemma-fs cannot depend on windows-sys, which belongs to lemma-workspace",
+        "crates/lemma-fs/Cargo.toml: lemma-fs cannot depend on libc, which belongs to lemma-workspace",
+    ]);
+});
+
+void test("checkCrateArchitecture keeps pure crates free of I/O, async runtimes, and the clock", () => {
+    const pure = manifest(
+        "lemma-core",
+        "[dependencies]\nchrono.workspace = true\nserde.workspace = true\n[dev-dependencies]\nserde-saphyr.workspace = true\n",
+    );
+    assert.deepEqual(
+        architectureProblems(
+            chronoWorkspace('default-features = false, features = ["now"]'),
+            pure,
+        ),
+        [],
+    );
+    for (const options of [
+        'features = ["now"]',
+        'default-features = false, features = ["clock"]',
+    ]) {
+        assert.deepEqual(architectureProblems(chronoWorkspace(options), pure), [
+            "crates/lemma-core/Cargo.toml: pure crate lemma-core must use chrono without clock",
+        ]);
+    }
+    assert.deepEqual(
+        architectureProblems(
+            "",
+            manifest(
+                "lemma-core",
+                '[dependencies]\nuuid.workspace = true\n[dependencies.chrono]\nworkspace = true\nfeatures = [\n    "clock",\n]\n[dev-dependencies]\ntokio.workspace = true\n',
+            ),
+        ),
+        [
+            "crates/lemma-core/Cargo.toml: pure crate lemma-core cannot have uuid as a normal dependency",
+            "crates/lemma-core/Cargo.toml: pure crate lemma-core must use chrono without clock",
+            "crates/lemma-core/Cargo.toml: pure crate lemma-core cannot have tokio as a dev dependency",
+        ],
+    );
+});
+
+void test("checkCrateDag accepts CRATE_DAG and rejects cycles, unknown crates, and missing manifests", () => {
+    const manifests = Object.keys(CRATE_DAG).map((name) => manifest(name, ""));
+    const accepted: string[] = [];
+    checkCrateDag(CRATE_DAG, manifests, accepted);
+    assert.deepEqual(accepted, []);
+
+    const rejected: string[] = [];
+    checkCrateDag(
+        {
+            "lemma-core": [],
+            "lemma-fs": ["lemma-session"],
+            "lemma-session": ["lemma-core", "lemma-fs", "lemma-gone"],
+        },
+        [manifest("lemma-core", ""), manifest("lemma-fs", "")],
+        rejected,
+    );
+    assert.deepEqual(rejected, [
+        "CRATE_DAG: lemma-session has no manifest under crates/",
+        "CRATE_DAG: lemma-session lists unknown crate lemma-gone",
+        "CRATE_DAG: dependency cycle among or below lemma-fs, lemma-session",
     ]);
 });
 
@@ -117,28 +225,25 @@ void test("checkPathRuleCoverage fails when a path-based rule matches zero files
     assert.equal(problems[0]?.includes("STALE"), true);
 });
 
-void test("crateDependents maps each workspace crate to its sorted direct dependents", () => {
+void test("crateDependents maps each workspace crate to its sorted transitive dependents", () => {
     const dependents = crateDependents([
-        {
-            path: "crates/lemma-core/Cargo.toml",
-            text: '[package]\nname = "lemma-core"\n[dependencies]\nserde = "1"\n',
-        },
-        {
-            path: "crates/lemma-store/Cargo.toml",
-            text: '[package]\nname = "lemma-store"\n[dependencies]\nlemma-core.workspace = true\n[dev-dependencies]\nlemma-core.workspace = true\n',
-        },
-        {
-            path: "crates/lemma-engine/Cargo.toml",
-            text: '[package]\nname = "lemma-engine"\n[dependencies]\nlemma-store.workspace = true\nlemma-core.workspace = true\n',
-        },
-        {
-            path: "crates/lemma-daemon/Cargo.toml",
-            text: '[package]\nname = "lemma-daemon"\n[dependencies]\nlemma-engine.workspace = true\n',
-        },
+        manifest("lemma-core", '[dependencies]\nserde = "1"\n'),
+        manifest(
+            "lemma-session",
+            "[dependencies]\nlemma-core.workspace = true\n[dev-dependencies]\nlemma-core.workspace = true\n",
+        ),
+        manifest(
+            "lemma-engine",
+            "[dependencies.lemma-session]\nworkspace = true\n",
+        ),
+        manifest(
+            "lemma-daemon",
+            "[dependencies]\nlemma-engine.workspace = true\n",
+        ),
     ]);
     assert.deepEqual(dependents, {
-        "lemma-core": ["lemma-engine", "lemma-store"],
+        "lemma-core": ["lemma-daemon", "lemma-engine", "lemma-session"],
+        "lemma-session": ["lemma-daemon", "lemma-engine"],
         "lemma-engine": ["lemma-daemon"],
-        "lemma-store": ["lemma-engine"],
     });
 });

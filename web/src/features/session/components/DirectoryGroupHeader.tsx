@@ -61,7 +61,7 @@ export function DirectoryGroupHeader({
                                         directory === "" ? [] : [directory],
                                     )
                                 }
-                                className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground opacity-100 ring-brand/60 outline-hidden transition-opacity duration-fast group-focus-within/dir:opacity-100 group-hover/dir:opacity-100 hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 md:opacity-0"
+                                className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-text-secondary opacity-100 ring-brand/60 outline-hidden transition-opacity duration-fast group-focus-within/dir:opacity-100 group-hover/dir:opacity-100 hover:bg-hover hover:text-text focus-visible:opacity-100 focus-visible:ring-2 md:opacity-0"
                             />
                         }
                     >
@@ -98,10 +98,8 @@ function DirectoryToggle({
             aria-controls={panelId}
             onClick={onToggle}
             className={cn(
-                "flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-sm text-left text-caption ring-brand/60 outline-hidden hover:text-foreground focus-visible:ring-2",
-                highlighted
-                    ? "font-medium text-foreground"
-                    : "text-muted-foreground",
+                "flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-sm text-left text-caption ring-brand/60 outline-hidden hover:text-text focus-visible:ring-2",
+                highlighted ? "font-medium text-text" : "text-text-secondary",
             )}
         >
             <span

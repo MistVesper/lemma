@@ -3,9 +3,8 @@
 mod common;
 
 use std::error::Error;
-use std::fs;
 use std::path::Path;
-use std::slice;
+use std::{fs, slice};
 
 use common::{assert_internal, broken_fields, call, open_engine, rejected};
 use lemma_core::wire::{

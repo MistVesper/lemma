@@ -119,17 +119,17 @@ export function WebProviderOrder({
                     className={cn(
                         "flex cursor-grab items-center gap-3 py-2.5 transition-opacity first:pt-0 active:cursor-grabbing pointer-coarse:cursor-default",
                         !active && "opacity-60",
-                        dropTargetId === provider.id && "bg-accent",
+                        dropTargetId === provider.id && "bg-hover",
                     )}
                 >
-                    <span className="w-5 shrink-0 text-center font-mono text-caption text-subtle-foreground tabular-nums">
+                    <span className="w-5 shrink-0 text-center font-mono text-caption text-text-tertiary tabular-nums">
                         {rank ?? "–"}
                     </span>
                     <div className="flex min-w-0 flex-1 items-baseline gap-2">
-                        <span className="truncate text-body font-medium text-foreground">
+                        <span className="truncate text-body font-medium text-text">
                             {provider.name}
                         </span>
-                        <span className="shrink-0 text-caption text-subtle-foreground">
+                        <span className="shrink-0 text-caption text-text-tertiary">
                             {roleLabel(rank, t)}
                         </span>
                     </div>

@@ -29,10 +29,7 @@ internal fun ProviderEnabledRow(
 ) {
     Column(
         modifier =
-            modifier
-                .fillMaxWidth()
-                .clip(LemmaTheme.shapes.lg)
-                .background(LemmaTheme.colors.selected)
+            modifier.fillMaxWidth().clip(LemmaTheme.shapes.lg).background(LemmaTheme.colors.surface)
     ) {
         Row(
             modifier =
@@ -50,7 +47,7 @@ internal fun ProviderEnabledRow(
             Text(
                 text = label ?: stringResource(R.string.provider_enable_provider),
                 style = LemmaTheme.typography.body,
-                color = LemmaTheme.colors.foreground,
+                color = LemmaTheme.colors.text,
                 modifier = Modifier.weight(1f),
             )
             LemmaSwitch(
@@ -63,7 +60,7 @@ internal fun ProviderEnabledRow(
             Text(
                 text = it,
                 style = LemmaTheme.typography.caption,
-                color = LemmaTheme.colors.subtleForeground,
+                color = LemmaTheme.colors.textTertiary,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
             )
         }

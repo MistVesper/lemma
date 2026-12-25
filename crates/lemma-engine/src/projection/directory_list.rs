@@ -1,5 +1,5 @@
 use lemma_core::wire;
-use lemma_exec::tool::HostDirectoryList;
+use lemma_workspace::HostDirectoryList;
 
 pub(crate) fn directory_list(list: HostDirectoryList) -> wire::ListDirectoriesReply {
     let entries = list.entries.into_iter();

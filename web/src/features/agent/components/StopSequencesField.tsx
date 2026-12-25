@@ -46,7 +46,7 @@ export function StopSequencesField({
                     {value.map((stop) => (
                         <li
                             key={stop}
-                            className="flex items-center gap-0.5 rounded-sm bg-muted py-0.5 pr-0.5 pl-1.5 font-mono text-caption text-foreground"
+                            className="flex items-center gap-0.5 rounded-sm bg-fill py-0.5 pr-0.5 pl-1.5 font-mono text-caption text-text"
                         >
                             {stop}
                             <button
@@ -59,7 +59,7 @@ export function StopSequencesField({
                                         value.filter((item) => item !== stop),
                                     )
                                 }
-                                className="inline-flex cursor-pointer rounded-sm p-0.5 text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/60"
+                                className="inline-flex cursor-pointer rounded-sm p-0.5 text-text-secondary transition-colors outline-none hover:text-text focus-visible:ring-2 focus-visible:ring-brand/60"
                             >
                                 <XIcon size={12} />
                             </button>

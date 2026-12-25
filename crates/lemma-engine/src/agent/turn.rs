@@ -1,23 +1,24 @@
-use lemma_core::{ApiFormat, Message, ModelRequest, ResolvedTurnPlan, ToolSpec};
+use lemma_ai::{ModelAdapter, ModelRequest, ResolvedTurnPlan};
+use lemma_core::{ApiFormat, Message, ToolSpec};
 use uuid::Uuid;
 
 use crate::agent::tool_runtime::WebToolFilter;
 
 /// One user input and the provider, model, and parameters it was sent with.
 #[derive(Debug)]
-pub(crate) struct Turn<A> {
+pub(crate) struct Turn {
     pub(crate) message_id: Uuid,
     pub(crate) content: String,
     pub(crate) provider_id: Uuid,
     pub(crate) model: String,
-    pub(crate) adapter: A,
+    pub(crate) adapter: ModelAdapter,
     pub(crate) api_format: ApiFormat,
     /// Context window in tokens of the bound model; `None` when unknown.
     pub(crate) context_window: Option<u32>,
     pub(crate) plan: ResolvedTurnPlan,
 }
 
-impl<A> Turn<A> {
+impl Turn {
     pub(crate) fn web_tools(&self) -> WebToolFilter {
         WebToolFilter {
             search: self.plan.local_web_search,

@@ -59,7 +59,7 @@ export function VariablesSection({
             }
         >
             {rows.length === 0 && (
-                <p className="py-2 text-small text-muted-foreground">
+                <p className="py-2 text-small text-text-secondary">
                     {t("environment.noVariables")}
                 </p>
             )}

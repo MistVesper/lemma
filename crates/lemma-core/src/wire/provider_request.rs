@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::endpoint::ApiFormat;
+use crate::api_format::ApiFormat;
 use crate::wire::provider::Model;
 
 /// A custom provider to create.

@@ -85,9 +85,14 @@ val lemmaJniLibsDir = layout.projectDirectory.dir("src/main/jniLibs")
 val lemmaRustCrates =
     listOf(
         "lemma-core",
-        "lemma-store",
         "lemma-surface",
-        "lemma-exec",
+        "lemma-fs",
+        "lemma-http",
+        "lemma-ai",
+        "lemma-provider",
+        "lemma-session",
+        "lemma-workspace",
+        "lemma-tool",
         "lemma-engine",
         "lemma-uniffi",
     )
@@ -97,7 +102,7 @@ fun Task.registerLemmaRustInputs() {
     inputs.file(rootProject.file("Cargo.lock"))
     inputs.file(rootProject.file("rust-toolchain.toml"))
     inputs.file(rootProject.file(".cargo/config.toml"))
-    inputs.dir(rootProject.file("crates/lemma-store/presets"))
+    inputs.dir(rootProject.file("crates/lemma-provider/presets"))
     lemmaRustCrates.forEach { crate ->
         inputs.dir(rootProject.file("crates/$crate/src"))
         inputs.file(rootProject.file("crates/$crate/Cargo.toml"))

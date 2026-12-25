@@ -1,5 +1,5 @@
 use lemma_core::{ContentBlock, Message, StopReason, WebSearchContent, WebSearchSource, wire};
-use lemma_store::session::{Message as StoredMessage, MessageStatus};
+use lemma_session::{Message as StoredMessage, MessageStatus};
 
 /// `stored` without the fields and blocks only a provider reads.
 pub(crate) fn message(stored: &StoredMessage) -> wire::Message {
@@ -107,7 +107,7 @@ mod tests {
         ContentBlock, Failure, FailureReason, Message, StopReason, TextContent, ThinkingContent,
         ThinkingReplay, ToolCall, Usage, wire,
     };
-    use lemma_store::session::{ContextUpdate, Message as StoredMessage, MessageStatus};
+    use lemma_session::{ContextUpdate, Message as StoredMessage, MessageStatus};
     use serde_json::json;
     use uuid::Uuid;
 

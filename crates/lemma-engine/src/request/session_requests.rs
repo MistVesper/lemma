@@ -1,27 +1,30 @@
 use std::path::Path;
 
+use lemma_core::Failure;
 use lemma_core::wire::{
     CreateSessionRequest, GetDraftRequest, ListDirectoriesReply, ListDirectoriesRequest,
     ListMessagesReply, Message, RenameSessionRequest, Session, SetDraftRequest,
     SetMessageLabelRequest, SetSessionDirectoriesRequest, SetSessionLeafRequest,
 };
-use lemma_core::{Connector, Failure};
-use lemma_store::session::SessionError;
+use lemma_session::SessionError;
 use uuid::Uuid;
 
 use crate::projection;
-use crate::request::request_failure::{from_agent, from_host_directory, from_session, parse_id};
+use crate::request::request_failure::{
+    from_agent, from_host_directory, from_session, from_workspace, parse_id,
+};
 
 use super::RequestHandler;
 
-impl<C: Connector> RequestHandler<C> {
+impl RequestHandler {
     pub(super) async fn create_session(
         &self,
         request: &CreateSessionRequest,
     ) -> Result<Session, Failure> {
-        let directories = &request.directories;
+        let directories = self.agent.normalize_directories(&request.directories).await;
+        let directories = directories.map_err(from_workspace)?;
         let created = self.agent.create_session(directories, self.caller).await;
-        self.listed(created.map_err(from_session)?.id)
+        self.listed(created.map_err(|error| from_session(&error))?.id)
     }
 
     pub(super) async fn rename_session(
@@ -30,7 +33,7 @@ impl<C: Connector> RequestHandler<C> {
     ) -> Result<Session, Failure> {
         let id = parse_id(&request.id)?;
         let renamed = self.agent.rename_session(id, &request.title).await;
-        self.listed(renamed.map_err(from_session)?.id)
+        self.listed(renamed.map_err(|error| from_session(&error))?.id)
     }
 
     pub(super) async fn list_messages(
@@ -38,7 +41,7 @@ impl<C: Connector> RequestHandler<C> {
         session_id: &str,
     ) -> Result<ListMessagesReply, Failure> {
         let read = self.agent.read_session(parse_id(session_id)?).await;
-        let (tree, row) = read.map_err(from_session)?;
+        let (tree, row) = read.map_err(|error| from_session(&error))?;
         Ok(ListMessagesReply {
             messages: tree
                 .messages
@@ -95,12 +98,12 @@ impl<C: Connector> RequestHandler<C> {
             .await;
         labeled
             .map(|message| projection::message(&message))
-            .map_err(from_session)
+            .map_err(|error| from_session(&error))
     }
 
     pub(super) async fn delete_session(&self, id: &str) -> Result<(), Failure> {
         let deleted = self.agent.delete_session(parse_id(id)?).await;
-        deleted.map_err(from_session)
+        deleted.map_err(|error| from_session(&error))
     }
 
     pub(super) async fn get_draft(&self, request: &GetDraftRequest) -> Result<String, Failure> {
@@ -111,13 +114,13 @@ impl<C: Connector> RequestHandler<C> {
     pub(super) async fn set_draft(&self, request: &SetDraftRequest) -> Result<(), Failure> {
         let session_id = request.session_id.as_deref().map(parse_id).transpose()?;
         let stored = self.agent.set_draft(session_id, &request.text).await;
-        stored.map_err(from_session)
+        stored.map_err(|error| from_session(&error))
     }
 
     /// The listed session `id` as the caller sees it.
     pub(super) fn listed(&self, id: Uuid) -> Result<Session, Failure> {
         let row = self.agent.table().find(id).ok_or(SessionError::NotFound);
         row.map(|row| projection::session(row, self.caller))
-            .map_err(from_session)
+            .map_err(|error| from_session(&error))
     }
 }

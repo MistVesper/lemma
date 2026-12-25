@@ -24,7 +24,7 @@ export function BoundDirectories({
 
     if (directories.length === 0) {
         return (
-            <p className="text-small text-muted-foreground">
+            <p className="text-small text-text-secondary">
                 {t("sidebar.defaultWorkspace")}
             </p>
         );
@@ -39,7 +39,7 @@ export function BoundDirectories({
                 return (
                     <li
                         key={directory}
-                        className="flex min-h-8 items-center gap-2 rounded-md bg-muted py-1 pr-1 pl-2.5"
+                        className="flex min-h-8 items-center gap-2 rounded-md bg-fill py-1 pr-1 pl-2.5"
                     >
                         {workspace === undefined ? (
                             <span className="min-w-0 flex-1 font-mono text-caption wrap-anywhere">
@@ -47,7 +47,7 @@ export function BoundDirectories({
                             </span>
                         ) : (
                             <span className="flex min-w-0 flex-1 items-center gap-2 text-small">
-                                <span className="shrink-0 text-subtle-foreground">
+                                <span className="shrink-0 text-text-tertiary">
                                     <FolderIcon size={14} />
                                 </span>
                                 <span className="min-w-0 wrap-anywhere">

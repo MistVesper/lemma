@@ -1,8 +1,8 @@
 //! Built-in web search offers and the web search mode of a turn, per API format.
 
 use lemma_core::{
-    ApiFormat, ModelCapabilities, ParamDomain, ParamSpec, TurnParams, WebSearchMode,
-    offers_builtin_web_search, resolve_turn_params, web_search_mode_for,
+    ApiFormat, ModelCapabilities, ParamDomain, ParamSpec, WebSearchMode, offers_builtin_web_search,
+    web_search_mode_for,
 };
 
 const FORMATS: [ApiFormat; 4] = [
@@ -101,18 +101,7 @@ fn each_format_offers_only_the_searches_its_api_accepts() {
     for (case, capabilities, specs, offering) in cases {
         for format in FORMATS {
             let offered = offers_builtin_web_search(format, capabilities, &specs);
-            let sent = resolve_turn_params(
-                format,
-                capabilities,
-                &specs,
-                &TurnParams::ModelDefaults,
-                WebSearchMode::Builtin,
-            )
-            .wire
-            .builtin_web_search;
-
             assert_eq!(offered, offering.contains(&format), "{case} on {format:?}");
-            assert_eq!(sent.is_some(), offered, "sent for {case} on {format:?}");
         }
     }
 }

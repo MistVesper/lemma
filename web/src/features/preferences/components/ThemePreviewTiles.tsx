@@ -15,17 +15,17 @@ function PreviewSurface({ theme }: { theme: "light" | "dark" }) {
     return (
         <span
             data-theme-preview={theme}
-            className="flex size-full overflow-hidden bg-background text-foreground"
+            className="flex size-full overflow-hidden bg-canvas text-text"
         >
-            <span className="flex w-6 shrink-0 flex-col gap-1 border-r border-border bg-sidebar p-1.5">
+            <span className="flex w-6 shrink-0 flex-col gap-1 border-r border-border bg-surface-low p-1.5">
                 <span className="h-1 w-full rounded-full bg-brand" />
-                <span className="h-1 w-3/4 rounded-full bg-muted-foreground/30" />
-                <span className="h-1 w-4/5 rounded-full bg-muted-foreground/20" />
+                <span className="h-1 w-3/4 rounded-full bg-text-secondary/30" />
+                <span className="h-1 w-4/5 rounded-full bg-text-secondary/20" />
             </span>
             <span className="flex flex-1 flex-col gap-1.5 p-2">
-                <span className="h-1.5 w-8 rounded-full bg-foreground/25" />
-                <span className="h-1 w-full rounded-full bg-muted-foreground/25" />
-                <span className="h-1 w-3/4 rounded-full bg-muted-foreground/20" />
+                <span className="h-1.5 w-8 rounded-full bg-text/25" />
+                <span className="h-1 w-full rounded-full bg-text-secondary/25" />
+                <span className="h-1 w-3/4 rounded-full bg-text-secondary/20" />
             </span>
         </span>
     );
@@ -68,8 +68,8 @@ export function ThemePreviewTiles({
                             className={cn(
                                 "relative flex h-14.5 w-23 overflow-hidden rounded-md transition-shadow duration-fast peer-focus-visible:ring-2 peer-focus-visible:ring-brand",
                                 checked
-                                    ? "ring-2 ring-foreground"
-                                    : "ring-1 ring-input group-hover:ring-muted-foreground",
+                                    ? "ring-2 ring-text"
+                                    : "ring-1 ring-outline group-hover:ring-text-secondary",
                             )}
                         >
                             {option.value === "system" ? (
@@ -89,8 +89,8 @@ export function ThemePreviewTiles({
                             className={cn(
                                 "text-small",
                                 checked
-                                    ? "font-medium text-foreground"
-                                    : "text-muted-foreground",
+                                    ? "font-medium text-text"
+                                    : "text-text-secondary",
                             )}
                         >
                             {t(option.label)}

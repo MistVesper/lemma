@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::endpoint::ApiFormat;
+use crate::api_format::ApiFormat;
 use crate::model_param::{ModelCapabilities, ParamSpec};
 
 /// A predefined or custom model provider.

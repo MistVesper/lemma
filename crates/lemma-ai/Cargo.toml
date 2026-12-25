@@ -1,0 +1,24 @@
+[package]
+name = "lemma-ai"
+version.workspace = true
+edition.workspace = true
+
+[features]
+test-util = []
+
+[dependencies]
+bytes.workspace = true
+futures.workspace = true
+lemma-core.workspace = true
+lemma-http.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+lemma-http = { workspace = true, features = ["test-util"] }
+tokio.workspace = true
+
+[lints]
+workspace = true

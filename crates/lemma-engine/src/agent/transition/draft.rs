@@ -2,35 +2,33 @@ use std::sync::Arc;
 
 use chrono::{DateTime, FixedOffset, Utc};
 use lemma_core::ToolCall;
-use lemma_store::session::Message as StoredMessage;
+use lemma_session::{LoadedTree, Message as StoredMessage};
 use uuid::Uuid;
 
-use crate::agent::context_source;
-use crate::agent::loaded_tree::LoadedTree;
-use crate::agent::persist;
 use crate::agent::run::Run;
 use crate::agent::session_event::{SessionEventKind, TurnOutcome};
 use crate::agent::stream::{StepEnd, StepOutcome};
 use crate::agent::tool_runtime::ToolOutcome;
 use crate::agent::turn::Turn;
+use crate::agent::{context_source, persist};
 
 use super::Change;
 
 const CANCELLED: &str = "Cancelled.";
 
 /// A change being put together; every saved message becomes the leaf the next one follows.
-pub(super) struct Draft<'tree, A, I> {
+pub(super) struct Draft<'tree, I> {
     pub(super) leaf_id: Option<Uuid>,
     tree: &'tree LoadedTree,
     now: DateTime<FixedOffset>,
     new_id: I,
-    pub(super) change: Change<A>,
+    pub(super) change: Change,
 }
 
-impl<'tree, A, I: FnMut() -> Uuid> Draft<'tree, A, I> {
+impl<'tree, I: FnMut() -> Uuid> Draft<'tree, I> {
     pub(super) fn new(tree: &'tree LoadedTree, now: DateTime<FixedOffset>, new_id: I) -> Self {
         Self {
-            leaf_id: tree.meta.leaf_id,
+            leaf_id: tree.meta().leaf_id,
             tree,
             now,
             new_id,
@@ -48,7 +46,7 @@ impl<'tree, A, I: FnMut() -> Uuid> Draft<'tree, A, I> {
         self.change.events.push((at, kind));
     }
 
-    pub(super) fn queue_updated(&mut self, run: &Run<A>) {
+    pub(super) fn queue_updated(&mut self, run: &Run) {
         let items = run.queued();
         self.event(self.change.at, SessionEventKind::QueueUpdated { items });
     }
@@ -66,7 +64,7 @@ impl<'tree, A, I: FnMut() -> Uuid> Draft<'tree, A, I> {
     pub(super) fn reply(
         &mut self,
         id: Uuid,
-        turn: Option<&Turn<A>>,
+        turn: Option<&Turn>,
         outcome: StepOutcome,
         created_at: DateTime<Utc>,
     ) {
@@ -90,7 +88,7 @@ impl<'tree, A, I: FnMut() -> Uuid> Draft<'tree, A, I> {
     }
 
     /// Answers the calls left open at the active leaf, then ends the turn with an empty reply.
-    pub(super) fn close(&mut self, turn: Option<&Turn<A>>, end: StepEnd) {
+    pub(super) fn close(&mut self, turn: Option<&Turn>, end: StepEnd) {
         for (_, call) in self.tree.active_calls() {
             self.unrun_call(call, CANCELLED);
         }
@@ -98,14 +96,14 @@ impl<'tree, A, I: FnMut() -> Uuid> Draft<'tree, A, I> {
         self.reply(id, turn, StepOutcome::empty(end, at), at);
     }
 
-    pub(super) fn begin_queued_turn(&mut self, run: Run<A>) {
+    pub(super) fn begin_queued_turn(&mut self, run: Run) {
         self.queue_updated(&run);
         self.begin_turn(run);
     }
 
     /// Saves the user message of `run`, with the context when it differs from the last one
     /// recorded on the branch the message continues.
-    pub(super) fn begin_turn(&mut self, run: Run<A>) {
+    pub(super) fn begin_turn(&mut self, run: Run) {
         let (turn, at) = (&run.turn, self.change.at);
         self.event(
             at,
@@ -133,7 +131,7 @@ impl<'tree, A, I: FnMut() -> Uuid> Draft<'tree, A, I> {
         self.change.run = Some(run);
     }
 
-    pub(super) fn finish(&mut self, mut run: Run<A>, outcome: TurnOutcome, at: DateTime<Utc>) {
+    pub(super) fn finish(&mut self, mut run: Run, outcome: TurnOutcome, at: DateTime<Utc>) {
         self.change.at = at;
         if run.has_queued() {
             run.clear_queue();

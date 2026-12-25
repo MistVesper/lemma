@@ -72,14 +72,14 @@ private fun Subdirectory(name: String, onClick: () -> Unit) {
         Icon(
             painter = painterResource(R.drawable.icon_folder),
             contentDescription = null,
-            tint = LemmaTheme.colors.mutedForeground,
+            tint = LemmaTheme.colors.textSecondary,
             modifier = Modifier.size(18.dp),
         )
         DirectoryNameText(name, modifier = Modifier.weight(1f).padding(horizontal = 10.dp))
         Icon(
             painter = painterResource(R.drawable.icon_chevron_right),
             contentDescription = null,
-            tint = LemmaTheme.colors.subtleForeground,
+            tint = LemmaTheme.colors.textTertiary,
             modifier = Modifier.size(18.dp),
         )
     }

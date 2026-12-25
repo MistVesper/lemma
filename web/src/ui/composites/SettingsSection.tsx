@@ -37,18 +37,18 @@ export function SettingsSection({
                 {title !== undefined && (
                     <h2
                         id={titleId}
-                        className="text-title text-foreground"
+                        className="text-title text-text"
                     >
                         {title}
                     </h2>
                 )}
                 {description !== undefined && (
-                    <p className="text-small text-muted-foreground">
+                    <p className="text-small text-text-secondary">
                         {description}
                     </p>
                 )}
                 {meta !== undefined && (
-                    <div className="text-caption text-subtle-foreground">
+                    <div className="text-caption text-text-tertiary">
                         {meta}
                     </div>
                 )}
@@ -100,7 +100,7 @@ export function SettingsSectionCompact({
                     {title !== undefined && (
                         <h2
                             id={titleId}
-                            className="min-w-0 flex-auto truncate text-caption font-medium text-subtle-foreground"
+                            className="min-w-0 flex-auto truncate text-caption font-medium text-text-tertiary"
                         >
                             {title}
                         </h2>

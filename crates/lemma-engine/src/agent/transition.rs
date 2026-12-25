@@ -5,13 +5,11 @@ use std::sync::Arc;
 
 use chrono::{DateTime, FixedOffset, Utc};
 use lemma_core::{Failure, FailureReason, ToolCall};
-use lemma_exec::tool::CancelToken;
-use lemma_store::session::Message as StoredMessage;
+use lemma_session::{BranchTarget, LoadedTree, Message as StoredMessage};
+use lemma_workspace::CancelToken;
 use uuid::Uuid;
 
 use crate::agent::agent_error::AgentError;
-use crate::agent::branch_target::BranchTarget;
-use crate::agent::loaded_tree::LoadedTree;
 use crate::agent::run::Run;
 use crate::agent::send_input::InputDelivery;
 use crate::agent::session_event::{SessionEventKind, TurnOutcome};
@@ -26,8 +24,8 @@ const INTERRUPTED: &str = "the engine stopped before the turn finished";
 
 /// A user input to start or queue.
 #[derive(Debug)]
-pub(crate) struct UserInput<A> {
-    pub(crate) turn: Arc<Turn<A>>,
+pub(crate) struct UserInput {
+    pub(crate) turn: Arc<Turn>,
     pub(crate) delivery: InputDelivery,
     pub(crate) branch: BranchTarget,
     /// Directories the tools of the run this input starts work in.
@@ -63,11 +61,11 @@ pub(crate) enum Input {
 
 /// What one input changes. The caller saves `messages` as one batch, then publishes the rest.
 #[derive(Debug)]
-pub(crate) struct Change<A> {
+pub(crate) struct Change {
     pub(crate) messages: Vec<Arc<StoredMessage>>,
     pub(crate) events: Vec<(DateTime<Utc>, SessionEventKind)>,
     /// The run after the change; `None` once it has ended.
-    pub(crate) run: Option<Run<A>>,
+    pub(crate) run: Option<Run>,
     /// Outcome of the run this change ended.
     pub(crate) outcome: Option<TurnOutcome>,
     /// Instant the change took effect.
@@ -80,13 +78,13 @@ pub(crate) struct Change<A> {
 ///
 /// [`AgentError::SessionBusy`] for a start or an explicit branch while a run is active, or
 /// the reason `input.branch` cannot take a user message.
-pub(crate) fn accept<A>(
+pub(crate) fn accept(
     tree: &LoadedTree,
-    run: Option<&Run<A>>,
-    input: UserInput<A>,
+    run: Option<&Run>,
+    input: UserInput,
     now: DateTime<FixedOffset>,
     new_id: impl FnMut() -> Uuid,
-) -> Result<Change<A>, AgentError> {
+) -> Result<Change, AgentError> {
     let mut draft = Draft::new(tree, now, new_id);
     let Some(run) = run else {
         draft.leaf_id = tree.resolve_branch_parent(input.branch)?;
@@ -112,13 +110,13 @@ pub(crate) fn accept<A>(
 }
 
 /// Applies `input` to the active `run`; `now` is in the time zone of the host.
-pub(crate) fn settle<A>(
+pub(crate) fn settle(
     tree: &LoadedTree,
-    run: &Run<A>,
+    run: &Run,
     input: Input,
     now: DateTime<FixedOffset>,
     new_id: impl FnMut() -> Uuid,
-) -> Change<A> {
+) -> Change {
     let mut draft = Draft::new(tree, now, new_id);
     let at = now.to_utc();
     let mut next = run.clone();
@@ -202,7 +200,7 @@ pub(crate) fn close_interrupted(
     if !tree.owes_reply() {
         return Vec::new();
     }
-    let mut draft: Draft<'_, (), _> = Draft::new(tree, at.fixed_offset(), new_id);
+    let mut draft: Draft<'_, _> = Draft::new(tree, at.fixed_offset(), new_id);
     let interrupted = Failure::new(FailureReason::ReplyInterrupted, INTERRUPTED.to_owned());
     draft.close(None, StepEnd::Failed(interrupted));
     draft.change.messages
@@ -220,17 +218,20 @@ pub(crate) fn tool_call_started(block_index: u32, call: &ToolCall) -> SessionEve
 #[cfg(test)]
 mod tests {
     use std::error::Error;
+    use std::future;
 
     use chrono::TimeDelta;
+    use lemma_ai::{ModelAdapter, resolve_turn_params};
     use lemma_core::{
         ApiFormat, ContentBlock, Message as CoreMessage, ModelCapabilities, StopReason,
-        TextContent, TurnParams, WebSearchMode, resolve_turn_params,
+        TextContent, TurnParams, WebSearchMode,
     };
-    use lemma_store::session::{MessageStatus, Session as SessionMeta};
+    use lemma_session::{MessageStatus, Session as SessionMeta};
     use serde_json::json;
 
-    use super::*;
     use crate::agent::send_input::{QueueDelivery, QueuedInput};
+
+    use super::*;
 
     type TestResult = Result<(), Box<dyn Error>>;
 
@@ -240,7 +241,7 @@ mod tests {
 
     struct Session {
         tree: LoadedTree,
-        run: Option<Run<()>>,
+        run: Option<Run>,
         directories: Vec<String>,
         shell: &'static str,
         now: DateTime<FixedOffset>,
@@ -277,7 +278,7 @@ mod tests {
             number: u128,
             delivery: InputDelivery,
             branch: BranchTarget,
-        ) -> Result<Change<()>, AgentError> {
+        ) -> Result<Change, AgentError> {
             let input = UserInput {
                 turn: turn(number),
                 delivery,
@@ -295,7 +296,7 @@ mod tests {
             Ok(())
         }
 
-        fn settle(&mut self, input: Input) -> Result<Change<()>, &'static str> {
+        fn settle(&mut self, input: Input) -> Result<Change, &'static str> {
             let run = self.run.as_ref().ok_or("no active run")?;
             let ids = &mut self.ids;
             Ok(settle(&self.tree, run, input, self.now, || next_id(ids)))
@@ -307,7 +308,7 @@ mod tests {
             Ok(())
         }
 
-        fn abort(&mut self) -> Result<Change<()>, &'static str> {
+        fn abort(&mut self) -> Result<Change, &'static str> {
             self.run.as_ref().ok_or("no active run")?.cancel.cancel();
             self.settle(Input::Abort)
         }
@@ -317,7 +318,7 @@ mod tests {
             close_interrupted(&self.tree, at(NOW), || next_id(ids))
         }
 
-        fn apply(&mut self, change: Change<()>) {
+        fn apply(&mut self, change: Change) {
             for message in change.messages {
                 self.tree.push(message);
             }
@@ -334,7 +335,7 @@ mod tests {
         DateTime::from_timestamp_nanos(second * 1_000_000_000)
     }
 
-    fn turn(number: u128) -> Arc<Turn<()>> {
+    fn turn(number: u128) -> Arc<Turn> {
         let capabilities = ModelCapabilities {
             tools: true,
             ..ModelCapabilities::default()
@@ -351,7 +352,7 @@ mod tests {
             content: format!("input {number}"),
             provider_id: Uuid::from_u128(100 + number),
             model: format!("model-{number}"),
-            adapter: (),
+            adapter: ModelAdapter::scripted(|_| future::pending()),
             api_format: ApiFormat::AnthropicMessages,
             context_window: Some(1000),
             plan,
@@ -421,7 +422,7 @@ mod tests {
     }
 
     /// Variant names of the events in `change`, in order.
-    fn events(change: &Change<()>) -> Vec<String> {
+    fn events(change: &Change) -> Vec<String> {
         change
             .events
             .iter()
@@ -435,7 +436,7 @@ mod tests {
             .collect()
     }
 
-    fn queue_updates(change: &Change<()>) -> Vec<Vec<u128>> {
+    fn queue_updates(change: &Change) -> Vec<Vec<u128>> {
         change
             .events
             .iter()
@@ -486,7 +487,7 @@ mod tests {
             .collect()
     }
 
-    fn run_state(run: Option<&Run<()>>) -> Option<(u128, Vec<u128>)> {
+    fn run_state(run: Option<&Run>) -> Option<(u128, Vec<u128>)> {
         run.map(|run| {
             let queued = run.queued();
             (
@@ -500,7 +501,7 @@ mod tests {
     }
 
     /// The directories and the date recorded with the user message that ends `change`.
-    fn recorded(change: &Change<()>) -> Option<(&str, &str)> {
+    fn recorded(change: &Change) -> Option<(&str, &str)> {
         let values = &change.messages.last()?.context_update.as_ref()?.values;
         Some((values.get("directories")?, values.get("current_date")?))
     }

@@ -8,22 +8,20 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use futures::{FutureExt, StreamExt, stream};
-use lemma_core::{
-    Adapter, BoxEventStream, ContentBlock, Message, ModelError, ModelRequest, StopReason,
-    StreamEvent, TextContent, ToolCall,
-};
+use lemma_ai::{BoxEventStream, ModelError, ModelRequest, StreamEvent};
+use lemma_core::{ContentBlock, Message, StopReason, TextContent, ToolCall};
 use lemma_engine::agent::{InputDelivery, InputDisposition, SendInputRequest, SessionEventKind};
-use lemma_exec::tool::CancelToken;
-use lemma_store::session::MessageStatus;
+use lemma_session::MessageStatus;
+use lemma_workspace::CancelToken;
 use serde_json::json;
 use tokio::sync::Notify;
 
-use crate::common::{logged_messages, setup, text_block, watch_events};
+use crate::common::{Script, logged_messages, setup, text_block, watch_events};
 
 #[derive(Debug)]
 struct StalledAdapter;
 
-impl Adapter for StalledAdapter {
+impl Script for StalledAdapter {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
         let head = stream::iter([Ok(StreamEvent::TextDelta {
             delta: "partial".into(),
@@ -37,7 +35,7 @@ struct SlowShellWithSiblingAdapter {
     steps: AtomicUsize,
 }
 
-impl Adapter for SlowShellWithSiblingAdapter {
+impl Script for SlowShellWithSiblingAdapter {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
         let step = self.steps.fetch_add(1, Ordering::SeqCst);
         if step > 0 {
@@ -79,7 +77,7 @@ impl Adapter for SlowShellWithSiblingAdapter {
 #[derive(Debug)]
 struct GateThenText(Arc<Notify>);
 
-impl Adapter for GateThenText {
+impl Script for GateThenText {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
         self.0.notified().await;
         Ok(Box::pin(stream::iter([

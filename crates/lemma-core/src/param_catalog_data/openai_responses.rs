@@ -1,4 +1,4 @@
-use crate::endpoint::ApiFormat::OpenAiResponses as OR;
+use crate::api_format::ApiFormat::OpenAiResponses as OR;
 use crate::model_param::ParamSurface::{Params as SP, Pill as SL, Web as SW};
 use crate::param_catalog_data::{
     ParamCatalogEntry, UiSpec, choice, entry, flag, float, int, ui, ui_grp, ui_step,

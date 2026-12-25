@@ -80,7 +80,7 @@ function SidebarProvider({
                     ...style,
                 }}
                 className={cn(
-                    "group/sidebar-wrapper flex w-full has-data-[variant=inset]:bg-sidebar",
+                    "group/sidebar-wrapper flex w-full has-data-[variant=inset]:bg-surface-low",
                     className,
                 )}
                 {...props}
@@ -113,7 +113,7 @@ function Sidebar({
                     data-sidebar="sidebar"
                     data-slot="sidebar"
                     data-mobile="true"
-                    className="inset-y-0 h-auto w-(--sidebar-width) bg-sidebar p-0 pt-(--titlebar-safe-top,0px) text-foreground"
+                    className="inset-y-0 h-auto w-(--sidebar-width) bg-surface-low p-0 pt-(--titlebar-safe-top,0px) text-text"
                     style={{ "--sidebar-width": SIDEBAR_WIDTH_MOBILE }}
                 >
                     <SheetHeader className="sr-only">
@@ -127,7 +127,7 @@ function Sidebar({
 
     return (
         <div
-            className="group peer hidden text-foreground md:block"
+            className="group peer hidden text-text md:block"
             data-state={state}
             data-collapsible={state === "collapsed" ? "offcanvas" : ""}
             data-variant="sidebar"
@@ -150,7 +150,7 @@ function Sidebar({
                 <div
                     data-sidebar="sidebar"
                     data-slot="sidebar-inner"
-                    className="flex size-full flex-col bg-sidebar pt-(--titlebar-safe-top,0px)"
+                    className="flex size-full flex-col bg-surface-low pt-(--titlebar-safe-top,0px)"
                 >
                     {children}
                 </div>
@@ -189,7 +189,7 @@ function SidebarInset({ className, ...props }: React.ComponentProps<"main">) {
         <main
             data-slot="sidebar-inset"
             className={cn(
-                "relative flex w-full min-w-0 flex-1 flex-col bg-background pt-(--titlebar-safe-top,0px)",
+                "relative flex w-full min-w-0 flex-1 flex-col bg-canvas pt-(--titlebar-safe-top,0px)",
                 className,
             )}
             {...props}

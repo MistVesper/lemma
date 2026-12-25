@@ -14,15 +14,15 @@ enum class LemmaButtonVariant {
     fun background(colors: LemmaColorScheme): Color =
         when (this) {
             Primary -> colors.primary
-            Secondary -> colors.surface
-            Destructive -> colors.destructive.copy(alpha = DESTRUCTIVE_SUBTLE_ALPHA)
+            Secondary -> colors.surfaceHigh
+            Destructive -> colors.danger.copy(alpha = DESTRUCTIVE_SUBTLE_ALPHA)
         }
 
     /** The text and icon color of a button of this variant in [colors]. */
     fun content(colors: LemmaColorScheme): Color =
         when (this) {
-            Primary -> colors.primaryForeground
-            Secondary -> colors.foreground
-            Destructive -> colors.destructive
+            Primary -> colors.onPrimary
+            Secondary -> colors.text
+            Destructive -> colors.danger
         }
 }

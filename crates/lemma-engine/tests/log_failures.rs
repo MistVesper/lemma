@@ -9,21 +9,19 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use futures::{StreamExt, stream};
-use lemma_core::{
-    Adapter, BoxEventStream, FailureReason, ModelError, ModelRequest, StopReason, StreamEvent,
-    ToolCall,
-};
+use lemma_ai::{BoxEventStream, ModelError, ModelRequest, StreamEvent};
+use lemma_core::{FailureReason, StopReason, ToolCall};
 use lemma_engine::agent::{AgentError, InputDelivery, SendInputRequest, SessionEventKind};
-use lemma_store::session::MessageStatus;
+use lemma_session::MessageStatus;
 use serde_json::json;
 use tokio::sync::Notify;
 
-use crate::common::{logged_messages, setup, watch_events};
+use crate::common::{Script, logged_messages, setup, watch_events};
 
 #[derive(Debug, Default)]
 struct ToolThenText(AtomicUsize);
 
-impl Adapter for ToolThenText {
+impl Script for ToolThenText {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
         let events = if self.0.fetch_add(1, Ordering::SeqCst) == 0 {
             vec![
@@ -113,7 +111,7 @@ async fn an_unwritable_log_rejects_the_input_and_the_session_recovers() -> Resul
 #[derive(Debug)]
 struct AnswersOnceReleased(Arc<Notify>);
 
-impl Adapter for AnswersOnceReleased {
+impl Script for AnswersOnceReleased {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
         let release = Arc::clone(&self.0);
         let head = stream::iter([Ok(StreamEvent::TextDelta {

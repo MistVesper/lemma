@@ -30,7 +30,7 @@ export function RequestParamRow({ param, onChange }: RequestParamRowProps) {
         <div className="flex flex-col gap-2.5 border-b border-border py-3 last:border-b-0">
             <div className="flex items-center justify-between gap-3">
                 <span className="flex min-w-0 items-center gap-1.5">
-                    <span className="truncate text-body text-foreground">
+                    <span className="truncate text-body text-text">
                         {label}
                     </span>
                     <Tooltip>
@@ -41,14 +41,14 @@ export function RequestParamRow({ param, onChange }: RequestParamRowProps) {
                                     aria-label={t("session.paramHelp", {
                                         name: label,
                                     })}
-                                    className="inline-flex shrink-0 cursor-help rounded-full text-subtle-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/60"
+                                    className="inline-flex shrink-0 cursor-help rounded-full text-text-tertiary transition-colors outline-none hover:text-text focus-visible:ring-2 focus-visible:ring-brand/60"
                                 />
                             }
                         >
                             <CircleQuestionMarkIcon size={14} />
                         </TooltipTrigger>
                         <TooltipContent className="flex-col items-start">
-                            <code className="rounded-sm bg-background/15 px-1 font-mono">
+                            <code className="rounded-sm bg-fill px-1 font-mono">
                                 {param.meta.wire}
                             </code>
                             <span>{t(`modelFeature.${param.name}.desc`)}</span>

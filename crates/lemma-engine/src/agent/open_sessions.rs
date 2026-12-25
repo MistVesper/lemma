@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
-use lemma_exec::tool::CancelToken;
-use lemma_store::session::{SessionError, SessionService};
+use lemma_session::{SessionError, SessionService};
+use lemma_workspace::CancelToken;
 use uuid::Uuid;
 
 use crate::agent::session_handle::SessionHandle;
@@ -14,20 +14,20 @@ use crate::agent::session_table::SessionTable;
 /// its tree, log writer, and events. A run nobody has watched is held here until the first
 /// watcher that received its events leaves, or the session is deleted.
 #[derive(Debug)]
-pub(crate) struct OpenSessions<A> {
+pub(crate) struct OpenSessions {
     sessions: SessionService,
-    entries: Mutex<HashMap<Uuid, OpenSession<A>>>,
+    entries: Mutex<HashMap<Uuid, OpenSession>>,
     pub(crate) table: Arc<SessionTable>,
     pub(crate) shutdown: CancelToken,
 }
 
 #[derive(Debug)]
-struct OpenSession<A> {
-    handle: Weak<SessionHandle<A>>,
-    unwatched_run: Option<Arc<SessionHandle<A>>>,
+struct OpenSession {
+    handle: Weak<SessionHandle>,
+    unwatched_run: Option<Arc<SessionHandle>>,
 }
 
-impl<A> OpenSessions<A> {
+impl OpenSessions {
     pub(crate) fn new(sessions: SessionService) -> Self {
         Self {
             table: Arc::new(SessionTable::new(&sessions)),
@@ -43,7 +43,7 @@ impl<A> OpenSessions<A> {
     /// # Errors
     ///
     /// [`SessionError::NotFound`] when no such session is listed.
-    pub(crate) fn open(&self, session_id: Uuid) -> Result<Arc<SessionHandle<A>>, SessionError> {
+    pub(crate) fn open(&self, session_id: Uuid) -> Result<Arc<SessionHandle>, SessionError> {
         let mut entries = self.entries();
         let open = entries
             .get(&session_id)
@@ -69,12 +69,12 @@ impl<A> OpenSessions<A> {
     }
 
     /// The handle of `session_id` when the session is in memory.
-    pub(crate) fn find(&self, session_id: Uuid) -> Option<Arc<SessionHandle<A>>> {
+    pub(crate) fn find(&self, session_id: Uuid) -> Option<Arc<SessionHandle>> {
         self.entries().get(&session_id)?.handle.upgrade()
     }
 
     /// Holds `handle`, whose run is starting, until the first watcher of the run leaves.
-    pub(crate) fn hold_unwatched_run(&self, handle: &Arc<SessionHandle<A>>) {
+    pub(crate) fn hold_unwatched_run(&self, handle: &Arc<SessionHandle>) {
         self.entries()
             .entry(handle.session_id)
             .and_modify(|entry| entry.unwatched_run = Some(Arc::clone(handle)));
@@ -101,7 +101,7 @@ impl<A> OpenSessions<A> {
         }
     }
 
-    fn entries(&self) -> MutexGuard<'_, HashMap<Uuid, OpenSession<A>>> {
+    fn entries(&self) -> MutexGuard<'_, HashMap<Uuid, OpenSession>> {
         self.entries.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }

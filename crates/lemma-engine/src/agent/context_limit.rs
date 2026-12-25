@@ -1,6 +1,6 @@
+use lemma_ai::ModelRequest;
 use lemma_core::{
-    Failure, FailureReason, Message, ModelRequest, ToolSpec, block_payload_bytes,
-    json_payload_bytes,
+    Failure, FailureReason, Message, ToolSpec, block_payload_bytes, json_payload_bytes,
 };
 
 /// Bytes one token is estimated to hold.
@@ -74,9 +74,9 @@ fn tool_bytes(spec: &ToolSpec) -> usize {
 
 #[cfg(test)]
 mod tests {
+    use lemma_ai::ModelRequest;
     use lemma_core::{
-        ContentBlock, Failure, FailureReason, Message, ModelRequest, StopReason, TextContent,
-        ToolSpec, Usage,
+        ContentBlock, Failure, FailureReason, Message, StopReason, TextContent, ToolSpec, Usage,
     };
 
     use super::{estimated_tokens, over_context, tokens_of};

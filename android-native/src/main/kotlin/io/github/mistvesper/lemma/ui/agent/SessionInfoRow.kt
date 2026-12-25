@@ -99,14 +99,14 @@ private fun InfoButton(
             Icon(
                 painter = painterResource(it),
                 contentDescription = null,
-                tint = LemmaTheme.colors.mutedForeground,
+                tint = LemmaTheme.colors.textSecondary,
                 modifier = Modifier.size(14.dp),
             )
         }
         Text(
             text = text,
             style = LemmaTheme.typography.caption,
-            color = LemmaTheme.colors.mutedForeground,
+            color = LemmaTheme.colors.textSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

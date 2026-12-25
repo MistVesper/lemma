@@ -14,15 +14,23 @@
 - `radius` 与 `typography` 均以像素为单位（`lineHeight` 为像素尺寸而非无单位倍率）；字体族由各端自行定义。
 - `motion` 存放毫秒级时长与三次贝塞尔曲线 `[x1, y1, x2, y2]`（仅网页端消费）。
 
-颜色角色分为五类：
+所有中性色均为纯灰（红、绿、蓝分量相等）。颜色角色分为五类：
 
-- **表面**：`background`、`sidebar`、`surface`、`muted`。
-- **文本**：`foreground`、`muted-foreground`、`subtle-foreground`。
-- **交互**：`primary`/`primary-foreground`、`accent`、`selected`。
-- **状态与品牌**：`brand`、`completion`、`destructive`、`success`、`warning`。
-- **其他**：`border`、`input`、`thumb`、`scrim`、`shadow`。
+- **表面**：`canvas`（页面与桌面窗口）、`surface-low`（侧栏、分组设置页、代码块标题栏与输入框状态栏）、`surface`（卡片、输入框、代码块正文、抽屉）、`surface-high`（弹出层、菜单、对话框、工具提示与输入控件）、`fill`（用户消息气泡、行内代码、标签、表头、未选中的开关轨道）。
+- **交互**：`hover`（悬停与按下高亮）、`selected`（仅用于当前选中的列表行或选项标签）、`primary`/`on-primary`（高强调操作与已选中的开关）。
+- **文本**：`text`、`text-secondary`（描述、元数据、未选中的导航项）、`text-tertiary`（分组标题、时间戳、占位文本、行号）。
+- **线条**：`border`（分隔线与卡片边框）、`outline`（输入控件、次要按钮、弹出层、选中的选项标签、滚动条）。
+- **状态、品牌与叠加层**：`brand`（链接、光标、焦点环、运行与分支指示）、`completion`（回复结束标记）、`success`、`warning`、`danger`、`scrim`（模态遮罩）、`shadow`（层级阴影）。
 
-**对比度标准**：在明暗两套主题下，主次文本（`foreground`、`muted-foreground`）、`primary`、`brand` 及文本状态角色（`destructive`、`success`、`warning`）在 `background`、`sidebar`、`surface`、`muted`、`accent` 与 `selected` 上必须达到至少 **4.5:1** 的对比度；`subtle-foreground` 在 `background` 与 `surface` 上必须达到至少 **4.5:1**，在交互表面（`sidebar`、`muted`、`accent`、`selected`）上达到至少 **3.5:1**；`primary-foreground` 在 `primary` 上须达到 **4.5:1**（`completion` 仅用于非文本标记）。[`check-contrast.ts`](../scripts/design-token/check-contrast.ts) 在执行 `just design-gen` 时强制校验该标准，[`read-theme.ts`](../scripts/design-token/read-theme.ts) 同时拒绝任何未被语义角色引用的色板条目。
+**对比度标准**：在明暗两套主题下，[`check-contrast.ts`](../scripts/design-token/check-contrast.ts) 在执行 `just design-gen` 时强制校验以下各项，[`read-theme.ts`](../scripts/design-token/read-theme.ts) 则拒绝任何未被引用的色板条目：
+
+- `text`、`text-secondary`、`primary`、`brand`、`danger`、`success` 与 `warning` 在全部七个表面（`canvas`、`surface-low`、`surface`、`surface-high`、`fill`、`hover`、`selected`）上达到至少 **4.5:1**。
+- `text-tertiary` 在五个静态表面（`canvas` 至 `fill`）上达到至少 **4.5:1**，在 `hover` 与 `selected` 上达到至少 **3.8:1**。
+- `on-primary` 在 `primary` 上达到至少 **4.5:1**。
+- `outline` 与 `surface` 的对比度高于 `border` 与 `surface` 的对比度。
+- 深色主题的表面亮度按 `canvas`、`surface-low`、`surface`、`surface-high`、`fill`、`hover`、`selected` 的顺序递增。
+
+`completion` 用于非文本标记，没有对比度要求。
 
 ## 生成产物
 
@@ -31,7 +39,7 @@
 | 文件                                                            | 消费方                                                                                                          |
 | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | `web/src/ui/styles/tokens.gen.css`                              | 由 `web/src/ui/styles/tokens.css` 导入（Tailwind `@theme` 的 `rem` 圆角/字体变量、动效变量及明暗/预览色值变量） |
-| `desktop/src/gen/theme-colors.ts`                               | 由 `desktop/src/main-window.ts` 读取（各主题的 `background`、`sidebar`、`foreground`）                          |
+| `desktop/src/gen/theme-colors.ts`                               | 由 `desktop/src/main-window.ts` 读取（各主题的 `canvas`、`surfaceLow`、`text`）                                 |
 | `android-native/build/generated/source/tokens/…/LemmaTokens.kt` | 通过 `LemmaTheme` 提供（`LemmaColorScheme`、`sp` 单位 `LemmaTypography`、`dp` 单位 `LemmaShapes`）              |
 
 ## 品牌资源

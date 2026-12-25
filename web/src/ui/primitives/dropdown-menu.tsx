@@ -45,7 +45,7 @@ function DropdownMenuContent({
                 <MenuPrimitive.Popup
                     data-slot="dropdown-menu-content"
                     className={cn(
-                        "relative z-50 max-h-(--available-height) w-(--anchor-width) min-w-32 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg border bg-surface p-1 text-foreground shadow-overlay duration-fast ease-enter outline-none data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:overflow-hidden data-closed:duration-fast data-closed:ease-exit data-closed:fade-out-0 data-closed:zoom-out-95",
+                        "relative z-50 max-h-(--available-height) w-(--anchor-width) min-w-32 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg border border-outline bg-surface-high p-1 text-text shadow-overlay duration-fast ease-enter outline-none data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:overflow-hidden data-closed:duration-fast data-closed:ease-exit data-closed:fade-out-0 data-closed:zoom-out-95",
                         className,
                     )}
                     {...props}
@@ -72,7 +72,7 @@ function DropdownMenuLabel({
         <MenuPrimitive.GroupLabel
             data-slot="dropdown-menu-label"
             className={cn(
-                "px-2 pt-1.5 pb-1 text-caption font-medium text-subtle-foreground",
+                "px-2 pt-1.5 pb-1 text-caption font-medium text-text-tertiary",
                 className,
             )}
             {...props}
@@ -90,7 +90,7 @@ function DropdownMenuItem({
             data-slot="dropdown-menu-item"
             data-variant={variant}
             className={cn(
-                "group/dropdown-menu-item relative flex h-8 cursor-default items-center gap-1.5 rounded-md px-2 text-body outline-hidden select-none focus:bg-accent data-[variant=destructive]:text-destructive data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 data-[variant=destructive]:*:[svg]:text-destructive",
+                "group/dropdown-menu-item relative flex h-8 cursor-default items-center gap-1.5 rounded-md px-2 text-body outline-hidden select-none focus:bg-hover data-[variant=destructive]:text-danger data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 data-[variant=destructive]:*:[svg]:text-danger",
                 className,
             )}
             {...props}
@@ -99,7 +99,7 @@ function DropdownMenuItem({
 }
 
 const CHOICE_ITEM_CLASS =
-    "relative flex h-8 cursor-default items-center gap-1.5 rounded-md pr-8 pl-2 text-body outline-hidden select-none focus:bg-accent data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
+    "relative flex h-8 cursor-default items-center gap-1.5 rounded-md pr-8 pl-2 text-body outline-hidden select-none focus:bg-hover data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
 
 function DropdownMenuCheckboxItem({
     className,

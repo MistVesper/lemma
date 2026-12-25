@@ -2,9 +2,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use futures::Stream;
-use lemma_core::Connector;
-use lemma_exec::tool::{self, CancelToken, HostDirectoryError, HostDirectoryList};
-use lemma_store::session::{Message as StoredMessage, Session, SessionError};
+use lemma_session::{Message as StoredMessage, Session, SessionError, SessionTree};
+use lemma_workspace::{CancelToken, HostDirectoryError, HostDirectoryList, WorkspaceError};
 use uuid::Uuid;
 
 use crate::agent::agent_error::AgentError;
@@ -12,25 +11,37 @@ use crate::agent::detached::detached;
 use crate::agent::service::Agent;
 use crate::agent::session_event::WatchFrame;
 use crate::agent::session_table::{ConnectionId, SessionListChange, SessionRow, SessionTable};
-use crate::agent::session_tree::SessionTree;
 use crate::agent::session_watch;
 
-impl<C: Connector> Agent<C> {
-    /// Creates a new session bound to `directories`, which `creator` controls; without any, it
+impl Agent {
+    /// The canonical forms of `directories`, which sessions can be bound to.
+    ///
+    /// # Errors
+    ///
+    /// The error of [`WorkspaceService::normalize_directories`](lemma_workspace::WorkspaceService::normalize_directories).
+    pub async fn normalize_directories(
+        &self,
+        directories: &[String],
+    ) -> Result<Vec<String>, WorkspaceError> {
+        self.workspaces.normalize_directories(directories).await
+    }
+
+    /// Creates a new session bound to `directories`, which are
+    /// [normalized](Self::normalize_directories), and controlled by `creator`; without any, it
     /// works in a scratch directory of its own.
     ///
     /// # Errors
     ///
-    /// The error of [`SessionService::create`](lemma_store::session::SessionService::create).
+    /// The error of [`SessionService::create`](lemma_session::SessionService::create).
     pub async fn create_session(
         &self,
-        directories: &[String],
+        directories: Vec<String>,
         creator: ConnectionId,
     ) -> Result<Session, SessionError> {
-        let (sessions, directories) = (self.sessions.clone(), directories.to_vec());
+        let sessions = self.sessions.clone();
         let table = Arc::clone(&self.open_sessions.table);
         detached(async move {
-            let session = sessions.create(&directories).await?;
+            let session = sessions.create(directories).await?;
             table.insert(&session, creator);
             Ok(session)
         })
@@ -42,12 +53,12 @@ impl<C: Connector> Agent<C> {
     ///
     /// # Errors
     ///
-    /// The error of [`tool::list_host_directories`].
+    /// The error of [`lemma_workspace::list_host_directories`].
     pub(crate) async fn list_directories(
         &self,
         path: Option<&Path>,
     ) -> Result<HostDirectoryList, HostDirectoryError> {
-        tool::list_host_directories(path, Some(self.sessions.data_dir())).await
+        lemma_workspace::list_host_directories(path, Some(self.workspaces.data_dir())).await
     }
 
     /// Reads the unsent composer text of `session_id`, or of the session not
@@ -135,7 +146,7 @@ impl<C: Connector> Agent<C> {
         directories: &[String],
     ) -> Result<Session, AgentError> {
         let handle = self.open_sessions.open(session_id)?;
-        let directories = self.sessions.normalize_directories(directories).await?;
+        let directories = self.normalize_directories(directories).await?;
         detached(async move { handle.set_directories(directories).await }).await
     }
 
@@ -155,7 +166,8 @@ impl<C: Connector> Agent<C> {
         detached(async move { handle.set_message_label(message_id, &label).await }).await
     }
 
-    /// Aborts any active run, waits for it to end, then deletes the session's files with [`SessionService::delete`](lemma_store::session::SessionService::delete).
+    /// Aborts any active run, waits for it to end, then deletes the session's draft,
+    /// scratch directory, and log, and keeps the directories it was bound to.
     ///
     /// A failed deletion leaves the session listed and usable, and calling this again
     /// finishes the job.
@@ -166,7 +178,8 @@ impl<C: Connector> Agent<C> {
     pub async fn delete_session(&self, session_id: Uuid) -> Result<(), SessionError> {
         let open_sessions = Arc::clone(&self.open_sessions);
         let handle = open_sessions.open(session_id)?;
-        detached(async move { handle.delete(&open_sessions).await }).await
+        let workspaces = self.workspaces.clone();
+        detached(async move { handle.delete(&open_sessions, &workspaces).await }).await
     }
 
     /// Streams reader-coalesced [`WatchFrame`] batches for `session_id`.
@@ -183,7 +196,7 @@ impl<C: Connector> Agent<C> {
         session_id: Uuid,
         after_seq: u64,
         epoch: u64,
-    ) -> Result<impl Stream<Item = WatchFrame> + Send + 'static + use<C>, AgentError> {
+    ) -> Result<impl Stream<Item = WatchFrame> + Send + 'static + use<>, AgentError> {
         Ok(session_watch::watch_frames(
             Arc::clone(&self.open_sessions),
             self.open_sessions.open(session_id)?,
@@ -194,9 +207,7 @@ impl<C: Connector> Agent<C> {
 
     /// Streams the complete session list, then every change of it, merged per session while
     /// the watcher is busy.
-    pub fn watch_sessions(
-        &self,
-    ) -> impl Stream<Item = SessionListChange> + Send + 'static + use<C> {
+    pub fn watch_sessions(&self) -> impl Stream<Item = SessionListChange> + Send + 'static + use<> {
         self.table().subscribe(self.shutdown_token().clone())
     }
 

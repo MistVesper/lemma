@@ -72,7 +72,7 @@ internal fun StepTimeline(
             Text(
                 text = title,
                 style = LemmaTheme.typography.small.copy(fontWeight = FontWeight.Medium),
-                color = LemmaTheme.colors.mutedForeground,
+                color = LemmaTheme.colors.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
@@ -80,7 +80,7 @@ internal fun StepTimeline(
             Text(
                 text = stepCount,
                 style = LemmaTheme.typography.caption,
-                color = LemmaTheme.colors.subtleForeground,
+                color = LemmaTheme.colors.textTertiary,
                 maxLines = 1,
             )
             if (!open && steps.any { it.isError && !it.selfHealed }) {
@@ -117,7 +117,7 @@ private fun StepRow(step: StepView, onClick: () -> Unit) {
             text = stepVerb(step.label).text(),
             style = LemmaTheme.typography.caption.copy(fontWeight = FontWeight.Medium),
             color =
-                if (step.isError) LemmaTheme.colors.warning else LemmaTheme.colors.mutedForeground,
+                if (step.isError) LemmaTheme.colors.warning else LemmaTheme.colors.textSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.width(64.dp),
@@ -125,7 +125,7 @@ private fun StepRow(step: StepView, onClick: () -> Unit) {
         Text(
             text = stepArgument(step).text(),
             style = stepArgumentStyle(step),
-            color = LemmaTheme.colors.foreground,
+            color = LemmaTheme.colors.text,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -134,7 +134,7 @@ private fun StepRow(step: StepView, onClick: () -> Unit) {
             Text(
                 text = it,
                 style = LemmaTheme.typography.caption,
-                color = LemmaTheme.colors.subtleForeground,
+                color = LemmaTheme.colors.textTertiary,
                 maxLines = 1,
             )
         }
@@ -142,7 +142,7 @@ private fun StepRow(step: StepView, onClick: () -> Unit) {
             Text(
                 text = it.text(),
                 style = LemmaTheme.typography.caption,
-                color = LemmaTheme.colors.subtleForeground,
+                color = LemmaTheme.colors.textTertiary,
                 maxLines = 1,
             )
         }

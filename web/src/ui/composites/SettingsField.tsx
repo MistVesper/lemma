@@ -37,7 +37,7 @@ export function SettingsField({
                     : "@md/settings-section:grid-cols-[minmax(0,1fr)_min(20rem,52%)] @md/settings-section:items-center",
             )}
         >
-            <div className="flex min-w-0 flex-col gap-0.5 group-data-invalid/settings-field:text-destructive">
+            <div className="flex min-w-0 flex-col gap-0.5 group-data-invalid/settings-field:text-danger">
                 {htmlFor === undefined ? (
                     <div className="text-body font-medium">{label}</div>
                 ) : (

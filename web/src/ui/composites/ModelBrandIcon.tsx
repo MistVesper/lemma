@@ -39,7 +39,7 @@ export function ModelBrandIcon({ brand, fallback }: ModelBrandIconProps) {
         return (
             <span
                 aria-hidden="true"
-                className="flex size-5 shrink-0 items-center justify-center rounded-sm bg-muted text-caption font-medium text-muted-foreground uppercase"
+                className="flex size-5 shrink-0 items-center justify-center rounded-sm bg-fill text-caption font-medium text-text-secondary uppercase"
             >
                 {fallback.slice(0, 1)}
             </span>

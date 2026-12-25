@@ -53,7 +53,7 @@ internal fun ProviderDetailFrame(
         onBackCompleted = { confirmingDiscard = true },
     )
 
-    Column(modifier = modifier.fillMaxSize().background(LemmaTheme.colors.background)) {
+    Column(modifier = modifier.fillMaxSize().background(LemmaTheme.colors.surfaceLow)) {
         LemmaTopBar(
             title = title,
             onBack = { if (dirty) confirmingDiscard = true else onBack() },

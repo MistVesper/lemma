@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 use lemma_core::{Failure, WebSearchSource};
-use lemma_store::session::Message as StoredMessage;
+use lemma_session::Message as StoredMessage;
 use uuid::Uuid;
 
 use crate::agent::send_input::QueuedInput;

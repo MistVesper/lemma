@@ -9,19 +9,18 @@ use std::task::Poll;
 use std::time::Duration;
 
 use futures::{StreamExt, stream};
-use lemma_core::{
-    Adapter, BoxEventStream, Message, ModelError, ModelRequest, StopReason, StreamEvent,
-};
-use lemma_store::session::{MessageStatus, SessionLogWriter};
+use lemma_ai::{BoxEventStream, ModelError, ModelRequest, StreamEvent};
+use lemma_core::{Message, StopReason};
+use lemma_session::{MessageStatus, SessionLogWriter};
 use tokio::runtime::Handle;
 use tokio::{task, time};
 
-use crate::common::{TestEnv, setup, watch_events};
+use crate::common::{Script, TestEnv, setup, watch_events};
 
 #[derive(Debug)]
 struct Answers;
 
-impl Adapter for Answers {
+impl Script for Answers {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
         task::yield_now().await;
         Ok(Box::pin(stream::iter([Ok(StreamEvent::Done {
@@ -82,7 +81,7 @@ async fn drop_once_started<R: Debug>(request: impl Future<Output = R>) {
 }
 
 /// Whether the dropped input started its turn, which then has to run to its reply.
-async fn runs_to_its_reply_once_started(env: &TestEnv<Answers>) -> Result<bool, Box<dyn Error>> {
+async fn runs_to_its_reply_once_started(env: &TestEnv) -> Result<bool, Box<dyn Error>> {
     task::yield_now().await;
     let after_drop = env.agent.list_messages(env.session_id).await?.messages;
     if after_drop.is_empty() {

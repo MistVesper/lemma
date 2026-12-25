@@ -35,13 +35,13 @@ internal fun EmptyState(modifier: Modifier = Modifier) {
     ) {
         Box(
             modifier =
-                Modifier.size(40.dp).clip(LemmaTheme.shapes.md).background(LemmaTheme.colors.muted),
+                Modifier.size(40.dp).clip(LemmaTheme.shapes.md).background(LemmaTheme.colors.fill),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 painter = painterResource(R.drawable.icon_message_circle_plus),
                 contentDescription = null,
-                tint = LemmaTheme.colors.foreground,
+                tint = LemmaTheme.colors.text,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -49,7 +49,7 @@ internal fun EmptyState(modifier: Modifier = Modifier) {
         Text(
             text = stringResource(R.string.session_empty_title),
             style = LemmaTheme.typography.title,
-            color = LemmaTheme.colors.foreground,
+            color = LemmaTheme.colors.text,
             textAlign = TextAlign.Center,
             modifier = Modifier.semantics { heading() },
         )

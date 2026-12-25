@@ -1,13 +1,13 @@
+use lemma_core::Failure;
 use lemma_core::wire::{CreateWorkspaceRequest, DeleteWorkspaceRequest, Workspace};
-use lemma_core::{Connector, Failure};
 
-use crate::request::request_failure::from_session;
+use crate::request::request_failure::from_workspace;
 
 use super::RequestHandler;
 
-impl<C: Connector> RequestHandler<C> {
+impl RequestHandler {
     pub(super) async fn list_workspaces(&self) -> Result<Vec<Workspace>, Failure> {
-        self.agent.list_workspaces().await.map_err(from_session)
+        self.agent.list_workspaces().await.map_err(from_workspace)
     }
 
     pub(super) async fn create_workspace(
@@ -15,7 +15,7 @@ impl<C: Connector> RequestHandler<C> {
         request: &CreateWorkspaceRequest,
     ) -> Result<Workspace, Failure> {
         let created = self.agent.create_workspace(&request.name).await;
-        created.map_err(from_session)
+        created.map_err(from_workspace)
     }
 
     pub(super) async fn delete_workspace(
@@ -23,6 +23,6 @@ impl<C: Connector> RequestHandler<C> {
         request: &DeleteWorkspaceRequest,
     ) -> Result<(), Failure> {
         let deleted = self.agent.delete_workspace(&request.name).await;
-        deleted.map_err(from_session)
+        deleted.map_err(from_workspace)
     }
 }

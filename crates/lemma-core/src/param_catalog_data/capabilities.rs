@@ -1,4 +1,4 @@
-use crate::endpoint::ApiFormat::{
+use crate::api_format::ApiFormat::{
     self, AnthropicMessages as AN, GoogleGenerativeAi as GE, OpenAiChatCompletions as OC,
     OpenAiResponses as OR,
 };

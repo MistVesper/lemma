@@ -24,14 +24,14 @@ fun LemmaSettingsGroup(
         Text(
             text = label,
             style = LemmaTheme.typography.title,
-            color = LemmaTheme.colors.foreground,
+            color = LemmaTheme.colors.text,
         )
         if (description != null) {
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = description,
                 style = LemmaTheme.typography.body,
-                color = LemmaTheme.colors.mutedForeground,
+                color = LemmaTheme.colors.textSecondary,
             )
         }
         Spacer(modifier = Modifier.height(10.dp))
@@ -39,7 +39,7 @@ fun LemmaSettingsGroup(
             modifier =
                 Modifier.fillMaxWidth()
                     .clip(LemmaTheme.shapes.lg)
-                    .background(LemmaTheme.colors.selected),
+                    .background(LemmaTheme.colors.surface),
             content = content,
         )
     }

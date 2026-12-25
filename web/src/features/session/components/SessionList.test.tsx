@@ -215,8 +215,8 @@ it("highlights the active new-session directory header and starts new sessions i
     const defaultToggle = screen.getByRole("button", {
         name: "Default workspace",
     });
-    expect(alphaToggle.className).toContain("text-foreground");
-    expect(defaultToggle.className).toContain("text-muted-foreground");
+    expect(alphaToggle.className).toContain("text-text");
+    expect(defaultToggle.className).toContain("text-text-secondary");
 
     await user.click(
         screen.getByRole("button", { name: "New session in alpha" }),
@@ -237,7 +237,7 @@ it("highlights Default workspace when new-session directory is undefined", async
     const defaultToggle = await screen.findByRole("button", {
         name: "Default workspace",
     });
-    expect(defaultToggle.className).toContain("text-foreground");
+    expect(defaultToggle.className).toContain("text-text");
 });
 
 it("collapses and expands directory groups and reveals overflow sessions", async () => {

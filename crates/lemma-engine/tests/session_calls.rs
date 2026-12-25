@@ -4,9 +4,8 @@
 mod common;
 
 use std::error::Error;
-use std::fs;
 use std::path::Path;
-use std::slice;
+use std::{fs, slice};
 
 use common::{DataDir, assert_internal, broken_fields, call, list_sessions, open_engine, rejected};
 use lemma_core::wire::{

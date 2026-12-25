@@ -15,7 +15,7 @@ export function RunBar({ run, onStop }: { run: RunView; onStop: () => void }) {
     const elapsed = useStopwatch(run.startedAt);
 
     return (
-        <div className="flex items-center gap-2 border-b border-border bg-muted/60 px-3 py-1.5 text-small">
+        <div className="flex items-center gap-2 border-b border-border bg-surface-low px-3 py-1.5 text-small">
             <span
                 aria-hidden="true"
                 className={cn(
@@ -25,16 +25,16 @@ export function RunBar({ run, onStop }: { run: RunView; onStop: () => void }) {
                         : "live-dot",
                 )}
             />
-            <span className="min-w-0 flex-1 truncate text-foreground">
+            <span className="min-w-0 flex-1 truncate text-text">
                 {runLabel(run, t)}
             </span>
             {run.queuedCount > 0 && (
-                <span className="shrink-0 text-caption text-muted-foreground tabular-nums">
+                <span className="shrink-0 text-caption text-text-secondary tabular-nums">
                     {t("agent.queuedCount", { count: run.queuedCount })}
                 </span>
             )}
             {elapsed !== undefined && (
-                <span className="shrink-0 text-caption text-subtle-foreground tabular-nums">
+                <span className="shrink-0 text-caption text-text-tertiary tabular-nums">
                     {formatDuration(elapsed, true)}
                 </span>
             )}

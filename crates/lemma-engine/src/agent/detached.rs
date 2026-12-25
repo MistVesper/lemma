@@ -1,6 +1,6 @@
 use std::io;
 
-use lemma_store::session::SessionError;
+use lemma_session::SessionError;
 use tokio::task;
 
 /// Runs `change`, which owns the session it changes, in its own task, so that a change that

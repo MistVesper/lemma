@@ -140,13 +140,13 @@ private fun ScrollToNewestButton(
                 Modifier.size(40.dp)
                     .shadow(4.dp, CircleShape)
                     .clip(CircleShape)
-                    .background(LemmaTheme.colors.surface)
-                    .border(1.dp, LemmaTheme.colors.border, CircleShape),
+                    .background(LemmaTheme.colors.surfaceHigh)
+                    .border(1.dp, LemmaTheme.colors.outline, CircleShape),
         ) {
             Icon(
                 painter = painterResource(R.drawable.icon_arrow_down),
                 contentDescription = stringResource(R.string.session_scroll_to_bottom),
-                tint = LemmaTheme.colors.foreground,
+                tint = LemmaTheme.colors.text,
                 modifier = Modifier.size(18.dp),
             )
         }
@@ -169,11 +169,11 @@ private fun UserMessage(text: String, modifier: Modifier = Modifier) {
         SelectionContainer {
             Text(
                 text = text,
-                color = LemmaTheme.colors.foreground,
+                color = LemmaTheme.colors.text,
                 style = LemmaTheme.typography.reading,
                 modifier =
                     Modifier.clip(LemmaTheme.shapes.lg)
-                        .background(LemmaTheme.colors.selected)
+                        .background(LemmaTheme.colors.fill)
                         .padding(horizontal = 14.dp, vertical = 10.dp),
             )
         }

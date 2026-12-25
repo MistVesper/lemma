@@ -231,7 +231,7 @@ export function ModelList({
                     />
                 ))}
                 {models.length > 0 && visible.length === 0 && (
-                    <p className="py-2.5 text-small text-muted-foreground">
+                    <p className="py-2.5 text-small text-text-secondary">
                         {t("provider.noModels")}
                     </p>
                 )}
@@ -250,7 +250,7 @@ export function ModelList({
                     </div>
                 )}
                 {models.length === 0 && !fieldOpen && (
-                    <p className="py-2.5 text-small text-muted-foreground">
+                    <p className="py-2.5 text-small text-text-secondary">
                         {t("provider.emptyModels")}
                     </p>
                 )}

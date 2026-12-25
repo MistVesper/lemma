@@ -4,14 +4,11 @@
 //! performs model requests and tools outside it.
 
 mod agent_error;
-mod branch_target;
-mod command_environment;
 mod context_limit;
 mod context_source;
 mod detached;
 mod event_buffer;
 mod history;
-mod loaded_tree;
 mod open_sessions;
 mod persist;
 mod run;
@@ -22,8 +19,6 @@ mod session_handle;
 mod session_ops;
 mod session_run;
 mod session_table;
-mod session_title;
-mod session_tree;
 mod session_watch;
 mod stream;
 mod tool_retention;
@@ -35,11 +30,9 @@ mod work;
 mod workspace_ops;
 
 pub use agent_error::AgentError;
-pub use branch_target::BranchTarget;
 pub use send_input::{
     InputDelivery, InputDisposition, QueueDelivery, QueuedInput, SendInputRequest, SendInputResult,
 };
 pub use service::Agent;
 pub use session_event::{EndedRun, SessionEvent, SessionEventKind, TurnOutcome, WatchFrame};
 pub use session_table::{ConnectionId, SessionListChange, SessionRow};
-pub use session_tree::SessionTree;

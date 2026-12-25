@@ -1,12 +1,10 @@
+use lemma_core::Failure;
 use lemma_core::wire::{
     CheckProviderRequest, CreateProviderRequest, ListProvidersReply, Model, NewModelsRequest,
     Provider, SetWebProviderOrderRequest, UpdateProviderRequest, UpdateWebProviderRequest,
     WebFunction as WireWebFunction, WebProvider,
 };
-use lemma_core::{Connector, Failure};
-use lemma_store::provider::{
-    CreateProviderInput, UpdateProviderInput, UpdateWebInput, WebFunction,
-};
+use lemma_provider::{CreateProviderInput, UpdateProviderInput, UpdateWebInput, WebFunction};
 
 use crate::projection;
 use crate::request::model_rows;
@@ -14,7 +12,7 @@ use crate::request::request_failure::{from_provider, parse_id};
 
 use super::RequestHandler;
 
-impl<C: Connector> RequestHandler<C> {
+impl RequestHandler {
     pub(super) async fn list_providers(&self) -> ListProvidersReply {
         let providers = self.providers.list().await;
         ListProvidersReply {
@@ -138,81 +136,83 @@ impl<C: Connector> RequestHandler<C> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
     use std::error::Error;
     use std::sync::Arc;
     use std::{env, fs};
 
+    use bytes::Bytes;
+    use lemma_ai::LlmClient;
     use lemma_core::wire::{NewModelsRequest, Reply, Request};
-    use lemma_core::{
-        Adapter, ApiFormat, BoxEventStream, Connector, Endpoint, Failure, FailureReason,
-        ModelError, ModelRegistry, ModelRequest, RegistryModel, RegistryProvider,
-    };
-    use lemma_exec::adapter::ReqwestTransport;
-    use lemma_store::environment::EnvironmentService;
-    use lemma_store::provider::ProviderService;
-    use lemma_store::session::SessionService;
+    use lemma_core::{ApiFormat, Failure, FailureReason};
+    use lemma_http::{BoxResponse, ByteStream, FakeTransport, HttpTransport, TransportError};
+    use lemma_provider::ProviderService;
+    use lemma_session::SessionService;
+    use lemma_workspace::{EnvironmentService, WorkspaceService};
+    use serde_json::{Value, json};
     use uuid::Uuid;
 
-    use super::RequestHandler;
     use crate::agent::{Agent, ConnectionId};
 
-    fn offline() -> ModelError {
-        ModelError::new(Failure::new(
-            FailureReason::ProviderUnreachable,
-            "offline".to_owned(),
-        ))
-    }
+    use super::RequestHandler;
 
-    #[derive(Debug)]
-    struct Offline;
-
-    impl Adapter for Offline {
-        async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
-            Err(offline())
-        }
-    }
-
+    /// Serves a model registry that lists `claude-a` and nothing else.
     #[derive(Debug)]
     struct OneListedModel;
 
-    impl Connector for OneListedModel {
-        type Adapter = Offline;
-
-        fn connect(&self, _endpoint: Endpoint) -> Offline {
-            Offline
+    impl FakeTransport for OneListedModel {
+        fn post_stream(
+            &self,
+            _url: String,
+            _headers: Vec<(String, String)>,
+            _body: Bytes,
+        ) -> BoxResponse<'_, ByteStream> {
+            Box::pin(async { Err(offline()) })
         }
 
-        async fn list_models(&self, _endpoint: Endpoint) -> Result<Vec<String>, ModelError> {
-            Err(offline())
+        fn get_json(
+            &self,
+            _url: String,
+            _headers: Vec<(String, String)>,
+        ) -> BoxResponse<'_, Value> {
+            Box::pin(async { Err(offline()) })
         }
 
-        async fn fetch_model_registry(&self) -> Result<ModelRegistry, ModelError> {
-            let published = RegistryModel {
-                context_window: Some(123_456),
-                ..RegistryModel::default()
-            };
-            Ok(ModelRegistry {
-                providers: vec![RegistryProvider {
-                    api_urls: vec!["https://api.anthropic.com/v1".to_owned()],
-                    models: BTreeMap::from([("claude-a".to_owned(), published)]),
-                }],
-            })
+        fn get_bytes(
+            &self,
+            _url: String,
+            _headers: Vec<(String, String)>,
+            _max_bytes: usize,
+        ) -> BoxResponse<'_, Bytes> {
+            let registry = json!({ "anthropic": { "models": { "claude-a": {
+                "limit": { "context": 123_456 },
+                "api": { "messages": { "base_url": "https://api.anthropic.com/v1" } },
+            } } } });
+            Box::pin(async move { Ok(Bytes::from(registry.to_string())) })
         }
+    }
+
+    fn offline() -> TransportError {
+        TransportError::Classified(Failure::new(
+            FailureReason::ProviderUnreachable,
+            "offline".to_owned(),
+        ))
     }
 
     #[tokio::test]
     async fn new_models_carry_the_published_window_and_the_format_defaults()
     -> Result<(), Box<dyn Error>> {
         let dir = env::temp_dir().join(format!("lemma-new-models-{}", Uuid::new_v4()));
-        let providers = Arc::new(ProviderService::open(&dir, OneListedModel)?);
-        let environment = Arc::new(EnvironmentService::open(&dir, Vec::new())?);
+        let transport = HttpTransport::fake(OneListedModel);
+        let client = LlmClient::new(transport.clone());
+        let providers = Arc::new(ProviderService::open(&dir, client, transport.clone())?);
+        let environment = Arc::new(EnvironmentService::open(&dir)?);
         let sessions = SessionService::open(&dir).await?;
         let agent = Arc::new(Agent::new(
             sessions,
+            WorkspaceService::open(&dir).await?,
             Arc::clone(&providers),
             Arc::clone(&environment),
-            ReqwestTransport::new()?,
+            transport,
         ));
         let handler = RequestHandler::new(providers, environment, agent, ConnectionId::ENGINE);
 

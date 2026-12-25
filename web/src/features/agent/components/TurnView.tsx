@@ -27,9 +27,9 @@ const QED_MARK = (
 );
 
 /**
- * Single conversation turn with sticky user card, collapsible step timeline,
- * reply, and settled actions. Memoized, so a streamed frame renders only the
- * turn it changes.
+ * Single conversation turn: the question in a bubble at the right edge, then
+ * the collapsible step timeline, reply, and settled actions. Memoized, so a
+ * streamed frame renders only the turn it changes.
  */
 export const TurnView = memo(function TurnView({
     turn,
@@ -65,16 +65,13 @@ export const TurnView = memo(function TurnView({
     return (
         <div
             data-turn-id={turn.key}
-            className="group/turn flex flex-col"
+            className="group/turn flex scroll-mt-4 flex-col"
         >
-            <div
-                data-follow-sticky=""
-                className="sticky top-2.5 z-10 mb-3.5 flex items-baseline gap-4 rounded-lg bg-selected px-3.5 py-2.5 text-reading font-normal text-text sm:-mx-3.5"
-            >
-                <div className="min-w-0 flex-1 wrap-break-word">
+            <div className="mb-3.5 flex flex-col items-end gap-1">
+                <div className="max-w-82/100 rounded-xl bg-fill px-4 py-2.5 text-reading wrap-break-word whitespace-pre-wrap text-text">
                     {turn.question}
                 </div>
-                <time className="shrink-0 text-caption text-text-tertiary tabular-nums opacity-0 transition-opacity duration-fast group-focus-within/turn:opacity-100 group-hover/turn:opacity-100">
+                <time className="px-1 text-caption text-text-tertiary tabular-nums opacity-0 transition-opacity duration-fast group-focus-within/turn:opacity-100 group-hover/turn:opacity-100">
                     {formatClockTime(turn.askedAt)}
                 </time>
             </div>

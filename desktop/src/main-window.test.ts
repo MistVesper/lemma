@@ -85,3 +85,35 @@ it("keeps the window at least 640 by 480 with the default page isolation", async
     });
 });
 
+it.each([
+    "https://example.com/",
+    "http://localhost:5173/",
+    "http://127.0.0.1:8080/a",
+    "http://[::1]:3000/",
+    "http://app.localhost/",
+])("opens %s in the system browser", async (url) => {
+    await open();
+
+    expect(mocks.openHandler({ url })).toEqual({ action: "deny" });
+    expect(fire("will-navigate", url)).toBe(true);
+
+    expect(mocks.openExternal.mock.calls).toEqual([[url], [url]]);
+});
+
+it.each([
+    "http://example.com/",
+    "http://localhost.example.com/",
+    "http://notlocalhost/",
+    "http://192.168.1.2/",
+    "file:///etc/passwd",
+    "javascript:alert(1)",
+    "not a url",
+])("opens %s nowhere", async (url) => {
+    await open();
+
+    expect(mocks.openHandler({ url })).toEqual({ action: "deny" });
+    expect(fire("will-navigate", url)).toBe(true);
+
+    expect(mocks.openExternal).not.toHaveBeenCalled();
+});
+

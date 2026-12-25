@@ -8,6 +8,8 @@ import { themeColors } from "./gen/theme-colors";
 import { TITLEBAR_HEIGHT } from "./titlebar";
 import type { TitleBarTheme } from "./titlebar";
 
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
 export const loadFatalPage = (window: BrowserWindow | null, detail: string) => {
     if (window === null || window.isDestroyed()) {
         return;
@@ -81,7 +83,14 @@ export const createWindow = () => {
 };
 
 const openExternalLink = (url: string) => {
-    if (URL.parse(url)?.protocol === "https:") {
+    const target = URL.parse(url);
+    if (target === null) {
+        return;
+    }
+    const { hostname, protocol } = target;
+    const local =
+        LOOPBACK_HOSTS.has(hostname) || hostname.endsWith(".localhost");
+    if (protocol === "https:" || (protocol === "http:" && local)) {
         void shell.openExternal(url);
     }
 };

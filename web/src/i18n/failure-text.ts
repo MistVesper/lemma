@@ -86,6 +86,9 @@ const RULE_KEYS = {
     taken: "failure.rule.taken",
 } as const satisfies Record<FieldRule, FailureKey<"rule">>;
 
+/** A Latin letter or digit that a Chinese character follows without a space. */
+const LATIN_BEFORE_HAN = /[A-Za-z0-9](?=\p{Script=Han})/gu;
+
 /**
  * Localized text of `failure`: one line per field violation, or the text of its
  * reason.
@@ -231,7 +234,8 @@ function fieldViolations(failure: ClientFailure): readonly FieldViolation[] {
 }
 
 function violationText({ field, rule }: FieldViolation, t: TFunction): string {
-    return t(RULE_KEYS[rule], { field: t(FIELD_KEYS[fieldName(field)]) });
+    const text = t(RULE_KEYS[rule], { field: t(FIELD_KEYS[fieldName(field)]) });
+    return text.replaceAll(LATIN_BEFORE_HAN, "$& ");
 }
 
 function fieldName(field: Field): FieldName {

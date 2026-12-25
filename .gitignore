@@ -16,8 +16,8 @@ dist
 # Generated code, design tokens, and locales
 web/src/gen
 web/src/i18n/locales
-mobile/shared/src/commonMain/composeResources/values/strings.xml
-mobile/shared/src/commonMain/composeResources/values-zh/strings.xml
+android-native/src/main/res/values/strings.xml
+android-native/src/main/res/values-zh/strings.xml
 web/src/ui/styles/tokens.gen.css
 desktop/src/gen/
 
@@ -58,10 +58,10 @@ web/junit.xml
 desktop/coverage/
 desktop/junit.xml
 
-# Mobile / Gradle
+# Android / Gradle
 .gradle/
 .kotlin/
 **/build/
 local.properties
 mise.local.toml
-mobile/shared/src/androidMain/jniLibs/
+android-native/src/main/jniLibs/

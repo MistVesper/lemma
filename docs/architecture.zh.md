@@ -17,7 +17,7 @@
 
 [`architecture-rules.ts`](../scripts/repo-check/architecture-rules.ts) 强制扁平 crate 布局，并在普通、开发、构建与目标平台依赖段中检查每个 crate 只依赖更低层、绝不依赖同层 crate（[crates/AGENTS.md](../crates/AGENTS.md)）。
 
-三端共享的会话视图状态与会话列表归约放在 `crates/lemma-surface`，该 crate 不执行任何 I/O。输入框缓冲区、输入法合成（IME）、布局、导航、会话列表分组、本地化文案拼接与单端特有行为留在客户端（`web/`、`desktop/`、`mobile/`）。三端共享的领域状态、持久化、传输契约以及模型与工具执行逻辑放入 `crates/` 下的其他共享 crate。
+三端共享的会话视图状态与会话列表归约放在 `crates/lemma-surface`，该 crate 不执行任何 I/O。输入框缓冲区、输入法合成（IME）、布局、导航、会话列表分组、本地化文案拼接与单端特有行为留在客户端（`web/`、`desktop/`、`android-native/`）。三端共享的领域状态、持久化、传输契约以及模型与工具执行逻辑放入 `crates/` 下的其他共享 crate。
 
 每个客户端都在自身进程内运行 `lemma-surface`，持有一个 `SessionList`，并为每个已打开的会话持有一个 `SessionSurface`，执行 `SessionSurface` 返回的调用与订阅，并以该调用或订阅的票据回报结果。对尚未落定的流式工具输出，该 crate 只保留首尾各 32 KiB，并以一行文字标明其间省略的字节数。客户端通过两种绑定调用该 crate：
 
@@ -30,13 +30,13 @@
 | --- | --- | --- | --- |
 | 守护进程 | `lemma-daemon`（默认监听 `127.0.0.1:1025`，托管内嵌 `web/dist` 与 `/rpc` WebSocket） | `<LEMMA_DATA_DIR>/`（`lemma.lock`、`sessions/`、`providers.json`、`environment.json`、`drafts.json`、`workspaces/`、`scratch/`、`logs/`） | 绑定的宿主机目录与命名工作区，或每会话独立的 `scratch/` 目录 |
 | 桌面端 | Electron utility process 中的 `lemma-napi`，不监听任何网络端口（[desktop/AGENTS.md](../desktop/AGENTS.md)） | `<userData>/`（`lemma.lock`、`sessions/`、`providers.json`、`environment.json`、`drafts.json`、`workspaces/`、`scratch/`、`logs/`） | 绑定的宿主机目录与命名工作区，或每会话独立的 `scratch/` 目录 |
-| Android | 应用进程中的 `lemma-uniffi`，不监听任何网络端口（[mobile/AGENTS.md](../mobile/AGENTS.md)） | `<filesDir>/`（`lemma.lock`、`sessions/`、`providers.json`、`environment.json`、`drafts.json`、`workspaces/`、`scratch/`、`logs/`） | 绑定的宿主机目录与命名工作区，或每会话独立的 `scratch/` 目录 |
+| Android | 应用进程中的 `lemma-uniffi`，不监听任何网络端口（[android-native/AGENTS.md](../android-native/AGENTS.md)） | `<filesDir>/`（`lemma.lock`、`sessions/`、`providers.json`、`environment.json`、`drafts.json`、`workspaces/`、`scratch/`、`logs/`） | 绑定的宿主机目录与命名工作区，或每会话独立的 `scratch/` 目录 |
 
 三种宿主共用同一套独占加锁的数据目录布局：`lemma.lock`（单进程操作系统文件锁）、`sessions/`（只增不改的 `.jsonl` 会话日志）、`providers.json`（模型服务商与网页搜索与抓取服务商及其 API 密钥）、`environment.json`（`bash` 的环境设置）、`drafts.json`（输入框草稿）、`workspaces/`（用户创建的命名沙盒工作区）、`scratch/`（每个未绑定目录的会话各有一个自动生成的目录，随会话一并删除）与 `logs/`（拿到目录锁后按天写入的引擎日志 `lemma.<date>.log`、桌面端主进程日志 `desktop.<date>.log` 与 Android 崩溃日志 `crash.<date>.log`，每类只保留最新 7 个文件）；备份时须同时保留 `sessions/`、`providers.json`、`environment.json`、`drafts.json` 与 `workspaces/`。
 
 ## 传输层契约
 
-- **传输类型**：[`lemma_core::wire`](../crates/lemma-core/src/wire.rs) 以 Rust 类型定义引擎与客户端之间的契约：`Request` 由同名的 `Reply` 变体应答，`WatchRequest` 由 `WatchFrame` 流应答。`ts-rs` 将这些类型导出为网页端与桌面端使用的 TypeScript 类型（`scripts/wire/gen-wire.ts` 写入 Git 忽略的 `web/src/gen/wire/`），UniFFI 将其导出为 `:mobile:shared` 使用的 Kotlin 类型。
+- **传输类型**：[`lemma_core::wire`](../crates/lemma-core/src/wire.rs) 以 Rust 类型定义引擎与客户端之间的契约：`Request` 由同名的 `Reply` 变体应答，`WatchRequest` 由 `WatchFrame` 流应答。`ts-rs` 将这些类型导出为网页端与桌面端使用的 TypeScript 类型（`scripts/wire/gen-wire.ts` 写入 Git 忽略的 `web/src/gen/wire/`），UniFFI 将其导出为 `:android-native` 使用的 Kotlin 类型。
 - **失败分类**：引擎拒绝的每个调用或订阅都返回一个 `Failure`：其 `FailureReason` 选择本地化文案（[i18n/README.zh.md](../i18n/README.zh.md#失败文案键)），其中 `InvalidFields` 列出请求的各项 `FieldViolation`；其 `detail` 存放原始英文诊断信息，原因已足够说明时为空。用户无法自行解决的错误以 `Internal` 为原因。`lemma-exec` 依据 HTTP 状态码与各格式的协议错误字段把每个服务商失败归类为 `Failure`，其 `detail` 中的 API 密钥与 URL 凭据经脱敏，且长度截断至 8 KiB；失败的轮次把同一个 `Failure` 存入其回复消息并以携带它的 `TurnError` 结束，连接检查与模型拉取则将它作为该次调用的失败返回。
 - **会话输入与事件流**：`SendInput` 同步校验请求并启动会话运行（返回前已将用户消息追加到会话日志），或排入 `steer` / `follow-up` 输入；`WatchSession` 按 `(epoch, after_seq)` 游标合并推送带序号的 `SessionEvent` 批次（传递终止性的 `TurnDone`、`TurnAborted` 或 `TurnError` 事件与该次运行的 `TurnOutcome`；游标过期或没有可重放的事件时置 `reset`，客户端据此重新加载会话）。
 - **会话列表流**：`WatchSessions` 由引擎的 `SessionTable` 推送会话列表。首帧置 `reset` 并包含全部会话；后续每帧包含自上一帧以来变更的会话与已删除会话的 id。每个会话行带有标题、当前叶子、绑定目录、运行中的轮、最近一次已结束的运行、控制权状态与草稿。`lemma-surface` 的 `SessionList` 将这些帧归约为按最近更新排序的行，并标记正在运行的会话，以及在会话未打开期间运行完成或失败的会话。

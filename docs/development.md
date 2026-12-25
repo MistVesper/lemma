@@ -34,7 +34,7 @@ npm ci
 
 - **Daemon and web:** `just web-build` then `just rust-dev` (`lemma-daemon` embeds `web/dist` at compile time and serves `http://127.0.0.1:1025`). For hot reload against a running daemon, run `just web-dev`. The web build, dev, lint, and test scripts first run `npm run gen:wire`, which uses Cargo to generate the TypeScript types in `web/src/gen/wire/` and `web/src/gen/surface/` and to compile `web/src/gen/surface.wasm` ([architecture.md](architecture.md#crate-layers)), so web-only work also needs the Rust toolchain with the `wasm32-unknown-unknown` target.
 - **Desktop:** `just desktop-dev` builds `lemma-napi`, builds the web renderer, and launches Electron ([desktop/AGENTS.md](../desktop/AGENTS.md)). `just desktop-package` packages a release build of the app, and `just desktop-make` also makes its installers for the host platform.
-- **Android:** `just mobile-android-build` assembles the debug APK for `arm64-v8a` (or the connected device's primary ABI in Android Studio; pass `-Plemma.android.abis=all` or a comma-separated subset such as `-Plemma.android.abis=x86_64` to override, and `-Plemma.rust.profile=release` for release JNI libs across all four ABIs; [mobile/AGENTS.md](../mobile/AGENTS.md)).
+- **Android:** `just android-build` assembles the debug APK for `arm64-v8a` (or the connected device's primary ABI in Android Studio; pass `-Plemma.android.abis=all` or a comma-separated subset such as `-Plemma.android.abis=x86_64` to override, and `-Plemma.rust.profile=release` for release JNI libs across all four ABIs; [android-native/AGENTS.md](../android-native/AGENTS.md)).
 
 ## Reference
 
@@ -47,7 +47,7 @@ npm ci
 | `RUST_LOG` | `lemma-daemon`, `lemma-napi`, `lemma-uniffi` | `tracing` filter directives for the console and `logs/` output (default `info`) |
 | `LEMMA_ENGINE_PROFILE` | `desktop/` | Cargo profile of `lemma-napi` for unpackaged runs (default `debug`) |
 | `LEMMA_DEBUG_PORT` | `desktop/` | Chromium remote-debugging port |
-| `ANDROID_HOME` | `mobile/shared` Gradle build | Android SDK location (`local.properties` is the alternative) |
+| `ANDROID_HOME` | `android-native` Gradle build | Android SDK location (`local.properties` is the alternative) |
 
 `lemma-daemon` loads `.env` from its working directory or nearest parent; process environment variables take precedence.
 

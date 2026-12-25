@@ -179,45 +179,45 @@ desktop-make:
     just desktop-build
     npm run make
 
-# Run Android Lint on androidApp with its shared dependency, then Detekt on both modules
-[group('mobile')]
-mobile-android-lint-check:
-    ./gradlew :mobile:androidApp:lint :mobile:androidApp:detektMain :mobile:androidApp:detektTest :mobile:shared:detektMainAndroid :mobile:shared:detektHostTestAndroid
+# Run Android Lint, then Detekt on the main and test sources
+[group('android')]
+android-lint-check:
+    ./gradlew :android-native:lint :android-native:detektMain :android-native:detektTest
 
 # Apply Android Lint fixes
-[group('mobile')]
-mobile-android-lint:
-    ./gradlew :mobile:androidApp:lintFix
+[group('android')]
+android-lint:
+    ./gradlew :android-native:lintFix
 
 # Check Kotlin formatting
-[group('mobile')]
-mobile-fmt-check:
+[group('android')]
+android-fmt-check:
     ./gradlew spotlessCheck
 
 # Format Kotlin code
-[group('mobile')]
-mobile-fmt:
+[group('android')]
+android-fmt:
     ./gradlew spotlessApply
 
 # Assemble debug APK
-[group('mobile')]
-mobile-android-build *args:
-    ./gradlew :mobile:androidApp:assembleDebug {{ args }}
+[group('android')]
+android-build *args:
+    ./gradlew :android-native:assembleDebug {{ args }}
 
-# Run androidApp unit tests and shared host tests (androidHostTest on the JVM)
-[group('mobile')]
-mobile-android-test *args:
-    ./gradlew :mobile:androidApp:testDebugUnitTest :mobile:shared:testAndroidHostTest {{ args }}
+# Run unit tests on the JVM
+[group('android')]
+android-test *args:
+    ./gradlew :android-native:testDebugUnitTest {{ args }}
 
-# Kover HTML and XML coverage reports for androidApp and shared without threshold enforcement
-[group('mobile')]
-mobile-android-cov:
-    ./gradlew :mobile:androidApp:koverHtmlReport :mobile:androidApp:koverXmlReport
+# Kover HTML and XML coverage reports without threshold enforcement
+[group('android')]
+android-cov:
+    ./gradlew :android-native:koverHtmlReport :android-native:koverXmlReport
 
-# Strict Kover coverage check for androidApp and shared, failing on any uncovered line, uncalled method, or missed branch outside Composable functions
-[group('mobile')]
-mobile-android-cov-strict:
-    ./gradlew :mobile:androidApp:koverHtmlReport :mobile:androidApp:verifyCoverage
+# Strict Kover coverage check, failing on any uncovered line, uncalled method, or missed branch outside Composable functions
+[group('android')]
+android-cov-strict:
+    ./gradlew :android-native:koverHtmlReport :android-native:verifyCoverage
 
 # Generate the web theme, desktop window colors, and Android palette from design tokens
 [group('design')]

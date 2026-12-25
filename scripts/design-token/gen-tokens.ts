@@ -18,7 +18,7 @@ const UI_CSS_PATH = path.join(ROOT_DIR, "web/src/ui/styles/tokens.gen.css");
 const DESKTOP_TS_PATH = path.join(ROOT_DIR, "desktop/src/gen/theme-colors.ts");
 const ANDROID_KT_PATH = path.join(
     ROOT_DIR,
-    "mobile/shared/build/generated/source/tokens/io/github/mistvesper/lemma/theme/LemmaTokens.kt",
+    "android-native/build/generated/source/tokens/io/github/mistvesper/lemma/theme/LemmaTokens.kt",
 );
 
 function main(): void {

@@ -87,6 +87,57 @@ void test("keeps literal braces and escapes backslashes and XML markup", () => {
     );
 });
 
+void test("escapes apostrophes and double quotes in strings and plural forms", () => {
+    const android = render({
+        provider: {
+            quota: {
+                en: `The provider's "free" quota`,
+                zh: `服务商的"免费"额度`,
+            },
+            picked: {
+                plural: "count",
+                params: { count: "number" },
+                en: { one: "{count} user's model", other: '{count} "models"' },
+                zh: { other: "{count} 个模型" },
+            },
+        },
+    });
+    assert.deepEqual(android, {
+        en: resources(
+            String.raw`    <string name="provider_quota">The provider\'s \"free\" quota</string>`,
+            '    <plurals name="provider_picked">',
+            String.raw`        <item quantity="one">%1$d user\'s model</item>`,
+            String.raw`        <item quantity="other">%1$d \"models\"</item>`,
+            "    </plurals>",
+        ),
+        zh: resources(
+            String.raw`    <string name="provider_quota">服务商的\"免费\"额度</string>`,
+            '    <plurals name="provider_picked">',
+            '        <item quantity="other">%1$d 个模型</item>',
+            "    </plurals>",
+        ),
+    });
+});
+
+void test("escapes @ and ? only at the start of a text", () => {
+    const android = render({
+        common: {
+            mention: { en: "@user or a@b", zh: "@用户" },
+            help: { en: "?help or why?", zh: "?帮助" },
+        },
+    });
+    assert.deepEqual(android, {
+        en: resources(
+            String.raw`    <string name="common_mention">\@user or a@b</string>`,
+            String.raw`    <string name="common_help">\?help or why?</string>`,
+        ),
+        zh: resources(
+            String.raw`    <string name="common_mention">\@用户</string>`,
+            String.raw`    <string name="common_help">\?帮助</string>`,
+        ),
+    });
+});
+
 void test("selects Android entries and defaults an omitted platform list to all", () => {
     const android = render({
         common: {

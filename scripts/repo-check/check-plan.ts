@@ -6,9 +6,9 @@ export interface CheckSelection {
 const CONSENT_COMMANDS = new Set([
     "just rust-lint-check",
     "just rust-test",
-    "just mobile-android-lint-check",
-    "just mobile-android-build",
-    "just mobile-android-test",
+    "just android-lint-check",
+    "just android-build",
+    "just android-test",
 ]);
 const RUST_WORKSPACE_FILES =
     /^(?:Cargo\.toml$|Cargo\.lock$|rustfmt\.toml$|clippy\.toml$)/u;
@@ -74,10 +74,10 @@ export function selectChecks(
     const desktopHost =
         touches(/^desktop\//u) || touchesCode(/^crates\/lemma-napi\//u);
     const desktop = design || tsShared || web || desktopHost;
-    const mobile =
+    const android =
         wire ||
         design ||
-        touchesCode(/^(?:mobile|i18n|crates\/lemma-uniffi)\//u);
+        touchesCode(/^(?:android-native|i18n|crates\/lemma-uniffi)\//u);
     const docs = touches(
         /(?:\.md$|\.pairing\.yaml$|^docs\/glossary\/glossary\.yaml$|^i18n\/|^scripts\/|^justfile$)/u,
     );
@@ -85,7 +85,7 @@ export function selectChecks(
         /^(?:scripts\/|\.oxlintrc\.json$|\.oxfmtrc\.json$|tsconfig\.base\.json$)/u,
     );
     const source = touchesCode(
-        /^(?:crates\/|web\/src\/|desktop\/src\/|mobile\/|scripts\/)/u,
+        /^(?:crates\/|web\/src\/|desktop\/src\/|android-native\/|scripts\/)/u,
     );
     const deadcode = touchesCode(
         /^(?:web\/|desktop\/|scripts\/|knip\.json$|package\.json$)/u,
@@ -127,12 +127,12 @@ export function selectChecks(
             }
         }
     }
-    if (mobile) {
+    if (android) {
         addRecipes(
-            "mobile-fmt-check",
-            "mobile-android-lint-check",
-            "mobile-android-build",
-            "mobile-android-test",
+            "android-fmt-check",
+            "android-lint-check",
+            "android-build",
+            "android-test",
         );
     }
     if (glossary) {

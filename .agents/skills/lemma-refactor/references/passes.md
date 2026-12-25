@@ -33,7 +33,7 @@ Tools traverse from entry points, so deleting one dead item exposes its callees;
 
   Cross-crate `pub` items emit no compiler warning; check references across `crates/` before deleting.
 
-Before every deletion (unused file, export/`pub` visibility, symbol, import, or manifest dependency + lockfile), search the whole repository including `justfile`, `.github/workflows/`, `scripts/`, string lookups, UniFFI consumers in `mobile/`, `surface.wasm` consumers in `web/src/surface/`, Node-API consumers in `desktop/`, `web/index.html`, and Electron Forge config. Hand declared capabilities with no consumer (wire fields, config keys) to [lemma-prune](../../lemma-prune/SKILL.md) instead of deleting them silently.
+Before every deletion (unused file, export/`pub` visibility, symbol, import, or manifest dependency + lockfile), search the whole repository including `justfile`, `.github/workflows/`, `scripts/`, string lookups, UniFFI consumers in `android-native/`, `surface.wasm` consumers in `web/src/surface/`, Node-API consumers in `desktop/`, `web/index.html`, and Electron Forge config. Hand declared capabilities with no consumer (wire fields, config keys) to [lemma-prune](../../lemma-prune/SKILL.md) instead of deleting them silently.
 
 ## 3. Complexity pass
 

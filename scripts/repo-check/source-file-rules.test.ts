@@ -147,8 +147,8 @@ void test("checkSourceFile enforces Kotlin lowercase package names and private b
     const badPkg =
         "package io.github.mistvesper.lemma.ui_session\nclass Sample\n";
     assert.ok(
-        runCheck("mobile/shared/src/androidMain/kotlin/Sample.kt", badPkg).some(
-            (p) => p.includes("package name"),
+        runCheck("android-native/src/main/kotlin/Sample.kt", badPkg).some((p) =>
+            p.includes("package name"),
         ),
     );
 
@@ -156,7 +156,7 @@ void test("checkSourceFile enforces Kotlin lowercase package names and private b
         "package io.github.mistvesper.lemma\nclass Sample { val _state = 1 }\n";
     assert.ok(
         runCheck(
-            "mobile/shared/src/androidMain/kotlin/Sample.kt",
+            "android-native/src/main/kotlin/Sample.kt",
             badUnderscore,
         ).some((p) => p.includes("underscore")),
     );
@@ -164,7 +164,7 @@ void test("checkSourceFile enforces Kotlin lowercase package names and private b
     const goodBacking =
         "package io.github.mistvesper.lemma\nclass Sample { private val _state = 1\n val state get() = _state }\n";
     assert.deepEqual(
-        runCheck("mobile/shared/src/androidMain/kotlin/Sample.kt", goodBacking),
+        runCheck("android-native/src/main/kotlin/Sample.kt", goodBacking),
         [],
     );
 });

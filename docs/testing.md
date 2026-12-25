@@ -6,23 +6,23 @@ How Lemma organizes, runs, and measures tests across the repository.
 
 ## Tiers
 
-| Area     | Command                                            | Placement and runtime                                                                                                                                                                                                                                                                                                                                  |
-| -------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Rust     | `just rust-test` (`cargo nextest run --workspace`) | Unit tests in `#[cfg(test)] mod tests` at the bottom of the source file; public-API integration tests in `<crate>/tests/`. `nextest` runs each test in its own process and skips doctests; `NEXTEST_PROFILE=ci` writes JUnit XML per [.config/nextest.toml](../.config/nextest.toml). Compiling `lemma-daemon` requires `web/dist` (`just web-build`). |
-| Web      | `just web-test` (`vitest run`)                     | Sibling `src/**/*.test.{ts,tsx}` files in `happy-dom` with Testing Library and English locales.                                                                                                                                                                                                                                                        |
-| Desktop  | `just desktop-test` (`vitest run`)                 | Sibling `src/**/*.test.ts` files with `electron` mocked.                                                                                                                                                                                                                                                                                               |
-| Android  | `just mobile-android-test`                         | `:mobile:androidApp` Robolectric unit tests and `:mobile:shared` JVM host tests (`androidHostTest`), running without a device.                                                                                                                                                                                                                         |
+| Area    | Command                                            | Placement and runtime                                                                                                                                                                                                                                                                                                                                  |
+| ------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Rust    | `just rust-test` (`cargo nextest run --workspace`) | Unit tests in `#[cfg(test)] mod tests` at the bottom of the source file; public-API integration tests in `<crate>/tests/`. `nextest` runs each test in its own process and skips doctests; `NEXTEST_PROFILE=ci` writes JUnit XML per [.config/nextest.toml](../.config/nextest.toml). Compiling `lemma-daemon` requires `web/dist` (`just web-build`). |
+| Web     | `just web-test` (`vitest run`)                     | Sibling `src/**/*.test.{ts,tsx}` files in `happy-dom` with Testing Library and English locales.                                                                                                                                                                                                                                                        |
+| Desktop | `just desktop-test` (`vitest run`)                 | Sibling `src/**/*.test.ts` files with `electron` mocked.                                                                                                                                                                                                                                                                                               |
+| Android | `just android-test`                                | JVM and Robolectric unit tests of `:android-native` (`src/test`), running without a device.                                                                                                                                                                                                                                                            |
 
 For fast Rust debugging loops, target one crate and test filter with `cargo nextest run -p <crate> <filter> --no-capture` (with `RUST_BACKTRACE=1` for panic backtraces) instead of running the full workspace.
 
 ## Coverage
 
-All four areas separate non-blocking coverage reporting (`just rust-cov`, `just web-cov`, `just desktop-cov`, `just mobile-android-cov`) from strict 100% consolidation audits (`just rust-cov-strict`, `just web-cov-strict`, `just desktop-cov-strict`, `just mobile-android-cov-strict`):
+All four areas separate non-blocking coverage reporting (`just rust-cov`, `just web-cov`, `just desktop-cov`, `just android-cov`) from strict 100% consolidation audits (`just rust-cov-strict`, `just web-cov-strict`, `just desktop-cov-strict`, `just android-cov-strict`):
 
 - **Pull request and `main` CI:** runs the report recipes to collect LCOV or Kover XML and upload to Codecov without failing on uncovered lines.
 - **Web and Desktop strict audit:** fails below 100% statement, branch, function, and line coverage via `--coverage.thresholds.100` (exclusions live in [web/vite.config.ts](../web/vite.config.ts) and [desktop/vitest.config.mts](../desktop/vitest.config.mts)).
 - **Rust strict audit:** fails on any uncovered line or function across the workspace via `cargo llvm-cov nextest` (exclusions live in [.cargo/config.toml](../.cargo/config.toml)). Use `just rust-cov-pkg <crate>` to inspect one crate's own test coverage (shared crates such as `lemma-core` also receive coverage from downstream crates under `just rust-cov-strict`).
-- **Android strict audit:** fails on any uncovered line, uncalled method, or missed branch outside Composable functions via Kover and `verifyCoverage` (exclusions live in [mobile/androidApp/build.gradle.kts](../mobile/androidApp/build.gradle.kts)).
+- **Android strict audit:** fails on any uncovered line, uncalled method, or missed branch outside Composable functions via Kover and `verifyCoverage` (exclusions live in [android-native/build.gradle.kts](../android-native/build.gradle.kts)).
 
 [codecov.yml](../codecov.yml) sets `informational: true` on project status and disables patch status so pull requests display coverage deltas without blocking iteration. Each area uploads coverage only when its path-filtered CI workflow runs, so every flag carries forward its last report.
 
@@ -35,7 +35,7 @@ All four areas separate non-blocking coverage reporting (`just rust-cov`, `just 
 | `just deadcode-check` | TypeScript (`web/`, `desktop/`, `scripts/`) via `knip` | Pull request (`Repo CI`) and pre-push | Fails on unused files, exports, or dependencies ([knip.json](../knip.json)) |
 | `just rust-lint-check` | Rust workspace, then `lemma-surface` for `wasm32-unknown-unknown` | Pull request (`Rust CI`); `just check-plan` selects it or its per-crate form pre-push | Fails on any Clippy warning; the second run lints `wasm.rs`, which only that target compiles |
 | `just dup-check` | Source files via `jscpd` | Periodic consolidation ([lemma-refactor](../.agents/skills/lemma-refactor/SKILL.md)) | Prints clone counts and exits 0 (no failure threshold in [.jscpd.json](../.jscpd.json)) |
-| `just rust-cov-strict`, `just web-cov-strict`, `just desktop-cov-strict`, `just mobile-android-cov-strict` | Rust, Web, Desktop, Android | Periodic consolidation | Enforces 100% coverage across each area |
+| `just rust-cov-strict`, `just web-cov-strict`, `just desktop-cov-strict`, `just android-cov-strict` | Rust, Web, Desktop, Android | Periodic consolidation | Enforces 100% coverage across each area |
 
 ## Real implementations over mocks
 
@@ -43,7 +43,7 @@ Prefer shipping implementations and fake only the model network boundary:
 
 - Use temporary directories for Rust storage and tools, create storage faults in the file system (such as a directory in the place of a staged file), and feed scripted vendor SSE or loopback HTTP responses into real adapters, `Engine`, and `ClientConnection`.
 - Test the reduction of the session view state in `crates/lemma-surface`, once for all three clients. Its tests are deterministic: they pass the current time into `SessionSurface`, answer every returned effect themselves, and need no I/O, timer, or engine.
-- On Android, run `SettingsRepository` over `MapSettings` and test `UniffiLemmaApi` against the host build of `lemma-uniffi` in the test process with a loopback mock model server.
+- On Android, run `SettingsRepository` over the in-memory `SharedPreferences` of `inMemoryPreferences()` and test `UniffiLemmaApi` against the host build of `lemma-uniffi` in the test process with a loopback mock model server.
 - Run web tests against the real `surface.wasm`: `virtualServers` in [web/vite.config.ts](../web/vite.config.ts) lets `happy-dom` fetch it from `web/src/gen/` without a dev server.
 - Use vitest fake timers for time-dependent web logic.
 

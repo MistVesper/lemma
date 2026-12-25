@@ -19,6 +19,6 @@ flag_management:
     - name: desktop
       paths:
         - "desktop/"
-    - name: mobile
+    - name: android
       paths:
-        - "mobile/"
+        - "android-native/"

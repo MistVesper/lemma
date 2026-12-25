@@ -6,17 +6,17 @@
   en: 44c9bfc057fc11e9
   zh: 0a1a299b0bffdd5c
 /testing/tiers:
-  en: cbfd996f2ff1531c
-  zh: b616ab8e121a0ba3
+  en: 155c4b6293cb22df
+  zh: 3f138b6f3de78068
 /testing/coverage:
-  en: 31c54c8c5de40454
-  zh: 3a300cdf009184e1
+  en: 5be4d8f8a8e28878
+  zh: 9902f0d1c810c96c
 /testing/static-checks-and-periodic-audits:
-  en: 24d0eded6e4b6244
-  zh: 525b43754b0b0c0e
+  en: e8e484459c13ba2f
+  zh: 0d8973c58fb81919
 /testing/real-implementations-over-mocks:
-  en: de15b4c723105a3b
-  zh: 1e408684eb07cc46
+  en: 869eca09d96b07ae
+  zh: 8d09f6848e030342
 /testing/writing-tests:
   en: d62ff4d4cddb301a
   zh: 0268ff9865be17a8

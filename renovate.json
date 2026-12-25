@@ -78,12 +78,6 @@
       "description": "Do not automerge 0.0.x packages where patch updates can break",
       "matchCurrentVersion": "<0.1.0",
       "automerge": false
-    },
-    {
-      "description": "Ignore kotlinx-datetime 0.6.x-compat suffix releases",
-      "matchManagers": ["gradle"],
-      "matchPackageNames": ["org.jetbrains.kotlinx:kotlinx-datetime"],
-      "allowedVersions": "!/compat/"
     }
   ]
 }

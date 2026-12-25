@@ -3,7 +3,7 @@
         "crates",
         "web/src",
         "desktop/src",
-        "mobile",
+        "android-native",
         "scripts"
     ],
     "ignore": [
@@ -14,7 +14,8 @@
         "**/*.md",
         "**/*.test.ts",
         "**/*.test.tsx",
-        "**/src/*Test/**",
+        "**/src/test/**",
+        "**/src/androidTest/**",
         "**/tests/**",
         "web/src/ui/icons/**"
     ],

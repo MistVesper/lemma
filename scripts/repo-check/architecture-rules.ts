@@ -17,12 +17,10 @@ const DEPENDENCY_SECTION =
 const WEB_UI_SOURCE = /^web\/src\/ui\//u;
 const NPM_RANGE = /^\^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
 const CARGO_EXACT_SEGMENTS = /^\d+\.\d+(?:\.\d+)?(?:-[0-9A-Za-z.-]+)?$/u;
-const MOBILE_FEATURE =
-    /^mobile\/shared\/src\/androidMain\/kotlin\/.+\/ui\/([^/]+)\//u;
-const MOBILE_UI_IMPORT =
+const ANDROID_FEATURE =
+    /^android-native\/src\/main\/kotlin\/.+\/ui\/([^/]+)\//u;
+const ANDROID_UI_IMPORT =
     /^import\s+io\.github\.mistvesper\.lemma\.ui\.([a-z0-9_]+)\b/gmu;
-const COMMON_KOTLIN_SOURCE =
-    /^mobile\/shared\/src\/common(?:Main|Test)\/kotlin\//u;
 
 export interface PathRule {
     readonly name: string;
@@ -32,7 +30,7 @@ export interface PathRule {
 export const ARCHITECTURE_PATH_RULES: readonly PathRule[] = [
     { name: "FLAT_CRATE_MANIFEST", pattern: FLAT_CRATE_MANIFEST },
     { name: "WEB_UI_SOURCE", pattern: WEB_UI_SOURCE },
-    { name: "MOBILE_FEATURE", pattern: MOBILE_FEATURE },
+    { name: "ANDROID_FEATURE", pattern: ANDROID_FEATURE },
 ];
 
 export function checkPathRuleCoverage(
@@ -148,21 +146,16 @@ export function checkNpmDependencyRanges(
     }
 }
 
-export function checkMobileBoundaries(
+export function checkAndroidBoundaries(
     kotlinFiles: readonly TextEntry[],
     problems: string[],
 ): void {
     for (const { path, text } of kotlinFiles) {
-        if (COMMON_KOTLIN_SOURCE.test(path)) {
-            problems.push(
-                `${path}: Kotlin sources belong in androidMain or androidHostTest`,
-            );
-        }
-        const feature = MOBILE_FEATURE.exec(path)?.[1];
+        const feature = ANDROID_FEATURE.exec(path)?.[1];
         if (feature === undefined || feature === "components") {
             continue;
         }
-        for (const match of text.matchAll(MOBILE_UI_IMPORT)) {
+        for (const match of text.matchAll(ANDROID_UI_IMPORT)) {
             const target = match[1];
             if (
                 target !== undefined &&

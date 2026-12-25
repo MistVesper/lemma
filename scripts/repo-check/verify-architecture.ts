@@ -5,7 +5,7 @@ import { ROOT_DIR, git, readText } from "../shared/repository.ts";
 import {
     ARCHITECTURE_PATH_RULES,
     checkCrateArchitecture,
-    checkMobileBoundaries,
+    checkAndroidBoundaries,
     checkNpmDependencyRanges,
     checkPathRuleCoverage,
 } from "./architecture-rules.ts";
@@ -43,9 +43,9 @@ const npmManifests = loadEntries(
 checkNpmDependencyRanges(npmManifests, problems);
 
 const kotlinSources = loadEntries(
-    (file) => file.startsWith("mobile/shared/src/") && file.endsWith(".kt"),
+    (file) => file.startsWith("android-native/src/") && file.endsWith(".kt"),
 );
-checkMobileBoundaries(kotlinSources, problems);
+checkAndroidBoundaries(kotlinSources, problems);
 
 const totalChecked =
     crateManifests.length + npmManifests.length + kotlinSources.length;

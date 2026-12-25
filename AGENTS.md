@@ -27,7 +27,7 @@ Lemma runs LLM agents for web, desktop, and Android clients from one Rust core. 
 ## Verification
 
 - **Run the narrowest owning check once** (`cargo nextest run -p <crate>` or the test file; `just check-plan` selects pre-push checks; see [docs/testing.md](docs/testing.md)).
-- **Ask before compiling the whole Rust workspace or the Android app** (any Cargo command without `-p`/`--package`, `just rust-build`, `just rust-lint`, `just rust-lint-check`, `just rust-test`, `just rust-cov`, `just rust-cov-strict`, and the `mobile-android-*` recipes). Report skipped checks as not run, never passing.
+- **Ask before compiling the whole Rust workspace or the Android app** (any Cargo command without `-p`/`--package`, `just rust-build`, `just rust-lint`, `just rust-lint-check`, `just rust-test`, `just rust-cov`, `just rust-cov-strict`, and every `android-*` recipe except `just android-fmt` and `just android-fmt-check`). Report skipped checks as not run, never passing.
 - **Scope subagents** to explicit files and checks; stop and report if wider access is needed.
 
 ## Git and documentation

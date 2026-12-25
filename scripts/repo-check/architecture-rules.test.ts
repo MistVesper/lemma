@@ -3,7 +3,7 @@ import test from "node:test";
 
 import {
     checkCrateArchitecture,
-    checkMobileBoundaries,
+    checkAndroidBoundaries,
     checkNpmDependencyRanges,
     checkPathRuleCoverage,
     crateDependents,
@@ -89,22 +89,18 @@ void test("checkNpmDependencyRanges enforces full ^x.y.z npm ranges", () => {
     assert.equal(problems.length, 1);
 });
 
-void test("checkMobileBoundaries enforces cross-feature boundaries and rejects commonMain/commonTest Kotlin files", () => {
+void test("checkAndroidBoundaries enforces cross-feature boundaries", () => {
     const problems: string[] = [];
-    checkMobileBoundaries(
+    checkAndroidBoundaries(
         [
             {
-                path: "mobile/shared/src/androidMain/kotlin/io/github/mistvesper/lemma/ui/provider/ProviderScreen.kt",
+                path: "android-native/src/main/kotlin/io/github/mistvesper/lemma/ui/provider/ProviderScreen.kt",
                 text: "import io.github.mistvesper.lemma.ui.session.SessionViewModel\n",
-            },
-            {
-                path: "mobile/shared/src/commonMain/kotlin/io/github/mistvesper/lemma/Sample.kt",
-                text: "package io.github.mistvesper.lemma\n",
             },
         ],
         problems,
     );
-    assert.equal(problems.length, 2);
+    assert.equal(problems.length, 1);
 });
 
 void test("checkPathRuleCoverage fails when a path-based rule matches zero files", () => {

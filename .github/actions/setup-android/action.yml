@@ -1,0 +1,23 @@
+name: Setup Android toolchain
+description: Install the tools and script dependencies the Android build runs.
+
+runs:
+  using: composite
+  steps:
+    - name: Install Rust toolchain
+      shell: bash
+      run: rustup toolchain install
+
+    - name: Setup mise tools
+      uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5
+      with:
+        install_args: java node just github:bbqsrc/cargo-ndk mr-boxington
+
+    - name: Rust cache
+      uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718 # v1
+      with:
+        cache-key-suffix: ${{ github.job }}
+
+    - name: Install script dependencies
+      shell: bash
+      run: npm ci --workspaces=false

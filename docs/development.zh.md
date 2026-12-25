@@ -34,7 +34,7 @@ npm ci
 
 - **守护进程与网页端**：先执行 `just web-build`，再执行 `just rust-dev`（`lemma-daemon` 在编译期嵌入 `web/dist`，监听 `http://127.0.0.1:1025`）。网页端热重载开发可配合已启动的守护进程运行 `just web-dev`。网页端的构建、开发、lint 与测试脚本会先运行 `npm run gen:wire`，通过 Cargo 生成 `web/src/gen/wire/` 与 `web/src/gen/surface/` 中的 TypeScript 类型，并编译 `web/src/gen/surface.wasm`（[architecture.zh.md](architecture.zh.md#crate-分层)），因此仅开发网页端也需要 Rust 工具链及其 `wasm32-unknown-unknown` target。
 - **桌面端**：`just desktop-dev` 构建 `lemma-napi` 与网页端渲染层并启动 Electron（[desktop/AGENTS.md](../desktop/AGENTS.md)）。`just desktop-package` 打包 release 构建的应用，`just desktop-make` 还会为当前平台生成安装包。
-- **Android**：`just mobile-android-build` 默认仅针对 `arm64-v8a` 打包 debug APK（在 Android Studio 中则自动匹配当前连接设备的首选 ABI；可通过 `-Plemma.android.abis=all` 或逗号分隔子集如 `-Plemma.android.abis=x86_64` 覆盖，加 `-Plemma.rust.profile=release` 则默认构建全部 4 个 ABI 的 release JNI 库，见 [mobile/AGENTS.md](../mobile/AGENTS.md)）。
+- **Android**：`just android-build` 默认仅针对 `arm64-v8a` 打包 debug APK（在 Android Studio 中则自动匹配当前连接设备的首选 ABI；可通过 `-Plemma.android.abis=all` 或逗号分隔子集如 `-Plemma.android.abis=x86_64` 覆盖，加 `-Plemma.rust.profile=release` 则默认构建全部 4 个 ABI 的 release JNI 库，见 [android-native/AGENTS.md](../android-native/AGENTS.md)）。
 
 ## 参考
 
@@ -47,7 +47,7 @@ npm ci
 | `RUST_LOG` | `lemma-daemon`、`lemma-napi`、`lemma-uniffi` | 终端与 `logs/` 日志输出的 `tracing` 过滤指令（默认 `info`） |
 | `LEMMA_ENGINE_PROFILE` | `desktop/` | 未打包桌面端加载 `lemma-napi` 所用的 Cargo profile（默认 `debug`） |
 | `LEMMA_DEBUG_PORT` | `desktop/` | Chromium 远程调试端口 |
-| `ANDROID_HOME` | `mobile/shared` Gradle 构建 | Android SDK 路径（也可写在 `local.properties`） |
+| `ANDROID_HOME` | `android-native` Gradle 构建 | Android SDK 路径（也可写在 `local.properties`） |
 
 `lemma-daemon` 会从工作目录或最近的父目录加载 `.env`；进程中已设置的环境变量优先级更高。
 

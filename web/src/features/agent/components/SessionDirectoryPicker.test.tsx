@@ -2,7 +2,8 @@ import { act, render, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { useNewSessionDirectories } from "@/features/session";
+import { useNewSessionDirectories, useWorkspaces } from "@/features/session";
+import type { DeleteWorkspaceRequest } from "@/gen/wire/DeleteWorkspaceRequest";
 import type { ListDirectoriesReply } from "@/gen/wire/ListDirectoriesReply";
 import type { ListDirectoriesRequest } from "@/gen/wire/ListDirectoriesRequest";
 import type { Workspace } from "@/gen/wire/Workspace";
@@ -14,10 +15,13 @@ import { SessionDirectoryPicker } from "./SessionDirectoryPicker";
 const rpc = vi.hoisted(() => ({
     listDirectories:
         vi.fn<(req: ListDirectoriesRequest) => Promise<ListDirectoriesReply>>(),
-    listWorkspaces: vi.fn<(signal: AbortSignal) => Promise<Workspace[]>>(),
+    listWorkspaces: vi.fn<() => Promise<Workspace[]>>(),
+    deleteWorkspace: vi.fn<(req: DeleteWorkspaceRequest) => Promise<void>>(),
 }));
 
 vi.mock("@/rpc/clients", () => ({ sessionClient: rpc }));
+
+const NOTES = { name: "notes", path: "C:\\lemma-data\\workspaces\\notes" };
 
 const renderPicker = () => {
     render(
@@ -36,6 +40,7 @@ const option = (name: RegExp) => screen.findByRole("option", { name });
 beforeEach(() => {
     rpc.listDirectories.mockImplementation(listHostDirectories);
     rpc.listWorkspaces.mockResolvedValue([]);
+    rpc.deleteWorkspace.mockResolvedValue();
     localStorage.setItem(
         "lemma.recentDirectories",
         JSON.stringify(["/work/alpha", "/work/beta"]),
@@ -81,6 +86,45 @@ it("notes a filter without matches", async () => {
     );
 
     expect(await screen.findByText("No matching directories.")).toBeDefined();
+});
+
+it("shows the path of a host directory and only the name of a workspace", async () => {
+    rpc.listWorkspaces.mockResolvedValue([NOTES]);
+    localStorage.setItem(
+        "lemma.recentDirectories",
+        JSON.stringify([NOTES.path, "/work/beta"]),
+    );
+    const { user } = renderPicker();
+    const { result: known } = renderHook(() => useWorkspaces());
+    await act(() => known.current.refresh());
+
+    await user.click(await button("Default workspace"));
+
+    expect((await option(/\/work\/beta/u)).textContent).toContain("beta");
+    expect((await option(/notes/u)).textContent).toBe("notes");
+});
+
+it("drops a deleted workspace from the selection and the recent directories without a save", async () => {
+    rpc.listWorkspaces.mockResolvedValue([NOTES]);
+    localStorage.setItem(
+        "lemma.recentDirectories",
+        JSON.stringify([NOTES.path, "/work/beta"]),
+    );
+    const { user, selection } = renderPicker();
+    act(() => selection.current.selectDirectories([NOTES.path]));
+
+    await user.click(await button("notes"));
+    await user.click(await button("Choose directory…"));
+    await user.click(await button("Delete workspace notes"));
+    await user.click(await button("Delete permanently"));
+    expect(await screen.findByText("No workspaces yet.")).toBeDefined();
+    await user.click(await button("Cancel"));
+
+    expect(selection.current.directories).toEqual([]);
+    expect(selection.current.recentDirectories).toEqual(["/work/beta"]);
+    await user.click(await button("Default workspace"));
+    expect(await option(/beta/u)).toBeDefined();
+    expect(screen.queryByRole("option", { name: /notes/u })).toBeNull();
 });
 
 it("binds directories of the host once the dialog is saved", async () => {

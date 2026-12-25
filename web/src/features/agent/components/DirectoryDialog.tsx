@@ -1,9 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { listWorkspaces } from "@/features/session";
-import type { Workspace } from "@/gen/wire/Workspace";
-import { LOADING_STATE, READY_STATE } from "@/store/loaded-hook";
+import { useWorkspaces } from "@/features/session";
 import {
     Button,
     Dialog,
@@ -43,8 +41,7 @@ export function DirectoryDialog({
 }: DirectoryDialogProps) {
     const { t } = useTranslation();
     const [draft, setDraft] = useState(directories);
-    const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
-    const [loadState, setLoadState] = useState(LOADING_STATE);
+    const { workspaces, loadState, refresh } = useWorkspaces();
     const loading = loadState.status === "loading";
     const shown = editable ? draft : directories;
     const changed =
@@ -52,23 +49,8 @@ export function DirectoryDialog({
         draft.some((directory) => !directories.includes(directory));
 
     useEffect(() => {
-        if (!loading) {
-            return;
-        }
-        const leaving = new AbortController();
-        const load = async () => {
-            try {
-                setWorkspaces(await listWorkspaces(leaving.signal));
-                setLoadState(READY_STATE);
-            } catch (error) {
-                if (!leaving.signal.aborted) {
-                    setLoadState({ status: "error", error });
-                }
-            }
-        };
-        void load();
-        return () => leaving.abort();
-    }, [loading]);
+        void refresh();
+    }, [refresh]);
 
     const add = (directory: string) =>
         setDraft((current) =>
@@ -108,23 +90,9 @@ export function DirectoryDialog({
                                 workspaces={workspaces}
                                 loadState={loadState}
                                 selected={draft}
-                                onRetry={() => setLoadState(LOADING_STATE)}
+                                onRetry={() => void refresh()}
                                 onAdd={add}
                                 onRemove={remove}
-                                onCreated={(created) => {
-                                    setWorkspaces((current) =>
-                                        withWorkspace(current, created),
-                                    );
-                                    add(created.path);
-                                }}
-                                onDeleted={({ name, path }) => {
-                                    setWorkspaces((current) =>
-                                        current.filter(
-                                            (kept) => kept.name !== name,
-                                        ),
-                                    );
-                                    remove(path);
-                                }}
                             />
                             <DirectoryBrowser
                                 selected={draft}
@@ -161,16 +129,4 @@ export function DirectoryDialog({
             </DialogContent>
         </Dialog>
     );
-}
-
-/** `workspaces` with `created` at its place in the engine's order. */
-function withWorkspace(
-    workspaces: readonly Workspace[],
-    created: Workspace,
-): Workspace[] {
-    const key = created.name.toLowerCase();
-    const index = workspaces.findIndex(({ name }) => name.toLowerCase() > key);
-    return index === -1
-        ? [...workspaces, created]
-        : workspaces.toSpliced(index, 0, created);
 }

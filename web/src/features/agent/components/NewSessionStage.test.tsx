@@ -6,6 +6,7 @@ import type { InputDisposition } from "@/gen/wire/InputDisposition";
 import type { ListMessagesReply } from "@/gen/wire/ListMessagesReply";
 import type { Session } from "@/gen/wire/Session";
 import type { SessionFrame } from "@/gen/wire/SessionFrame";
+import type { Workspace } from "@/gen/wire/Workspace";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
 import {
     wireCapabilities,
@@ -44,6 +45,7 @@ const rpc = vi.hoisted(() => ({
                 epoch: number;
             }) => AsyncIterable<SessionFrame>
         >(),
+    listWorkspaces: vi.fn<() => Promise<Workspace[]>>(),
     getDraft: vi.fn<(req: { sessionId?: string }) => Promise<string>>(),
     setDraft:
         vi.fn<(req: { sessionId?: string; text: string }) => Promise<void>>(),
@@ -61,6 +63,7 @@ vi.mock("@/rpc/clients", async () => {
         },
         sessionClient: {
             createSession: rpc.createSession,
+            listWorkspaces: rpc.listWorkspaces,
             getDraft: rpc.getDraft,
             setDraft: rpc.setDraft,
         },
@@ -112,6 +115,7 @@ beforeEach(() => {
         disposition: "started",
     });
     rpc.watchSession.mockImplementation(doneStream);
+    rpc.listWorkspaces.mockResolvedValue([]);
     rpc.getDraft.mockResolvedValue("");
     rpc.setDraft.mockResolvedValue();
 });

@@ -2,11 +2,16 @@ import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 
 import type { ListedSession } from "@/gen/surface/ListedSession";
-import { useStoredValue } from "@/store/useStoredValue";
+import {
+    readStoredValue,
+    useStoredValue,
+    writeStoredValue,
+} from "@/store/useStoredValue";
 import type { StoredCodec } from "@/store/useStoredValue";
 
 import { useSessionStore } from "./store";
 
+const RECENT_DIRECTORIES_KEY = "lemma.recentDirectories";
 const MAX_RECENT_DIRECTORIES = 8;
 
 interface NewSessionDirectories {
@@ -71,7 +76,7 @@ export function useNewSessionDirectories(): NewSessionDirectories {
     const sessions = useSessionStore((state) => state.list);
     const { selected, setSelected } = useSelectedDirectoriesStore();
     const [storedRecent, setStoredRecent] = useStoredValue(
-        "lemma.recentDirectories",
+        RECENT_DIRECTORIES_KEY,
         RECENT_DIRECTORIES_CODEC,
     );
 
@@ -92,6 +97,23 @@ export function useNewSessionDirectories(): NewSessionDirectories {
         recentDirectories: mergeRecentDirectories(storedRecent, sessions),
         selectDirectories,
     };
+}
+
+/**
+ * Drops the deleted `directory` from the selection of the new session and from
+ * the directories chosen before.
+ */
+export function forgetDirectory(directory: string): void {
+    const { selected, setSelected } = useSelectedDirectoriesStore.getState();
+    setSelected(selected.filter((kept) => kept !== directory));
+    writeStoredValue(
+        RECENT_DIRECTORIES_KEY,
+        RECENT_DIRECTORIES_CODEC,
+        readStoredValue(
+            RECENT_DIRECTORIES_KEY,
+            RECENT_DIRECTORIES_CODEC,
+        ).filter((kept) => kept !== directory),
+    );
 }
 
 function mergeRecentDirectories(

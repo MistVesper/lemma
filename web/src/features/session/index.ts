@@ -1,11 +1,5 @@
 export { SessionList } from "./components/SessionList";
-export {
-    createWorkspace,
-    deleteWorkspace,
-    followSession,
-    listDirectories,
-    listWorkspaces,
-} from "./store";
+export { followSession, listDirectories } from "./store";
 export {
     useNewSessionDirectories,
     useSessionDirectories,
@@ -15,3 +9,9 @@ export {
     refreshSessions,
     setSessionDirectories,
 } from "./useSessions";
+export {
+    createWorkspace,
+    deleteWorkspace,
+    useShownPath,
+    useWorkspaces,
+} from "./useWorkspaces";

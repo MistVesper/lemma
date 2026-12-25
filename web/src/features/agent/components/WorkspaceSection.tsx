@@ -19,8 +19,6 @@ interface WorkspaceSectionProps {
     onRetry: () => void;
     onAdd: (path: string) => void;
     onRemove: (path: string) => void;
-    onCreated: (workspace: Workspace) => void;
-    onDeleted: (workspace: Workspace) => void;
 }
 
 /** Creates, selects, and deletes the workspaces of the engine. */
@@ -31,8 +29,6 @@ export function WorkspaceSection({
     onRetry,
     onAdd,
     onRemove,
-    onCreated,
-    onDeleted,
 }: WorkspaceSectionProps) {
     const { t } = useTranslation();
     const headingId = useId();
@@ -41,8 +37,8 @@ export function WorkspaceSection({
     const confirmDelete = async (workspace: Workspace) => {
         setDeleting(null);
         try {
-            await deleteWorkspace({ name: workspace.name });
-            onDeleted(workspace);
+            await deleteWorkspace(workspace);
+            onRemove(workspace.path);
         } catch (error) {
             showFailureToast(error, t);
         }
@@ -82,7 +78,9 @@ export function WorkspaceSection({
             )}
             {loadState.status === "ready" && (
                 <>
-                    <WorkspaceCreateForm onCreated={onCreated} />
+                    <WorkspaceCreateForm
+                        onCreated={(created) => onAdd(created.path)}
+                    />
                     {workspaces.length === 0 ? (
                         <p className="text-small text-muted-foreground">
                             {t("session.noWorkspaces")}

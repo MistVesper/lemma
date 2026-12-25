@@ -10,6 +10,7 @@ import type { Provider } from "@/gen/wire/Provider";
 import type { Session } from "@/gen/wire/Session";
 import type { SessionListFrame } from "@/gen/wire/SessionListFrame";
 import type { WebProvider } from "@/gen/wire/WebProvider";
+import type { Workspace } from "@/gen/wire/Workspace";
 import { listing } from "@/testing/engine";
 import {
     wireCapabilities,
@@ -29,6 +30,7 @@ const rpc = vi.hoisted(() => ({
     watchSessions:
         vi.fn<(signal: AbortSignal) => AsyncIterable<SessionListFrame>>(),
     createSession: vi.fn<(req: object) => Promise<Session>>(),
+    listWorkspaces: vi.fn<() => Promise<Workspace[]>>(),
     listMessages: vi.fn<(req: object) => Promise<ListMessagesReply>>(),
     getDraft: vi.fn<(req: object) => Promise<string>>(),
     setDraft: vi.fn<(req: object) => Promise<void>>(),
@@ -60,6 +62,7 @@ vi.mock("@/rpc/clients", async () => {
         sessionClient: {
             watchSessions: rpc.watchSessions,
             createSession: rpc.createSession,
+            listWorkspaces: rpc.listWorkspaces,
             getDraft: rpc.getDraft,
             setDraft: rpc.setDraft,
         },
@@ -154,6 +157,7 @@ beforeEach(() => {
     rpc.watchSessions.mockImplementation(
         listing(session("c1", "Trip plans", "/work/proj"), session("c2", "")),
     );
+    rpc.listWorkspaces.mockResolvedValue([]);
     rpc.listMessages.mockResolvedValue(wireMessages());
     rpc.getDraft.mockResolvedValue("");
     rpc.setDraft.mockResolvedValue();

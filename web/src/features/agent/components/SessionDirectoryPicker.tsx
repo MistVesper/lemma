@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { useNewSessionDirectories } from "@/features/session";
+import { useNewSessionDirectories, useShownPath } from "@/features/session";
 import { AnchoredPicker, PickerTrigger } from "@/ui";
 import type { AnchoredPickerItem } from "@/ui";
 
@@ -17,6 +17,7 @@ export function SessionDirectoryPicker() {
     const { t } = useTranslation();
     const { directories, recentDirectories, selectDirectories } =
         useNewSessionDirectories();
+    const shownPath = useShownPath();
     const [open, setOpen] = useState(false);
     const [browsing, setBrowsing] = useState(false);
 
@@ -33,7 +34,7 @@ export function SessionDirectoryPicker() {
             return {
                 id: directory,
                 label: lastPathSegment(directory),
-                sublabel: directory,
+                sublabel: shownPath(directory),
                 mono: true,
                 selected,
                 onSelect: () =>

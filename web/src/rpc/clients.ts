@@ -45,8 +45,7 @@ export const sessionClient = {
         call({ method: "setSessionDirectories", params }),
     listDirectories: (params: ListDirectoriesRequest, signal: AbortSignal) =>
         call({ method: "listDirectories", params }, signal),
-    listWorkspaces: (signal: AbortSignal) =>
-        call({ method: "listWorkspaces" }, signal),
+    listWorkspaces: () => call({ method: "listWorkspaces" }),
     createWorkspace: (params: CreateWorkspaceRequest) =>
         call({ method: "createWorkspace", params }),
     deleteWorkspace: (params: DeleteWorkspaceRequest) =>

@@ -17,7 +17,7 @@ import { DirectoryDialog } from "./DirectoryDialog";
 const rpc = vi.hoisted(() => ({
     listDirectories:
         vi.fn<(req: ListDirectoriesRequest) => Promise<ListDirectoriesReply>>(),
-    listWorkspaces: vi.fn<(signal: AbortSignal) => Promise<Workspace[]>>(),
+    listWorkspaces: vi.fn<() => Promise<Workspace[]>>(),
     createWorkspace:
         vi.fn<(req: CreateWorkspaceRequest) => Promise<Workspace>>(),
     deleteWorkspace: vi.fn<(req: DeleteWorkspaceRequest) => Promise<void>>(),
@@ -228,24 +228,6 @@ it("lists the workspaces again after a failure", async () => {
     await user.click(section.getByRole("button", { name: "Retry" }));
 
     expect(await checkbox("notes")).toBeDefined();
-});
-
-it("stops listing the workspaces once the dialog closes", async () => {
-    let signal: AbortSignal | undefined;
-    rpc.listWorkspaces.mockImplementation((passed) => {
-        signal = passed;
-        const pending = Promise.withResolvers<Workspace[]>();
-        passed.addEventListener("abort", () =>
-            pending.reject(new DOMException("left", "AbortError")),
-        );
-        return pending.promise;
-    });
-    const { unmount } = render(dialogOf([], true, () => {}));
-    await screen.findByRole("region", { name: "Workspaces" });
-
-    unmount();
-
-    expect(signal?.aborted).toBe(true);
 });
 
 it("hides the host directories of a host that lets no start place be read", async () => {

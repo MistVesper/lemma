@@ -9,6 +9,8 @@ import {
     TooltipTrigger,
 } from "@/ui";
 
+import { useShownPath } from "../useWorkspaces";
+
 export interface DirectoryGroupHeaderProps {
     directory: string;
     label: string;
@@ -20,8 +22,8 @@ export interface DirectoryGroupHeaderProps {
 }
 
 /**
- * Collapsible directory group header row with path tooltip and hover
- * new-session button.
+ * Collapsible directory group header row with hover new-session button and a
+ * tooltip of the path of a host directory.
  */
 export function DirectoryGroupHeader({
     directory,
@@ -33,11 +35,12 @@ export function DirectoryGroupHeader({
     onNewInDirectory,
 }: DirectoryGroupHeaderProps) {
     const { t } = useTranslation();
+    const shownPath = useShownPath();
 
     return (
         <div className="group/dir flex h-7 items-center gap-1 rounded-md px-2">
             <DirectoryToggle
-                directory={directory}
+                path={directory === "" ? undefined : shownPath(directory)}
                 label={label}
                 panelId={panelId}
                 collapsed={collapsed}
@@ -74,14 +77,14 @@ export function DirectoryGroupHeader({
 }
 
 function DirectoryToggle({
-    directory,
+    path,
     label,
     panelId,
     collapsed,
     highlighted,
     onToggle,
 }: {
-    directory: string;
+    path: string | undefined;
     label: string;
     panelId: string;
     collapsed: boolean;
@@ -113,14 +116,14 @@ function DirectoryToggle({
         </button>
     );
 
-    if (directory === "") {
+    if (path === undefined) {
         return button;
     }
 
     return (
         <Tooltip>
             <TooltipTrigger render={button} />
-            <TooltipContent side="right">{directory}</TooltipContent>
+            <TooltipContent side="right">{path}</TooltipContent>
         </Tooltip>
     );
 }

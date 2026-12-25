@@ -6,13 +6,14 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Session } from "@/gen/wire/Session";
 import type { SessionListFrame } from "@/gen/wire/SessionListFrame";
 import type { TurnOutcome } from "@/gen/wire/TurnOutcome";
+import type { Workspace } from "@/gen/wire/Workspace";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
 import { frameSource, rpcFailure } from "@/testing/engine";
 import type { FrameSource } from "@/testing/engine";
 import { wireSession, wireSessionListFrame } from "@/testing/wire";
 import { SidebarProvider, Toaster, TooltipProvider } from "@/ui";
 
-import { stopSessionWatch, useSessionStore } from "../store";
+import { stopSessionWatch, useSessionStore, useWorkspaceStore } from "../store";
 import { SessionList } from "./SessionList";
 import type { SessionListProps } from "./SessionList";
 
@@ -22,6 +23,7 @@ const rpc = vi.hoisted(() => ({
     deleteSession: vi.fn<(req: { id: string }) => Promise<void>>(),
     watchSessions:
         vi.fn<(signal: AbortSignal) => AsyncIterable<SessionListFrame>>(),
+    listWorkspaces: vi.fn<() => Promise<Workspace[]>>(),
 }));
 
 vi.mock("@/rpc/clients", () => ({ sessionClient: rpc }));
@@ -107,6 +109,8 @@ beforeEach(() => {
     vi.resetAllMocks();
     vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
     useSessionStore.setState(useSessionStore.getInitialState());
+    useWorkspaceStore.setState(useWorkspaceStore.getInitialState());
+    rpc.listWorkspaces.mockResolvedValue([]);
     list(
         session("c1", "Trip plans", 0, "/work/alpha"),
         session("c2", "", DAY),
@@ -160,6 +164,24 @@ it("lists a session of several directories once, under the first, and counts the
     expect(row.textContent).toContain("+2");
     await user.hover(row);
     expect(await screen.findByText("3 directories")).toBeDefined();
+});
+
+it("shows the path of a host directory on hover and none for a workspace", async () => {
+    const user = userEvent.setup();
+    const notes = { name: "notes", path: "/data/workspaces/notes" };
+    rpc.listWorkspaces.mockResolvedValue([notes]);
+    await useWorkspaceStore.getState().refresh();
+    list(
+        session("c1", "Trip plans", 0, "/work/alpha"),
+        session("c2", "Ideas", DAY, notes.path),
+    );
+    renderList();
+
+    await user.hover(await screen.findByRole("button", { name: "alpha" }));
+    expect(await screen.findByText("/work/alpha")).toBeDefined();
+
+    await user.hover(screen.getByRole("button", { name: "notes" }));
+    await expect(screen.findByText(notes.path)).rejects.toThrow(notes.path);
 });
 
 it("renders error state when initial load fails and recovers on Retry", async () => {

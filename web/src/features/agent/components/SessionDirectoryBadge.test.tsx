@@ -1,8 +1,14 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import {
+    act,
+    render,
+    renderHook,
+    screen,
+    waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 
-import { refreshSessions } from "@/features/session";
+import { refreshSessions, useWorkspaces } from "@/features/session";
 import type { FailureReason } from "@/gen/wire/FailureReason";
 import type { ListDirectoriesReply } from "@/gen/wire/ListDirectoriesReply";
 import type { ListDirectoriesRequest } from "@/gen/wire/ListDirectoriesRequest";
@@ -22,7 +28,7 @@ const rpc = vi.hoisted(() => ({
         vi.fn<(signal: AbortSignal) => AsyncIterable<SessionListFrame>>(),
     listDirectories:
         vi.fn<(req: ListDirectoriesRequest) => Promise<ListDirectoriesReply>>(),
-    listWorkspaces: vi.fn<(signal: AbortSignal) => Promise<Workspace[]>>(),
+    listWorkspaces: vi.fn<() => Promise<Workspace[]>>(),
     setSessionDirectories:
         vi.fn<(req: SetSessionDirectoriesRequest) => Promise<Session>>(),
 }));
@@ -85,6 +91,22 @@ it.each([
     for (const path of paths) {
         expect(screen.getByText(path)).toBeDefined();
     }
+});
+
+it("lists a workspace by its name instead of its path", async () => {
+    const user = userEvent.setup();
+    const notes = { name: "notes", path: "C:\\lemma-data\\workspaces\\notes" };
+    rpc.listWorkspaces.mockResolvedValue([notes]);
+    const { result: known } = renderHook(() => useWorkspaces());
+    await act(() => known.current.refresh());
+    await bind(ALPHA, notes.path);
+    render(badge("c1", true));
+
+    await user.hover(await button("alpha +1"));
+
+    expect(await screen.findByText(ALPHA)).toBeDefined();
+    expect(screen.getByText("notes")).toBeDefined();
+    expect(screen.queryByText(notes.path)).toBeNull();
 });
 
 it("shows nothing for a session that is not listed", () => {

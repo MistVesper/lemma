@@ -38,7 +38,7 @@ export function WorkspaceCreateForm({ onCreated }: WorkspaceCreateFormProps) {
         setCreating(true);
         setRefusal(undefined);
         try {
-            const created = await createWorkspace({ name });
+            const created = await createWorkspace(name);
             setName("");
             onCreated(created);
         } catch (cause) {

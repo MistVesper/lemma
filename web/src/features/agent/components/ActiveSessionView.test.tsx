@@ -62,7 +62,7 @@ const rpc = vi.hoisted(() => ({
     takeControl: vi.fn<(req: object) => Promise<Session>>(),
     releaseControl: vi.fn<(req: object) => Promise<void>>(),
     listDirectories: vi.fn<(req: object) => Promise<ListDirectoriesReply>>(),
-    listWorkspaces: vi.fn<(signal: AbortSignal) => Promise<Workspace[]>>(),
+    listWorkspaces: vi.fn<() => Promise<Workspace[]>>(),
     setSessionDirectories: vi.fn<(req: object) => Promise<Session>>(),
     watchSession:
         vi.fn<

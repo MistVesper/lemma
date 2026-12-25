@@ -1,6 +1,7 @@
 package io.github.mistvesper.lemma.ui.provider
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
@@ -34,20 +35,28 @@ internal class NewProviderViewModel(
 ) : ViewModel() {
 
     var apiFormat by mutableStateOf(ApiFormat.OPEN_AI_CHAT_COMPLETIONS)
-    var identifier by mutableStateOf("")
     var name by mutableStateOf("")
     var apiKey by mutableStateOf("")
-    var baseUrl by mutableStateOf("")
     var apiPath by mutableStateOf("")
+
+    var identifier by mutableStateOf("")
+        private set
+
+    var baseUrl by mutableStateOf("")
+        private set
 
     var saving by mutableStateOf(false)
         private set
 
-    /** The violation the last save reported for the identifier; null when it reported none. */
+    /** How many saves failed, so that the page can show the violations of each. */
+    var failedSaves by mutableIntStateOf(0)
+        private set
+
+    /** The violation the last save reported for the identifier, until the identifier changes. */
     var identifierError by mutableStateOf<UiText?>(null)
         private set
 
-    /** The violation the last save reported for the base URL; null when it reported none. */
+    /** The violation the last save reported for the base URL, until the base URL changes. */
     var baseUrlError by mutableStateOf<UiText?>(null)
         private set
 
@@ -58,6 +67,16 @@ internal class NewProviderViewModel(
     /** The stored provider once saving succeeds, which opens its page. */
     var created by mutableStateOf<Provider?>(null)
         private set
+
+    fun changeIdentifier(value: String) {
+        identifier = value
+        identifierError = null
+    }
+
+    fun changeBaseUrl(value: String) {
+        baseUrl = value
+        baseUrlError = null
+    }
 
     fun save() {
         if (saving) return
@@ -95,5 +114,6 @@ internal class NewProviderViewModel(
         identifierError = fieldText(failure, Field.ProviderIdentifier)
         baseUrlError = fieldText(failure, Field.ProviderBaseUrl)
         error = otherNotice(failure, INLINE_FIELDS)
+        failedSaves++
     }
 }

@@ -81,13 +81,10 @@ internal class PredefinedProviderDetailViewModel(
         }
     }
 
-    /** Switches to [apiFormat], dropping an unsaved API key edit. */
+    /** Switches to [apiFormat], keeping an unsaved edit of the API key, which all formats share. */
     fun switchFormat(apiFormat: ApiFormat) {
         error = null
-        writes.switchFormat(apiFormat) {
-            check.clear()
-            discardEdits()
-        }
+        writes.switchFormat(apiFormat) { check.clear() }
     }
 
     fun check() = check.run()

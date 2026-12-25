@@ -29,7 +29,11 @@ class MainActivity : ComponentActivity() {
                         SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
                 )
             }
-            App(settings = application.settings, engineOpener = application.engineOpener)
+            App(
+                settings = application.settings,
+                engineOpener = application.engineOpener,
+                onBackAtRoot = { moveTaskToBack(true) },
+            )
         }
     }
 }

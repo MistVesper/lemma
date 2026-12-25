@@ -11,7 +11,10 @@ import io.github.mistvesper.lemma.i18n.UiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-/** Opens the in-process engine once; [state] decides which part of the app shows. */
+/**
+ * Opens the in-process engine once; [state] decides which part of the app shows. The engine
+ * outlives this view model, since [engineOpener] owns it for the whole process.
+ */
 class AppViewModel(private val engineOpener: EngineOpener) : ViewModel() {
 
     var state by mutableStateOf<AppState>(AppState.Opening)
@@ -33,10 +36,6 @@ class AppViewModel(private val engineOpener: EngineOpener) : ViewModel() {
     fun retry() {
         if (state !is AppState.Failed) return
         open()
-    }
-
-    override fun onCleared() {
-        engineOpener.shutdown()
     }
 
     @Suppress("TooGenericExceptionCaught")

@@ -42,7 +42,6 @@ import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.surface.ReplyView
-import io.github.mistvesper.lemma.surface.TurnState
 import io.github.mistvesper.lemma.surface.TurnView
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import kotlinx.coroutines.launch
@@ -102,24 +101,16 @@ internal fun MessageList(
                     is MessageRow.Question -> UserMessage(row.text, gap)
                     is MessageRow.Steps -> ReplySteps(row, onOpenStep, gap)
                     is MessageRow.Text -> ReplyText(row, onOpenCode, gap)
-                    is MessageRow.Outcome -> {
-                        val questionId = row.questionId
+                    is MessageRow.Outcome ->
                         ReplyOutcome(
                             row = row,
                             source = row.reply?.let { messageSource(it, providers) },
                             onRegenerate =
-                                if (
-                                    canRegenerate &&
-                                        questionId != null &&
-                                        row.state == TurnState.Done
-                                ) {
-                                    { onRegenerate(questionId) }
-                                } else {
-                                    null
-                                },
+                                row.questionId
+                                    ?.takeIf { canRegenerate }
+                                    ?.let { questionId -> { onRegenerate(questionId) } },
                             modifier = gap,
                         )
-                    }
                 }
             }
         }

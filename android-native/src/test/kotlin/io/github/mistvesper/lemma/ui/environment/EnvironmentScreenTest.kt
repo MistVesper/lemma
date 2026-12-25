@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.test.espresso.Espresso
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
 import io.github.mistvesper.lemma.client.ServiceException
@@ -115,6 +116,33 @@ class EnvironmentScreenTest {
 
         compose.onNodeWithText("/a").assertExists()
         compose.onNodeWithText("ONE").assertExists()
+        assertEquals(0, api.calls.count { it.name == "updateEnvironment" })
+    }
+
+    @Test
+    fun leavingWithUnsavedEditsAsksToDiscardThem() {
+        api.onGetEnvironment = { Environment(listOf("/a"), emptyList()) }
+        var backs = 0
+        showScreen(onBack = { backs++ })
+        val question = "The environment changes on this page will be lost."
+        click("Add directory")
+        field(1).performTextInput("/b")
+
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText(question).assertIsDisplayed()
+        compose.onNodeWithText("Keep editing").performClick()
+        compose.onNodeWithText(question).assertDoesNotExist()
+        compose.onNodeWithText("/b").assertExists()
+        assertEquals(0, backs)
+
+        Espresso.pressBack()
+        compose.onNodeWithText(question).assertIsDisplayed()
+        assertEquals(0, backs)
+        compose.onNodeWithText("Discard").performClick()
+
+        compose.onNodeWithText(question).assertDoesNotExist()
+        compose.onNodeWithText("/b").assertDoesNotExist()
+        assertEquals(1, backs)
         assertEquals(0, api.calls.count { it.name == "updateEnvironment" })
     }
 

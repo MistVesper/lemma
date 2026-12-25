@@ -9,10 +9,12 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.test.espresso.Espresso
 import io.github.mistvesper.lemma.client.FakeEngineOpener
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.generalFailure
+import io.github.mistvesper.lemma.client.sampleProvider
 import io.github.mistvesper.lemma.data.LanguagePreference
 import io.github.mistvesper.lemma.data.SettingsRepository
 import io.github.mistvesper.lemma.data.ThemePreference
@@ -76,6 +78,70 @@ class AppTest {
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
+    }
+
+    @Test
+    fun systemBackReturnsFromAPageAndOnlyLeavesTheAppFromTheSession() {
+        var backsAtRoot = 0
+        compose.setContent {
+            App(settings, FakeEngineOpener(client), onBackAtRoot = { backsAtRoot++ })
+        }
+
+        compose.onNodeWithContentDescription("Show sessions").performClick()
+        compose.onNodeWithText("App settings").performClick()
+        compose.onNodeWithText("Appearance").assertIsDisplayed()
+        Espresso.pressBack()
+        compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
+        assertEquals(0, backsAtRoot)
+
+        Espresso.pressBack()
+        compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
+        assertEquals(1, backsAtRoot)
+    }
+
+    @Test
+    fun backWhileAPageStillOpensReturnsToTheSession() {
+        client.onListProviders = { listOf(sampleProvider("openai", "gpt-4o")) }
+        var backsAtRoot = 0
+        compose.setContent {
+            App(settings, FakeEngineOpener(client), onBackAtRoot = { backsAtRoot++ })
+        }
+        compose.onNodeWithText("gpt-4o").performClick()
+        compose.onNodeWithText("Manage providers").assertIsDisplayed()
+
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithText("Manage providers").performClick()
+        compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithText("AI Providers").assertExists()
+        compose.onNodeWithText("How can I help you today?").assertExists()
+        Espresso.pressBack()
+        compose.mainClock.autoAdvance = true
+
+        compose.onNodeWithText("AI Providers").assertDoesNotExist()
+        compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
+        assertEquals(0, backsAtRoot)
+    }
+
+    @Test
+    fun backWhileTheDrawerStillClosesLeavesTheOpenedPage() {
+        var backsAtRoot = 0
+        compose.setContent {
+            App(settings, FakeEngineOpener(client), onBackAtRoot = { backsAtRoot++ })
+        }
+        compose.onNodeWithContentDescription("Show sessions").performClick()
+        compose.onNodeWithText("App settings").assertIsDisplayed()
+
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithText("App settings").performClick()
+        repeat(2) { compose.mainClock.advanceTimeByFrame() }
+        compose.onNodeWithText("Appearance").assertExists()
+        Espresso.pressBack()
+        compose.mainClock.autoAdvance = true
+
+        compose.onNodeWithText("Appearance").assertDoesNotExist()
+        compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
+        assertEquals(0, backsAtRoot)
     }
 
     @Test

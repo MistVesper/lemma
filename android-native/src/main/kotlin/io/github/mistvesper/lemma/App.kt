@@ -49,13 +49,17 @@ import io.github.mistvesper.lemma.ui.webprovider.WebProviderScreen
 import io.github.mistvesper.lemma.ui.webprovider.WebProviderViewModel
 import kotlinx.coroutines.flow.first
 
-/** The app over one [settings] store and one [engineOpener] for the whole process. */
+/**
+ * The app over one [settings] store and one [engineOpener] for the whole process; a back press with
+ * no page left to return to calls [onBackAtRoot].
+ */
 @Composable
 @Suppress("ViewModelInjection")
 fun App(
     settings: SettingsRepository,
     engineOpener: EngineOpener,
     modifier: Modifier = Modifier,
+    onBackAtRoot: () -> Unit = {},
 ) {
     val appViewModel = viewModel { AppViewModel(engineOpener) }
     val gate = appViewModel.state.route()
@@ -84,7 +88,7 @@ fun App(
                         .background(LemmaTheme.colors.background)
                         .safeDrawingPadding(),
             ) {
-                appRoutes(navController, appViewModel, settings)
+                appRoutes(navController, appViewModel, settings, onBackAtRoot)
             }
         }
     }
@@ -94,6 +98,7 @@ private fun NavGraphBuilder.appRoutes(
     navController: NavController,
     appViewModel: AppViewModel,
     settings: SettingsRepository,
+    onBackAtRoot: () -> Unit,
 ) {
     composable<OpeningRoute> { LoadingIndicator() }
     composable<EngineFailedRoute> {
@@ -110,6 +115,10 @@ private fun NavGraphBuilder.appRoutes(
             openSessionId = agent.openSession?.id,
             onNewSession = agent::newSession,
             onOpenSettings = { navController.navigate(SettingsRoute) },
+            onBackAtRoot = {
+                if (navController.previousBackStackEntry == null) onBackAtRoot()
+                else navController.popBackStack()
+            },
         ) { openDrawer ->
             SessionStage(
                 viewModel = agent,

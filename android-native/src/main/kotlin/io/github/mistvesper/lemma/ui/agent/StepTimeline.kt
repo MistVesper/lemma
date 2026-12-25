@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -37,8 +38,9 @@ import io.github.mistvesper.lemma.ui.components.lemmaDisclosure
 
 /**
  * A reply's thinking and tool calls in the order they happened, collapsed under a [summary] of what
- * it did and how many steps it took. Each row names its step's verb, argument, backend, and
- * failure; tapping a row calls [onOpenStep]. [key] keeps the open state across recompositions.
+ * it did, how many steps it took, and whether one failed without a later fix. Each row names its
+ * step's verb, argument, backend, and failure; tapping a row calls [onOpenStep]. [key] keeps the
+ * open state across recompositions.
  */
 @Composable
 internal fun StepTimeline(
@@ -81,6 +83,14 @@ internal fun StepTimeline(
                 color = LemmaTheme.colors.subtleForeground,
                 maxLines = 1,
             )
+            if (!open && steps.any { it.isError && !it.selfHealed }) {
+                Text(
+                    text = stringResource(R.string.agent_tool_call_failed),
+                    style = LemmaTheme.typography.caption,
+                    color = LemmaTheme.colors.warning,
+                    maxLines = 1,
+                )
+            }
             LemmaDisclosureChevron(open)
         }
         AnimatedVisibility(open) {

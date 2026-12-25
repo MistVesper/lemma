@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
@@ -70,7 +71,10 @@ class SessionScreenTest {
     private val trip = sampleSession("trip", "Trip", updatedAt = System.currentTimeMillis())
 
     /** Shows the screen once the engine lists [listed]. */
-    private fun showSession(vararg listed: Session = arrayOf(trip, sampleSession("old", "Old"))) {
+    private fun showSession(
+        vararg listed: Session = arrayOf(trip, sampleSession("old", "Old")),
+        onBackAtRoot: () -> Unit = {},
+    ) {
         api.sessionFrames.trySend(sampleSessionListFrame(*listed, reset = true))
         val agent =
             AgentViewModel(
@@ -87,6 +91,7 @@ class SessionScreenTest {
                     openSessionId = agent.openSession?.id,
                     onNewSession = agent::newSession,
                     onOpenSettings = {},
+                    onBackAtRoot = onBackAtRoot,
                 ) { openDrawer ->
                     SessionStage(
                         viewModel = agent,
@@ -184,23 +189,67 @@ class SessionScreenTest {
 
     @Test
     fun backClosesTheOpenDrawer() {
-        showSession()
+        var backsAtRoot = 0
+        showSession(onBackAtRoot = { backsAtRoot++ })
 
         compose.onNodeWithContentDescription("Show sessions").performClick()
         compose.onNodeWithText("Today").assertIsDisplayed()
         Espresso.pressBack()
         compose.onNodeWithText("Today").assertIsNotDisplayed()
         compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
+        assertEquals(0, backsAtRoot)
+    }
+
+    @Test
+    fun backClosesTheDrawerWhileItStillOpens() {
+        var backsAtRoot = 0
+        showSession(onBackAtRoot = { backsAtRoot++ })
+
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription("Show sessions").performClick()
+        repeat(3) { compose.mainClock.advanceTimeByFrame() }
+        Espresso.pressBack()
+        compose.mainClock.autoAdvance = true
+
+        compose.onNodeWithText("Today").assertIsNotDisplayed()
+        assertEquals(0, backsAtRoot)
     }
 
     @Test
     fun backClosesTheModelSheet() {
-        showSession()
+        var backsAtRoot = 0
+        showSession(onBackAtRoot = { backsAtRoot++ })
 
         compose.onNodeWithText("gpt-4o").performClick()
         compose.onNodeWithText("Manage providers").assertIsDisplayed()
         Espresso.pressBack()
         compose.onNodeWithText("Manage providers").assertDoesNotExist()
+        assertEquals(0, backsAtRoot)
+    }
+
+    @Test
+    fun backAtTheRootLeavesAStreamingTurnRunning() {
+        val frames = Channel<SessionFrame>(Channel.UNLIMITED)
+        api.onWatchSession = { _, _, _ -> frames.consumeAsFlow() }
+        var backsAtRoot = 0
+        showSession(onBackAtRoot = { backsAtRoot++ })
+        compose.onNode(hasSetTextAction()).performTextInput("Hello")
+        compose.onNodeWithContentDescription("Send").performClick()
+        frames.trySend(
+            sampleWatchFrame(
+                sampleTurnStarted(1, "message-1", content = "Hello"),
+                sampleStepStarted(2, "a1", "message-1"),
+                sampleTextDelta(3, 0, "Still"),
+            )
+        )
+        waitForText("Still")
+
+        Espresso.pressBack()
+        assertEquals(1, backsAtRoot)
+
+        frames.trySend(sampleWatchFrame(sampleTextDelta(4, 0, " streaming")))
+        waitForText("Still streaming")
+        assertEquals(0, api.calls.count { it.name == "abortSession" })
     }
 
     @Test

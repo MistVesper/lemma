@@ -55,8 +55,9 @@ internal sealed interface MessageRow {
     }
 
     /**
-     * How a closed turn ended, told by its [state]: a stop notice, a failure line, or the actions
-     * on its [reply] and on the question [questionId] with the turn's [usage] once it is done.
+     * How a closed turn ended, told by its [state]: a failure line, or the actions on its [reply]
+     * and on the question [questionId], below a stop notice when the user stopped it and beside the
+     * turn's [usage] once it is done.
      */
     @Immutable
     data class Outcome(

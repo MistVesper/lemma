@@ -1,26 +1,25 @@
-use std::fmt::Debug;
-
-use crate::tool::{BoxWebFuture, CancelToken, ToolError, WebFetchBackend, WebSearchBackend};
 use lemma_core::ToolSpec;
+use lemma_http::{HttpTransport, Redactor};
+use lemma_workspace::CancelToken;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use crate::adapter::http_transport::HttpTransport;
-use crate::adapter::redactor::Redactor;
-use crate::adapter::web::post_json::post_json;
+use crate::tool_error::ToolError;
+use crate::web::post_json::post_json;
+use crate::web::{BoxWebFuture, WebFetchBackend, WebSearchBackend};
 
 /// Exa search and fetch over the Exa HTTP API.
 #[derive(Debug, Clone)]
-pub struct ExaWebBackend<T> {
+pub struct ExaWebBackend {
     base_url: String,
     api_key: String,
-    transport: T,
+    transport: HttpTransport,
 }
 
-impl<T: HttpTransport> ExaWebBackend<T> {
+impl ExaWebBackend {
     /// Creates an Exa backend with its API base URL and opened key.
     #[must_use]
-    pub fn new(mut base_url: String, api_key: String, transport: T) -> Self {
+    pub fn new(mut base_url: String, api_key: String, transport: HttpTransport) -> Self {
         let trimmed = base_url.trim_end_matches('/').len();
         base_url.truncate(trimmed);
         Self {
@@ -35,7 +34,7 @@ impl<T: HttpTransport> ExaWebBackend<T> {
     }
 }
 
-impl<T: HttpTransport + Debug> WebSearchBackend for ExaWebBackend<T> {
+impl WebSearchBackend for ExaWebBackend {
     fn name(&self) -> &'static str {
         "exa"
     }
@@ -124,7 +123,7 @@ impl<T: HttpTransport + Debug> WebSearchBackend for ExaWebBackend<T> {
     }
 }
 
-impl<T: HttpTransport + Debug> WebFetchBackend for ExaWebBackend<T> {
+impl WebFetchBackend for ExaWebBackend {
     fn name(&self) -> &'static str {
         "exa"
     }

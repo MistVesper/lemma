@@ -2,10 +2,10 @@ use std::fmt::Debug;
 use std::pin::Pin;
 
 use lemma_core::ToolSpec;
+use lemma_workspace::CancelToken;
 use serde_json::Value;
 
-use crate::tool::cancel_token::CancelToken;
-use crate::tool::tool_error::ToolError;
+use crate::tool_error::ToolError;
 
 /// Future returned by a web search or fetch backend.
 pub type BoxWebFuture<'exec> =

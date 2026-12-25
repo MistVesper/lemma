@@ -2,12 +2,12 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use lemma_core::ToolSpec;
+use lemma_workspace::{ExecCommandResult, ExecEnv};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::tool::definition::{BoxToolFuture, Tool, ToolOutput, ToolProgress};
-use crate::tool::exec_env::{ExecCommandResult, ExecEnv};
-use crate::tool::tool_error::ToolError;
+use crate::tool::{BoxToolFuture, Tool, ToolOutput, ToolProgress};
+use crate::tool_error::ToolError;
 
 const DEFAULT_TIMEOUT_SECS: u64 = 300;
 const MAX_TIMEOUT_SECS: u64 = 3600;

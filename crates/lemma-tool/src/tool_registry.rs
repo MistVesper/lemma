@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use lemma_core::ToolSpec;
 
-use crate::tool::definition::Tool;
+use crate::tool::Tool;
 
 /// Registry storing the tools enabled for an `E` environment.
 #[derive(Debug)]
@@ -47,7 +47,9 @@ impl<E> Default for ToolRegistry<E> {
 
 #[cfg(test)]
 mod tests {
-    use crate::tool::{LocalExecEnv, ReadFileTool, ShellTool, WriteFileTool};
+    use lemma_workspace::LocalExecEnv;
+
+    use crate::builtin::{ReadFileTool, ShellTool, WriteFileTool};
 
     use super::ToolRegistry;
 

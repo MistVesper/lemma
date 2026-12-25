@@ -1,12 +1,12 @@
 use std::path::Path;
 
 use lemma_core::ToolSpec;
+use lemma_workspace::ExecEnv;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::tool::definition::{BoxToolFuture, Tool, ToolOutput, ToolProgress};
-use crate::tool::exec_env::ExecEnv;
-use crate::tool::tool_error::ToolError;
+use crate::tool::{BoxToolFuture, Tool, ToolOutput, ToolProgress};
+use crate::tool_error::ToolError;
 
 #[derive(Deserialize)]
 struct WriteFileArgs {

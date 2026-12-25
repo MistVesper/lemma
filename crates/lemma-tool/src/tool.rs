@@ -4,7 +4,7 @@ use std::pin::Pin;
 use lemma_core::ToolSpec;
 use serde_json::Value;
 
-use crate::tool::tool_error::ToolError;
+use crate::tool_error::ToolError;
 
 /// Dual-channel output returned by a successful tool execution.
 #[derive(Debug, Clone, PartialEq)]

@@ -1,29 +1,28 @@
-use std::fmt::Debug;
-
+use lemma_http::{HttpTransport, Redactor};
+use lemma_workspace::CancelToken;
 use scraper::{Html, Node, Selector};
 use serde_json::json;
 
-use crate::adapter::http_transport::HttpTransport;
-use crate::adapter::redactor::Redactor;
-use crate::tool::{BoxWebFuture, CancelToken, ToolError, WebFetchBackend};
+use crate::tool_error::ToolError;
+use crate::web::{BoxWebFuture, WebFetchBackend};
 
 const MAX_HTML_BYTES: usize = 4 * 1024 * 1024;
 
 /// Native fetch using a capped GET and HTML5 DOM text extraction.
 #[derive(Debug, Clone)]
-pub struct NativeWebBackend<T> {
-    transport: T,
+pub struct NativeWebBackend {
+    transport: HttpTransport,
 }
 
-impl<T: HttpTransport> NativeWebBackend<T> {
+impl NativeWebBackend {
     /// Creates a native backend over `transport`.
     #[must_use]
-    pub fn new(transport: T) -> Self {
+    pub fn new(transport: HttpTransport) -> Self {
         Self { transport }
     }
 }
 
-impl<T: HttpTransport + Debug> WebFetchBackend for NativeWebBackend<T> {
+impl WebFetchBackend for NativeWebBackend {
     fn name(&self) -> &'static str {
         "native"
     }

@@ -1,10 +1,10 @@
 use lemma_core::ToolSpec;
+use lemma_workspace::CancelToken;
 use serde_json::Value;
 
-use crate::tool::cancel_token::CancelToken;
-use crate::tool::definition::{BoxToolFuture, Tool, ToolOutput, ToolProgress};
-use crate::tool::tool_error::ToolError;
-use crate::tool::web::WebSearchBackend;
+use crate::tool::{BoxToolFuture, Tool, ToolOutput, ToolProgress};
+use crate::tool_error::ToolError;
+use crate::web::WebSearchBackend;
 
 /// Web search that tries each configured backend in order.
 #[derive(Debug)]

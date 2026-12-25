@@ -7,13 +7,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use bytes::Bytes;
 use futures::stream;
-use lemma_core::{Failure, FailureReason, ModelError};
-use lemma_exec::adapter::{
-    ByteStream, DeepSeekWebBackend, ExaWebBackend, HttpTransport, NativeWebBackend, TransportError,
+use lemma_core::{Failure, FailureReason};
+use lemma_http::{BoxResponse, ByteStream, FakeTransport, HttpTransport, TransportError};
+use lemma_tool::{
+    DeepSeekWebBackend, ExaWebBackend, NativeWebBackend, Tool, ToolError, WebFetchBackend,
+    WebSearchBackend, WebSearchTool,
 };
-use lemma_exec::tool::{
-    CancelToken, Tool, ToolError, WebFetchBackend, WebSearchBackend, WebSearchTool,
-};
+use lemma_workspace::CancelToken;
 use serde_json::{Value, json};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -24,20 +24,17 @@ struct Sent {
 }
 
 type PostChunks = Vec<Result<String, String>>;
-type PostResponse = Result<PostChunks, ModelError>;
+type PostResponse = Result<PostChunks, Failure>;
 
 #[derive(Debug, Clone, Default)]
 struct ScriptedTransport {
     posts: Arc<Mutex<VecDeque<PostResponse>>>,
-    texts: Arc<Mutex<VecDeque<Result<String, ModelError>>>>,
+    texts: Arc<Mutex<VecDeque<Result<String, Failure>>>>,
     sent: Arc<Mutex<Vec<Sent>>>,
 }
 
-fn upstream(detail: &str) -> ModelError {
-    ModelError::new(Failure::new(
-        FailureReason::ProviderFailure,
-        detail.to_owned(),
-    ))
+fn upstream(detail: &str) -> Failure {
+    Failure::new(FailureReason::ProviderFailure, detail.to_owned())
 }
 
 impl ScriptedTransport {
@@ -66,59 +63,60 @@ impl ScriptedTransport {
     }
 }
 
-impl HttpTransport for ScriptedTransport {
-    async fn post_stream(
+impl FakeTransport for ScriptedTransport {
+    fn post_stream(
         &self,
         url: String,
         headers: Vec<(String, String)>,
         body: Bytes,
-    ) -> Result<ByteStream, TransportError> {
-        lock(&self.sent).push(Sent {
-            url,
-            headers,
-            body: serde_json::from_slice(&body).ok(),
-        });
-        let chunks = lock(&self.posts)
-            .pop_front()
-            .unwrap_or_else(|| Err(upstream("no scripted POST response")))
-            .map_err(TransportError::Classified)?;
-        let chunks = chunks.into_iter().map(|chunk| {
-            chunk.map(Bytes::from).map_err(|detail| {
-                ModelError::new(Failure::new(FailureReason::ReplyInterrupted, detail))
-            })
-        });
-        Ok(Box::pin(stream::iter(chunks)))
+    ) -> BoxResponse<'_, ByteStream> {
+        Box::pin(async move {
+            lock(&self.sent).push(Sent {
+                url,
+                headers,
+                body: serde_json::from_slice(&body).ok(),
+            });
+            let chunks = lock(&self.posts)
+                .pop_front()
+                .unwrap_or_else(|| Err(upstream("no scripted POST response")))
+                .map_err(TransportError::Classified)?;
+            let chunks = chunks.into_iter().map(|chunk| {
+                chunk
+                    .map(Bytes::from)
+                    .map_err(|detail| Failure::new(FailureReason::ReplyInterrupted, detail))
+            });
+            let body: ByteStream = Box::pin(stream::iter(chunks));
+            Ok(body)
+        })
     }
 
-    async fn get_json(
-        &self,
-        _url: String,
-        _headers: Vec<(String, String)>,
-    ) -> Result<Value, TransportError> {
-        Err(TransportError::Classified(upstream("unexpected JSON GET")))
+    fn get_json(&self, _url: String, _headers: Vec<(String, String)>) -> BoxResponse<'_, Value> {
+        Box::pin(async move { Err(TransportError::Classified(upstream("unexpected JSON GET"))) })
     }
 
-    async fn get_bytes(
+    fn get_bytes(
         &self,
         url: String,
         headers: Vec<(String, String)>,
         max_bytes: usize,
-    ) -> Result<Bytes, TransportError> {
-        lock(&self.sent).push(Sent {
-            url,
-            headers,
-            body: None,
-        });
-        let text = lock(&self.texts)
-            .pop_front()
-            .unwrap_or_else(|| Err(upstream("no scripted text response")))
-            .map_err(TransportError::Classified)?;
-        if text.len() > max_bytes {
-            return Err(TransportError::Classified(upstream(&format!(
-                "response exceeds {max_bytes}-byte limit"
-            ))));
-        }
-        Ok(Bytes::from(text))
+    ) -> BoxResponse<'_, Bytes> {
+        Box::pin(async move {
+            lock(&self.sent).push(Sent {
+                url,
+                headers,
+                body: None,
+            });
+            let text = lock(&self.texts)
+                .pop_front()
+                .unwrap_or_else(|| Err(upstream("no scripted text response")))
+                .map_err(TransportError::Classified)?;
+            if text.len() > max_bytes {
+                return Err(TransportError::Classified(upstream(&format!(
+                    "response exceeds {max_bytes}-byte limit"
+                ))));
+            }
+            Ok(Bytes::from(text))
+        })
     }
 }
 
@@ -129,47 +127,43 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 #[derive(Debug, Clone)]
 struct HangingTransport;
 
-impl HttpTransport for HangingTransport {
-    async fn post_stream(
+impl FakeTransport for HangingTransport {
+    fn post_stream(
         &self,
         _url: String,
         _headers: Vec<(String, String)>,
         _body: Bytes,
-    ) -> Result<ByteStream, TransportError> {
-        pending().await
+    ) -> BoxResponse<'_, ByteStream> {
+        Box::pin(async move { pending().await })
     }
 
-    async fn get_json(
-        &self,
-        _url: String,
-        _headers: Vec<(String, String)>,
-    ) -> Result<Value, TransportError> {
-        pending().await
+    fn get_json(&self, _url: String, _headers: Vec<(String, String)>) -> BoxResponse<'_, Value> {
+        Box::pin(async move { pending().await })
     }
 
-    async fn get_bytes(
+    fn get_bytes(
         &self,
         _url: String,
         _headers: Vec<(String, String)>,
         _max_bytes: usize,
-    ) -> Result<Bytes, TransportError> {
-        pending().await
+    ) -> BoxResponse<'_, Bytes> {
+        Box::pin(async move { pending().await })
     }
 }
 
-fn exa(transport: ScriptedTransport) -> ExaWebBackend<ScriptedTransport> {
+fn exa(transport: ScriptedTransport) -> ExaWebBackend {
     ExaWebBackend::new(
         "https://exa.example/".to_owned(),
         "exa-key".to_owned(),
-        transport,
+        HttpTransport::fake(transport),
     )
 }
 
-fn deepseek(transport: ScriptedTransport) -> DeepSeekWebBackend<ScriptedTransport> {
+fn deepseek(transport: ScriptedTransport) -> DeepSeekWebBackend {
     DeepSeekWebBackend::new(
         "https://deepseek.example/".to_owned(),
         "deepseek-key".to_owned(),
-        transport,
+        HttpTransport::fake(transport),
     )
 }
 
@@ -494,7 +488,7 @@ async fn a_hanging_web_post_times_out_after_sixty_seconds() {
     let backend = ExaWebBackend::new(
         "https://exa.example".to_owned(),
         "key".to_owned(),
-        HangingTransport,
+        HttpTransport::fake(HangingTransport),
     );
 
     let cancel = CancelToken::new();
@@ -517,7 +511,7 @@ async fn native_fetch_extracts_text_without_navigation_or_script() -> Result<(),
         <main><h1>Heading</h1><p>Hello&nbsp;<b>world</b> &lt;3 &#33;</p>
         <div>Next<br>line &unknown;</div></main></body></html>"#,
     ));
-    let backend = NativeWebBackend::new(transport.clone());
+    let backend = NativeWebBackend::new(HttpTransport::fake(transport.clone()));
 
     let cancel = CancelToken::new();
     let result = backend
@@ -536,17 +530,21 @@ async fn native_fetch_extracts_text_without_navigation_or_script() -> Result<(),
     assert_eq!(transport.sent()[0].headers, Vec::<(String, String)>::new());
     assert_eq!(transport.sent()[0].body, None);
 
-    let empty = NativeWebBackend::new(ScriptedTransport::getting(Ok("<p>plain</p>")))
-        .fetch("https://example.com/plain".to_owned(), &cancel)
-        .await?;
+    let empty = NativeWebBackend::new(HttpTransport::fake(ScriptedTransport::getting(Ok(
+        "<p>plain</p>",
+    ))))
+    .fetch("https://example.com/plain".to_owned(), &cancel)
+    .await?;
     assert_eq!(empty["title"], "");
     assert_eq!(empty["content"], "plain");
 
-    let error = NativeWebBackend::new(ScriptedTransport::getting(Err("GET failed")))
-        .fetch("https://example.com/error".to_owned(), &cancel)
-        .await
-        .err()
-        .unwrap_or_else(|| panic!("GET failure fails"));
+    let error = NativeWebBackend::new(HttpTransport::fake(ScriptedTransport::getting(Err(
+        "GET failed",
+    ))))
+    .fetch("https://example.com/error".to_owned(), &cancel)
+    .await
+    .err()
+    .unwrap_or_else(|| panic!("GET failure fails"));
     assert!(error.to_string().contains("GET failed"), "{error}");
     Ok(())
 }
@@ -568,17 +566,20 @@ async fn native_fetch_handles_html5_attributes_suppressed_elements_size_limit_an
         ("<p>&apos; &gt; &quot; &#x41; &#X42;</p>", "", "' > \" A B"),
     ];
     for (html, title, content) in cases {
-        let result = NativeWebBackend::new(ScriptedTransport::getting(Ok(html)))
-            .fetch("https://example.com/malformed".to_owned(), &cancel)
-            .await?;
+        let result =
+            NativeWebBackend::new(HttpTransport::fake(ScriptedTransport::getting(Ok(html))))
+                .fetch("https://example.com/malformed".to_owned(), &cancel)
+                .await?;
         assert_eq!(result["title"], title, "title for {html}");
         assert_eq!(result["content"], content, "content for {html}");
     }
 
     let oversized = "x".repeat(4 * 1024 * 1024 + 1);
-    let too_large = NativeWebBackend::new(ScriptedTransport::getting(Ok(&oversized)))
-        .fetch("https://example.com/huge".to_owned(), &cancel)
-        .await;
+    let too_large = NativeWebBackend::new(HttpTransport::fake(ScriptedTransport::getting(Ok(
+        &oversized,
+    ))))
+    .fetch("https://example.com/huge".to_owned(), &cancel)
+    .await;
     assert!(
         too_large
             .err()
@@ -588,7 +589,7 @@ async fn native_fetch_handles_html5_attributes_suppressed_elements_size_limit_an
 
     let aborted_token = CancelToken::new();
     aborted_token.cancel();
-    let aborted_fetch = NativeWebBackend::new(HangingTransport)
+    let aborted_fetch = NativeWebBackend::new(HttpTransport::fake(HangingTransport))
         .fetch("https://example.com/hang".to_owned(), &aborted_token)
         .await;
     assert!(
@@ -600,7 +601,7 @@ async fn native_fetch_handles_html5_attributes_suppressed_elements_size_limit_an
     let aborted_post = ExaWebBackend::new(
         "https://exa.example".to_owned(),
         "key".to_owned(),
-        HangingTransport,
+        HttpTransport::fake(HangingTransport),
     )
     .search(json!({"query": "lemma"}), &aborted_token)
     .await;

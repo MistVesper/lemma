@@ -1,26 +1,25 @@
-use std::fmt::Debug;
-
-use crate::tool::{BoxWebFuture, CancelToken, ToolError, WebFetchBackend, WebSearchBackend};
 use lemma_core::ToolSpec;
+use lemma_http::{HttpTransport, Redactor};
+use lemma_workspace::CancelToken;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use crate::adapter::http_transport::HttpTransport;
-use crate::adapter::redactor::Redactor;
-use crate::adapter::web::post_json::post_json;
+use crate::tool_error::ToolError;
+use crate::web::post_json::post_json;
+use crate::web::{BoxWebFuture, WebFetchBackend, WebSearchBackend};
 
 /// DeepSeek search and fetch over the DeepSeek tools API.
 #[derive(Debug, Clone)]
-pub struct DeepSeekWebBackend<T> {
+pub struct DeepSeekWebBackend {
     base_url: String,
     api_key: String,
-    transport: T,
+    transport: HttpTransport,
 }
 
-impl<T: HttpTransport> DeepSeekWebBackend<T> {
+impl DeepSeekWebBackend {
     /// Creates a DeepSeek backend with its API base URL and opened key.
     #[must_use]
-    pub fn new(mut base_url: String, api_key: String, transport: T) -> Self {
+    pub fn new(mut base_url: String, api_key: String, transport: HttpTransport) -> Self {
         let trimmed = base_url.trim_end_matches('/').len();
         base_url.truncate(trimmed);
         Self {
@@ -38,7 +37,7 @@ impl<T: HttpTransport> DeepSeekWebBackend<T> {
     }
 }
 
-impl<T: HttpTransport + Debug> WebSearchBackend for DeepSeekWebBackend<T> {
+impl WebSearchBackend for DeepSeekWebBackend {
     fn name(&self) -> &'static str {
         "deepseek"
     }
@@ -110,7 +109,7 @@ impl<T: HttpTransport + Debug> WebSearchBackend for DeepSeekWebBackend<T> {
     }
 }
 
-impl<T: HttpTransport + Debug> WebFetchBackend for DeepSeekWebBackend<T> {
+impl WebFetchBackend for DeepSeekWebBackend {
     fn name(&self) -> &'static str {
         "deepseek"
     }

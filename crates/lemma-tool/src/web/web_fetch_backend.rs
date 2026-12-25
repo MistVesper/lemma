@@ -1,7 +1,8 @@
 use std::fmt::Debug;
 
-use crate::tool::cancel_token::CancelToken;
-use crate::tool::web::BoxWebFuture;
+use lemma_workspace::CancelToken;
+
+use crate::web::web_search_backend::BoxWebFuture;
 
 /// One provider capable of fetching a web page.
 pub trait WebFetchBackend: Debug + Send + Sync {

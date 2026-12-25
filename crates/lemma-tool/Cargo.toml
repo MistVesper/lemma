@@ -1,0 +1,23 @@
+[package]
+name = "lemma-tool"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+futures.workspace = true
+lemma-core.workspace = true
+lemma-http.workspace = true
+lemma-workspace.workspace = true
+scraper.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+bytes.workspace = true
+lemma-http = { workspace = true, features = ["test-util"] }
+uuid.workspace = true
+
+[lints]
+workspace = true

@@ -4,10 +4,10 @@ use std::error::Error;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use lemma_core::ToolSpec;
-use lemma_exec::tool::{
-    BoxWebFuture, CancelToken, Tool, ToolError, WebFetchBackend, WebFetchTool, WebSearchBackend,
-    WebSearchTool,
+use lemma_tool::{
+    BoxWebFuture, Tool, ToolError, WebFetchBackend, WebFetchTool, WebSearchBackend, WebSearchTool,
 };
+use lemma_workspace::CancelToken;
 use serde_json::{Value, json};
 
 #[derive(Debug)]

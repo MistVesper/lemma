@@ -16,6 +16,7 @@ const renderForm = (
 ) => {
     render(
         <NewProviderForm
+            renderIndex={() => null}
             onSave={onSave}
             onCancel={onCancel}
         />,

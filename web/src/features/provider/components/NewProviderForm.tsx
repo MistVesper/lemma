@@ -18,11 +18,15 @@ import {
 import { API_FORMATS } from "../api-format";
 import type { ConnectionValues } from "../connection";
 import type { NewProvider } from "../store";
+import { useUnsavedGuard } from "../useUnsavedGuard";
+import type { GuardLeave } from "../useUnsavedGuard";
 import { ApiFormatSelect } from "./ApiFormatSelect";
 import { ConnectionFields } from "./ConnectionFields";
+import { UnsavedChangesGuard } from "./UnsavedChangesGuard";
 
 interface NewProviderFormProps {
-    index?: ReactNode;
+    /** Draws the directory, whose controls leave this page by `guardLeave`. */
+    renderIndex: (guardLeave: GuardLeave) => ReactNode;
     onSave: (data: NewProvider) => Promise<void>;
     onCancel: () => void;
 }
@@ -31,7 +35,7 @@ const ON_SCREEN_FIELDS = ["provider_identifier", "provider_base_url"] as const;
 
 /** Blank custom provider page; saving creates the provider. */
 export function NewProviderForm({
-    index,
+    renderIndex,
     onSave,
     onCancel,
 }: NewProviderFormProps) {
@@ -55,6 +59,15 @@ export function NewProviderForm({
         undefined,
     );
     const title = name.trim() === "" ? identifier.trim() : name.trim();
+    const filled = [
+        identifier,
+        name,
+        connection.apiKey,
+        connection.baseUrl,
+        connection.apiPath,
+        connection.modelsPath,
+    ].some((value) => value.trim() !== "");
+    const { guardLeave, guard } = useUnsavedGuard(filled && !busy);
 
     const handleSave = async () => {
         const trimmedIdentifier = identifier.trim();
@@ -92,7 +105,7 @@ export function NewProviderForm({
 
     return (
         <SettingsPage
-            index={index}
+            index={renderIndex(guardLeave)}
             title={title === "" ? t("provider.newProvider") : title}
             badge={t("provider.newProviderHint")}
         >
@@ -164,6 +177,7 @@ export function NewProviderForm({
                     onChange={setConnection}
                 />
             </SettingsSectionCompact>
+            <UnsavedChangesGuard {...guard} />
         </SettingsPage>
     );
 }

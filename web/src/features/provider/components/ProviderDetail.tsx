@@ -18,15 +18,19 @@ import type {
     Provider,
     ProviderPatch,
 } from "../store";
+import { useUnsavedGuard } from "../useUnsavedGuard";
+import type { GuardLeave } from "../useUnsavedGuard";
 import { ConfirmButton } from "./ConfirmButton";
 import { ConnectionCheck } from "./ConnectionCheck";
 import { ConnectionFields } from "./ConnectionFields";
 import { ModelList } from "./ModelList";
 import { ProviderFormatField } from "./ProviderFormatField";
 import { ProviderHeader } from "./ProviderHeader";
+import { UnsavedChangesGuard } from "./UnsavedChangesGuard";
 
 interface ProviderDetailProps {
-    index: ReactNode;
+    /** Draws the directory, whose controls leave this page by `guardLeave`. */
+    renderIndex: (guardLeave: GuardLeave) => ReactNode;
     provider: Provider;
     capabilityCatalog: readonly CapabilityCatalogItem[];
     paramCatalog: readonly ParamCatalogItem[];
@@ -60,7 +64,7 @@ const ON_SCREEN_FIELDS = ["provider_api_format", "provider_base_url"] as const;
  * and the API key, which the formats share, stay.
  */
 export function ProviderDetail({
-    index,
+    renderIndex,
     provider,
     capabilityCatalog,
     paramCatalog,
@@ -108,6 +112,7 @@ export function ProviderDetail({
             : { ...connPatch, name: nextName };
     const dirty = Object.keys(patch).length > 0;
     const missingKey = predefined && provider.apiKey === "";
+    const { guardLeave, guard } = useUnsavedGuard(dirty && !busy);
 
     const discardDrafts = () => {
         setApiKeyDraft(null);
@@ -146,7 +151,7 @@ export function ProviderDetail({
 
     return (
         <ProviderHeader
-            index={index}
+            index={renderIndex(guardLeave)}
             name={provider.name}
             badge={
                 predefined
@@ -257,6 +262,7 @@ export function ProviderDetail({
                     />
                 </div>
             )}
+            <UnsavedChangesGuard {...guard} />
         </ProviderHeader>
     );
 }

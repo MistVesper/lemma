@@ -146,6 +146,37 @@ it("shows the violations of a refused save under the inputs they name", async ()
     ).toHaveLength(3);
 });
 
+it("clears the violations of a field as soon as it is edited", async () => {
+    const user = userEvent.setup();
+    renderForm(
+        vi.fn<(data: NewProvider) => Promise<void>>(() =>
+            Promise.reject(
+                rpcFailure({
+                    invalid_fields: [
+                        { field: "provider_identifier", rule: "taken" },
+                        { field: "provider_base_url", rule: "malformed" },
+                    ],
+                }),
+            ),
+        ),
+    );
+    await fill(user, { "Provider ID": "corp", "Base URL": "a.dev" });
+    await save(user);
+    await screen.findByText("Provider ID is already taken");
+
+    await fill(user, { "Provider name": "Corp" });
+    await user.type(screen.getByLabelText("API key"), "k");
+    expect(screen.getByText("Provider ID is already taken")).toBeDefined();
+    expect(screen.getByText("Base URL is not in a valid format")).toBeDefined();
+
+    await fill(user, { "Provider ID": "2" });
+    expect(screen.queryByText("Provider ID is already taken")).toBeNull();
+    expect(screen.getByText("Base URL is not in a valid format")).toBeDefined();
+
+    await fill(user, { "Base URL": "/v1" });
+    expect(screen.queryByRole("alert")).toBeNull();
+});
+
 it("shows why the provider could not be created", async () => {
     const user = userEvent.setup();
     renderForm(

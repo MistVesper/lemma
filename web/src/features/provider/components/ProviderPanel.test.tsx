@@ -504,6 +504,11 @@ it("shows a base URL violation under the field when saving fails", async () => {
     ).toBeDefined();
     expect(baseUrl.getAttribute("aria-invalid")).toBe("true");
     expect(screen.getByText("You have unsaved changes.")).toBeDefined();
+
+    await user.type(screen.getByLabelText("API key"), "x");
+    expect(screen.getByText("Base URL is not in a valid format")).toBeDefined();
+    await user.type(baseUrl, "/v1");
+    expect(screen.queryByRole("alert")).toBeNull();
 });
 
 it("shows nothing when saving the connection was canceled", async () => {

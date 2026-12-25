@@ -16,6 +16,7 @@ import {
 } from "@/ui";
 
 import { API_FORMATS } from "../api-format";
+import { clearFieldViolations } from "../clear-field-violations";
 import type { ConnectionValues } from "../connection";
 import type { NewProvider } from "../store";
 import { useUnsavedGuard } from "../useUnsavedGuard";
@@ -152,7 +153,15 @@ export function NewProviderForm({
                     <Input
                         id={identifierId}
                         value={identifier}
-                        onChange={(e) => setIdentifier(e.target.value)}
+                        onChange={(e) => {
+                            setIdentifier(e.target.value);
+                            setFailure(
+                                clearFieldViolations(
+                                    failure,
+                                    "provider_identifier",
+                                ),
+                            );
+                        }}
                         placeholder={t("provider.identifierPlaceholder")}
                         aria-invalid={identifierLines.length > 0}
                     />
@@ -174,7 +183,17 @@ export function NewProviderForm({
                     values={connection}
                     apiKeyDescription={undefined}
                     baseUrlError={failureLinesNode(failure, baseUrlLines, t)}
-                    onChange={setConnection}
+                    onChange={(edited) => {
+                        setConnection(edited);
+                        if (edited.baseUrl !== connection.baseUrl) {
+                            setFailure(
+                                clearFieldViolations(
+                                    failure,
+                                    "provider_base_url",
+                                ),
+                            );
+                        }
+                    }}
                 />
             </SettingsSectionCompact>
             <UnsavedChangesGuard {...guard} />

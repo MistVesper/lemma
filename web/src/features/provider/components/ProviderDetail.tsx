@@ -9,6 +9,7 @@ import { toFailure } from "@/rpc/errors";
 import { failureLinesNode } from "@/store/failure-lines-node";
 import { Input, SaveBar, SettingsField, SettingsSectionCompact } from "@/ui";
 
+import { clearFieldViolations } from "../clear-field-violations";
 import { connectionPatch } from "../connection";
 import type { ConnectionValues } from "../connection";
 import type {
@@ -224,6 +225,14 @@ export function ProviderDetail({
                             apiFormat: provider.apiFormat,
                             values: endpoint,
                         });
+                        if (endpoint.baseUrl !== values.baseUrl) {
+                            setFailure(
+                                clearFieldViolations(
+                                    failure,
+                                    "provider_base_url",
+                                ),
+                            );
+                        }
                     }}
                 />
             </SettingsSectionCompact>

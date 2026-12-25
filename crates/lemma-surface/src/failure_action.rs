@@ -32,14 +32,17 @@ pub(crate) fn failure_actions(failure: &ClientFailure) -> Vec<FailureAction> {
         FailureReason::EndpointMismatch
         | FailureReason::ApiKeyInvalid
         | FailureReason::ProviderDenied => vec![FailureAction::OpenProviderSettings],
-        FailureReason::RateLimited
-        | FailureReason::RateOrQuota
-        | FailureReason::ProviderTimeout
-        | FailureReason::ReplyInterrupted => vec![FailureAction::Retry],
+        FailureReason::ProviderTimeout | FailureReason::ReplyInterrupted => {
+            vec![FailureAction::Retry]
+        }
         FailureReason::ProviderUnreachable => {
             vec![FailureAction::Retry, FailureAction::OpenProviderSettings]
         }
-        FailureReason::ProviderFailure => vec![FailureAction::Retry, FailureAction::SwitchModel],
+        FailureReason::RateLimited
+        | FailureReason::RateOrQuota
+        | FailureReason::ProviderFailure => {
+            vec![FailureAction::Retry, FailureAction::SwitchModel]
+        }
         FailureReason::InvalidFields(_)
         | FailureReason::ProviderRejected
         | FailureReason::SessionNotFound
@@ -80,8 +83,8 @@ mod tests {
             (FailureReason::EndpointMismatch, vec![OpenProviderSettings]),
             (FailureReason::ApiKeyInvalid, vec![OpenProviderSettings]),
             (FailureReason::ProviderDenied, vec![OpenProviderSettings]),
-            (FailureReason::RateLimited, vec![Retry]),
-            (FailureReason::RateOrQuota, vec![Retry]),
+            (FailureReason::RateLimited, vec![Retry, SwitchModel]),
+            (FailureReason::RateOrQuota, vec![Retry, SwitchModel]),
             (FailureReason::ProviderTimeout, vec![Retry]),
             (FailureReason::ReplyInterrupted, vec![Retry]),
             (

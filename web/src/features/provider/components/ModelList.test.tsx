@@ -865,3 +865,13 @@ it("moves focus into the model ID input as the add field opens", async () => {
     expect(document.activeElement).toBe(addField());
     expect(screen.queryByRole("status")).toBeNull();
 });
+
+it("keeps the row actions visible without hovering the row", () => {
+    renderList({ initial: [model("gpt-4o")] });
+
+    for (const name of ["Edit model", "Remove model"]) {
+        expect(screen.getByRole("button", { name }).className).not.toContain(
+            "opacity-0",
+        );
+    }
+});

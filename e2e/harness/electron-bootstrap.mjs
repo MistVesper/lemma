@@ -10,6 +10,7 @@ const MAIN = path.join(
 
 electron.app.on("session-created", (session) => {
     session.setSpellCheckerEnabled(false);
+    session.setSpellCheckerLanguages([]);
 });
 
 if (process.platform === "win32") {

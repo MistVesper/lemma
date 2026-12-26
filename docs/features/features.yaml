@@ -1,0 +1,40 @@
+# User-visible features and their status in each client; README.md defines the entry format.
+# Check against the code with `just features-check` (scripts/features/).
+
+turn.send:            { title: Send a message and stream the reply, uses: [surface.Submit], web: yes, android: yes }
+turn.follow-up:       { title: Queue a message behind the running turn, uses: [surface.Submit], web: yes, android: yes }
+turn.steer:           { title: Redirect the running turn, uses: [surface.Steer], web: yes, android: yes }
+turn.stop:            { title: Stop the running turn, uses: [surface.Stop], web: yes, android: yes }
+turn.regenerate:      { title: Ask a question again, uses: [surface.Regenerate], web: yes, android: yes }
+turn.inspect:         { title: Open the details of a step, uses: [surface.Inspect], web: yes, android: yes }
+turn.usage:           { title: Show token usage per reply and session, web: yes, android: yes }
+turn.duration:        { title: Show how long a reply took, web: yes, android: { gap: 299 } }
+turn.params:          { title: Set request parameters per turn, web: yes, android: { gap: 232 } }
+turn.web-search-mode: { title: Choose the web search of a turn, web: yes, android: { gap: 232 } }
+tree.browse:          { title: Browse and switch branches, uses: [surface.SelectLeaf], web: yes, android: yes }
+tree.rewind:          { title: Replace an earlier question, uses: [surface.Rewind, surface.CancelRewind], web: yes, android: yes }
+tree.label:           { title: Label a branch, uses: [surface.SetLabel], web: yes, android: yes }
+session.list:         { title: List sessions live, uses: [wire.WatchSessions, wire.WatchSession], web: yes, android: yes }
+session.create:       { title: Create a session, uses: [wire.CreateSession], web: yes, android: yes }
+session.rename:       { title: Rename a session, uses: [wire.RenameSession], web: yes, android: yes }
+session.delete:       { title: Delete a session, uses: [wire.DeleteSession], web: yes, android: yes }
+session.draft:        { title: Keep unsent text per session, uses: [wire.GetDraft, wire.SetDraft], web: yes, android: yes }
+session.control:      { title: Take over a session from another client, uses: [surface.TakeControl], web: yes, android: yes }
+session.directories:  { title: Bind host directories to a session, uses: [wire.SetSessionDirectories, wire.ListDirectories], web: yes, android: yes }
+session.workspaces:   { title: Create and delete named workspaces, uses: [wire.ListWorkspaces, wire.CreateWorkspace, wire.DeleteWorkspace], web: yes, android: yes }
+provider.list:        { title: List model providers, uses: [wire.ListProviders], web: yes, android: yes }
+provider.custom:      { title: Add and delete a custom provider, uses: [wire.CreateProvider, wire.DeleteProvider], web: yes, android: yes }
+provider.key:         { title: Save the key and enable a predefined provider, uses: [wire.UpdateProvider], web: yes, android: yes }
+provider.reset:       { title: Restore a predefined provider, uses: [wire.ResetProvider], web: yes, android: { gap: 232 } }
+provider.check:       { title: Test the connection of a model, uses: [wire.CheckProvider], web: yes, android: yes }
+model.fetch:          { title: Add models a provider reports, uses: [wire.FetchModels, wire.NewModels], web: yes, android: yes }
+model.features:       { title: Edit model capabilities and parameters, web: yes, android: { gap: 232 } }
+web.providers:        { title: Configure and order web providers, uses: [wire.ListWebProviders, wire.UpdateWebProvider, wire.SetWebProviderOrder], web: yes, android: yes }
+environment.settings: { title: "Choose the shell, PATH, and variables", uses: [wire.GetEnvironment, wire.UpdateEnvironment], web: yes, android: yes }
+app.appearance:       { title: Choose theme and language, web: yes, android: yes }
+app.engine-failure:   { title: Explain an engine that failed to start, web: { na: The daemon serves the page }, desktop: yes, android: yes }
+tool.read-file:       { title: Read a file, uses: [tool.read_file], web: yes, android: yes }
+tool.write-file:      { title: Write a file, uses: [tool.write_file], web: yes, android: yes }
+tool.shell:           { title: Run a command, uses: [tool.shell], web: yes, android: yes }
+tool.web-search:      { title: Search the web, uses: [tool.web_search], web: yes, android: yes }
+tool.web-fetch:       { title: Fetch a page, uses: [tool.web_fetch], web: yes, android: yes }

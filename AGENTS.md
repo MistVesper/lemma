@@ -34,4 +34,4 @@ Lemma runs LLM agents for web, desktop, and Android clients from one Rust core. 
 
 - **Never edit or commit on `main` directly** unless asked; use a `<type>/<topic>` branch (or a separate worktree for broad or parallel work per [docs/development.md](docs/development.md#worktrees)).
 - **Commit, push, and merge only on explicit request** ([lemma-commit](.agents/skills/lemma-commit/SKILL.md)). Split independent concerns into atomic commits, stage explicitly with `git add <file>`, and preserve concurrent user edits.
-- **Update docs with code:** keep affected READMEs, doc comments, and [bilingual pairs](docs/pairing/README.md) in sync.
+- **Update docs with code:** keep affected READMEs, doc comments, and [bilingual pairs](docs/pairing/README.md) in sync, and update [feature statuses](docs/features/README.md) (`docs/features/features.yaml`) when user-visible capabilities, wire or surface inputs, or tools change.

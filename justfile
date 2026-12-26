@@ -285,6 +285,16 @@ glossary-gen:
 glossary-check:
     node scripts/glossary/gen-glossary.ts --check
 
+# Check feature statuses against the wire, tools, client calls, and journey tags
+[group('docs')]
+features-check:
+    node scripts/features/verify-features.ts
+
+# Print feature statuses, open gaps, and journey coverage as Markdown
+[group('docs')]
+features-report:
+    node scripts/features/gen-features-report.ts
+
 # Lint Markdown (markdownlint + autocorrect)
 [group('docs')]
 docs-lint-check:

@@ -1,0 +1,19 @@
+# Translation-pairing record for README.md (docs/pairing/README.md): one
+# entry per heading section, holding a hash of its English and Chinese text.
+# After bringing both sides to the same meaning, re-record with:
+#   just docs-pairing docs/features/README.md
+/feature-catalog:
+  en: 90edd3c943a38388
+  zh: 01b97294836bf606
+/feature-catalog/entry-format:
+  en: 613d5d6eae49a621
+  zh: 1b3ed3bdc9472d10
+/feature-catalog/granularity-and-updates:
+  en: 90867effadc5afec
+  zh: 897a0115b5c85090
+/feature-catalog/journey-tags:
+  en: 3f406696679e7e1b
+  zh: 2fb7d5e2eaaa0e76
+/feature-catalog/commands:
+  en: 95e1561929cbce09
+  zh: 232a2e14607c9d2a

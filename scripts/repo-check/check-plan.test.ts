@@ -240,6 +240,45 @@ void test("selectChecks runs lemma-core checks when copy its tests read changes"
     assert.ok(!otherPlan.commands.includes("just rust-fmt-check"));
 });
 
+void test("selectChecks includes features-check when the catalog or code it is checked against changes", () => {
+    for (const file of [
+        "docs/features/README.md",
+        "scripts/features/check-ownership.ts",
+        "crates/lemma-core/src/wire/request.rs",
+        "crates/lemma-surface/src/surface_input.rs",
+        "crates/lemma-tool/src/builtin/shell_tool.rs",
+        "web/src/features/agent/store.ts",
+        "android-native/src/main/kotlin/io/github/mistvesper/lemma/App.kt",
+        "e2e/journeys/web-journeys.spec.ts",
+    ]) {
+        const plan = selectChecks([file], DEPENDENTS);
+        assert.ok(plan.commands.includes("just features-check"), file);
+        assert.ok(!plan.consentRequired.includes("just features-check"), file);
+    }
+    for (const file of [
+        "docs/testing.md",
+        "crates/lemma-core/src/message.rs",
+        "crates/lemma-tool/tests/shell.rs",
+        "desktop/src/main.ts",
+        "e2e/harness/fake-vendor.ts",
+    ]) {
+        const plan = selectChecks([file], DEPENDENTS);
+        assert.ok(!plan.commands.includes("just features-check"), file);
+    }
+});
+
+void test("selectChecks runs the docs checks when features.yaml changes", () => {
+    const plan = selectChecks(["docs/features/features.yaml"], DEPENDENTS);
+    assert.deepEqual(plan.commands, [
+        "just glossary-check",
+        "just features-check",
+        "just docs-pairing-check",
+        "just docs-lint-check",
+        "just docs-refs-check",
+    ]);
+    assert.deepEqual(plan.consentRequired, []);
+});
+
 void test("selectChecks runs format checks across all TypeScript scopes when .oxfmtrc.json changes", () => {
     const plan = selectChecks([".oxfmtrc.json"], DEPENDENTS);
     assert.ok(plan.commands.includes("just web-fmt-check"));

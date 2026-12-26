@@ -77,6 +77,10 @@ jobs:
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: just glossary-check
 
+      - name: Check feature catalog
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: just features-check
+
       - name: Lint docs formatting
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: just docs-lint-check

@@ -308,7 +308,7 @@ class SessionStageTest {
 
         send("Hi")
 
-        compose.onNodeWithText("openai · gpt-4o").assertIsDisplayed()
+        compose.onNode(hasText("gpt-4o") and hasAnySibling(hasText("· openai"))).assertIsDisplayed()
         compose.onNodeWithContentDescription("Copy").performClick()
         compose.onNodeWithContentDescription("Copied").assertIsDisplayed()
         val clipboard =

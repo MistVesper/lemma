@@ -153,11 +153,11 @@ private fun ScrollToNewestButton(
     }
 }
 
-/** Who wrote [reply]: the provider's name and the model, or the model alone. */
-internal fun messageSource(reply: ReplyView, providers: List<Provider>): String? {
+/** Who wrote [reply]; null when it names no model. */
+internal fun messageSource(reply: ReplyView, providers: List<Provider>): MessageSource? {
     val model = reply.model?.takeIf { it.isNotEmpty() } ?: return null
-    val name = providers.find { it.id == reply.providerId }?.name
-    return if (name.isNullOrEmpty()) model else "$name · $model"
+    val provider = providers.find { it.id == reply.providerId }?.name
+    return MessageSource(model, provider?.takeIf { it.isNotEmpty() })
 }
 
 @Composable

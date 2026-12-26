@@ -1,6 +1,7 @@
 package io.github.mistvesper.lemma.ui.agent
 
 import android.content.ClipboardManager
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -8,19 +9,26 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import io.github.mistvesper.lemma.client.answeredFailure
 import io.github.mistvesper.lemma.client.sampleProvider
 import io.github.mistvesper.lemma.core.FailureReason
+import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.surface.ClientFailure
 import io.github.mistvesper.lemma.surface.TurnState
 import io.github.mistvesper.lemma.surface.TurnView
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 class MessageListTest {
@@ -29,12 +37,16 @@ class MessageListTest {
 
     private val regenerated = mutableListOf<String>()
 
-    private fun show(vararg turns: TurnView, canRegenerate: Boolean = true) {
+    private fun show(
+        vararg turns: TurnView,
+        canRegenerate: Boolean = true,
+        providers: List<Provider> = emptyList(),
+    ) {
         compose.setContent {
             LemmaTheme {
                 MessageList(
                     turns = turns.toList(),
-                    providers = emptyList(),
+                    providers = providers,
                     canRegenerate = canRegenerate,
                     onRegenerate = { regenerated += it },
                     onOpenStep = {},
@@ -127,13 +139,55 @@ class MessageListTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h640dp", fontScale = 1.25f)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aNarrowFooterCutsTheProviderBeforeTheModel() {
+        showLongFooter()
+
+        assertFalse(isCut("gpt-4o-mini"))
+        assertFalse(isCut("1.2k in · 300 out"))
+        assertTrue(isCut("· A provider with a long name"))
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp", fontScale = 1.25f)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theNarrowestFooterStillShowsTheWholeModel() {
+        showLongFooter()
+
+        assertFalse(isCut("gpt-4o-mini"))
+        assertTrue(isCut("1.2k in · 300 out"))
+    }
+
+    private fun showLongFooter() {
+        val reply = replyViewOf("a1", "Hi", "relay", "gpt-4o-mini")
+        show(
+            turnViewOf("q1", TurnState.Done, reply).copy(usage = usageOf(1_234, 300)),
+            providers = listOf(sampleProvider("relay", name = "A provider with a long name")),
+        )
+    }
+
+    private fun isCut(text: String): Boolean {
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(text).performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+            it(layouts)
+        }
+        return layouts.single().isLineEllipsized(0)
+    }
+
+    @Test
     fun aReplyNamesItsProviderWhenTheProviderIsKnownAndNamed() {
         val reply = replyViewOf("a1", providerId = "openai")
         val named = sampleProvider("openai")
         val modeled = reply.copy(model = "gpt-4o")
 
         assertEquals(
-            listOf(null, "gpt-4o", "gpt-4o", "openai · gpt-4o"),
+            listOf(
+                null,
+                MessageSource("gpt-4o", null),
+                MessageSource("gpt-4o", null),
+                MessageSource("gpt-4o", "openai"),
+            ),
             listOf(
                     reply to listOf(named),
                     modeled to emptyList(),

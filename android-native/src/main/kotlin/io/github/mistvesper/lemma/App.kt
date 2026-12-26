@@ -83,6 +83,10 @@ fun App(
                 navController = navController,
                 startDestination = startRoute,
                 modifier = modifier.fillMaxSize().background(LemmaTheme.colors.canvas),
+                enterTransition = { pageEnter(forward = true) },
+                exitTransition = { pageExit(forward = true) },
+                popEnterTransition = { pageEnter(forward = false) },
+                popExitTransition = { pageExit(forward = false) },
             ) {
                 appRoutes(navController, appViewModel, settings, onBackAtRoot)
             }

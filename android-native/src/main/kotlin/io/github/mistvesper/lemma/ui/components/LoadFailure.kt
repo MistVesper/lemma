@@ -24,7 +24,7 @@ internal fun LoadFailure(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            FailureNoticeText(notice)
+            FailureNoticeText(notice, centered = true)
             LemmaButton(text = stringResource(R.string.common_retry), onClick = onRetry)
         }
     }

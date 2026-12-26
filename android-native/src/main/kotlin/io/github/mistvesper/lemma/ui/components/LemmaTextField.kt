@@ -119,7 +119,7 @@ internal fun LemmaFieldFrame(
         modifier =
             modifier
                 .fillMaxWidth()
-                .heightIn(min = 52.dp)
+                .heightIn(min = 48.dp)
                 .alpha(if (enabled) 1f else DISABLED_ALPHA)
                 .clip(LemmaTheme.shapes.md)
                 .background(LemmaTheme.colors.surfaceHigh)

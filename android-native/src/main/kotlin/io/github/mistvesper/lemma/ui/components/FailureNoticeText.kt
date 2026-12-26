@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.i18n.FailureNotice
@@ -30,12 +31,17 @@ private val DETAIL_HEIGHT = 160.dp
 
 /** [error] in the destructive color, or nothing when it is null. */
 @Composable
-internal fun ErrorLine(error: UiText?, modifier: Modifier = Modifier) {
+internal fun ErrorLine(
+    error: UiText?,
+    modifier: Modifier = Modifier,
+    textAlign: TextAlign = TextAlign.Start,
+) {
     error?.let {
         Text(
             text = it.text(),
             style = LemmaTheme.typography.body,
             color = LemmaTheme.colors.danger,
+            textAlign = textAlign,
             modifier = modifier,
         )
     }
@@ -43,11 +49,15 @@ internal fun ErrorLine(error: UiText?, modifier: Modifier = Modifier) {
 
 /**
  * The text of [notice] in the destructive color, with a copy button and a disclosure beside it
- * whenever [notice] carries a detail; the disclosure shows that detail under the text. Nothing when
- * [notice] is null.
+ * whenever [notice] carries a detail; the disclosure shows that detail under the text. A text alone
+ * is [centered] above the button of a centered page. Nothing when [notice] is null.
  */
 @Composable
-internal fun FailureNoticeText(notice: FailureNotice?, modifier: Modifier = Modifier) {
+internal fun FailureNoticeText(
+    notice: FailureNotice?,
+    modifier: Modifier = Modifier,
+    centered: Boolean = false,
+) {
     if (notice == null) return
     var expanded by rememberSaveable(notice.detail) { mutableStateOf(false) }
     Column(modifier = modifier) {
@@ -55,6 +65,8 @@ internal fun FailureNoticeText(notice: FailureNotice?, modifier: Modifier = Modi
             ErrorLine(
                 notice.text,
                 modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                textAlign =
+                    if (centered && notice.detail.isEmpty()) TextAlign.Center else TextAlign.Start,
             )
             if (notice.detail.isNotEmpty()) {
                 LemmaCopyButton(

@@ -106,7 +106,7 @@ internal fun SessionDrawer(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            FailureNoticeText(state.notice)
+                            FailureNoticeText(state.notice, centered = true)
                             LemmaButton(
                                 text = stringResource(R.string.common_retry),
                                 onClick = onRetry,

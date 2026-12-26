@@ -38,7 +38,7 @@ fun LemmaButton(
     Row(
         modifier =
             modifier
-                .heightIn(min = 44.dp)
+                .heightIn(min = 48.dp)
                 .alpha(if (enabled) 1f else DISABLED_ALPHA)
                 .clip(LemmaTheme.shapes.md)
                 .background(backgroundColor)
@@ -50,7 +50,7 @@ fun LemmaButton(
                     }
                 )
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {

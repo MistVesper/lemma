@@ -81,7 +81,7 @@ internal fun ProviderListScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        FailureNoticeText(state.notice)
+                        FailureNoticeText(state.notice, centered = true)
                         LemmaButton(
                             text = stringResource(R.string.common_retry),
                             onClick = viewModel::retry,

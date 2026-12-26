@@ -33,6 +33,7 @@ const CATCH_ALL_SEGMENT = /^(?:utils?|helpers?|misc|common)$/iu;
 const RUST_INTEGRATION_COMMON =
     /^crates\/lemma-[^/]+\/tests\/common\/mod\.rs$/u;
 const ENCAPSULATED_COMPONENT = /^web\/src\/(?!ui\/primitives\/).+\.tsx$/u;
+const E2E_JOURNEY_SPEC = /^e2e\/journeys\/.+\.spec\.ts$/u;
 const STYLE_PROP = /\b(?:className|style)\s*\??\s*:/u;
 
 export const SOURCE_PATH_RULES = [
@@ -40,6 +41,7 @@ export const SOURCE_PATH_RULES = [
     { name: "UI_PRIMITIVE_COMPONENT", pattern: UI_PRIMITIVE_COMPONENT },
     { name: "RUST_INTEGRATION_COMMON", pattern: RUST_INTEGRATION_COMMON },
     { name: "ENCAPSULATED_COMPONENT", pattern: ENCAPSULATED_COMPONENT },
+    { name: "E2E_JOURNEY_SPEC", pattern: E2E_JOURNEY_SPEC },
 ] as const;
 const OXLINT_DISABLE =
     /^\s*\/\/\s*oxlint-disable(?:-next-line|-line)?\b(.*)$/gmu;
@@ -124,10 +126,13 @@ function rustProductionText(text: string): string {
 }
 
 function checkTestPlacement(file: string, problems: string[]): void {
+    if (E2E_JOURNEY_SPEC.test(file)) {
+        return;
+    }
     const dir = path.posix.dirname(file);
     const subject = path.posix
         .basename(file)
-        .replace(/\.test\.[cm]?[jt]sx?$/u, "");
+        .replace(/\.(?:test|spec)\.[cm]?[jt]sx?$/u, "");
     const candidates = ["ts", "tsx", "mts", "js", "mjs"].map(
         (ext) => `${subject}.${ext}`,
     );

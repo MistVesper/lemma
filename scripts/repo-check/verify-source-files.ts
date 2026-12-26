@@ -15,6 +15,7 @@ const UNCHECKED = [/^\.agents\//u];
 const TEST = [
     /(?:^|\/)tests\//u,
     /\.test\.[cm]?[jt]sx?$/u,
+    /\.spec\.[cm]?[jt]sx?$/u,
     /\/src\/(?:test|\w+Test)\//u,
 ];
 

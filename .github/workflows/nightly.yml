@@ -47,6 +47,10 @@ jobs:
       full: true
     secrets: inherit
 
+  e2e:
+    name: E2E
+    uses: ./.github/workflows/e2e-ci.yml
+
   codeql:
     name: CodeQL
     uses: ./.github/workflows/codeql.yml
@@ -64,6 +68,7 @@ jobs:
       - web
       - desktop
       - android
+      - e2e
       - codeql
     if: ${{ always() }}
     steps:
@@ -76,6 +81,7 @@ jobs:
             "web=${{ needs.web.result }}" \
             "desktop=${{ needs.desktop.result }}" \
             "android=${{ needs.android.result }}" \
+            "e2e=${{ needs.e2e.result }}" \
             "codeql=${{ needs.codeql.result }}"; do
             echo "${entry}"
             if [ "${entry#*=}" != "success" ]; then

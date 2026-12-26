@@ -3,11 +3,13 @@ name: lemma-codeql
 queries:
   - uses: security-extended
 
-# Rust integration tests and vitest files contain hard-coded test fixtures
-# (such as dummy API keys) that keep raising
-# hard-coded-cryptographic-value; dismissals do not survive line moves.
+# Rust integration tests, vitest files, the end-to-end journeys, and Android
+# tests contain hard-coded test fixtures (such as dummy API keys) that keep
+# raising hard-coded-cryptographic-value; dismissals do not survive line moves.
 # Inline #[cfg(test)] modules in src files cannot be path-excluded and
 # still rely on dismissal.
 paths-ignore:
   - "**/tests/**"
   - "**/*.test.ts"
+  - "e2e/**"
+  - "android-native/src/test/**"

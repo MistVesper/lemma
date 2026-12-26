@@ -1,0 +1,132 @@
+name: E2E CI
+
+on:
+  workflow_dispatch:
+  workflow_call:
+  push:
+    branches:
+      - main
+    paths:
+      - "e2e/**"
+      - "crates/**"
+      - "web/**"
+      - "desktop/**"
+      - "design/**"
+      - "i18n/**"
+      - "scripts/design-token/**"
+      - "scripts/i18n/**"
+      - "scripts/shared/**"
+      - "scripts/wire/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig.base.json"
+      - ".oxlintrc.json"
+      - ".oxfmtrc.json"
+      - "justfile"
+      - "mise.toml"
+      - ".github/workflows/e2e-ci.yml"
+  pull_request:
+    paths:
+      - "e2e/**"
+      - "crates/**"
+      - "web/**"
+      - "desktop/**"
+      - "design/**"
+      - "i18n/**"
+      - "scripts/design-token/**"
+      - "scripts/i18n/**"
+      - "scripts/shared/**"
+      - "scripts/wire/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig.base.json"
+      - ".oxlintrc.json"
+      - ".oxfmtrc.json"
+      - "justfile"
+      - "mise.toml"
+      - ".github/workflows/e2e-ci.yml"
+
+concurrency:
+  group: e2e-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  MISE_AUTO_INSTALL: false
+
+jobs:
+  check:
+    name: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install Rust toolchain
+        run: rustup toolchain install
+
+      - name: Setup mise
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5
+        with:
+          install_args: node just mr-boxington
+
+      - name: Rust cache
+        uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718 # v1
+        with:
+          cache-key-suffix: e2e
+
+      - name: Cache npm
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-npm-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-npm-
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Format check
+        run: just e2e-fmt-check
+
+      - name: Lint
+        run: just e2e-lint-check
+
+      - name: Type check
+        run: just e2e-type-check
+
+      - name: Install Chromium
+        working-directory: e2e
+        run: npx --no-install playwright install --with-deps chromium
+
+      # The electron package has no install script; without this step its first
+      # launch downloads the binary.
+      - name: Install Electron
+        working-directory: e2e
+        run: npx --no-install install-electron
+
+      - name: Build the web client
+        run: just web-build
+
+      - name: Build the daemon and the desktop engine addon
+        run: cargo build -p lemma-daemon -p lemma-napi
+
+      - name: Build the desktop renderer
+        run: just desktop-build
+
+      - name: Run the journeys
+        run: xvfb-run --auto-servernum just e2e-test
+
+      - name: Upload failed journeys
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: e2e-test-results
+          path: e2e/test-results/

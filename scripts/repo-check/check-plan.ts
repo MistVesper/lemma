@@ -78,6 +78,8 @@ export function selectChecks(
         wire ||
         design ||
         touchesCode(/^(?:android-native|i18n|crates\/lemma-uniffi)\//u);
+    const e2eTest = touchesCode(/^e2e\//u);
+    const e2e = tsShared || touches(/^e2e\//u);
     const docs = touches(
         /(?:\.md$|\.pairing\.yaml$|^docs\/glossary\/glossary\.yaml$|^i18n\/|^scripts\/|^justfile$)/u,
     );
@@ -85,10 +87,10 @@ export function selectChecks(
         /^(?:scripts\/|\.oxlintrc\.json$|\.oxfmtrc\.json$|tsconfig\.base\.json$)/u,
     );
     const source = touchesCode(
-        /^(?:crates\/|web\/src\/|desktop\/src\/|android-native\/|scripts\/)/u,
+        /^(?:crates\/|web\/src\/|desktop\/src\/|android-native\/|scripts\/|e2e\/)/u,
     );
     const deadcode = touchesCode(
-        /^(?:web\/|desktop\/|scripts\/|knip\.json$|package\.json$)/u,
+        /^(?:web\/|desktop\/|scripts\/|e2e\/|knip\.json$|package\.json$)/u,
     );
     const glossary = docs || source;
 
@@ -109,6 +111,12 @@ export function selectChecks(
         } else {
             addRecipes("desktop-build");
         }
+    }
+    if (e2e) {
+        addRecipes("e2e-fmt-check", "e2e-lint-check", "e2e-type-check");
+    }
+    if (e2eTest) {
+        addRecipes("e2e-test");
     }
     if (rust) {
         addRecipes("rust-fmt-check");

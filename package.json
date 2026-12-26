@@ -8,7 +8,8 @@
     },
     "workspaces": [
         "web",
-        "desktop"
+        "desktop",
+        "e2e"
     ],
     "type": "module",
     "devDependencies": {

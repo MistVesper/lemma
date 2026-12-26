@@ -15,7 +15,13 @@
     "env": {
         "builtin": true
     },
-    "ignorePatterns": ["**/gen/**", "**/dist/**", "**/coverage/**"],
+    "ignorePatterns": [
+        "**/gen/**",
+        "**/dist/**",
+        "**/coverage/**",
+        "e2e/test-results/**",
+        "e2e/playwright-report/**"
+    ],
     "rules": {
         "eslint/max-depth": "off",
         "eslint/max-lines": "off",
@@ -196,6 +202,15 @@
             "files": ["scripts/**/*.ts"],
             "rules": {
                 "no-console": "off"
+            }
+        },
+        {
+            "files": ["e2e/harness/journey-test.ts"],
+            "rules": {
+                "eslint/no-empty-pattern": [
+                    "error",
+                    { "allowObjectPatternsAsParameters": true }
+                ]
             }
         },
         {

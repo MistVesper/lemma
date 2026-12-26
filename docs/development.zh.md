@@ -46,7 +46,6 @@ npm ci
 | `LEMMA_PORT` | `lemma-daemon` | `lemma-daemon` 在 `127.0.0.1` 上监听的 TCP 端口（默认 `1025`） |
 | `RUST_LOG` | `lemma-daemon`、`lemma-napi`、`lemma-uniffi` | 终端与 `logs/` 日志输出的 `tracing` 过滤指令（默认 `info`） |
 | `LEMMA_ENGINE_PROFILE` | `desktop/` | 未打包桌面端加载 `lemma-napi` 所用的 Cargo profile（默认 `debug`） |
-| `LEMMA_DEBUG_PORT` | `desktop/` | Chromium 远程调试端口 |
 | `ANDROID_HOME` | `android-native` Gradle 构建 | Android SDK 路径（也可写在 `local.properties`） |
 
 `lemma-daemon` 会从工作目录或最近的父目录加载 `.env`；进程中已设置的环境变量优先级更高。

@@ -35,15 +35,14 @@ const mocks = vi.hoisted(() => {
     return {
         handlers,
         app: {
+            isPackaged: false,
             on: (name: string, handler: AppHandler) => {
                 handlers.set(name, handler);
             },
             quit: vi.fn<() => void>(),
             relaunch: vi.fn<() => void>(),
             requestSingleInstanceLock: vi.fn<() => boolean>(() => true),
-            commandLine: {
-                appendSwitch: vi.fn<(name: string, value?: string) => void>(),
-            },
+            commandLine: { removeSwitch: vi.fn<(name: string) => void>() },
         },
         ipcMain: {
             on: vi.fn<
@@ -121,6 +120,7 @@ let window: FakeWindow;
 beforeEach(() => {
     vi.resetModules();
     mocks.handlers.clear();
+    mocks.app.isPackaged = false;
     window = fakeWindow();
     opening = Promise.withResolvers<undefined>();
     mocks.createWindow.mockReturnValue(window);
@@ -136,6 +136,24 @@ const boot = async (): Promise<void> => {
     await import("./main");
     mocks.handlers.get("ready")?.(quitEvent());
 };
+
+it("drops the remote-debugging switches of a packaged app before it is ready", async () => {
+    mocks.app.isPackaged = true;
+
+    await import("./main");
+
+    expect(mocks.app.commandLine.removeSwitch.mock.calls).toEqual([
+        ["remote-debugging-port"],
+        ["remote-debugging-pipe"],
+    ]);
+    expect(mocks.createWindow).not.toHaveBeenCalled();
+});
+
+it("keeps the remote-debugging switches of an unpackaged app", async () => {
+    await boot();
+
+    expect(mocks.app.commandLine.removeSwitch).not.toHaveBeenCalled();
+});
 
 it("loads the app once the engine is ready", async () => {
     await boot();

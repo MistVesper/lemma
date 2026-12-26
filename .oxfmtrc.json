@@ -31,7 +31,9 @@
         "desktop/src/gen/**",
         "desktop/out/**",
         "desktop/.vite/**",
-        "desktop/web-dist/**"
+        "desktop/web-dist/**",
+        "e2e/test-results/**",
+        "e2e/playwright-report/**"
     ],
     "overrides": [
         {

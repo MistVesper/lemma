@@ -58,6 +58,10 @@ web/junit.xml
 desktop/coverage/
 desktop/junit.xml
 
+# End-to-end journeys (Playwright)
+e2e/test-results/
+e2e/playwright-report/
+
 # Android / Gradle
 .gradle/
 .kotlin/

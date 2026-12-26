@@ -4,7 +4,8 @@
         "web/src",
         "desktop/src",
         "android-native",
-        "scripts"
+        "scripts",
+        "e2e"
     ],
     "ignore": [
         "**/*.json",
@@ -14,10 +15,13 @@
         "**/*.md",
         "**/*.test.ts",
         "**/*.test.tsx",
+        "**/*.spec.ts",
         "**/src/test/**",
         "**/src/androidTest/**",
         "**/tests/**",
-        "web/src/ui/icons/**"
+        "web/src/ui/icons/**",
+        "e2e/test-results/**",
+        "e2e/playwright-report/**"
     ],
     "ignorePattern": ["(?m)^import\\s.*$", "(?m)^use\\s[^;]*;"],
     "minTokens": 70,
@@ -26,7 +30,9 @@
         "entry": [
             "**/{verify,gen}-*.ts",
             "**/engine-host.ts",
-            "**/preload.ts"
+            "**/preload.ts",
+            "**/electron-bootstrap.mjs",
+            "**/global-setup.ts"
         ]
     }
 }

@@ -248,6 +248,28 @@ void test("selectChecks runs format checks across all TypeScript scopes when .ox
     assert.deepEqual(plan.consentRequired, []);
 });
 
+void test("selectChecks runs the journeys and their static checks when e2e code changes", () => {
+    const plan = selectChecks(["e2e/harness/fake-vendor.ts"], DEPENDENTS);
+    assert.deepEqual(plan.commands, [
+        "just e2e-fmt-check",
+        "just e2e-lint-check",
+        "just e2e-type-check",
+        "just e2e-test",
+        "just glossary-check",
+        "just source-check",
+        "just deadcode-check",
+    ]);
+    assert.deepEqual(plan.consentRequired, []);
+
+    const shared = selectChecks(["tsconfig.base.json"], DEPENDENTS);
+    assert.ok(shared.commands.includes("just e2e-type-check"));
+    assert.ok(!shared.commands.includes("just e2e-test"));
+
+    const docs = selectChecks(["e2e/README.md"], DEPENDENTS);
+    assert.ok(docs.commands.includes("just docs-lint-check"));
+    assert.ok(!docs.commands.includes("just e2e-test"));
+});
+
 void test("selectChecks ignores Markdown documentation files when selecting build checks", () => {
     const plan = selectChecks(
         ["crates/AGENTS.md", "android-native/AGENTS.md"],

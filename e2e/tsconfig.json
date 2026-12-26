@@ -1,0 +1,14 @@
+{
+    "extends": "../tsconfig.base.json",
+    "compilerOptions": {
+        "lib": ["ES2024", "DOM"],
+        "module": "nodenext",
+        "types": ["node"],
+        "allowImportingTsExtensions": true,
+        "erasableSyntaxOnly": true,
+        "resolveJsonModule": true,
+        "allowJs": true,
+        "checkJs": true
+    },
+    "include": ["harness", "journeys", "*.ts"]
+}

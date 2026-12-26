@@ -179,6 +179,42 @@ desktop-make:
     just desktop-build
     npm run make
 
+# Run oxlint
+[group('e2e')]
+[working-directory('e2e')]
+e2e-lint-check:
+    npm run lint
+
+# Apply oxlint fixes
+[group('e2e')]
+[working-directory('e2e')]
+e2e-lint:
+    npm run lint -- --fix
+
+# Check formatting
+[group('e2e')]
+[working-directory('e2e')]
+e2e-fmt-check:
+    npm run format:check
+
+# Format code
+[group('e2e')]
+[working-directory('e2e')]
+e2e-fmt:
+    npm run format
+
+# Type-check the journeys and their harness
+[group('e2e')]
+[working-directory('e2e')]
+e2e-type-check:
+    npm run typecheck
+
+# Run the web and desktop journeys on the builds docs/testing.md lists; args go to Playwright
+[group('e2e')]
+[working-directory('e2e')]
+e2e-test *args:
+    npm test -- {{ args }}
+
 # Run Android Lint, then Detekt on the main and test sources
 [group('android')]
 android-lint-check:

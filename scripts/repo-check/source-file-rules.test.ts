@@ -35,6 +35,22 @@ void test("checkSourceFile rejects catch-all module names while allowing Rust in
     );
 });
 
+void test("checkSourceFile accepts a standalone spec only among the e2e journeys", () => {
+    const spec = "export const journey = 1;\n";
+    assert.deepEqual(
+        runCheck("e2e/journeys/sample-journeys.spec.ts", spec, true),
+        [],
+    );
+    for (const file of [
+        "e2e/harness/sample-journeys.spec.ts",
+        "web/src/store/sample-journeys.spec.ts",
+    ]) {
+        assert.deepEqual(runCheck(file, spec, true), [
+            `${file}: a test sits beside the module it tests (sample-journeys.ts)`,
+        ]);
+    }
+});
+
 void test("checkSourceFile rejects mod.rs inside Rust src directories", () => {
     const problems = runCheck(
         "crates/lemma-core/src/foo/mod.rs",

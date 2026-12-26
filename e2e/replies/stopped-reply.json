@@ -1,0 +1,18 @@
+{
+    "prompt": "List every lighthouse on the coast",
+    "chunks": [
+        {
+            "text": "The northern lighthouse stands"
+        },
+        {
+            "gate": "before-stop"
+        },
+        {
+            "text": " beside the abandoned signal station."
+        }
+    ],
+    "usage": {
+        "inputTokens": 19,
+        "outputTokens": 11
+    }
+}

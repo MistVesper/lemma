@@ -1,0 +1,27 @@
+{
+    "name": "@lemma/e2e",
+    "version": "0.1.0",
+    "private": true,
+    "description": "Lemma client journeys",
+    "author": {
+        "name": "wanzhao-ysy",
+        "email": "wanzhao_ysy@qq.com"
+    },
+    "type": "module",
+    "scripts": {
+        "format": "oxfmt",
+        "format:check": "oxfmt --check",
+        "lint": "oxlint",
+        "test": "playwright test",
+        "typecheck": "tsc"
+    },
+    "devDependencies": {
+        "@playwright/test": "^1.66.1",
+        "@types/node": "^26.6.12",
+        "electron": "^45.7.0",
+        "oxfmt": "^0.82.0",
+        "oxlint": "^1.97.0",
+        "typescript": "^7.0.2",
+        "vite": "^8.4.3"
+    }
+}

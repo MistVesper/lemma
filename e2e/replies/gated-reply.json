@@ -1,0 +1,18 @@
+{
+    "prompt": "Describe the harbor at dawn",
+    "chunks": [
+        {
+            "text": "The harbor wakes with the first ferry,"
+        },
+        {
+            "gate": "mid-reply"
+        },
+        {
+            "text": " and the gulls follow it out to sea."
+        }
+    ],
+    "usage": {
+        "inputTokens": 21,
+        "outputTokens": 16
+    }
+}

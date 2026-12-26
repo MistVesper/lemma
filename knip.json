@@ -19,6 +19,9 @@
             ]
         },
         "web": {},
-        "desktop": {}
+        "desktop": {},
+        "e2e": {
+            "entry": ["harness/electron-bootstrap.mjs"]
+        }
     }
 }

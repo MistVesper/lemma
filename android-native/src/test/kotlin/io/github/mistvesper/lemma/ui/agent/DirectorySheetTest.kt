@@ -179,10 +179,13 @@ class DirectorySheetTest {
 
         inSheet("Name of the new workspace").assertIsDisplayed()
         workspaceRow("lab").assertIsOn()
-        compose.onNodeWithContentDescription("Remove lab").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Remove lab").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Delete workspace lab").assertIsNotEnabled()
+        inSheet("Use default workspace").assertIsDisplayed()
         workspacePath().assertDoesNotExist()
         workspaceRow("lab").performClick()
         workspaceRow("lab").assertIsOff()
+        compose.onNodeWithContentDescription("Delete workspace lab").assertIsEnabled()
         inSheet("Default workspace").assertIsDisplayed()
     }
 
@@ -244,7 +247,8 @@ class DirectorySheetTest {
         workspacePath().assertDoesNotExist()
         listed.complete(Unit)
         inSheet("/home/code").assertIsDisplayed()
-        workspaceRow("lab").assertIsOn()
+        inSheet("lab").assertIsOn()
+        compose.onNodeWithContentDescription("Delete workspace lab").assertIsNotEnabled()
         workspacePath().assertDoesNotExist()
     }
 

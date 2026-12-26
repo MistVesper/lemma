@@ -12,8 +12,26 @@ How Lemma organizes, runs, and measures tests across the repository.
 | Web     | `just web-test` (`vitest run`)                     | Sibling `src/**/*.test.{ts,tsx}` files in `happy-dom` with Testing Library and English locales.                                                                                                                                                                                                                                                        |
 | Desktop | `just desktop-test` (`vitest run`)                 | Sibling `src/**/*.test.ts` files with `electron` mocked.                                                                                                                                                                                                                                                                                               |
 | Android | `just android-test`                                | JVM and Robolectric unit tests of `:android-native` (`src/test`), running without a device.                                                                                                                                                                                                                                                            |
+| E2E     | `just e2e-test` (`playwright test`)                | Journeys in `e2e/journeys/*.spec.ts` through the web client of `lemma-daemon` and unpackaged Electron ([End-to-end journeys](#end-to-end-journeys)).                                                                                                                                                                                                   |
 
 For fast Rust debugging loops, target one crate and test filter with `cargo nextest run -p <crate> <filter> --no-capture` (with `RUST_BACKTRACE=1` for panic backtraces) instead of running the full workspace.
+
+### End-to-end journeys
+
+A journey drives one client through its interface over the real engine and a data directory of its own, while a loopback vendor streams the reply scripts in [e2e/replies/](../e2e/replies/). `just e2e-test` runs the web and desktop journeys, and `just android-test` runs the Android ones in `AndroidJourneysTest` with the same scripts. A web or desktop journey fails when its client contacts a host other than loopback and `models.dev`, whose requests a local proxy rejects.
+
+`just e2e-test` uses the builds already present, so rebuild the parts you changed first. A fresh checkout needs all of them:
+
+```sh
+npx --no-install playwright install chromium
+npx --no-install install-electron
+just web-build
+cargo build -p lemma-daemon -p lemma-napi
+just desktop-build
+just e2e-test
+```
+
+Arguments go to Playwright, such as `just e2e-test -g turn.stop`. On Linux without a display, run the recipe under `xvfb-run --auto-servernum`. A failed journey leaves its Playwright trace, engine logs, session logs, and captured vendor requests in `e2e/test-results/`.
 
 ## Coverage
 
@@ -32,7 +50,7 @@ All four areas separate non-blocking coverage reporting (`just rust-cov`, `just 
 | ------- | ----- | ------ | -------- |
 | `just source-check` | Tracked source files and crate/client boundaries | Pull request (`Repo CI`) and pre-push | Warns above 300 production lines; fails above 500 lines and on naming, marker, or boundary violations |
 | `just source-check-strict` | Tracked source files and crate/client boundaries | Periodic consolidation | Fails above the 300-line production file target and on naming, marker, or boundary violations |
-| `just deadcode-check` | TypeScript (`web/`, `desktop/`, `scripts/`) via `knip` | Pull request (`Repo CI`) and pre-push | Fails on unused files, exports, or dependencies ([knip.json](../knip.json)) |
+| `just deadcode-check` | TypeScript (`web/`, `desktop/`, `e2e/`, `scripts/`) via `knip` | Pull request (`Repo CI`) and pre-push | Fails on unused files, exports, or dependencies ([knip.json](../knip.json)) |
 | `just rust-lint-check` | Rust workspace, then `lemma-surface` for `wasm32-unknown-unknown` | Pull request (`Rust CI`); `just check-plan` selects it or its per-crate form pre-push | Fails on any Clippy warning; the second run lints `wasm.rs`, which only that target compiles |
 | `just dup-check` | Source files via `jscpd` | Periodic consolidation ([lemma-refactor](../.agents/skills/lemma-refactor/SKILL.md)) | Prints clone counts and exits 0 (no failure threshold in [.jscpd.json](../.jscpd.json)) |
 | `just rust-cov-strict`, `just web-cov-strict`, `just desktop-cov-strict`, `just android-cov-strict` | Rust, Web, Desktop, Android | Periodic consolidation | Enforces 100% coverage across each area |

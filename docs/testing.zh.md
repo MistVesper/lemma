@@ -12,8 +12,26 @@ Lemma 如何在仓库各部分组织、运行与度量测试。
 | 网页端  | `just web-test`（`vitest run`）                     | 与模块同目录的 `src/**/*.test.{ts,tsx}`，在 `happy-dom` 下配合 Testing Library 与英文文案运行。                                                                                                                                                                                                      |
 | 桌面端  | `just desktop-test`（`vitest run`）                 | 与模块同目录的 `src/**/*.test.ts`，仅 mock `electron`。                                                                                                                                                                                                                                              |
 | Android | `just android-test`                                 | `:android-native` 的 JVM 与 Robolectric 单元测试（`src/test`），无需真机或模拟器。                                                                                                                                                                                                                   |
+| E2E     | `just e2e-test`（`playwright test`）                | `e2e/journeys/*.spec.ts` 中的用户旅程，经由 `lemma-daemon` 托管的网页端与未打包的 Electron 运行（[端到端旅程](#端到端旅程)）。                                                                                                                                                                       |
 
 进行快速 Rust 调试闭环时，用 `cargo nextest run -p <crate> <filter> --no-capture`（配合 `RUST_BACKTRACE=1` 查看 panic 堆栈）定位单个 crate 与测试用例，避免每次运行整个 workspace。
+
+### 端到端旅程
+
+每条旅程通过界面操作一个客户端，使用真实引擎与独立的数据目录，由本机回环厂商服务按 [e2e/replies/](../e2e/replies/) 中的回复脚本流式返回内容。`just e2e-test` 运行网页端与桌面端旅程，`just android-test` 以相同脚本运行 `AndroidJourneysTest` 中的 Android 旅程。网页端或桌面端旅程的客户端访问回环地址与 `models.dev` 以外的主机时，该旅程失败；发往 `models.dev` 的请求由本地 proxy 拒绝。
+
+`just e2e-test` 使用现有构建产物，因此须先重新构建改动过的部分。全新检出的仓库需要全部构建：
+
+```sh
+npx --no-install playwright install chromium
+npx --no-install install-electron
+just web-build
+cargo build -p lemma-daemon -p lemma-napi
+just desktop-build
+just e2e-test
+```
+
+参数会传给 Playwright，例如 `just e2e-test -g turn.stop`。在没有显示器的 Linux 上，通过 `xvfb-run --auto-servernum` 运行该 recipe。失败的旅程会在 `e2e/test-results/` 中保留 Playwright trace、引擎日志、会话日志与捕获的厂商请求。
 
 ## 覆盖率
 
@@ -32,7 +50,7 @@ Lemma 如何在仓库各部分组织、运行与度量测试。
 | ---- | -------- | -------- | ---- |
 | `just source-check` | 已跟踪源文件与 crate / 客户端边界 | Pull request（`Repo CI`）与推送前 | 生产代码超过 300 行时输出警告；超过 500 行或违反命名、标记与边界规则时失败 |
 | `just source-check-strict` | 已跟踪源文件与 crate / 客户端边界 | 阶段性收敛 | 生产代码超过 300 行目标或违反命名、标记与边界规则时失败 |
-| `just deadcode-check` | 通过 `knip` 检查 TypeScript（`web/`、`desktop/`、`scripts/`） | Pull request（`Repo CI`）与推送前 | 存在未使用的文件、导出或依赖时失败（[knip.json](../knip.json)） |
+| `just deadcode-check` | 通过 `knip` 检查 TypeScript（`web/`、`desktop/`、`e2e/`、`scripts/`） | Pull request（`Repo CI`）与推送前 | 存在未使用的文件、导出或依赖时失败（[knip.json](../knip.json)） |
 | `just rust-lint-check` | Rust workspace，以及以 `wasm32-unknown-unknown` 为 target 的 `lemma-surface` | Pull request（`Rust CI`）；推送前由 `just check-plan` 选择该命令或其单 crate 形式 | 出现任何 Clippy 警告即失败；第二次运行检查仅由该 target 编译的 `wasm.rs` |
 | `just dup-check` | 通过 `jscpd` 扫描源文件 | 阶段性收敛（[lemma-refactor](../.agents/skills/lemma-refactor/SKILL.md)） | 输出重复片段统计并以退出码 0 结束（[.jscpd.json](../.jscpd.json) 未设失败阈值） |
 | `just rust-cov-strict`、`just web-cov-strict`、`just desktop-cov-strict`、`just android-cov-strict` | Rust、网页端、桌面端、Android | 阶段性收敛 | 强制校验各区域达到 100% 覆盖率 |

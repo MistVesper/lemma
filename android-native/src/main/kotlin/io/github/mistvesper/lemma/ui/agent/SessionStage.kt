@@ -5,8 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,6 +24,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.R
+import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.i18n.failureNotice
 import io.github.mistvesper.lemma.surface.ComposerControl
@@ -59,16 +60,19 @@ internal fun SessionStage(
     val session = viewModel.openSession
     val status = session?.status
     val directories = viewModel.directories
+    val providers = viewModel.providers
+    val offersModel = providers?.any { it.offersModel }
     SideEffect(Unit) { viewModel.loadProviders() }
     FailureSnackbar(viewModel.error, snackbar, viewModel::dismissError)
 
-    Column(modifier = modifier.fillMaxSize().background(LemmaTheme.colors.canvas)) {
+    Column(
+        modifier = modifier.fillMaxSize().background(LemmaTheme.colors.canvas).safeDrawingPadding()
+    ) {
         SessionTopBar(
             title = stageTitle(isOpen = session != null, sessionTitle = sessionTitle),
             onOpenDrawer = onOpenDrawer,
             onOpenTree = openTree.takeIf { session != null },
         )
-        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(LemmaTheme.colors.border))
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when (val phase = status?.phase) {
                 SurfacePhase.Loading -> Unit
@@ -83,7 +87,7 @@ internal fun SessionStage(
                     key(session?.id) {
                         MessageList(
                             turns = session?.turns.orEmpty(),
-                            providers = viewModel.providers,
+                            providers = providers.orEmpty(),
                             canRegenerate = viewModel.canEditSession,
                             onRegenerate = viewModel::regenerate,
                             onOpenStep = { sheet = SessionSheet.Step(it) },
@@ -119,13 +123,15 @@ internal fun SessionStage(
             hasModel = viewModel.selection != null,
             onSend = { viewModel.send(createSession) },
             onSteer = viewModel::steer,
+            onStop = viewModel::stop.takeIf { viewModel.stopsInComposer },
             modelLabel =
-                if (viewModel.providers.any { it.enabled }) {
+                if (offersModel == true) {
                     viewModel.selection?.model ?: stringResource(R.string.session_select_model)
                 } else {
                     null
                 },
             onOpenModelPicker = openModelPicker,
+            onSetUpProvider = onManageProviders.takeIf { offersModel == false },
             focusRequester = composerFocus,
         ) {
             status?.dock?.let {
@@ -139,7 +145,12 @@ internal fun SessionStage(
                     onNewSession = viewModel::newSession,
                 )
             }
-            status?.run?.let { RunningStatusRow(run = it, onStop = viewModel::stop) }
+            status?.run?.let {
+                RunningStatusRow(
+                    run = it,
+                    onStop = viewModel::stop.takeUnless { viewModel.stopsInComposer },
+                )
+            }
             SessionInfoRow(
                 directories = directories.bound,
                 status = status,
@@ -153,7 +164,7 @@ internal fun SessionStage(
     when (val activeSheet = sheet) {
         SessionSheet.ModelPicker ->
             ModelPickerSheet(
-                providers = viewModel.providers,
+                providers = providers.orEmpty(),
                 selection = viewModel.selection,
                 onSelect = { choice ->
                     viewModel.selectModel(choice)
@@ -200,6 +211,14 @@ internal fun SessionStage(
         SessionSheet.None -> Unit
     }
 }
+
+/** Whether the user can pick any model of this provider. */
+private val Provider.offersModel: Boolean
+    get() = enabled && models.any { it.enabled }
+
+/** Whether the button of the composer stops the running turn, since there is no text to send. */
+private val AgentViewModel.stopsInComposer: Boolean
+    get() = turnRunning && control == ComposerControl.ACTIVE && input.isBlank()
 
 /** The title of the open session, or the app name while none [isOpen]. */
 @Composable

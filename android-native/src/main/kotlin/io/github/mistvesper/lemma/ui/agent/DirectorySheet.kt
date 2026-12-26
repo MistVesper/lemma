@@ -34,8 +34,9 @@ import io.github.mistvesper.lemma.ui.components.LemmaSnackbarHost
 
 /**
  * A sheet of the bound [directories], each removable, above the workspaces and the place of the
- * host the user adds more from; without [enabled] only the bound ones show. The place is left out
- * on a host that lets the app browse nothing. Failures of [snackbar] show at the bottom.
+ * host the user adds more from, where a bound workspace shows among the workspaces alone; without
+ * [enabled] only the bound ones show. The place is left out on a host that lets the app browse
+ * nothing. Failures of [snackbar] show at the bottom.
  */
 @Composable
 internal fun DirectorySheet(
@@ -93,7 +94,8 @@ private val ListDirectoriesReply.isBrowsable: Boolean
 
 /**
  * The directories in [bound], a workspace by its name alone and one of the host with its path; none
- * shows its path until [workspaces] are known.
+ * shows its path until [workspaces] are known. While [enabled], known workspaces are left out,
+ * since their own section shows them.
  */
 private fun LazyListScope.boundDirectories(
     bound: List<String>,
@@ -108,7 +110,10 @@ private fun LazyListScope.boundDirectories(
         }
         return
     }
-    items(bound, key = { "bound:$it" }) { path ->
+    val listed =
+        if (enabled) bound.filter { path -> workspaces.orEmpty().none { it.path == path } }
+        else bound
+    items(listed, key = { "bound:$it" }) { path ->
         val workspace = workspaces?.find { it.path == path }
         BoundDirectory(
             name = workspace?.name ?: directoryName(path),

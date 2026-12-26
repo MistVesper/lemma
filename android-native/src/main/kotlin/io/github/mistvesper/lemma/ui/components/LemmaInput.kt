@@ -1,5 +1,6 @@
 package io.github.mistvesper.lemma.ui.components
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.Icon
@@ -27,27 +29,31 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.theme.DISABLED_ALPHA
 import io.github.mistvesper.lemma.theme.LemmaTheme
 
 private const val MAX_LINES = 6
+private val INPUT_SHAPE = RoundedCornerShape(20.dp)
 
 /**
  * A box of [header] sections above a message field and a footer row of [footer] controls with a
- * round button that sends the text while [canSend]; [focusRequester] moves the keyboard focus into
- * the field. An [overlay] covers the field and the footer, which are dimmed and read-only below it.
+ * round button that shows [actionIcon] and calls [onAction] while [actionEnabled]; [focusRequester]
+ * moves the keyboard focus into the field. An [overlay] covers the field and the footer, which are
+ * dimmed and read-only below it.
  */
 @Composable
 fun LemmaInput(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
-    sendDescription: String,
-    canSend: Boolean,
-    onSend: () -> Unit,
+    @DrawableRes actionIcon: Int,
+    actionDescription: String,
+    actionEnabled: Boolean,
+    onAction: () -> Unit,
     focusRequester: FocusRequester,
     overlay: (@Composable BoxScope.() -> Unit)?,
     header: @Composable ColumnScope.() -> Unit,
@@ -59,16 +65,16 @@ fun LemmaInput(
         modifier =
             modifier
                 .fillMaxWidth()
-                .clip(LemmaTheme.shapes.lg)
+                .clip(INPUT_SHAPE)
                 .background(LemmaTheme.colors.surface)
-                .border(1.dp, LemmaTheme.colors.outline, LemmaTheme.shapes.lg)
+                .border(1.dp, LemmaTheme.colors.outline, INPUT_SHAPE)
     ) {
         header()
         Box {
             Column(modifier = Modifier.alpha(if (overlay == null) 1f else DISABLED_ALPHA)) {
                 Box(
                     modifier =
-                        Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp)
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp)
                 ) {
                     if (state.text.isEmpty()) {
                         Text(
@@ -94,7 +100,12 @@ fun LemmaInput(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     footer()
-                    SendButton(description = sendDescription, enabled = canSend, onClick = onSend)
+                    ActionButton(
+                        icon = actionIcon,
+                        description = actionDescription,
+                        enabled = actionEnabled,
+                        onClick = onAction,
+                    )
                 }
             }
             overlay?.invoke(this)
@@ -103,9 +114,18 @@ fun LemmaInput(
 }
 
 @Composable
-private fun SendButton(description: String, enabled: Boolean, onClick: () -> Unit) {
+private fun ActionButton(
+    @DrawableRes icon: Int,
+    description: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val haptics = LocalHapticFeedback.current
     IconButton(
-        onClick = onClick,
+        onClick = {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
         enabled = enabled,
         modifier = Modifier.alpha(if (enabled) 1f else DISABLED_ALPHA),
         colors =
@@ -118,7 +138,7 @@ private fun SendButton(description: String, enabled: Boolean, onClick: () -> Uni
         shape = CircleShape,
     ) {
         Icon(
-            painter = painterResource(R.drawable.icon_arrow_up),
+            painter = painterResource(icon),
             contentDescription = description,
             modifier = Modifier.size(18.dp),
         )

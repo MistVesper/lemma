@@ -1,44 +1,35 @@
 package io.github.mistvesper.lemma.ui.agent
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.failureText
 import io.github.mistvesper.lemma.surface.ClientFailure
 import io.github.mistvesper.lemma.surface.TreeRow
-import io.github.mistvesper.lemma.surface.TreeRowKind
 import io.github.mistvesper.lemma.surface.TreeTitle
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.LemmaBottomSheet
@@ -46,10 +37,9 @@ import io.github.mistvesper.lemma.ui.components.LemmaTextField
 
 /**
  * The session tree of [rows] in a sheet titled with its [pathCount], with a search field and
- * filters above the rows. Linear runs share one column and the rows below a fork indent; the shown
- * path comes first with brand dots and its leaf a completion square, while the other branches fade.
- * Tapping a row calls [onSelect] while [navigable]; a long press edits its label for [onSaveLabel]
- * while [labelable], where an empty label clears it.
+ * filters above the rows, joined by the lines of [TreeRowItem] while none is left out. Tapping a
+ * row calls [onSelect] while [navigable]; a long press edits its label for [onSaveLabel] while
+ * [labelable], where an empty label clears it.
  */
 @Composable
 internal fun SessionTreeSheet(
@@ -66,6 +56,7 @@ internal fun SessionTreeSheet(
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     val titles = rows.map { it.title.uiText().text() }
     val needle = query.trim()
+    val showLines = filter == TreeFilter.All && needle.isEmpty()
     val visible = rows.zip(titles).filter { (row, title) -> filter.shows(row, title, needle) }
 
     LemmaBottomSheet(
@@ -111,7 +102,8 @@ internal fun SessionTreeSheet(
                         row = row,
                         title = title,
                         onClick = { if (navigable) onSelect(row) },
-                        onLongClick = { if (labelable) editingId = row.id },
+                        onLongClick = { editingId = row.id }.takeIf { labelable },
+                        showLines = showLines,
                     )
                 }
             }
@@ -134,7 +126,7 @@ internal fun SessionTreeSheet(
 
 private fun TreeTitle.uiText(): UiText =
     when (this) {
-        is TreeTitle.Text -> UiText.Raw(v1)
+        is TreeTitle.Text -> UiText.Raw(plainTreeTitle(v1))
         is TreeTitle.Failed -> failureText(ClientFailure.Answered(v1))
     }
 
@@ -155,70 +147,4 @@ private fun FilterChip(text: String, selected: Boolean, onClick: () -> Unit) {
                 .selectable(selected = selected, onClick = onClick, role = Role.Tab)
                 .padding(horizontal = 10.dp, vertical = 4.dp),
     )
-}
-
-@Composable
-private fun TreeRowItem(row: TreeRow, title: String, onClick: () -> Unit, onLongClick: () -> Unit) {
-    Row(
-        modifier =
-            Modifier.fillMaxWidth()
-                .heightIn(min = 32.dp)
-                .clip(LemmaTheme.shapes.sm)
-                .combinedClickable(
-                    role = Role.Button,
-                    onLongClickLabel =
-                        stringResource(
-                            if (row.label == null) R.string.session_tree_add_label
-                            else R.string.session_tree_edit_label
-                        ),
-                    onLongClick = onLongClick,
-                    onClick = onClick,
-                )
-                .padding(start = 6.dp + 16.dp * row.rails.size, end = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier =
-                Modifier.size(6.dp)
-                    .clip(if (row.isLeaf && row.onPath) RectangleShape else CircleShape)
-                    .background(
-                        when {
-                            !row.onPath -> LemmaTheme.colors.textTertiary
-                            row.isLeaf -> LemmaTheme.colors.completion
-                            else -> LemmaTheme.colors.brand
-                        }
-                    )
-        )
-        Text(
-            text = title,
-            style =
-                if (row.onPath) {
-                    LemmaTheme.typography.small.copy(fontWeight = FontWeight.Medium)
-                } else {
-                    LemmaTheme.typography.small
-                },
-            color =
-                when {
-                    !row.onPath -> LemmaTheme.colors.textTertiary
-                    row.kind == TreeRowKind.QUESTION -> LemmaTheme.colors.text
-                    else -> LemmaTheme.colors.textSecondary
-                },
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        row.label?.let {
-            Text(
-                text = it,
-                style = LemmaTheme.typography.caption,
-                color = LemmaTheme.colors.text,
-                maxLines = 1,
-                modifier =
-                    Modifier.clip(LemmaTheme.shapes.sm)
-                        .background(LemmaTheme.colors.fill)
-                        .padding(horizontal = 6.dp, vertical = 1.dp),
-            )
-        }
-    }
 }

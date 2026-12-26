@@ -28,8 +28,8 @@ import io.github.mistvesper.lemma.ui.components.LemmaIconButton
 import io.github.mistvesper.lemma.ui.components.LemmaTextField
 
 /**
- * The workspaces of [directories], each put to use or out of it with a tap and deleted through
- * [onDelete], below a row that creates another one.
+ * The workspaces of [directories], each put to use or out of it with a tap and, while out of use,
+ * deleted through [onDelete], below a row that creates another one.
  */
 internal fun LazyListScope.workspaceSection(
     directories: SessionDirectories,
@@ -141,6 +141,7 @@ private fun WorkspaceRow(
             icon = R.drawable.icon_trash_2,
             contentDescription = stringResource(R.string.session_delete_workspace, name),
             onClick = onDelete,
+            enabled = !selected,
             tint = LemmaTheme.colors.textSecondary,
         )
     }

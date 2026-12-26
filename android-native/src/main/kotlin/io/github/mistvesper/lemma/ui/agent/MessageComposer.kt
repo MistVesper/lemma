@@ -1,13 +1,11 @@
 package io.github.mistvesper.lemma.ui.agent
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
@@ -21,6 +19,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -34,7 +34,9 @@ import io.github.mistvesper.lemma.ui.components.LemmaInput
  * The composer box: the [header] sections that take over its top, the message field, and a footer
  * holding the [modelLabel] button, hidden when null, that opens the model picker, a steer action
  * while [turnRunning] with non-blank text, and the send button, which queues a follow-up while
- * [turnRunning]; both need a model, told by [hasModel]. Without [control] everything below the
+ * [turnRunning]; both need a model, told by [hasModel]. A set [onStop] turns the send button into
+ * one that stops the turn. While no provider offers a model, a set [onSetUpProvider] leads to the
+ * provider settings from a button in place of the model. Without [control] everything below the
  * [header] is locked until a tap calls [onTakeControl], and the field takes the focus once the
  * control arrives.
  */
@@ -48,58 +50,80 @@ internal fun MessageComposer(
     hasModel: Boolean,
     onSend: () -> Unit,
     onSteer: () -> Unit,
+    onStop: (() -> Unit)?,
     modelLabel: String?,
     onOpenModelPicker: () -> Unit,
+    onSetUpProvider: (() -> Unit)?,
     focusRequester: FocusRequester,
     header: @Composable ColumnScope.() -> Unit,
 ) {
     val isActive = control == ComposerControl.ACTIVE
     val canSend = isActive && hasModel && value.isNotBlank()
+    val haptics = LocalHapticFeedback.current
     var awaitsControl by remember { mutableStateOf(false) }
     SideEffect(control) {
         if (isActive && awaitsControl) focusRequester.requestFocus()
         awaitsControl = control == ComposerControl.TAKING_CONTROL
     }
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(LemmaTheme.colors.border))
-        LemmaInput(
-            value = value,
-            onValueChange = onValueChange,
-            placeholder = stringResource(R.string.session_input_placeholder),
-            sendDescription =
-                stringResource(
-                    if (turnRunning) R.string.agent_follow_up else R.string.session_send
-                ),
-            canSend = canSend,
-            onSend = onSend,
-            focusRequester = focusRequester,
-            overlay =
-                if (isActive) {
-                    null
-                } else {
-                    {
-                        ComposerLockOverlay(
-                            takingControl = control == ComposerControl.TAKING_CONTROL,
-                            onTakeControl = onTakeControl,
-                            modifier = Modifier.matchParentSize(),
-                        )
-                    }
+    LemmaInput(
+        value = value,
+        onValueChange = onValueChange,
+        placeholder =
+            stringResource(
+                if (onSetUpProvider == null) R.string.session_input_placeholder
+                else R.string.session_no_model_placeholder
+            ),
+        actionIcon = if (onStop == null) R.drawable.icon_arrow_up else R.drawable.icon_stop,
+        actionDescription =
+            stringResource(actionLabel(stops = onStop != null, turnRunning = turnRunning)),
+        actionEnabled = onStop != null || canSend,
+        onAction = onStop ?: onSend,
+        focusRequester = focusRequester,
+        overlay =
+            if (isActive) {
+                null
+            } else {
+                {
+                    ComposerLockOverlay(
+                        takingControl = control == ComposerControl.TAKING_CONTROL,
+                        onTakeControl = onTakeControl,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                }
+            },
+        header = header,
+        modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp),
+    ) {
+        modelLabel?.let { ModelButton(label = it, onClick = onOpenModelPicker) }
+        onSetUpProvider?.let {
+            ComposerAction(
+                text = stringResource(R.string.session_open_provider_settings),
+                primary = true,
+                onClick = it,
+            )
+        }
+        Spacer(modifier = Modifier.weight(1f))
+        if (turnRunning && canSend) {
+            ComposerAction(
+                text = stringResource(R.string.agent_steer),
+                primary = false,
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSteer()
                 },
-            header = header,
-            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp),
-        ) {
-            modelLabel?.let { ModelButton(label = it, onClick = onOpenModelPicker) }
-            Spacer(modifier = Modifier.weight(1f))
-            if (turnRunning && canSend) {
-                ComposerAction(
-                    text = stringResource(R.string.agent_steer),
-                    primary = false,
-                    onClick = onSteer,
-                )
-            }
+            )
         }
     }
 }
+
+/** What the round button does: stop the turn while it [stops], else send the text. */
+@StringRes
+private fun actionLabel(stops: Boolean, turnRunning: Boolean): Int =
+    when {
+        stops -> R.string.agent_stop_short
+        turnRunning -> R.string.agent_follow_up
+        else -> R.string.session_send
+    }
 
 @Composable
 private fun ModelButton(label: String, onClick: () -> Unit) {

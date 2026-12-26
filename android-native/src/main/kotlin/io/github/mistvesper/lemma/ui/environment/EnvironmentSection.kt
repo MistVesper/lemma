@@ -10,11 +10,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.i18n.UiText
+import io.github.mistvesper.lemma.theme.LemmaMonoFontFamily
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.ErrorLine
 import io.github.mistvesper.lemma.ui.components.LemmaButton
@@ -109,7 +109,7 @@ internal fun EnvironmentField(
                     capitalization = KeyboardCapitalization.None,
                     autoCorrectEnabled = false,
                 ),
-            textStyle = LemmaTheme.typography.body.copy(fontFamily = FontFamily.Monospace),
+            textStyle = LemmaTheme.typography.body.copy(fontFamily = LemmaMonoFontFamily),
         )
         ErrorLine(error)
     }

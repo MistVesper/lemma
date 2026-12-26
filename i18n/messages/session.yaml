@@ -150,7 +150,7 @@ session:
     en: "Open settings"
     zh: "前往设置"
   noModelPlaceholder:
-    platforms: [web]
+    platforms: [web, android]
     en: "Configure a provider and model to start…"
     zh: "配置服务商与模型后开始会话…"
   noProvider:
@@ -161,6 +161,10 @@ session:
     platforms: [web]
     en: "No optional advanced parameters for this model."
     zh: "当前模型无可选高级参数。"
+  noSessions:
+    platforms: [android]
+    en: "No sessions yet."
+    zh: "暂无会话。"
   noSubdirectories:
     platforms: [web, android]
     en: "No subdirectories."

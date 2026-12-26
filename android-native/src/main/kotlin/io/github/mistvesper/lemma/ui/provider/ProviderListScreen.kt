@@ -3,7 +3,6 @@ package io.github.mistvesper.lemma.ui.provider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,11 +10,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -24,7 +23,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,13 +31,16 @@ import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.core.ProviderSource
 import io.github.mistvesper.lemma.theme.LemmaTheme
+import io.github.mistvesper.lemma.theme.rowTitle
 import io.github.mistvesper.lemma.ui.components.FailureNoticeText
 import io.github.mistvesper.lemma.ui.components.LemmaButton
 import io.github.mistvesper.lemma.ui.components.LemmaIconButton
 import io.github.mistvesper.lemma.ui.components.LemmaSettingsGroup
-import io.github.mistvesper.lemma.ui.components.LemmaSwitch
 import io.github.mistvesper.lemma.ui.components.LemmaTextField
 import io.github.mistvesper.lemma.ui.components.LemmaTopBar
+import io.github.mistvesper.lemma.ui.components.ModelBrandIcon
+import io.github.mistvesper.lemma.ui.components.pageInsets
+import io.github.mistvesper.lemma.ui.components.providerBrand
 
 @Composable
 internal fun ProviderListScreen(
@@ -49,7 +50,9 @@ internal fun ProviderListScreen(
     onNew: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxSize().background(LemmaTheme.colors.surfaceLow)) {
+    Column(
+        modifier = modifier.fillMaxSize().background(LemmaTheme.colors.surfaceLow).pageInsets()
+    ) {
         LemmaTopBar(title = stringResource(R.string.settings_ai_providers), onBack = onBack) {
             LemmaIconButton(
                 icon = R.drawable.icon_plus,
@@ -61,6 +64,7 @@ internal fun ProviderListScreen(
             modifier =
                 Modifier.fillMaxSize()
                     .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
             LemmaTextField(
@@ -77,7 +81,7 @@ internal fun ProviderListScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        FailureNoticeText(state.notice)
+                        FailureNoticeText(state.notice, centered = true)
                         LemmaButton(
                             text = stringResource(R.string.common_retry),
                             onClick = viewModel::retry,
@@ -126,7 +130,7 @@ private fun ProviderGroup(label: String, providers: List<Provider>, onOpen: (Str
             if (index > 0) {
                 HorizontalDivider(
                     color = LemmaTheme.colors.border,
-                    modifier = Modifier.padding(start = 60.dp),
+                    modifier = Modifier.padding(start = 52.dp),
                 )
             }
             ProviderRow(provider = provider, onClick = { onOpen(provider.id) })
@@ -144,26 +148,32 @@ private fun ProviderRow(provider: Provider, onClick: () -> Unit) {
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier.size(32.dp).clip(CircleShape).background(LemmaTheme.colors.fill),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = (provider.name.firstOrNull() ?: '?').uppercase(),
-                style = LemmaTheme.typography.body,
-                color = LemmaTheme.colors.text,
-            )
-        }
+        ModelBrandIcon(
+            brand = providerBrand(provider.identifier, provider.name),
+            fallback = provider.name.ifEmpty { provider.identifier },
+            size = 24.dp,
+        )
         Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = provider.name,
-            style = LemmaTheme.typography.body,
+            style = LemmaTheme.typography.rowTitle,
             color = LemmaTheme.colors.text,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        LemmaSwitch(checked = provider.enabled, onCheckedChange = null, enabled = false)
+        Text(
+            text =
+                stringResource(
+                    if (provider.enabled) R.string.provider_status_enabled
+                    else R.string.provider_status_disabled
+                ),
+            style = LemmaTheme.typography.caption,
+            color =
+                if (provider.enabled) LemmaTheme.colors.success else LemmaTheme.colors.textTertiary,
+            maxLines = 1,
+            modifier = Modifier.padding(start = 8.dp),
+        )
         Spacer(modifier = Modifier.width(8.dp))
         Icon(
             painter = painterResource(R.drawable.icon_chevron_right),

@@ -153,11 +153,11 @@ private fun ScrollToNewestButton(
     }
 }
 
-/** Who wrote [reply]: the provider's name and the model, or the model alone. */
-internal fun messageSource(reply: ReplyView, providers: List<Provider>): String? {
+/** Who wrote [reply]; null when it names no model. */
+internal fun messageSource(reply: ReplyView, providers: List<Provider>): MessageSource? {
     val model = reply.model?.takeIf { it.isNotEmpty() } ?: return null
-    val name = providers.find { it.id == reply.providerId }?.name
-    return if (name.isNullOrEmpty()) model else "$name · $model"
+    val provider = providers.find { it.id == reply.providerId }?.name
+    return MessageSource(model, provider?.takeIf { it.isNotEmpty() })
 }
 
 @Composable
@@ -172,7 +172,7 @@ private fun UserMessage(text: String, modifier: Modifier = Modifier) {
                 color = LemmaTheme.colors.text,
                 style = LemmaTheme.typography.reading,
                 modifier =
-                    Modifier.clip(LemmaTheme.shapes.lg)
+                    Modifier.clip(LemmaTheme.shapes.xl)
                         .background(LemmaTheme.colors.fill)
                         .padding(horizontal = 14.dp, vertical = 10.dp),
             )

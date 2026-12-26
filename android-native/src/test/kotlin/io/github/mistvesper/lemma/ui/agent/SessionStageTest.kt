@@ -9,6 +9,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyDescendant
@@ -307,7 +308,7 @@ class SessionStageTest {
 
         send("Hi")
 
-        compose.onNodeWithText("openai · gpt-4o").assertIsDisplayed()
+        compose.onNode(hasText("gpt-4o") and hasAnySibling(hasText("· openai"))).assertIsDisplayed()
         compose.onNodeWithContentDescription("Copy").performClick()
         compose.onNodeWithContentDescription("Copied").assertIsDisplayed()
         val clipboard =
@@ -657,11 +658,14 @@ class SessionStageTest {
 
         send("Hello")
         compose.onNodeWithText("Thinking…").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Follow up").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Stop").assertIsEnabled()
+        compose.onNodeWithContentDescription("Follow up").assertDoesNotExist()
         compose.onNodeWithText("Steer").assertDoesNotExist()
 
         compose.onNode(hasSetTextAction()).performTextInput("More")
         compose.onNodeWithText("Steer").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Stop").assertDoesNotExist()
+        compose.onNodeWithText("Stop").assertIsDisplayed()
         compose.onNodeWithContentDescription("Follow up").performClick()
         waitForDelivery(InputDelivery.FOLLOW_UP)
         compose.onNodeWithText("Steer").assertDoesNotExist()
@@ -691,7 +695,7 @@ class SessionStageTest {
         compose.onNodeWithText("Running shell…").assertIsDisplayed()
         compose.onNodeWithText("2 queued").assertIsDisplayed()
 
-        compose.onNodeWithText("Stop").performClick()
+        compose.onNodeWithContentDescription("Stop").performClick()
         compose.waitUntil { api.calls.any { it.name == "abortSession" } }
         assertEquals(Call("abortSession", "session-1"), api.calls.last())
 
@@ -705,8 +709,22 @@ class SessionStageTest {
         )
         frames.close()
         compose.onNodeWithText("Generation stopped.").assertIsDisplayed()
-        compose.onNodeWithText("Stop").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Stop").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Send").assertIsNotEnabled()
         compose.onNodeWithText("2 queued").assertDoesNotExist()
+    }
+
+    @Test
+    fun aTypedDraftKeepsTheRunningTurnStoppable() {
+        api.onWatchSession = { _, _, _ -> flow { awaitCancellation() } }
+        val viewModel = showStage()
+        send("Hello")
+
+        compose.onNode(hasSetTextAction()).performTextInput("Draft")
+        compose.onNodeWithText("Stop").performClick()
+
+        compose.waitUntil { api.calls.any { it.name == "abortSession" } }
+        assertEquals("Draft", viewModel.input)
     }
 
     private fun waitForDelivery(delivery: InputDelivery) {
@@ -808,6 +826,31 @@ class SessionStageTest {
         compose.onNodeWithText("Manage providers").performClick()
 
         compose.onNodeWithText("Manage providers").assertDoesNotExist()
+        assertEquals(1, providerRequests)
+    }
+
+    @Test
+    fun withoutAModelTheComposerLeadsToTheProviderSettings() {
+        val disabledModel = sampleProvider("openai", "gpt-4o")
+        val providers =
+            listOf(
+                sampleProvider("off", "m1", enabled = false),
+                disabledModel.copy(models = disabledModel.models.map { it.copy(enabled = false) }),
+            )
+        val listed = CompletableDeferred<Unit>()
+        api.onListProviders = {
+            listed.await()
+            providers
+        }
+        showStage()
+        compose.onNodeWithText("Type a message…").assertIsDisplayed()
+        compose.onNodeWithText("Open provider settings").assertDoesNotExist()
+
+        listed.complete(Unit)
+        compose.onNodeWithText("Configure a provider and model to start…").assertIsDisplayed()
+        compose.onNodeWithText("Select model").assertDoesNotExist()
+        compose.onNodeWithText("Open provider settings").performClick()
+
         assertEquals(1, providerRequests)
     }
 

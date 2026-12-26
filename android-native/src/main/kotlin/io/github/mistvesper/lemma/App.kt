@@ -82,11 +82,11 @@ fun App(
             NavHost(
                 navController = navController,
                 startDestination = startRoute,
-                modifier =
-                    modifier
-                        .fillMaxSize()
-                        .background(LemmaTheme.colors.canvas)
-                        .safeDrawingPadding(),
+                modifier = modifier.fillMaxSize().background(LemmaTheme.colors.canvas),
+                enterTransition = { pageEnter(forward = true) },
+                exitTransition = { pageExit(forward = true) },
+                popEnterTransition = { pageEnter(forward = false) },
+                popExitTransition = { pageExit(forward = false) },
             ) {
                 appRoutes(navController, appViewModel, settings, onBackAtRoot)
             }
@@ -130,8 +130,19 @@ private fun NavGraphBuilder.appRoutes(
             )
         }
     }
+    settingsRoutes(navController, appViewModel, settings)
+    providerGraph(navController, appViewModel::readyApi)
+}
+
+private fun NavGraphBuilder.settingsRoutes(
+    navController: NavController,
+    appViewModel: AppViewModel,
+    settings: SettingsRepository,
+) {
     composable<SettingsRoute> {
+        val theme by settings.theme.collectAsState()
         SettingsScreen(
+            theme = theme,
             onAppearance = { navController.navigate(AppearanceRoute) },
             onProviders = { navController.navigate(ProviderGraph) },
             onWebProviders = { navController.navigate(WebProviderRoute) },
@@ -156,7 +167,6 @@ private fun NavGraphBuilder.appRoutes(
     composable<AppearanceRoute> {
         AppearanceScreen(settings = settings, onBack = { navController.navigateUp() })
     }
-    providerGraph(navController, appViewModel::readyApi)
 }
 
 private fun AppState.route(): Any =
@@ -168,14 +178,20 @@ private fun AppState.route(): Any =
 
 @Composable
 private fun LoadingIndicator() {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    Box(
+        modifier = Modifier.fillMaxSize().safeDrawingPadding(),
+        contentAlignment = Alignment.Center,
+    ) {
         CircularProgressIndicator(color = LemmaTheme.colors.brand)
     }
 }
 
 @Composable
 private fun EngineFailedView(error: String, onRetry: () -> Unit) {
-    Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+    Box(
+        modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),

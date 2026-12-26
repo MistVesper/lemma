@@ -31,6 +31,9 @@ import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.LemmaBottomSheet
 import io.github.mistvesper.lemma.ui.components.LemmaButton
 import io.github.mistvesper.lemma.ui.components.LemmaButtonVariant
+import io.github.mistvesper.lemma.ui.components.ModelBrand
+import io.github.mistvesper.lemma.ui.components.ModelBrandIcon
+import io.github.mistvesper.lemma.ui.components.modelBrand
 
 /**
  * A sheet of the enabled [providers]' models grouped by provider, with [selection] checked, and a
@@ -68,6 +71,7 @@ internal fun ModelPickerSheet(
                     items(offered, key = { "${provider.id}/${it.id}" }) { model ->
                         val option = ModelChoice(provider.id, model.id)
                         ModelRow(
+                            brand = modelBrand(model.vendor, model.id),
                             name = model.id,
                             selected = option == selection,
                             onClick = { onSelect(option) },
@@ -86,7 +90,12 @@ internal fun ModelPickerSheet(
 }
 
 @Composable
-private fun ModelRow(name: String, selected: Boolean, onClick: () -> Unit) {
+private fun ModelRow(
+    brand: ModelBrand?,
+    name: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
     Row(
         modifier =
             Modifier.fillMaxWidth()
@@ -95,8 +104,10 @@ private fun ModelRow(name: String, selected: Boolean, onClick: () -> Unit) {
                 .background(if (selected) LemmaTheme.colors.selected else Color.Transparent)
                 .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
                 .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        ModelBrandIcon(brand = brand, fallback = name, size = 20.dp)
         Text(
             text = name,
             style = LemmaTheme.typography.body,

@@ -45,7 +45,7 @@ export interface DraftingLayout {
     crosshairs: readonly (readonly [number, number])[];
 }
 
-/** Matte warm-charcoal drafting palette aligned with design/tokens.json. */
+/** Standalone charcoal drafting palette for brand banners. */
 export const DARK_DRAFTING_PALETTE: DraftingPalette = {
     outerBg: "#121211",
     innerBg: "#191918",

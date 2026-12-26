@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -30,6 +31,7 @@ import io.github.mistvesper.lemma.ui.components.LemmaTopBar
 import io.github.mistvesper.lemma.ui.components.LoadFailure
 import io.github.mistvesper.lemma.ui.components.ProviderEnabledRow
 import io.github.mistvesper.lemma.ui.components.SaveBar
+import io.github.mistvesper.lemma.ui.components.pageInsets
 
 @Composable
 internal fun WebProviderScreen(
@@ -37,7 +39,9 @@ internal fun WebProviderScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxSize().background(LemmaTheme.colors.surfaceLow)) {
+    Column(
+        modifier = modifier.fillMaxSize().background(LemmaTheme.colors.surfaceLow).pageInsets()
+    ) {
         LemmaTopBar(title = stringResource(R.string.settings_web), onBack = onBack)
         FailureNoticeText(
             viewModel.actionError,
@@ -55,6 +59,7 @@ internal fun WebProviderScreen(
                     modifier =
                         Modifier.weight(1f)
                             .verticalScroll(rememberScrollState())
+                            .navigationBarsPadding()
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
@@ -154,7 +159,12 @@ private fun WebProviderBackend(
             LemmaField(
                 label = stringResource(R.string.provider_api_key),
                 description = stringResource(R.string.provider_api_key_desc),
-                modifier = Modifier.padding(horizontal = 16.dp),
+                modifier =
+                    Modifier.padding(
+                        start = 16.dp,
+                        end = 16.dp,
+                        bottom = if (hasUnsavedKey) 0.dp else 16.dp,
+                    ),
             ) {
                 LemmaPasswordField(
                     value = apiKey,

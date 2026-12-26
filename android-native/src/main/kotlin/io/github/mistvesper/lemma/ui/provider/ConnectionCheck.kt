@@ -67,7 +67,7 @@ internal fun ConnectionCheck(
                     Row(
                         modifier =
                             Modifier.fillMaxWidth()
-                                .heightIn(min = 52.dp)
+                                .heightIn(min = 48.dp)
                                 .clip(LemmaTheme.shapes.md)
                                 .background(LemmaTheme.colors.surfaceHigh)
                                 .border(1.dp, LemmaTheme.colors.outline, LemmaTheme.shapes.md)
@@ -77,7 +77,7 @@ internal fun ConnectionCheck(
                                 ) {
                                     picking = true
                                 }
-                                .padding(horizontal = 16.dp),
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(

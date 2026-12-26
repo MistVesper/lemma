@@ -1,7 +1,6 @@
 package io.github.mistvesper.lemma.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
@@ -26,10 +25,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mikepenz.markdown.compose.LocalMarkdownColors
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.compose.elements.MarkdownBlockQuote
@@ -41,6 +40,7 @@ import com.mikepenz.markdown.model.MarkdownColors
 import com.mikepenz.markdown.model.markdownPadding
 import com.mikepenz.markdown.model.parseMarkdown
 import io.github.mistvesper.lemma.R
+import io.github.mistvesper.lemma.theme.LemmaMonoFontFamily
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
 import org.intellij.markdown.parser.CancellationToken
@@ -52,8 +52,8 @@ private val MARKDOWN_PARSER =
 
 /**
  * Renders one immutable markdown [chunk] in [color] and [style], so a virtualized list can show a
- * long reply chunk by chunk. Opening a code fence invokes [onOpenCode] with the chunk index, code
- * text, and language.
+ * long reply chunk by chunk. A wide table fades into [containerColor], the surface behind the
+ * chunk. Opening a code fence invokes [onOpenCode] with the chunk index, code text, and language.
  */
 @Composable
 fun MarkdownChunkView(
@@ -61,6 +61,7 @@ fun MarkdownChunkView(
     modifier: Modifier = Modifier,
     color: Color = LemmaTheme.colors.text,
     style: TextStyle = LemmaTheme.typography.reading,
+    containerColor: Color = LemmaTheme.colors.canvas,
     onOpenCode: ((blockIndex: Int, code: String, language: String?) -> Unit)? = null,
 ) {
     if (chunk is MarkdownChunk.CodeFence) {
@@ -73,7 +74,7 @@ fun MarkdownChunkView(
             modifier = modifier,
         )
     } else {
-        ProseChunkView((chunk as MarkdownChunk.Prose).raw, color, style, modifier)
+        ProseChunkView((chunk as MarkdownChunk.Prose).raw, color, style, containerColor, modifier)
     }
 }
 
@@ -82,9 +83,11 @@ private fun ProseChunkView(
     content: String,
     color: Color,
     style: TextStyle,
+    containerColor: Color,
     modifier: Modifier = Modifier,
 ) {
-    val inlineCode = LemmaTheme.typography.small.copy(fontFamily = FontFamily.Monospace)
+    val inlineCode = LemmaTheme.typography.small.copy(fontFamily = LemmaMonoFontFamily)
+    val heading = LemmaTheme.typography.title
     val quoteColors = markdownColors(LemmaTheme.colors.textSecondary)
     Markdown(
         state =
@@ -94,11 +97,17 @@ private fun ProseChunkView(
         colors = markdownColors(color),
         typography =
             markdownTypography(
-                h1 = LemmaTheme.typography.display,
-                h2 = LemmaTheme.typography.title,
-                h3 = LemmaTheme.typography.title,
+                h1 = heading.copy(fontSize = 24.sp, lineHeight = 34.sp),
+                h2 = heading.copy(fontSize = 20.sp, lineHeight = 30.sp),
+                h3 = heading.copy(fontSize = 18.sp, lineHeight = 26.sp),
+                h4 = heading,
+                h5 = heading,
+                h6 = heading,
                 text = style,
                 paragraph = style,
+                ordered = style,
+                bullet = style,
+                list = style,
                 quote = style.copy(color = LemmaTheme.colors.outline),
                 code = inlineCode,
                 inlineCode = inlineCode,
@@ -114,7 +123,13 @@ private fun ProseChunkView(
             ),
         padding =
             markdownPadding(
+                block = 4.dp,
+                list = 4.dp,
+                listItemTop = 3.dp,
+                listItemBottom = 3.dp,
+                listIndent = 12.dp,
                 blockQuote = PaddingValues(start = 16.dp),
+                blockQuoteText = PaddingValues(vertical = 6.dp),
                 blockQuoteBar = PaddingValues.Absolute(left = 1.dp, top = 2.dp, bottom = 2.dp),
             ),
         components =
@@ -134,9 +149,10 @@ private fun ProseChunkView(
                         MarkdownBlockQuote(it.content, it.node, style = it.typography.quote)
                     }
                 },
-                table = { MarkdownTableBlock(it) },
+                table = { MarkdownTableBlock(it, containerColor) },
             ),
-        modifier = modifier.fillMaxWidth(),
+        modifier =
+            modifier.fillMaxWidth().padding(top = if (content.startsWith('#')) 12.dp else 0.dp),
     )
 }
 
@@ -157,15 +173,7 @@ private fun FencedCode(
     onOpenCode: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp)
-                .clip(LemmaTheme.shapes.md)
-                .background(LemmaTheme.colors.surface)
-                .border(1.dp, LemmaTheme.colors.border, LemmaTheme.shapes.md)
-    ) {
+    Column(modifier = modifier.fillMaxWidth().padding(vertical = 4.dp).codeSurface()) {
         Row(
             modifier =
                 Modifier.fillMaxWidth()
@@ -175,7 +183,7 @@ private fun FencedCode(
         ) {
             Text(
                 text = language?.trim().orEmpty(),
-                style = LemmaTheme.typography.caption.copy(fontFamily = FontFamily.Monospace),
+                style = LemmaTheme.typography.caption.copy(fontFamily = LemmaMonoFontFamily),
                 color = LemmaTheme.colors.textTertiary,
                 modifier = Modifier.weight(1f),
             )
@@ -200,7 +208,7 @@ private fun FencedCode(
             Text(
                 text = code,
                 color = codeTextColor(LemmaTheme.colors.isDark),
-                style = LemmaTheme.typography.small.copy(fontFamily = FontFamily.Monospace),
+                style = LemmaTheme.typography.small.copy(fontFamily = LemmaMonoFontFamily),
                 softWrap = false,
                 modifier =
                     Modifier.fillMaxWidth()

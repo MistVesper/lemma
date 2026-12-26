@@ -4,11 +4,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
@@ -37,6 +42,9 @@ import io.github.mistvesper.lemma.ui.components.LemmaConfirmDialog
 import java.time.LocalDate
 import java.time.ZoneId
 
+/** The width of the session drawer, by which it pushes the session beside it when open. */
+internal val SESSION_DRAWER_WIDTH = 280.dp
+
 /**
  * The drawer listing sessions by recency under explicit [state], each with its time or its marker,
  * and the new session and settings buttons; deleting a session asks for confirmation first, and the
@@ -62,9 +70,19 @@ internal fun SessionDrawer(
     val timeZone = remember { ZoneId.systemDefault() }
     ModalDrawerSheet(
         drawerContainerColor = LemmaTheme.colors.surfaceLow,
-        modifier = Modifier.width(280.dp),
+        windowInsets = WindowInsets(0, 0, 0, 0),
+        modifier = Modifier.width(SESSION_DRAWER_WIDTH),
     ) {
-        Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+        Column(
+            modifier =
+                Modifier.fillMaxSize()
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(
+                            WindowInsetsSides.Vertical + WindowInsetsSides.Start
+                        )
+                    )
+                    .padding(16.dp)
+        ) {
             Text(
                 text = stringResource(R.string.session_list_title),
                 style = LemmaTheme.typography.display,
@@ -88,12 +106,23 @@ internal fun SessionDrawer(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            FailureNoticeText(state.notice)
+                            FailureNoticeText(state.notice, centered = true)
                             LemmaButton(
                                 text = stringResource(R.string.common_retry),
                                 onClick = onRetry,
                             )
                         }
+                    }
+                is SessionListState.Ready if state.sessions.isEmpty() ->
+                    Box(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.session_no_sessions),
+                            style = LemmaTheme.typography.body,
+                            color = LemmaTheme.colors.textTertiary,
+                        )
                     }
                 is SessionListState.Ready -> {
                     val today = remember(state.sessions) { LocalDate.now(timeZone) }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -25,6 +26,7 @@ import io.github.mistvesper.lemma.ui.components.LemmaField
 import io.github.mistvesper.lemma.ui.components.LemmaTextField
 import io.github.mistvesper.lemma.ui.components.LemmaTopBar
 import io.github.mistvesper.lemma.ui.components.SaveBar
+import io.github.mistvesper.lemma.ui.components.pageInsets
 
 /**
  * The page creating a provider; [onOpenProvider] receives the ID of the stored provider. A save the
@@ -49,7 +51,9 @@ internal fun NewProviderScreen(
         }?.bringIntoViewOnceLaidOut()
     }
 
-    Column(modifier = modifier.fillMaxSize().background(LemmaTheme.colors.surfaceLow)) {
+    Column(
+        modifier = modifier.fillMaxSize().background(LemmaTheme.colors.surfaceLow).pageInsets()
+    ) {
         LemmaTopBar(title = stringResource(R.string.provider_new_provider), onBack = onBack)
         Column(
             modifier =
@@ -108,6 +112,7 @@ internal fun NewProviderScreen(
             busy = viewModel.saving,
             onSave = viewModel::save,
             onCancel = onBack,
+            modifier = Modifier.navigationBarsPadding(),
         )
     }
 }

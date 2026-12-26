@@ -24,7 +24,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -33,12 +32,14 @@ import io.github.mistvesper.lemma.surface.StepDetail
 import io.github.mistvesper.lemma.surface.StepState
 import io.github.mistvesper.lemma.surface.StepView
 import io.github.mistvesper.lemma.surface.WebDetail
+import io.github.mistvesper.lemma.theme.LemmaMonoFontFamily
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.LemmaBottomSheet
 import io.github.mistvesper.lemma.ui.components.LemmaCode
 import io.github.mistvesper.lemma.ui.components.LemmaCopyButton
 import io.github.mistvesper.lemma.ui.components.MarkdownChunk
 import io.github.mistvesper.lemma.ui.components.MarkdownChunkView
+import io.github.mistvesper.lemma.ui.components.codeSurface
 import io.github.mistvesper.lemma.ui.components.splitLineChunks
 import io.github.mistvesper.lemma.ui.components.splitMarkdownChunks
 
@@ -107,6 +108,7 @@ private fun LazyListScope.proseItems(chunks: List<MarkdownChunk>) {
                 chunk = chunk,
                 color = LemmaTheme.colors.textSecondary,
                 style = LemmaTheme.typography.reading,
+                containerColor = LemmaTheme.colors.surfaceHigh,
             )
         }
     }
@@ -118,10 +120,7 @@ private fun LazyListScope.codeItems(chunks: List<String>, language: String?) {
             LemmaCode(
                 code = chunk,
                 language = language,
-                modifier =
-                    Modifier.fillMaxWidth()
-                        .clip(LemmaTheme.shapes.md)
-                        .background(LemmaTheme.colors.fill),
+                modifier = Modifier.fillMaxWidth().codeSurface(),
             )
         }
     }
@@ -156,7 +155,7 @@ private fun LazyListScope.webItems(detail: WebDetail, uriHandler: UriHandler) {
             )
             Text(
                 text = source.url,
-                style = LemmaTheme.typography.caption.copy(fontFamily = FontFamily.Monospace),
+                style = LemmaTheme.typography.caption.copy(fontFamily = LemmaMonoFontFamily),
                 color = LemmaTheme.colors.brand,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -186,14 +185,9 @@ private fun LazyListScope.outputItems(step: StepView, fullText: String, chunks: 
             SelectionContainer {
                 Text(
                     text = chunk,
-                    style = LemmaTheme.typography.small.copy(fontFamily = FontFamily.Monospace),
+                    style = LemmaTheme.typography.small.copy(fontFamily = LemmaMonoFontFamily),
                     color = if (step.isError) LemmaTheme.colors.danger else LemmaTheme.colors.text,
-                    modifier =
-                        Modifier.fillMaxWidth()
-                            .clip(LemmaTheme.shapes.md)
-                            .border(1.dp, LemmaTheme.colors.border, LemmaTheme.shapes.md)
-                            .background(LemmaTheme.colors.fill)
-                            .padding(12.dp),
+                    modifier = Modifier.fillMaxWidth().codeSurface().padding(12.dp),
                 )
             }
         }

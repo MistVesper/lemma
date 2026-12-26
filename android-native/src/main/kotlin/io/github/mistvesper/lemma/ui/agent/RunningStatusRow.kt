@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -16,6 +17,8 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -30,11 +33,12 @@ private const val TICK_MILLIS = 100L
 
 /**
  * What [run] does now, how many messages wait for its turn, the time since that turn's question
- * ticking on the frame clock, and an action that stops the turn; a warning color marks a broken
- * watch.
+ * ticking on the frame clock, and an action for [onStop], left out when null, that stops the turn;
+ * a warning color marks a broken watch.
  */
 @Composable
-internal fun RunningStatusRow(run: RunView, onStop: () -> Unit) {
+internal fun RunningStatusRow(run: RunView, onStop: (() -> Unit)?) {
+    val haptics = LocalHapticFeedback.current
     val startedAt = run.startedAt
     val elapsed by
         produceState<Long?>(null, startedAt) {
@@ -51,7 +55,10 @@ internal fun RunningStatusRow(run: RunView, onStop: () -> Unit) {
         }
     ComposerSection {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
+            modifier =
+                Modifier.fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .padding(start = 14.dp, end = if (onStop == null) 14.dp else 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -92,11 +99,16 @@ internal fun RunningStatusRow(run: RunView, onStop: () -> Unit) {
                     color = LemmaTheme.colors.textTertiary,
                 )
             }
-            ComposerAction(
-                text = stringResource(R.string.agent_stop_short),
-                primary = false,
-                onClick = onStop,
-            )
+            onStop?.let {
+                ComposerAction(
+                    text = stringResource(R.string.agent_stop_short),
+                    primary = false,
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        it()
+                    },
+                )
+            }
         }
     }
 }

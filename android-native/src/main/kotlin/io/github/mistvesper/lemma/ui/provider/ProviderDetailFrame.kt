@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -26,6 +27,7 @@ import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.FailureNoticeText
 import io.github.mistvesper.lemma.ui.components.LemmaTopBar
 import io.github.mistvesper.lemma.ui.components.SaveBar
+import io.github.mistvesper.lemma.ui.components.pageInsets
 
 /**
  * The page of one provider titled [title]: [content] scrolls under the top bar with its [actions]
@@ -53,7 +55,9 @@ internal fun ProviderDetailFrame(
         onBackCompleted = { confirmingDiscard = true },
     )
 
-    Column(modifier = modifier.fillMaxSize().background(LemmaTheme.colors.surfaceLow)) {
+    Column(
+        modifier = modifier.fillMaxSize().background(LemmaTheme.colors.surfaceLow).pageInsets()
+    ) {
         LemmaTopBar(
             title = title,
             onBack = { if (dirty) confirmingDiscard = true else onBack() },
@@ -64,6 +68,7 @@ internal fun ProviderDetailFrame(
             modifier =
                 Modifier.weight(1f)
                     .verticalScroll(rememberScrollState())
+                    .then(if (dirty) Modifier else Modifier.navigationBarsPadding())
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
             content = content,
@@ -74,6 +79,7 @@ internal fun ProviderDetailFrame(
                 busy = saving,
                 onSave = onSave,
                 onCancel = onDiscard,
+                modifier = Modifier.navigationBarsPadding(),
             )
         }
     }

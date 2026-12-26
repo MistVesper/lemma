@@ -65,7 +65,7 @@ internal fun ReplyText(
 @Composable
 internal fun ReplyOutcome(
     row: MessageRow.Outcome,
-    source: String?,
+    source: MessageSource?,
     onRegenerate: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
@@ -106,10 +106,14 @@ internal fun ReplyOutcome(
     }
 }
 
+/**
+ * The buttons for [content] and [onRegenerate] beside [source] and [usage]; as the row narrows, the
+ * provider is cut first, then the usage, and the model last.
+ */
 @Composable
 private fun MessageActions(
     content: String,
-    source: String?,
+    source: MessageSource?,
     usage: String?,
     onRegenerate: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -140,11 +144,15 @@ private fun MessageActions(
         }
         source?.let {
             FooterNote(
-                text = it,
-                modifier =
-                    Modifier.weight(1f, fill = false)
-                        .padding(start = if (hasButton) 4.dp else 0.dp),
+                text = it.model,
+                modifier = Modifier.padding(start = if (hasButton) 4.dp else 0.dp),
             )
+            it.provider?.let { provider ->
+                FooterNote(
+                    text = "· $provider",
+                    modifier = Modifier.weight(1f, fill = false).padding(start = 2.dp),
+                )
+            }
         }
         usage?.let { FooterNote(text = it, modifier = Modifier.padding(start = 8.dp)) }
     }

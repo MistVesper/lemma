@@ -20,12 +20,14 @@ import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.theme.rowTitle
 
+/** A row that opens the settings page [title], with their current [value] when set. */
 @Composable
 fun LemmaSettingsRow(
     @DrawableRes icon: Int,
     title: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    value: String? = null,
 ) {
     Row(
         modifier =
@@ -49,6 +51,15 @@ fun LemmaSettingsRow(
             color = LemmaTheme.colors.text,
             modifier = Modifier.weight(1f),
         )
+        value?.let {
+            Text(
+                text = it,
+                style = LemmaTheme.typography.body,
+                color = LemmaTheme.colors.textTertiary,
+                maxLines = 1,
+                modifier = Modifier.padding(start = 12.dp, end = 4.dp),
+            )
+        }
         Icon(
             painter = painterResource(R.drawable.icon_chevron_right),
             contentDescription = null,

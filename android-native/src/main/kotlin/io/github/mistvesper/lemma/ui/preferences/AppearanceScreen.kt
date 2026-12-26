@@ -20,6 +20,7 @@ import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.data.LanguagePreference
 import io.github.mistvesper.lemma.data.SettingsRepository
 import io.github.mistvesper.lemma.data.ThemePreference
+import io.github.mistvesper.lemma.i18n.label
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.LemmaOptionRow
 import io.github.mistvesper.lemma.ui.components.LemmaSettingsGroup
@@ -50,21 +51,21 @@ internal fun AppearanceScreen(
                 description = stringResource(R.string.settings_theme_desc),
             ) {
                 LemmaOptionRow(
-                    title = stringResource(R.string.theme_light),
+                    title = stringResource(ThemePreference.Light.label),
                     icon = R.drawable.icon_sun,
                     selected = theme == ThemePreference.Light,
                     onClick = { settings.setTheme(ThemePreference.Light) },
                 )
                 OptionDivider()
                 LemmaOptionRow(
-                    title = stringResource(R.string.theme_dark),
+                    title = stringResource(ThemePreference.Dark.label),
                     icon = R.drawable.icon_moon,
                     selected = theme == ThemePreference.Dark,
                     onClick = { settings.setTheme(ThemePreference.Dark) },
                 )
                 OptionDivider()
                 LemmaOptionRow(
-                    title = stringResource(R.string.theme_system),
+                    title = stringResource(ThemePreference.System.label),
                     icon = R.drawable.icon_sun_moon,
                     selected = theme == ThemePreference.System,
                     onClick = { settings.setTheme(ThemePreference.System) },

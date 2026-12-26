@@ -130,8 +130,19 @@ private fun NavGraphBuilder.appRoutes(
             )
         }
     }
+    settingsRoutes(navController, appViewModel, settings)
+    providerGraph(navController, appViewModel::readyApi)
+}
+
+private fun NavGraphBuilder.settingsRoutes(
+    navController: NavController,
+    appViewModel: AppViewModel,
+    settings: SettingsRepository,
+) {
     composable<SettingsRoute> {
+        val theme by settings.theme.collectAsState()
         SettingsScreen(
+            theme = theme,
             onAppearance = { navController.navigate(AppearanceRoute) },
             onProviders = { navController.navigate(ProviderGraph) },
             onWebProviders = { navController.navigate(WebProviderRoute) },
@@ -156,7 +167,6 @@ private fun NavGraphBuilder.appRoutes(
     composable<AppearanceRoute> {
         AppearanceScreen(settings = settings, onBack = { navController.navigateUp() })
     }
-    providerGraph(navController, appViewModel::readyApi)
 }
 
 private fun AppState.route(): Any =

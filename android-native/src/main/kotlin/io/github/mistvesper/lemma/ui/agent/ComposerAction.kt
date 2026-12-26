@@ -1,6 +1,7 @@
 package io.github.mistvesper.lemma.ui.agent
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
@@ -33,14 +34,21 @@ internal fun ComposerAction(
             } else {
                 LemmaTheme.typography.small
             },
-        color = if (primary) LemmaTheme.colors.onPrimary else LemmaTheme.colors.text,
+        color = LemmaTheme.colors.text,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier =
             modifier
                 .minimumInteractiveComponentSize()
                 .clip(LemmaTheme.shapes.sm)
-                .then(if (primary) Modifier.background(LemmaTheme.colors.primary) else Modifier)
+                .then(
+                    if (primary) {
+                        Modifier.background(LemmaTheme.colors.surfaceHigh)
+                            .border(1.dp, LemmaTheme.colors.outline, LemmaTheme.shapes.sm)
+                    } else {
+                        Modifier
+                    }
+                )
                 .clickable(role = Role.Button, onClick = onClick)
                 .padding(horizontal = 8.dp, vertical = 4.dp),
     )

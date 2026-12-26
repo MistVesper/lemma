@@ -2,6 +2,7 @@ package io.github.mistvesper.lemma.ui.agent
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
@@ -23,6 +24,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.R
@@ -96,9 +98,8 @@ internal fun MessageComposer(
     ) {
         modelLabel?.let { ModelButton(label = it, onClick = onOpenModelPicker) }
         onSetUpProvider?.let {
-            ComposerAction(
-                text = stringResource(R.string.session_open_provider_settings),
-                primary = true,
+            ProviderSetupButton(
+                label = stringResource(R.string.session_open_provider_settings),
                 onClick = it,
             )
         }
@@ -144,6 +145,27 @@ private fun ModelButton(label: String, onClick: () -> Unit) {
             text = label,
             style = LemmaTheme.typography.caption,
             color = LemmaTheme.colors.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun ProviderSetupButton(label: String, onClick: () -> Unit) {
+    Box(
+        modifier =
+            Modifier.minimumInteractiveComponentSize()
+                .clip(LemmaTheme.shapes.sm)
+                .background(LemmaTheme.colors.fill)
+                .border(1.dp, LemmaTheme.colors.border, LemmaTheme.shapes.sm)
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 10.dp, vertical = 4.dp)
+    ) {
+        Text(
+            text = label,
+            style = LemmaTheme.typography.caption.copy(fontWeight = FontWeight.Medium),
+            color = LemmaTheme.colors.text,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

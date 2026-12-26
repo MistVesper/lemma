@@ -52,8 +52,8 @@ private val MARKDOWN_PARSER =
 
 /**
  * Renders one immutable markdown [chunk] in [color] and [style], so a virtualized list can show a
- * long reply chunk by chunk. Opening a code fence invokes [onOpenCode] with the chunk index, code
- * text, and language.
+ * long reply chunk by chunk. A wide table fades into [containerColor], the surface behind the
+ * chunk. Opening a code fence invokes [onOpenCode] with the chunk index, code text, and language.
  */
 @Composable
 fun MarkdownChunkView(
@@ -61,6 +61,7 @@ fun MarkdownChunkView(
     modifier: Modifier = Modifier,
     color: Color = LemmaTheme.colors.text,
     style: TextStyle = LemmaTheme.typography.reading,
+    containerColor: Color = LemmaTheme.colors.canvas,
     onOpenCode: ((blockIndex: Int, code: String, language: String?) -> Unit)? = null,
 ) {
     if (chunk is MarkdownChunk.CodeFence) {
@@ -73,7 +74,7 @@ fun MarkdownChunkView(
             modifier = modifier,
         )
     } else {
-        ProseChunkView((chunk as MarkdownChunk.Prose).raw, color, style, modifier)
+        ProseChunkView((chunk as MarkdownChunk.Prose).raw, color, style, containerColor, modifier)
     }
 }
 
@@ -82,6 +83,7 @@ private fun ProseChunkView(
     content: String,
     color: Color,
     style: TextStyle,
+    containerColor: Color,
     modifier: Modifier = Modifier,
 ) {
     val inlineCode = LemmaTheme.typography.small.copy(fontFamily = LemmaMonoFontFamily)
@@ -147,7 +149,7 @@ private fun ProseChunkView(
                         MarkdownBlockQuote(it.content, it.node, style = it.typography.quote)
                     }
                 },
-                table = { MarkdownTableBlock(it) },
+                table = { MarkdownTableBlock(it, containerColor) },
             ),
         modifier =
             modifier.fillMaxWidth().padding(top = if (content.startsWith('#')) 12.dp else 0.dp),

@@ -108,6 +108,7 @@ private fun LazyListScope.proseItems(chunks: List<MarkdownChunk>) {
                 chunk = chunk,
                 color = LemmaTheme.colors.textSecondary,
                 style = LemmaTheme.typography.reading,
+                containerColor = LemmaTheme.colors.surfaceHigh,
             )
         }
     }

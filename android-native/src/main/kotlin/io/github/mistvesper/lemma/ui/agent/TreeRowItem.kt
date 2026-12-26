@@ -40,8 +40,9 @@ private val LEAF_SIZE = 7.dp
 /**
  * One [row] of the session tree, whose lines join those of its neighbors: a rail for every fork
  * above it, then the spine of its own run. A question is a dot, an answer a ring, and the leaf of
- * the shown path a completion square; the shown path is in the brand color and the rest gray. A
- * long press calls [onLongClick], which names the label it edits.
+ * the shown path a completion square; the shown path is in the brand color and the rest gray.
+ * Without [showLines], for a list that leaves rows out, the node stands alone at the start. A long
+ * press calls [onLongClick], which names the label it edits.
  */
 @Composable
 internal fun TreeRowItem(
@@ -49,8 +50,10 @@ internal fun TreeRowItem(
     title: String,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
+    showLines: Boolean = true,
 ) {
     val colors = LemmaTheme.colors
+    val depth = if (showLines) row.rails.size else 0
     Row(
         modifier =
             Modifier.fillMaxWidth()
@@ -67,10 +70,10 @@ internal fun TreeRowItem(
                     onClick = onClick,
                 )
                 .drawBehind {
-                    drawLines(row, colors)
-                    drawNode(row, colors)
+                    if (showLines) drawLines(row, colors)
+                    drawNode(row, depth, colors)
                 }
-                .padding(start = EDGE + RAIL_WIDTH * (row.rails.size + 1), end = EDGE)
+                .padding(start = EDGE + RAIL_WIDTH * (depth + 1), end = EDGE)
                 .padding(start = 6.dp, top = 6.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -118,20 +121,25 @@ private fun DrawScope.drawLines(row: TreeRow, colors: LemmaColorScheme) {
     row.rails.forEachIndexed { depth, rail ->
         val x = railCenter(depth)
         if (rail != TreeRail.EMPTY) {
-            drawLine(colors.border, Offset(x, 0f), Offset(x, size.height), width)
+            drawLine(colors.outline, Offset(x, 0f), Offset(x, size.height), width)
         }
         if (rail == TreeRail.TEE) {
-            drawLine(colors.border, Offset(x, middle), Offset(railCenter(depth + 1), middle), width)
+            drawLine(
+                colors.outline,
+                Offset(x, middle),
+                Offset(railCenter(depth + 1), middle),
+                width,
+            )
         }
     }
     val x = railCenter(row.rails.size)
-    val spine = if (row.onPath) colors.brand else colors.border
+    val spine = if (row.onPath) colors.brand else colors.outline
     if (row.hasTopSpine) drawLine(spine, Offset(x, 0f), Offset(x, middle), width)
     if (!row.isLeaf) drawLine(spine, Offset(x, middle), Offset(x, size.height), width)
 }
 
-private fun DrawScope.drawNode(row: TreeRow, colors: LemmaColorScheme) {
-    val node = Offset(railCenter(row.rails.size), center.y)
+private fun DrawScope.drawNode(row: TreeRow, depth: Int, colors: LemmaColorScheme) {
+    val node = Offset(railCenter(depth), center.y)
     val color = if (row.onPath) colors.brand else colors.textTertiary
     if (row.isLeaf && row.onPath) {
         val side = LEAF_SIZE.toPx()

@@ -32,12 +32,12 @@ private val FADE_WIDTH = 24.dp
 
 /**
  * The markdown table in [model] inside a thin border, its header row on the static fill and thin
- * lines between rows. A table wider than the page scrolls sideways and fades at its end edge while
- * more of it is hidden. Digits take tabular widths, and a column whose body cells are all numbers
- * aligns to the end.
+ * lines between rows. A table wider than the page scrolls sideways and fades into [containerColor]
+ * at its end edge while more of it is hidden. Digits take tabular widths, and a column whose body
+ * cells are all numbers aligns to the end.
  */
 @Composable
-internal fun MarkdownTableBlock(model: MarkdownComponentModel) {
+internal fun MarkdownTableBlock(model: MarkdownComponentModel, containerColor: Color) {
     val numeric = remember(model.node, model.content) { numericColumns(model.node, model.content) }
     val rows = remember(model.node) { tableRows(model.node) }
     val scrollState = rememberScrollState()
@@ -49,7 +49,7 @@ internal fun MarkdownTableBlock(model: MarkdownComponentModel) {
             Modifier.fillMaxWidth()
                 .clip(LemmaTheme.shapes.md)
                 .border(1.dp, LemmaTheme.colors.border, LemmaTheme.shapes.md)
-                .endFade(visible = { scrollState.canScrollForward }, LemmaTheme.colors.canvas)
+                .endFade(visible = { scrollState.canScrollForward }, containerColor)
     ) {
         MarkdownTableGrid(
             rowCount = rows.size,

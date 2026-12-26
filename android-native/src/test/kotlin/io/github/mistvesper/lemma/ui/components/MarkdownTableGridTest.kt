@@ -2,13 +2,18 @@ package io.github.mistvesper.lemma.ui.components
 
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.theme.LemmaTheme
@@ -63,6 +68,25 @@ class MarkdownTableGridTest {
         val line = cell("alpha").getBoundsInRoot().let { it.bottom - it.top }
         val wrapped = cell(long).getBoundsInRoot().let { it.bottom - it.top }
         assertTrue(wrapped > line * 2, "$wrapped is no taller than $line")
+    }
+
+    @Test
+    fun aWideTableFadesIntoTheSurfaceBehindIt() {
+        val cells = (1..6).joinToString(" | ") { "A wide cell $it" }
+        compose.setContent {
+            LemmaTheme(darkTheme = false) {
+                MarkdownChunkView(
+                    chunk =
+                        MarkdownChunk.Prose(0, "| $cells |\n|${" --- |".repeat(6)}\n| $cells |"),
+                    modifier = Modifier.width(320.dp).testTag("table"),
+                    containerColor = Color.Red,
+                )
+            }
+        }
+
+        val pixels = compose.onNodeWithTag("table").captureToImage().toPixelMap()
+        val nearEnd = pixels[pixels.width - 3, pixels.height * 3 / 4]
+        assertTrue(nearEnd.red > 0.9f && nearEnd.green < 0.2f, "$nearEnd")
     }
 
     @Test

@@ -13,10 +13,15 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.surface.TreeRail
 import io.github.mistvesper.lemma.surface.TreeRow
@@ -67,7 +72,7 @@ class TreeRowItemTest {
             isLeaf = isLeaf,
         )
 
-    private fun show(vararg rows: Pair<String, TreeRow>) {
+    private fun show(vararg rows: Pair<String, TreeRow>, showLines: Boolean = true) {
         val feedback =
             object : HapticFeedback {
                 override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
@@ -78,7 +83,7 @@ class TreeRowItemTest {
             CompositionLocalProvider(LocalHapticFeedback provides feedback) {
                 LemmaTheme(darkTheme = false) {
                     Column(Modifier.width(300.dp).background(colors.surfaceHigh)) {
-                        for ((title, row) in rows) TreeRowItem(row, title, {}, {})
+                        for ((title, row) in rows) TreeRowItem(row, title, {}, {}, showLines)
                     }
                 }
             }
@@ -93,18 +98,56 @@ class TreeRowItemTest {
         this[x * PIXELS_PER_DP, y * PIXELS_PER_DP] == color
 
     @Test
-    fun railsJoinTheRowsOfAForkInTheBorderColor() {
+    fun railsJoinTheRowsOfAForkInTheOutlineColor() {
         show("fork" to row(TreeRail.BAR, TreeRail.TEE), "blank" to row(TreeRail.EMPTY))
 
         val fork = pixelsOf("fork")
         for (y in listOf(2, 46)) {
-            assertTrue(fork.shows(colors.border, x = 14, y = y))
-            assertTrue(fork.shows(colors.border, x = 30, y = y))
+            assertTrue(fork.shows(colors.outline, x = 14, y = y))
+            assertTrue(fork.shows(colors.outline, x = 30, y = y))
         }
-        assertTrue(fork.shows(colors.border, x = 38, y = 24), "the tee reaches the node")
-        assertFalse(fork.shows(colors.border, x = 20, y = 24), "the bar passes by")
-        assertFalse(pixelsOf("blank").shows(colors.border, x = 14, y = 2))
+        assertTrue(fork.shows(colors.outline, x = 38, y = 24), "the tee reaches the node")
+        assertFalse(fork.shows(colors.outline, x = 20, y = 24), "the bar passes by")
+        assertFalse(pixelsOf("blank").shows(colors.outline, x = 14, y = 2))
     }
+
+    @Test
+    fun aRowWithoutLinesIsANodeAtTheStart() {
+        show("row" to row(TreeRail.BAR, TreeRail.TEE, hasTopSpine = true), showLines = false)
+
+        val pixels = pixelsOf("row")
+        assertTrue(pixels.shows(colors.textTertiary, x = 14, y = 24))
+        for (x in listOf(14, 30, 46)) assertTrue(pixels.shows(colors.surfaceHigh, x = x, y = 2))
+        assertEquals(28.dp, titleStart("row"))
+    }
+
+    @Test
+    fun leavingRowsOutOfTheTreeDropsItsLinesAndIndent() {
+        compose.setContent {
+            LemmaTheme(darkTheme = false) {
+                SessionTreeSheet(
+                    rows = listOf(row(TreeRail.TEE)),
+                    pathCount = 1,
+                    navigable = false,
+                    labelable = false,
+                    onSelect = {},
+                    onSaveLabel = { _, _ -> },
+                    onDismiss = {},
+                )
+            }
+        }
+        val nested = titleStart("row")
+
+        compose.onNodeWithText("Questions").performClick()
+        assertEquals(nested - 16.dp, titleStart("row"))
+        compose.onNodeWithText("All").performClick()
+        assertEquals(nested, titleStart("row"))
+        compose.onNode(hasSetTextAction()).performTextInput("ro")
+        assertEquals(nested - 16.dp, titleStart("row"))
+    }
+
+    private fun titleStart(title: String): Dp =
+        compose.onNodeWithText(title, useUnmergedTree = true).getBoundsInRoot().left
 
     @Test
     fun theSpineOfTheShownPathIsInTheBrandColorUntilItsLeaf() {
@@ -119,7 +162,7 @@ class TreeRowItemTest {
         assertTrue(pixelsOf("leaf").shows(colors.brand, x = 14, y = 2))
         assertFalse(pixelsOf("leaf").shows(colors.brand, x = 14, y = 46))
         assertTrue(pixelsOf("leaf").shows(colors.completion, x = 14, y = 24))
-        assertTrue(pixelsOf("other").shows(colors.border, x = 14, y = 46))
+        assertTrue(pixelsOf("other").shows(colors.outline, x = 14, y = 46))
     }
 
     @Test

@@ -37,9 +37,9 @@ import io.github.mistvesper.lemma.ui.components.LemmaTextField
 
 /**
  * The session tree of [rows] in a sheet titled with its [pathCount], with a search field and
- * filters above the rows, joined by the lines of [TreeRowItem]. Tapping a row calls [onSelect]
- * while [navigable]; a long press edits its label for [onSaveLabel] while [labelable], where an
- * empty label clears it.
+ * filters above the rows, joined by the lines of [TreeRowItem] while none is left out. Tapping a
+ * row calls [onSelect] while [navigable]; a long press edits its label for [onSaveLabel] while
+ * [labelable], where an empty label clears it.
  */
 @Composable
 internal fun SessionTreeSheet(
@@ -56,6 +56,7 @@ internal fun SessionTreeSheet(
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     val titles = rows.map { it.title.uiText().text() }
     val needle = query.trim()
+    val showLines = filter == TreeFilter.All && needle.isEmpty()
     val visible = rows.zip(titles).filter { (row, title) -> filter.shows(row, title, needle) }
 
     LemmaBottomSheet(
@@ -102,6 +103,7 @@ internal fun SessionTreeSheet(
                         title = title,
                         onClick = { if (navigable) onSelect(row) },
                         onLongClick = { editingId = row.id }.takeIf { labelable },
+                        showLines = showLines,
                     )
                 }
             }

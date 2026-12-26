@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.SnackbarHostState
@@ -71,7 +70,6 @@ internal fun SessionStage(
             onOpenDrawer = onOpenDrawer,
             onOpenTree = openTree.takeIf { session != null },
         )
-        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(LemmaTheme.colors.border))
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when (val phase = status?.phase) {
                 SurfacePhase.Loading -> Unit

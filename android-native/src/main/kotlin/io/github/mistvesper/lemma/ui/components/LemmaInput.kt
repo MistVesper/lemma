@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.Icon
@@ -34,6 +35,7 @@ import io.github.mistvesper.lemma.theme.DISABLED_ALPHA
 import io.github.mistvesper.lemma.theme.LemmaTheme
 
 private const val MAX_LINES = 6
+private val INPUT_SHAPE = RoundedCornerShape(20.dp)
 
 /**
  * A box of [header] sections above a message field and a footer row of [footer] controls with a
@@ -59,16 +61,16 @@ fun LemmaInput(
         modifier =
             modifier
                 .fillMaxWidth()
-                .clip(LemmaTheme.shapes.lg)
+                .clip(INPUT_SHAPE)
                 .background(LemmaTheme.colors.surface)
-                .border(1.dp, LemmaTheme.colors.outline, LemmaTheme.shapes.lg)
+                .border(1.dp, LemmaTheme.colors.outline, INPUT_SHAPE)
     ) {
         header()
         Box {
             Column(modifier = Modifier.alpha(if (overlay == null) 1f else DISABLED_ALPHA)) {
                 Box(
                     modifier =
-                        Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp)
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp)
                 ) {
                     if (state.text.isEmpty()) {
                         Text(

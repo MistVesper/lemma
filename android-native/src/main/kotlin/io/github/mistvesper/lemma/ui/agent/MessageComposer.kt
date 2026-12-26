@@ -3,11 +3,8 @@ package io.github.mistvesper.lemma.ui.agent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
@@ -60,43 +57,38 @@ internal fun MessageComposer(
         if (isActive && awaitsControl) focusRequester.requestFocus()
         awaitsControl = control == ComposerControl.TAKING_CONTROL
     }
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(LemmaTheme.colors.border))
-        LemmaInput(
-            value = value,
-            onValueChange = onValueChange,
-            placeholder = stringResource(R.string.session_input_placeholder),
-            sendDescription =
-                stringResource(
-                    if (turnRunning) R.string.agent_follow_up else R.string.session_send
-                ),
-            canSend = canSend,
-            onSend = onSend,
-            focusRequester = focusRequester,
-            overlay =
-                if (isActive) {
-                    null
-                } else {
-                    {
-                        ComposerLockOverlay(
-                            takingControl = control == ComposerControl.TAKING_CONTROL,
-                            onTakeControl = onTakeControl,
-                            modifier = Modifier.matchParentSize(),
-                        )
-                    }
-                },
-            header = header,
-            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp),
-        ) {
-            modelLabel?.let { ModelButton(label = it, onClick = onOpenModelPicker) }
-            Spacer(modifier = Modifier.weight(1f))
-            if (turnRunning && canSend) {
-                ComposerAction(
-                    text = stringResource(R.string.agent_steer),
-                    primary = false,
-                    onClick = onSteer,
-                )
-            }
+    LemmaInput(
+        value = value,
+        onValueChange = onValueChange,
+        placeholder = stringResource(R.string.session_input_placeholder),
+        sendDescription =
+            stringResource(if (turnRunning) R.string.agent_follow_up else R.string.session_send),
+        canSend = canSend,
+        onSend = onSend,
+        focusRequester = focusRequester,
+        overlay =
+            if (isActive) {
+                null
+            } else {
+                {
+                    ComposerLockOverlay(
+                        takingControl = control == ComposerControl.TAKING_CONTROL,
+                        onTakeControl = onTakeControl,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                }
+            },
+        header = header,
+        modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp),
+    ) {
+        modelLabel?.let { ModelButton(label = it, onClick = onOpenModelPicker) }
+        Spacer(modifier = Modifier.weight(1f))
+        if (turnRunning && canSend) {
+            ComposerAction(
+                text = stringResource(R.string.agent_steer),
+                primary = false,
+                onClick = onSteer,
+            )
         }
     }
 }

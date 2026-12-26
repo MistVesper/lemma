@@ -172,7 +172,7 @@ private fun UserMessage(text: String, modifier: Modifier = Modifier) {
                 color = LemmaTheme.colors.text,
                 style = LemmaTheme.typography.reading,
                 modifier =
-                    Modifier.clip(LemmaTheme.shapes.lg)
+                    Modifier.clip(LemmaTheme.shapes.xl)
                         .background(LemmaTheme.colors.fill)
                         .padding(horizontal = 14.dp, vertical = 10.dp),
             )

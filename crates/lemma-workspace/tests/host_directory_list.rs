@@ -24,25 +24,17 @@ async fn while_unlistable<T>(dir: &Path, action: impl Future<Output = T>) -> io:
 
 #[cfg(windows)]
 async fn while_unlistable<T>(dir: &Path, action: impl Future<Output = T>) -> io::Result<T> {
-    use std::process::{Command, Stdio};
+    use std::fs::OpenOptions;
+    use std::os::windows::fs::OpenOptionsExt;
 
-    const EVERYONE: &str = "*S-1-1-0";
-    let icacls = |args: [&str; 2]| {
-        let status = Command::new("icacls")
-            .arg(dir)
-            .args(args)
-            .stdout(Stdio::null())
-            .status()?;
-        if status.success() {
-            Ok(())
-        } else {
-            Err(io::Error::other(format!("icacls exited with {status}")))
-        }
-    };
-    icacls(["/deny", &format!("{EVERYONE}:(RD)")])?;
-    let output = action.await;
-    icacls(["/remove:d", EVERYONE])?;
-    Ok(output)
+    const FILE_LIST_DIRECTORY: u32 = 0x1;
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    let _lock = OpenOptions::new()
+        .access_mode(FILE_LIST_DIRECTORY)
+        .share_mode(0)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+        .open(dir)?;
+    Ok(action.await)
 }
 
 #[tokio::test]

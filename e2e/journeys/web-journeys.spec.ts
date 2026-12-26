@@ -1,7 +1,10 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { expect } from "@playwright/test";
 
 import {
     addProvider,
+    composer,
     MODEL_ID,
     openNewSession,
     openSession,
@@ -15,9 +18,12 @@ import {
     textAfterGate,
     textBeforeGate,
 } from "../harness/reply-script.ts";
+import { DATA_DIRECTORY } from "../harness/run-directory.ts";
 import gatedReply from "../replies/gated-reply.json" with { type: "json" };
 import plainReply from "../replies/plain-reply.json" with { type: "json" };
 import stoppedReply from "../replies/stopped-reply.json" with { type: "json" };
+
+const DRAFT = "Ask about the evening tide";
 
 test.beforeEach(async ({ page, daemon, vendor }) => {
     await page.goto(daemon.url);
@@ -106,4 +112,27 @@ test("@feature:session.list keeps a turn streaming while another session is open
     await expect(reply).toHaveText(fullText(gatedReply));
     await expect(stopButton(page)).toBeHidden();
     await expect(replyParagraph(page, fullText(plainReply))).toBeHidden();
+});
+
+test("@feature:session.draft restores the reply and the unsent draft after a reload", async ({
+    page,
+    runDirectory,
+}) => {
+    await sendMessage(page, plainReply.prompt);
+    await expect(replyParagraph(page, fullText(plainReply))).toBeVisible();
+    await expect(stopButton(page)).toBeHidden();
+
+    await composer(page).fill(DRAFT);
+    await expect
+        .poll(() =>
+            readFile(
+                path.join(runDirectory, DATA_DIRECTORY, "drafts.json"),
+                "utf8",
+            ).catch(() => ""),
+        )
+        .toContain(DRAFT);
+
+    await page.reload();
+    await expect(replyParagraph(page, fullText(plainReply))).toBeVisible();
+    await expect(composer(page)).toHaveValue(DRAFT);
 });

@@ -1,5 +1,10 @@
 package io.github.mistvesper.lemma.e2e
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
@@ -10,6 +15,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import io.github.mistvesper.lemma.App
 import io.github.mistvesper.lemma.client.sampleModel
 import io.github.mistvesper.lemma.core.ApiFormat
@@ -17,6 +25,8 @@ import io.github.mistvesper.lemma.core.CreateProviderRequest
 import io.github.mistvesper.lemma.data.SettingsRepository
 import io.github.mistvesper.lemma.data.inMemoryPreferences
 import io.github.mistvesper.lemma.network.AndroidEngineOpener
+import kotlin.io.path.exists
+import kotlin.io.path.readText
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -40,20 +50,29 @@ class AndroidJourneysTest {
     private val stopped = replyScript("stopped-reply")
     private val plain = replyScript("plain-reply")
     private val vendor = ScriptedVendor(listOf(gated, stopped, plain))
-    private lateinit var engineOpener: AndroidEngineOpener
+    private var launch by mutableStateOf<AppLaunch?>(null)
 
     @BeforeTest
     fun openTheAppWithAProvider() {
         vendor.start()
-        engineOpener = AndroidEngineOpener(dataDir.root.path, installPlatformVerifier = {})
-        runBlocking { engineOpener.open().createProvider(vendorProvider()) }
-        compose.setContent { App(SettingsRepository(inMemoryPreferences()), engineOpener) }
+        val first = AppLaunch(dataDir.root.path)
+        runBlocking { first.engineOpener.open().createProvider(vendorProvider()) }
+        launch = first
+        compose.setContent {
+            launch?.let { current ->
+                key(current) {
+                    CompositionLocalProvider(LocalViewModelStoreOwner provides current) {
+                        App(current.settings, current.engineOpener)
+                    }
+                }
+            }
+        }
         waitFor(hasText(MODEL_ID))
     }
 
     @AfterTest
     fun closeTheEngineAndVendor() {
-        runBlocking { engineOpener.close() }
+        launch?.close()
         vendor.close()
     }
 
@@ -120,6 +139,25 @@ class AndroidJourneysTest {
         compose.onNodeWithText(gated.fullText).assertIsDisplayed()
     }
 
+    /** @feature:session.draft */
+    @Test
+    fun theReplyAndTheUnsentDraftAreRestoredAfterARelaunch() {
+        send(plain.prompt)
+        waitFor(hasText(plain.fullText))
+        waitForTurnEnd()
+
+        compose.onNode(hasSetTextAction()).performTextInput(DRAFT)
+        waitForStoredDraft()
+        relaunch()
+
+        openSession(plain.prompt)
+        waitFor(hasText(plain.fullText))
+        compose.onNodeWithText(plain.fullText).assertIsDisplayed()
+        val restoredDraft = hasSetTextAction() and hasText(DRAFT)
+        waitFor(restoredDraft)
+        compose.onNode(restoredDraft).assertIsDisplayed()
+    }
+
     private fun send(text: String) {
         compose.onNode(hasSetTextAction()).performTextInput(text)
         compose.onNodeWithContentDescription("Send").performClick()
@@ -133,7 +171,25 @@ class AndroidJourneysTest {
     /** Opens the listed session titled [title] from the view of a new session. */
     private fun openSession(title: String) {
         compose.onNodeWithContentDescription("Show sessions").performClick()
+        waitFor(hasText(title))
         compose.onNodeWithText(title).performClick()
+    }
+
+    private fun waitForStoredDraft() {
+        val drafts = dataDir.root.toPath().resolve("drafts.json")
+        compose.waitUntil(TIMEOUT_MILLIS) {
+            compose.waitForIdle()
+            drafts.exists() && DRAFT in drafts.readText()
+        }
+    }
+
+    /** Ends the running launch and starts another one over the same data directory. */
+    private fun relaunch() {
+        compose.runOnIdle {
+            launch?.close()
+            launch = AppLaunch(dataDir.root.path)
+        }
+        waitFor(hasText(MODEL_ID))
     }
 
     /** Waits for the gate [name] while running the main looper, on which the app sends. */
@@ -165,7 +221,20 @@ class AndroidJourneysTest {
             models = listOf(sampleModel(MODEL_ID)),
         )
 
+    /** One run of the app over [dataDir], sharing no memory with other runs. */
+    private class AppLaunch(dataDir: String) : ViewModelStoreOwner, AutoCloseable {
+        override val viewModelStore = ViewModelStore()
+        val settings = SettingsRepository(inMemoryPreferences())
+        val engineOpener = AndroidEngineOpener(dataDir, installPlatformVerifier = {})
+
+        override fun close() {
+            viewModelStore.clear()
+            runBlocking { engineOpener.close() }
+        }
+    }
+
     private companion object {
+        const val DRAFT = "Ask about the evening tide"
         const val MODEL_ID = "journey-model"
         const val TIMEOUT_MILLIS = 15_000L
     }

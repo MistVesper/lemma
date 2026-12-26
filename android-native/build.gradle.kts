@@ -233,6 +233,8 @@ kover {
     }
 }
 
+val journeyRepliesDir = rootProject.file("e2e/replies")
+
 val buildLemmaUniffiHost =
     tasks.register<Exec>("buildLemmaUniffiHost") {
         workingDir = rootProject.projectDir
@@ -244,6 +246,7 @@ val buildLemmaUniffiHost =
 tasks.withType<Test>().configureEach {
     dependsOn(buildLemmaUniffiHost)
     inputs.file(rootProject.file(lemmaHostLibPath))
+    inputs.dir(journeyRepliesDir)
     jvmArgs(
         "--add-opens=java.base/jdk.internal.access=ALL-UNNAMED",
         "--add-opens=java.base/jdk.internal.ref=ALL-UNNAMED",
@@ -255,6 +258,7 @@ tasks.withType<Test>().configureEach {
         )
     }
     systemProperty("java.library.path", rootProject.file("target/debug").absolutePath)
+    systemProperty("lemma.e2e.repliesDir", journeyRepliesDir.absolutePath)
 }
 
 val generateUniffiBindings =

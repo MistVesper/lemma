@@ -3,10 +3,11 @@ import test from "node:test";
 
 import { checkJourneys, parseJourneys } from "./check-journeys.ts";
 import type { Journey } from "./check-journeys.ts";
-import { parseCatalog } from "./feature-catalog.ts";
+import { CLIENTS, parseCatalog } from "./feature-catalog.ts";
 
 const FEATURES = parseCatalog(`
 turn.send: { title: Send, web: yes, android: yes }
+turn.stop: { title: Stop, web: yes, android: yes }
 turn.params: { title: Params, web: yes, android: { gap: 232 } }
 app.engine-failure: { title: Explain, web: { na: Reason }, desktop: yes, android: yes }
 `);
@@ -85,24 +86,95 @@ class AndroidJourneysTest {
     );
 });
 
-void test("checkJourneys accepts tags of features the client has", () => {
+/** One journey per client, all covering `turn.send`. */
+const SENDING = [
+    journey("web", "turn.send"),
+    journey("desktop", "turn.send"),
+    journey("android", "turn.send"),
+];
+
+void test("checkJourneys accepts a feature with web and android journeys", () => {
     assert.deepEqual(
         checkJourneys(FEATURES, [
-            journey("web", "turn.send", "turn.params"),
-            journey("desktop", "app.engine-failure"),
-            journey("android", "turn.send"),
+            ...SENDING,
+            journey("web", "turn.stop"),
+            journey("android", "turn.stop"),
         ]),
         [],
     );
 });
 
+void test("checkJourneys accepts desktop and android journeys of a feature web lacks", () => {
+    assert.deepEqual(
+        checkJourneys(FEATURES, [
+            ...SENDING,
+            journey("desktop", "app.engine-failure"),
+            journey("android", "app.engine-failure"),
+        ]),
+        [],
+    );
+});
+
+void test("checkJourneys requires an android journey once android has the feature", () => {
+    const journeys = [...SENDING, journey("web", "turn.params")];
+    assert.deepEqual(checkJourneys(FEATURES, journeys), []);
+    assert.deepEqual(
+        checkJourneys(
+            parseCatalog(`
+turn.send: { title: Send, web: yes, android: yes }
+turn.params: { title: Params, web: yes, android: yes }
+`),
+            journeys,
+        ),
+        [
+            "turn.params: android is yes and lacks an @feature:turn.params journey",
+        ],
+    );
+});
+
+for (const client of ["web", "desktop"] as const) {
+    void test(`checkJourneys reports a ${client} journey without an android one`, () => {
+        assert.deepEqual(
+            checkJourneys(FEATURES, [...SENDING, journey(client, "turn.stop")]),
+            [
+                "turn.stop: android is yes and lacks an @feature:turn.stop journey",
+            ],
+        );
+    });
+}
+
+void test("checkJourneys reports an android journey without a web or desktop one", () => {
+    assert.deepEqual(
+        checkJourneys(FEATURES, [
+            ...SENDING,
+            journey("android", "turn.stop", "app.engine-failure"),
+        ]),
+        [
+            "turn.stop: web or desktop is yes and lacks an @feature:turn.stop journey",
+            "app.engine-failure: web or desktop is yes and lacks an @feature:app.engine-failure journey",
+        ],
+    );
+});
+
+for (const client of CLIENTS) {
+    void test(`checkJourneys reports ${client} without journeys`, () => {
+        const problems = checkJourneys(
+            FEATURES,
+            SENDING.filter((each) => each.client !== client),
+        );
+        assert.ok(problems.includes(`${client} has no journeys`));
+    });
+}
+
 void test("checkJourneys reports untagged journeys, unknown ids, and features the client lacks", () => {
     assert.deepEqual(
         checkJourneys(FEATURES, [
+            ...SENDING,
             journey("web"),
             journey("web", "turn.sent"),
-            journey("android", "turn.send", "turn.params"),
-            journey("web", "app.engine-failure"),
+            journey("android", "turn.params"),
+            journey("web", "turn.params", "app.engine-failure"),
+            journey("android", "app.engine-failure"),
         ]),
         [
             'journeys: "a journey" has no @feature:<id> tag',

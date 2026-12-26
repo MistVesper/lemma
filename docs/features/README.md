@@ -48,7 +48,11 @@ A status has one of three forms:
 
 Each [end-to-end journey](../testing.md#end-to-end-journeys) names the features it covers with `@feature:<id>` tags: in the test title for Playwright, and in the KDoc of the test function for Android. The id must be in the catalog, and the status in the client the journey drives must be `yes`.
 
+The web, desktop, and Android clients each need at least one journey, so the check fails when a moved or renamed journey file leaves a client without a file at the paths it searches.
+
+Web and desktop share the React interface in `web/`, and Android has its own. A feature with a journey in one of these two interfaces needs one in the other as soon as its status there is `yes`; for the React interface, a `yes` and a journey in either web or desktop count.
+
 ## Commands
 
-- `just features-check` fails on an invalid entry, on a `uses` item missing from the code, on a call or tool without a feature, on a `yes` whose client lacks a call in `uses`, on a `gap` whose client already makes every call in `uses`, and on a missing or invalid journey tag.
+- `just features-check` fails on an invalid entry, on a `uses` item missing from the code, on a call or tool without a feature, on a `yes` whose client lacks a call in `uses`, on a `gap` whose client already makes every call in `uses`, on a missing or invalid journey tag, on a client without journeys, and on a feature with a journey in only one of the two interfaces that offer it.
 - `just features-report` prints the totals, the open gaps, and the status and journey count of each feature as Markdown.

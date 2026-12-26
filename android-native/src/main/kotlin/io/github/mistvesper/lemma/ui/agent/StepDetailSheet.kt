@@ -24,7 +24,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -33,6 +32,7 @@ import io.github.mistvesper.lemma.surface.StepDetail
 import io.github.mistvesper.lemma.surface.StepState
 import io.github.mistvesper.lemma.surface.StepView
 import io.github.mistvesper.lemma.surface.WebDetail
+import io.github.mistvesper.lemma.theme.LemmaMonoFontFamily
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.LemmaBottomSheet
 import io.github.mistvesper.lemma.ui.components.LemmaCode
@@ -156,7 +156,7 @@ private fun LazyListScope.webItems(detail: WebDetail, uriHandler: UriHandler) {
             )
             Text(
                 text = source.url,
-                style = LemmaTheme.typography.caption.copy(fontFamily = FontFamily.Monospace),
+                style = LemmaTheme.typography.caption.copy(fontFamily = LemmaMonoFontFamily),
                 color = LemmaTheme.colors.brand,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -186,7 +186,7 @@ private fun LazyListScope.outputItems(step: StepView, fullText: String, chunks: 
             SelectionContainer {
                 Text(
                     text = chunk,
-                    style = LemmaTheme.typography.small.copy(fontFamily = FontFamily.Monospace),
+                    style = LemmaTheme.typography.small.copy(fontFamily = LemmaMonoFontFamily),
                     color = if (step.isError) LemmaTheme.colors.danger else LemmaTheme.colors.text,
                     modifier =
                         Modifier.fillMaxWidth()

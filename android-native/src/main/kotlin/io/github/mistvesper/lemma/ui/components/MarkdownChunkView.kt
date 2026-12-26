@@ -26,7 +26,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -41,6 +40,7 @@ import com.mikepenz.markdown.model.MarkdownColors
 import com.mikepenz.markdown.model.markdownPadding
 import com.mikepenz.markdown.model.parseMarkdown
 import io.github.mistvesper.lemma.R
+import io.github.mistvesper.lemma.theme.LemmaMonoFontFamily
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
 import org.intellij.markdown.parser.CancellationToken
@@ -84,7 +84,7 @@ private fun ProseChunkView(
     style: TextStyle,
     modifier: Modifier = Modifier,
 ) {
-    val inlineCode = LemmaTheme.typography.small.copy(fontFamily = FontFamily.Monospace)
+    val inlineCode = LemmaTheme.typography.small.copy(fontFamily = LemmaMonoFontFamily)
     val quoteColors = markdownColors(LemmaTheme.colors.textSecondary)
     Markdown(
         state =
@@ -175,7 +175,7 @@ private fun FencedCode(
         ) {
             Text(
                 text = language?.trim().orEmpty(),
-                style = LemmaTheme.typography.caption.copy(fontFamily = FontFamily.Monospace),
+                style = LemmaTheme.typography.caption.copy(fontFamily = LemmaMonoFontFamily),
                 color = LemmaTheme.colors.textTertiary,
                 modifier = Modifier.weight(1f),
             )
@@ -200,7 +200,7 @@ private fun FencedCode(
             Text(
                 text = code,
                 color = codeTextColor(LemmaTheme.colors.isDark),
-                style = LemmaTheme.typography.small.copy(fontFamily = FontFamily.Monospace),
+                style = LemmaTheme.typography.small.copy(fontFamily = LemmaMonoFontFamily),
                 softWrap = false,
                 modifier =
                     Modifier.fillMaxWidth()

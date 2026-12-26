@@ -25,13 +25,13 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.surface.StepSummary
 import io.github.mistvesper.lemma.surface.StepView
+import io.github.mistvesper.lemma.theme.LemmaMonoFontFamily
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.LemmaDisclosureChevron
 import io.github.mistvesper.lemma.ui.components.lemmaDisclosure
@@ -154,4 +154,4 @@ private fun StepRow(step: StepView, onClick: () -> Unit) {
 @ReadOnlyComposable
 internal fun stepArgumentStyle(step: StepView) =
     if (step.plainArgument) LemmaTheme.typography.small
-    else LemmaTheme.typography.caption.copy(fontFamily = FontFamily.Monospace)
+    else LemmaTheme.typography.caption.copy(fontFamily = LemmaMonoFontFamily)

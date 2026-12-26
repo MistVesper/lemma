@@ -81,7 +81,7 @@ export function selectChecks(
     const e2eTest = touchesCode(/^e2e\//u);
     const e2e = tsShared || touches(/^e2e\//u);
     const docs = touches(
-        /(?:\.md$|\.pairing\.yaml$|^docs\/glossary\/glossary\.yaml$|^i18n\/|^scripts\/|^justfile$)/u,
+        /(?:\.md$|\.pairing\.yaml$|^docs\/(?:glossary\/glossary|features\/features)\.yaml$|^i18n\/|^scripts\/|^justfile$)/u,
     );
     const scripts = touches(
         /^(?:scripts\/|\.oxlintrc\.json$|\.oxfmtrc\.json$|tsconfig\.base\.json$)/u,
@@ -93,6 +93,9 @@ export function selectChecks(
         /^(?:web\/|desktop\/|scripts\/|e2e\/|knip\.json$|package\.json$)/u,
     );
     const glossary = docs || source;
+    const features = touches(
+        /^(?:docs\/features|scripts\/features|crates\/lemma-core\/src\/wire|crates\/lemma-(?:surface|tool)\/src|web\/src|android-native\/src|e2e\/journeys)\//u,
+    );
 
     if (design) {
         addRecipes("design-gen");
@@ -145,6 +148,9 @@ export function selectChecks(
     }
     if (glossary) {
         addRecipes("glossary-check");
+    }
+    if (features) {
+        addRecipes("features-check");
     }
     if (docs) {
         addRecipes("docs-pairing-check", "docs-lint-check", "docs-refs-check");

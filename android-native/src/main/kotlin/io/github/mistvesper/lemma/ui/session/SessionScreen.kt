@@ -8,6 +8,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.navigationevent.NavigationEventInfo
@@ -33,6 +35,7 @@ internal fun SessionScreen(
 ) {
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
     val towardEnd = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
 
     NavigationBackHandler(
@@ -82,7 +85,10 @@ internal fun SessionScreen(
                             drawerPush(drawerState.currentOffset, SESSION_DRAWER_WIDTH.toPx())
                 }
         ) {
-            content { scope.launch { drawerState.open() } }
+            content {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                scope.launch { drawerState.open() }
+            }
         }
     }
 }

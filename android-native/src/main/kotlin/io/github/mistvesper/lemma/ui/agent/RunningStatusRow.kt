@@ -17,6 +17,8 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -36,6 +38,7 @@ private const val TICK_MILLIS = 100L
  */
 @Composable
 internal fun RunningStatusRow(run: RunView, onStop: (() -> Unit)?) {
+    val haptics = LocalHapticFeedback.current
     val startedAt = run.startedAt
     val elapsed by
         produceState<Long?>(null, startedAt) {
@@ -100,7 +103,10 @@ internal fun RunningStatusRow(run: RunView, onStop: (() -> Unit)?) {
                 ComposerAction(
                     text = stringResource(R.string.agent_stop_short),
                     primary = false,
-                    onClick = it,
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        it()
+                    },
                 )
             }
         }

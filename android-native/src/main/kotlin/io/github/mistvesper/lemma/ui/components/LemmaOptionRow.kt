@@ -14,6 +14,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -30,6 +32,7 @@ fun LemmaOptionRow(
     @DrawableRes icon: Int? = null,
     enabled: Boolean = true,
 ) {
+    val haptics = LocalHapticFeedback.current
     Row(
         modifier =
             modifier
@@ -39,7 +42,10 @@ fun LemmaOptionRow(
                     selected = selected,
                     enabled = enabled,
                     role = Role.RadioButton,
-                    onClick = onClick,
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onClick()
+                    },
                 )
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

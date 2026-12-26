@@ -19,6 +19,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,6 +59,7 @@ internal fun MessageComposer(
 ) {
     val isActive = control == ComposerControl.ACTIVE
     val canSend = isActive && hasModel && value.isNotBlank()
+    val haptics = LocalHapticFeedback.current
     var awaitsControl by remember { mutableStateOf(false) }
     SideEffect(control) {
         if (isActive && awaitsControl) focusRequester.requestFocus()
@@ -104,7 +107,10 @@ internal fun MessageComposer(
             ComposerAction(
                 text = stringResource(R.string.agent_steer),
                 primary = false,
-                onClick = onSteer,
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSteer()
+                },
             )
         }
     }

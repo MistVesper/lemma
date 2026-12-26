@@ -5,6 +5,8 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import io.github.mistvesper.lemma.theme.DISABLED_ALPHA
 import io.github.mistvesper.lemma.theme.LemmaTheme
 
@@ -16,9 +18,16 @@ fun LemmaSwitch(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
+    val haptics = LocalHapticFeedback.current
     Switch(
         checked = checked,
-        onCheckedChange = onCheckedChange,
+        onCheckedChange =
+            onCheckedChange?.let { change ->
+                { value ->
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    change(value)
+                }
+            },
         modifier = modifier.alpha(if (enabled) 1f else DISABLED_ALPHA),
         enabled = enabled,
         colors =

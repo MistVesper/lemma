@@ -352,6 +352,27 @@ class SessionScreenTest {
         compose.onNodeWithContentDescription("Show sessions").performClick()
         compose.onNodeWithText("New session").performClick()
         compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
+        compose.onNodeWithContentDescription("New session").assertDoesNotExist()
+    }
+
+    @Test
+    fun theTopBarStartsANewSessionWhileOneIsOpen() {
+        api.onListMessages = { sessionId ->
+            sampleMessageTree(
+                listOf(sampleMessage("$sessionId-q", MessageRole.USER)),
+                leafId = "$sessionId-q",
+            )
+        }
+        showSession(trip)
+        compose.onNodeWithContentDescription("New session").assertDoesNotExist()
+
+        compose.onNodeWithContentDescription("Show sessions").performClick()
+        compose.onNodeWithText("Trip").performClick()
+        waitForText("trip-q")
+
+        compose.onNodeWithContentDescription("New session").assertIsDisplayed().performClick()
+        compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
+        compose.onNodeWithContentDescription("New session").assertDoesNotExist()
     }
 
     @Test

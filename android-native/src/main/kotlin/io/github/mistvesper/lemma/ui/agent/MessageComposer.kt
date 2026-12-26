@@ -33,8 +33,10 @@ import io.github.mistvesper.lemma.ui.components.LemmaInput
  * holding the [modelLabel] button, hidden when null, that opens the model picker, a steer action
  * while [turnRunning] with non-blank text, and the send button, which queues a follow-up while
  * [turnRunning]; both need a model, told by [hasModel]. A set [onStop] turns the send button into
- * one that stops the turn. Without [control] everything below the [header] is locked until a tap
- * calls [onTakeControl], and the field takes the focus once the control arrives.
+ * one that stops the turn. While no provider offers a model, a set [onSetUpProvider] leads to the
+ * provider settings from a button in place of the model. Without [control] everything below the
+ * [header] is locked until a tap calls [onTakeControl], and the field takes the focus once the
+ * control arrives.
  */
 @Composable
 internal fun MessageComposer(
@@ -49,6 +51,7 @@ internal fun MessageComposer(
     onStop: (() -> Unit)?,
     modelLabel: String?,
     onOpenModelPicker: () -> Unit,
+    onSetUpProvider: (() -> Unit)?,
     focusRequester: FocusRequester,
     header: @Composable ColumnScope.() -> Unit,
 ) {
@@ -62,7 +65,11 @@ internal fun MessageComposer(
     LemmaInput(
         value = value,
         onValueChange = onValueChange,
-        placeholder = stringResource(R.string.session_input_placeholder),
+        placeholder =
+            stringResource(
+                if (onSetUpProvider == null) R.string.session_input_placeholder
+                else R.string.session_no_model_placeholder
+            ),
         actionIcon = if (onStop == null) R.drawable.icon_arrow_up else R.drawable.icon_stop,
         actionDescription =
             stringResource(actionLabel(stops = onStop != null, turnRunning = turnRunning)),
@@ -85,6 +92,13 @@ internal fun MessageComposer(
         modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp),
     ) {
         modelLabel?.let { ModelButton(label = it, onClick = onOpenModelPicker) }
+        onSetUpProvider?.let {
+            ComposerAction(
+                text = stringResource(R.string.session_open_provider_settings),
+                primary = true,
+                onClick = it,
+            )
+        }
         Spacer(modifier = Modifier.weight(1f))
         if (turnRunning && canSend) {
             ComposerAction(

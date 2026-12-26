@@ -830,6 +830,31 @@ class SessionStageTest {
     }
 
     @Test
+    fun withoutAModelTheComposerLeadsToTheProviderSettings() {
+        val disabledModel = sampleProvider("openai", "gpt-4o")
+        val providers =
+            listOf(
+                sampleProvider("off", "m1", enabled = false),
+                disabledModel.copy(models = disabledModel.models.map { it.copy(enabled = false) }),
+            )
+        val listed = CompletableDeferred<Unit>()
+        api.onListProviders = {
+            listed.await()
+            providers
+        }
+        showStage()
+        compose.onNodeWithText("Type a message…").assertIsDisplayed()
+        compose.onNodeWithText("Open provider settings").assertDoesNotExist()
+
+        listed.complete(Unit)
+        compose.onNodeWithText("Configure a provider and model to start…").assertIsDisplayed()
+        compose.onNodeWithText("Select model").assertDoesNotExist()
+        compose.onNodeWithText("Open provider settings").performClick()
+
+        assertEquals(1, providerRequests)
+    }
+
+    @Test
     fun theRunningStatusTurnsFromThinkingToReplyingOnceReplyTextStreams() {
         val frames = Channel<SessionFrame>(Channel.UNLIMITED)
         api.onWatchSession = { _, _, _ -> frames.consumeAsFlow() }

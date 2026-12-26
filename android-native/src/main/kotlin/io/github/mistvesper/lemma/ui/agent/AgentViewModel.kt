@@ -68,7 +68,8 @@ internal class AgentViewModel(
     val input: String
         get() = draft.text
 
-    var providers by mutableStateOf<List<Provider>>(emptyList())
+    /** Every provider; null until they are read. */
+    var providers by mutableStateOf<List<Provider>?>(null)
         private set
 
     var error by mutableStateOf<FailureNotice?>(null)
@@ -79,7 +80,7 @@ internal class AgentViewModel(
      * one, else the first one offered; null when no provider offers any.
      */
     val selection: ModelChoice? by derivedStateOf {
-        pickModel(providers, picked ?: openSession?.lastModel, settings.getModelChoice())
+        pickModel(providers.orEmpty(), picked ?: openSession?.lastModel, settings.getModelChoice())
     }
 
     /** The tokens the selected model accepts; null while none is selected. */
@@ -287,7 +288,7 @@ internal class AgentViewModel(
     /** The provider and the model [selection] names, which it always picks from [providers]. */
     private fun selectedModel(): Pair<Provider, Model>? {
         val choice = selection ?: return null
-        val provider = providers.first { it.id == choice.providerId }
+        val provider = providers.orEmpty().first { it.id == choice.providerId }
         return provider to provider.models.first { it.id == choice.model }
     }
 }

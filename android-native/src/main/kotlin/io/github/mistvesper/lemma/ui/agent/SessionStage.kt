@@ -24,6 +24,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.R
+import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.i18n.failureNotice
 import io.github.mistvesper.lemma.surface.ComposerControl
@@ -59,6 +60,8 @@ internal fun SessionStage(
     val session = viewModel.openSession
     val status = session?.status
     val directories = viewModel.directories
+    val providers = viewModel.providers
+    val offersModel = providers?.any { it.offersModel }
     SideEffect(Unit) { viewModel.loadProviders() }
     FailureSnackbar(viewModel.error, snackbar, viewModel::dismissError)
 
@@ -84,7 +87,7 @@ internal fun SessionStage(
                     key(session?.id) {
                         MessageList(
                             turns = session?.turns.orEmpty(),
-                            providers = viewModel.providers,
+                            providers = providers.orEmpty(),
                             canRegenerate = viewModel.canEditSession,
                             onRegenerate = viewModel::regenerate,
                             onOpenStep = { sheet = SessionSheet.Step(it) },
@@ -122,12 +125,13 @@ internal fun SessionStage(
             onSteer = viewModel::steer,
             onStop = viewModel::stop.takeIf { viewModel.stopsInComposer },
             modelLabel =
-                if (viewModel.providers.any { it.enabled }) {
+                if (offersModel == true) {
                     viewModel.selection?.model ?: stringResource(R.string.session_select_model)
                 } else {
                     null
                 },
             onOpenModelPicker = openModelPicker,
+            onSetUpProvider = onManageProviders.takeIf { offersModel == false },
             focusRequester = composerFocus,
         ) {
             status?.dock?.let {
@@ -160,7 +164,7 @@ internal fun SessionStage(
     when (val activeSheet = sheet) {
         SessionSheet.ModelPicker ->
             ModelPickerSheet(
-                providers = viewModel.providers,
+                providers = providers.orEmpty(),
                 selection = viewModel.selection,
                 onSelect = { choice ->
                     viewModel.selectModel(choice)
@@ -207,6 +211,10 @@ internal fun SessionStage(
         SessionSheet.None -> Unit
     }
 }
+
+/** Whether the user can pick any model of this provider. */
+private val Provider.offersModel: Boolean
+    get() = enabled && models.any { it.enabled }
 
 /** Whether the button of the composer stops the running turn, since there is no text to send. */
 private val AgentViewModel.stopsInComposer: Boolean

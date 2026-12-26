@@ -1,13 +1,17 @@
 package io.github.mistvesper.lemma.ui.components
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import dev.snipme.highlights.Highlights
 import dev.snipme.highlights.model.ColorHighlight
 import dev.snipme.highlights.model.SyntaxLanguage
+import dev.snipme.highlights.model.SyntaxTheme
 import dev.snipme.highlights.model.SyntaxThemes
+import io.github.mistvesper.lemma.theme.DarkLemmaColorScheme
+import io.github.mistvesper.lemma.theme.LightLemmaColorScheme
 
 private val LANGUAGE_ALIASES =
     mapOf(
@@ -41,20 +45,30 @@ internal fun syntaxLanguage(language: String?): SyntaxLanguage {
     return LANGUAGE_ALIASES[name] ?: SyntaxLanguage.getByName(name) ?: SyntaxLanguage.DEFAULT
 }
 
+/**
+ * The Atom One theme for the light or [dark] scheme, with comments in the tertiary text color since
+ * its own comment gray stays below 4.5:1 on the code surface.
+ */
+private fun codeTheme(dark: Boolean): SyntaxTheme {
+    val atom = SyntaxThemes.atom(darkMode = dark)
+    val colors = if (dark) DarkLemmaColorScheme else LightLemmaColorScheme
+    val comment = colors.textTertiary.toArgb()
+    return atom.copy(comment = comment, multilineComment = comment, punctuation = atom.code)
+}
+
 /** The color of plain code text in the Atom One theme for the light or [dark] scheme. */
-internal fun codeTextColor(dark: Boolean) = themeColor(SyntaxThemes.atom(darkMode = dark).code)
+internal fun codeTextColor(dark: Boolean) = themeColor(codeTheme(dark).code)
 
 /**
  * [code] with its tokens colored in the Atom One theme for the light or [dark] scheme; punctuation
- * and the text between tokens stay plain, drawn in [codeTextColor].
+ * and the text between tokens stay plain, drawn in [codeTextColor], and comments are gray.
  */
 internal fun highlightCode(code: String, language: String?, dark: Boolean): AnnotatedString {
-    val atom = SyntaxThemes.atom(darkMode = dark)
     val highlights =
         Highlights.Builder()
             .code(code)
             .language(syntaxLanguage(language))
-            .theme(atom.copy(punctuation = atom.code))
+            .theme(codeTheme(dark))
             .build()
             .getHighlights()
     return buildAnnotatedString {

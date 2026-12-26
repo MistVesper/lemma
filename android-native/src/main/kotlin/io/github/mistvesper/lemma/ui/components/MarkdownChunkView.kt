@@ -1,7 +1,6 @@
 package io.github.mistvesper.lemma.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
@@ -157,15 +156,7 @@ private fun FencedCode(
     onOpenCode: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp)
-                .clip(LemmaTheme.shapes.md)
-                .background(LemmaTheme.colors.surface)
-                .border(1.dp, LemmaTheme.colors.border, LemmaTheme.shapes.md)
-    ) {
+    Column(modifier = modifier.fillMaxWidth().padding(vertical = 4.dp).codeSurface()) {
         Row(
             modifier =
                 Modifier.fillMaxWidth()

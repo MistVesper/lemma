@@ -39,6 +39,7 @@ import io.github.mistvesper.lemma.ui.components.LemmaCode
 import io.github.mistvesper.lemma.ui.components.LemmaCopyButton
 import io.github.mistvesper.lemma.ui.components.MarkdownChunk
 import io.github.mistvesper.lemma.ui.components.MarkdownChunkView
+import io.github.mistvesper.lemma.ui.components.codeSurface
 import io.github.mistvesper.lemma.ui.components.splitLineChunks
 import io.github.mistvesper.lemma.ui.components.splitMarkdownChunks
 
@@ -118,10 +119,7 @@ private fun LazyListScope.codeItems(chunks: List<String>, language: String?) {
             LemmaCode(
                 code = chunk,
                 language = language,
-                modifier =
-                    Modifier.fillMaxWidth()
-                        .clip(LemmaTheme.shapes.md)
-                        .background(LemmaTheme.colors.fill),
+                modifier = Modifier.fillMaxWidth().codeSurface(),
             )
         }
     }
@@ -188,12 +186,7 @@ private fun LazyListScope.outputItems(step: StepView, fullText: String, chunks: 
                     text = chunk,
                     style = LemmaTheme.typography.small.copy(fontFamily = LemmaMonoFontFamily),
                     color = if (step.isError) LemmaTheme.colors.danger else LemmaTheme.colors.text,
-                    modifier =
-                        Modifier.fillMaxWidth()
-                            .clip(LemmaTheme.shapes.md)
-                            .border(1.dp, LemmaTheme.colors.border, LemmaTheme.shapes.md)
-                            .background(LemmaTheme.colors.fill)
-                            .padding(12.dp),
+                    modifier = Modifier.fillMaxWidth().codeSurface().padding(12.dp),
                 )
             }
         }

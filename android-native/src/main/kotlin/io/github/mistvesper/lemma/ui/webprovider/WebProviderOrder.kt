@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.core.WebProvider
 import io.github.mistvesper.lemma.theme.LemmaTheme
+import io.github.mistvesper.lemma.theme.rowTitle
 import io.github.mistvesper.lemma.ui.components.LemmaIconButton
 import io.github.mistvesper.lemma.ui.components.LemmaSettingsGroup
 
@@ -33,7 +34,7 @@ internal fun WebProviderOrder(
             ) {
                 Text(
                     text = provider.name,
-                    style = LemmaTheme.typography.body,
+                    style = LemmaTheme.typography.rowTitle,
                     color = LemmaTheme.colors.text,
                     modifier = Modifier.weight(1f),
                 )

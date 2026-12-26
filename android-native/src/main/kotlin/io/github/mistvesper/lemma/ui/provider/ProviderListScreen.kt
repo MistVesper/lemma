@@ -33,6 +33,7 @@ import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.core.ProviderSource
 import io.github.mistvesper.lemma.theme.LemmaTheme
+import io.github.mistvesper.lemma.theme.rowTitle
 import io.github.mistvesper.lemma.ui.components.FailureNoticeText
 import io.github.mistvesper.lemma.ui.components.LemmaButton
 import io.github.mistvesper.lemma.ui.components.LemmaIconButton
@@ -157,7 +158,7 @@ private fun ProviderRow(provider: Provider, onClick: () -> Unit) {
         Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = provider.name,
-            style = LemmaTheme.typography.body,
+            style = LemmaTheme.typography.rowTitle,
             color = LemmaTheme.colors.text,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

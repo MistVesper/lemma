@@ -1,18 +1,19 @@
 package io.github.mistvesper.lemma.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.theme.LemmaTheme
 
+/** A card of settings rows under a quiet [label] and its [description]. */
 @Composable
 fun LemmaSettingsGroup(
     label: String,
@@ -23,23 +24,22 @@ fun LemmaSettingsGroup(
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
             text = label,
-            style = LemmaTheme.typography.title,
-            color = LemmaTheme.colors.text,
+            style = LemmaTheme.typography.small.copy(fontWeight = FontWeight.Medium),
+            color = LemmaTheme.colors.textTertiary,
+            modifier = Modifier.padding(start = 4.dp),
         )
         if (description != null) {
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = description,
-                style = LemmaTheme.typography.body,
-                color = LemmaTheme.colors.textSecondary,
+                style = LemmaTheme.typography.caption,
+                color = LemmaTheme.colors.textTertiary,
+                modifier = Modifier.padding(start = 4.dp),
             )
         }
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         Column(
-            modifier =
-                Modifier.fillMaxWidth()
-                    .clip(LemmaTheme.shapes.lg)
-                    .background(LemmaTheme.colors.surface),
+            modifier = Modifier.fillMaxWidth().settingsCard(),
             content = content,
         )
     }

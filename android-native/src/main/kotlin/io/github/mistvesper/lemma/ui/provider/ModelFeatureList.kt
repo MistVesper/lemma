@@ -1,6 +1,5 @@
 package io.github.mistvesper.lemma.ui.provider
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,14 +10,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.core.Model
 import io.github.mistvesper.lemma.theme.LemmaTheme
+import io.github.mistvesper.lemma.theme.rowTitle
 import io.github.mistvesper.lemma.ui.components.LemmaIconButton
 import io.github.mistvesper.lemma.ui.components.LemmaSwitch
+import io.github.mistvesper.lemma.ui.components.settingsCard
 
 /** Models with their tool-calling state; read-only without the change and remove callbacks. */
 @Composable
@@ -28,10 +28,7 @@ internal fun ModelFeatureList(
     onToolCallingChange: ((String, Boolean) -> Unit)? = null,
     onRemove: ((String) -> Unit)? = null,
 ) {
-    Column(
-        modifier =
-            modifier.fillMaxWidth().clip(LemmaTheme.shapes.lg).background(LemmaTheme.colors.surface)
-    ) {
+    Column(modifier = modifier.fillMaxWidth().settingsCard()) {
         models.forEachIndexed { index, model ->
             if (index > 0) {
                 HorizontalDivider(
@@ -48,7 +45,7 @@ internal fun ModelFeatureList(
             ) {
                 Text(
                     text = model.id,
-                    style = LemmaTheme.typography.body,
+                    style = LemmaTheme.typography.rowTitle,
                     color = LemmaTheme.colors.text,
                     modifier = Modifier.weight(1f),
                 )

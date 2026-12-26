@@ -15,6 +15,7 @@ import io.github.mistvesper.lemma.ui.components.LemmaDropdownMenu
 import io.github.mistvesper.lemma.ui.components.LemmaDropdownMenuItem
 import io.github.mistvesper.lemma.ui.components.LemmaIconButton
 import io.github.mistvesper.lemma.ui.components.ProviderEnabledRow
+import io.github.mistvesper.lemma.ui.components.settingsCard
 
 /** The page of one provider; leaving it with unsaved connection changes asks to discard them. */
 @Composable
@@ -65,7 +66,11 @@ internal fun ProviderDetailScreen(
             }
         },
     ) {
-        ProviderEnabledRow(enabled = provider.enabled, onChange = viewModel::setEnabled)
+        ProviderEnabledRow(
+            enabled = provider.enabled,
+            onChange = viewModel::setEnabled,
+            modifier = Modifier.settingsCard(),
+        )
         ProviderFormatField(provider = provider, onSwitch = viewModel::switchFormat)
         ProviderConnectionFields(
             apiFormat = provider.apiFormat,

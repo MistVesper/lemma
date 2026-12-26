@@ -18,6 +18,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.theme.LemmaTheme
+import io.github.mistvesper.lemma.theme.rowTitle
 
 @Composable
 fun LemmaSettingsRow(
@@ -44,7 +45,7 @@ fun LemmaSettingsRow(
         Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = title,
-            style = LemmaTheme.typography.body,
+            style = LemmaTheme.typography.rowTitle,
             color = LemmaTheme.colors.text,
             modifier = Modifier.weight(1f),
         )

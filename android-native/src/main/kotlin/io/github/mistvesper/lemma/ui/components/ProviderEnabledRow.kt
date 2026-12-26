@@ -1,6 +1,5 @@
 package io.github.mistvesper.lemma.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,13 +10,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.theme.LemmaTheme
+import io.github.mistvesper.lemma.theme.rowTitle
 
+/**
+ * The switch that turns a provider on, named [label] when set, above an optional [hint]; a page
+ * that shows it outside a settings group puts it on a [settingsCard].
+ */
 @Composable
 internal fun ProviderEnabledRow(
     enabled: Boolean,
@@ -27,10 +30,7 @@ internal fun ProviderEnabledRow(
     hint: String? = null,
     label: String? = null,
 ) {
-    Column(
-        modifier =
-            modifier.fillMaxWidth().clip(LemmaTheme.shapes.lg).background(LemmaTheme.colors.surface)
-    ) {
+    Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier =
                 Modifier.fillMaxWidth()
@@ -46,7 +46,7 @@ internal fun ProviderEnabledRow(
         ) {
             Text(
                 text = label ?: stringResource(R.string.provider_enable_provider),
-                style = LemmaTheme.typography.body,
+                style = LemmaTheme.typography.rowTitle,
                 color = LemmaTheme.colors.text,
                 modifier = Modifier.weight(1f),
             )

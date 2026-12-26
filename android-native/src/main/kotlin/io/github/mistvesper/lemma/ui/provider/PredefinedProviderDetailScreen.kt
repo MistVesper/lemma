@@ -7,6 +7,7 @@ import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.ui.components.LemmaField
 import io.github.mistvesper.lemma.ui.components.LemmaPasswordField
 import io.github.mistvesper.lemma.ui.components.ProviderEnabledRow
+import io.github.mistvesper.lemma.ui.components.settingsCard
 
 @Composable
 internal fun PredefinedProviderDetailScreen(
@@ -38,6 +39,7 @@ internal fun PredefinedProviderDetailScreen(
         ProviderEnabledRow(
             enabled = provider.enabled,
             onChange = viewModel::setEnabled,
+            modifier = Modifier.settingsCard(),
             interactionEnabled = provider.enabled || viewModel.canEnable,
             hint =
                 if (viewModel.canEnable) null

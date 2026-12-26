@@ -72,6 +72,7 @@ internal fun SessionStage(
             title = stageTitle(isOpen = session != null, sessionTitle = sessionTitle),
             onOpenDrawer = onOpenDrawer,
             onOpenTree = openTree.takeIf { session != null },
+            onNewSession = viewModel::newSession.takeIf { session != null },
         )
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when (val phase = status?.phase) {

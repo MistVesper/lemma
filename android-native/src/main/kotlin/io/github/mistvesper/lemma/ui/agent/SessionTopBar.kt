@@ -22,18 +22,23 @@ import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.LemmaIconButton
 
 /**
- * The session's [title] between the button that opens the session list and, when [onOpenTree] is
- * set, the pill that opens the session tree.
+ * The session's [title] between the button that opens the session list and, when an open session
+ * sets them, the pill that opens the session tree and the button that starts a new session.
  */
 @Composable
 internal fun SessionTopBar(
     title: String,
     onOpenDrawer: () -> Unit,
     onOpenTree: (() -> Unit)?,
+    onNewSession: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier.fillMaxWidth().height(48.dp).padding(end = 8.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .padding(end = if (onNewSession == null) 8.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         LemmaIconButton(
@@ -60,6 +65,14 @@ internal fun SessionTopBar(
                         .clip(LemmaTheme.shapes.sm)
                         .clickable(role = Role.Button, onClick = it)
                         .padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
+        onNewSession?.let {
+            LemmaIconButton(
+                icon = R.drawable.icon_message_circle_plus,
+                contentDescription = stringResource(R.string.sidebar_new_session),
+                onClick = it,
+                tint = LemmaTheme.colors.textSecondary,
             )
         }
     }

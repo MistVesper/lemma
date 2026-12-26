@@ -1,5 +1,7 @@
 package io.github.mistvesper.lemma
 
+import android.content.ComponentName
+import android.view.WindowManager
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -10,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import io.github.mistvesper.lemma.client.FakeEngineOpener
 import io.github.mistvesper.lemma.client.FakeLemmaApi
@@ -163,5 +166,21 @@ class AppTest {
         compose.onNodeWithText("Retry").performClick()
 
         compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun mainActivityResizesForTheSoftKeyboardInsteadOfPanningEdgeToEdgeInsets() {
+        val context = ApplicationProvider.getApplicationContext<LemmaApplication>()
+        val info =
+            context.packageManager.getActivityInfo(
+                ComponentName(context, MainActivity::class.java),
+                0,
+            )
+
+        assertEquals(
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE,
+            info.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST,
+        )
     }
 }

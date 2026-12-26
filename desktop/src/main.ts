@@ -23,9 +23,9 @@ if (started) {
     app.quit();
 }
 
-const debugPort = process.env.LEMMA_DEBUG_PORT;
-if (debugPort !== undefined && debugPort !== "") {
-    app.commandLine.appendSwitch("remote-debugging-port", debugPort);
+if (app.isPackaged) {
+    app.commandLine.removeSwitch("remote-debugging-port");
+    app.commandLine.removeSwitch("remote-debugging-pipe");
 }
 
 registerAppScheme();

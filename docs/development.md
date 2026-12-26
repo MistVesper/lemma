@@ -46,7 +46,6 @@ npm ci
 | `LEMMA_PORT` | `lemma-daemon` | TCP port `lemma-daemon` binds on `127.0.0.1` (default `1025`) |
 | `RUST_LOG` | `lemma-daemon`, `lemma-napi`, `lemma-uniffi` | `tracing` filter directives for the console and `logs/` output (default `info`) |
 | `LEMMA_ENGINE_PROFILE` | `desktop/` | Cargo profile of `lemma-napi` for unpackaged runs (default `debug`) |
-| `LEMMA_DEBUG_PORT` | `desktop/` | Chromium remote-debugging port |
 | `ANDROID_HOME` | `android-native` Gradle build | Android SDK location (`local.properties` is the alternative) |
 
 `lemma-daemon` loads `.env` from its working directory or nearest parent; process environment variables take precedence.

@@ -113,6 +113,17 @@ internal fun SessionDrawer(
                             )
                         }
                     }
+                is SessionListState.Ready if state.sessions.isEmpty() ->
+                    Box(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.session_no_sessions),
+                            style = LemmaTheme.typography.body,
+                            color = LemmaTheme.colors.textTertiary,
+                        )
+                    }
                 is SessionListState.Ready -> {
                     val today = remember(state.sessions) { LocalDate.now(timeZone) }
                     val groups =

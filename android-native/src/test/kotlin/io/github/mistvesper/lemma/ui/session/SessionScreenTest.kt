@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -185,6 +187,28 @@ class SessionScreenTest {
         api.onWatchSessions = { api.sessionFrames.consumeAsFlow() }
         compose.onNodeWithText("Retry").performClick()
         waitForText("Trip")
+    }
+
+    @Test
+    fun theDrawerSaysWhenThereAreNoSessions() {
+        showSession(*emptyArray())
+
+        compose.onNodeWithContentDescription("Show sessions").performClick()
+
+        compose.onNodeWithText("No sessions yet.").assertIsDisplayed()
+    }
+
+    @Test
+    fun theOpenDrawerPushesTheSessionAside() {
+        showSession()
+        val title = compose.onNodeWithText("Lemma")
+        val closed = title.getBoundsInRoot().left
+
+        compose.onNodeWithContentDescription("Show sessions").performClick()
+        assertEquals(closed + SESSION_DRAWER_WIDTH, title.getUnclippedBoundsInRoot().left)
+
+        Espresso.pressBack()
+        assertEquals(closed, title.getBoundsInRoot().left)
     }
 
     @Test

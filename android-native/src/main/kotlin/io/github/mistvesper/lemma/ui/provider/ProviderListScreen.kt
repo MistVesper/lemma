@@ -3,7 +3,6 @@ package io.github.mistvesper.lemma.ui.provider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -25,7 +23,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,7 +39,9 @@ import io.github.mistvesper.lemma.ui.components.LemmaSettingsGroup
 import io.github.mistvesper.lemma.ui.components.LemmaSwitch
 import io.github.mistvesper.lemma.ui.components.LemmaTextField
 import io.github.mistvesper.lemma.ui.components.LemmaTopBar
+import io.github.mistvesper.lemma.ui.components.ModelBrandIcon
 import io.github.mistvesper.lemma.ui.components.pageInsets
+import io.github.mistvesper.lemma.ui.components.providerBrand
 
 @Composable
 internal fun ProviderListScreen(
@@ -132,7 +131,7 @@ private fun ProviderGroup(label: String, providers: List<Provider>, onOpen: (Str
             if (index > 0) {
                 HorizontalDivider(
                     color = LemmaTheme.colors.border,
-                    modifier = Modifier.padding(start = 60.dp),
+                    modifier = Modifier.padding(start = 52.dp),
                 )
             }
             ProviderRow(provider = provider, onClick = { onOpen(provider.id) })
@@ -150,16 +149,11 @@ private fun ProviderRow(provider: Provider, onClick: () -> Unit) {
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier.size(32.dp).clip(CircleShape).background(LemmaTheme.colors.fill),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = (provider.name.firstOrNull() ?: '?').uppercase(),
-                style = LemmaTheme.typography.body,
-                color = LemmaTheme.colors.text,
-            )
-        }
+        ModelBrandIcon(
+            brand = providerBrand(provider.identifier, provider.name),
+            fallback = provider.name.ifEmpty { provider.identifier },
+            size = 24.dp,
+        )
         Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = provider.name,

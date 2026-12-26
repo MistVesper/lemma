@@ -1,5 +1,6 @@
 package io.github.mistvesper.lemma.ui.agent
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -31,9 +32,9 @@ import io.github.mistvesper.lemma.ui.components.LemmaInput
  * The composer box: the [header] sections that take over its top, the message field, and a footer
  * holding the [modelLabel] button, hidden when null, that opens the model picker, a steer action
  * while [turnRunning] with non-blank text, and the send button, which queues a follow-up while
- * [turnRunning]; both need a model, told by [hasModel]. Without [control] everything below the
- * [header] is locked until a tap calls [onTakeControl], and the field takes the focus once the
- * control arrives.
+ * [turnRunning]; both need a model, told by [hasModel]. A set [onStop] turns the send button into
+ * one that stops the turn. Without [control] everything below the [header] is locked until a tap
+ * calls [onTakeControl], and the field takes the focus once the control arrives.
  */
 @Composable
 internal fun MessageComposer(
@@ -45,6 +46,7 @@ internal fun MessageComposer(
     hasModel: Boolean,
     onSend: () -> Unit,
     onSteer: () -> Unit,
+    onStop: (() -> Unit)?,
     modelLabel: String?,
     onOpenModelPicker: () -> Unit,
     focusRequester: FocusRequester,
@@ -61,10 +63,11 @@ internal fun MessageComposer(
         value = value,
         onValueChange = onValueChange,
         placeholder = stringResource(R.string.session_input_placeholder),
-        sendDescription =
-            stringResource(if (turnRunning) R.string.agent_follow_up else R.string.session_send),
-        canSend = canSend,
-        onSend = onSend,
+        actionIcon = if (onStop == null) R.drawable.icon_arrow_up else R.drawable.icon_stop,
+        actionDescription =
+            stringResource(actionLabel(stops = onStop != null, turnRunning = turnRunning)),
+        actionEnabled = onStop != null || canSend,
+        onAction = onStop ?: onSend,
         focusRequester = focusRequester,
         overlay =
             if (isActive) {
@@ -92,6 +95,15 @@ internal fun MessageComposer(
         }
     }
 }
+
+/** What the round button does: stop the turn while it [stops], else send the text. */
+@StringRes
+private fun actionLabel(stops: Boolean, turnRunning: Boolean): Int =
+    when {
+        stops -> R.string.agent_stop_short
+        turnRunning -> R.string.agent_follow_up
+        else -> R.string.session_send
+    }
 
 @Composable
 private fun ModelButton(label: String, onClick: () -> Unit) {

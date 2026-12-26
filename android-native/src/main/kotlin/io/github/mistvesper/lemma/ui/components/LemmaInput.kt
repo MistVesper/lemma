@@ -1,5 +1,6 @@
 package io.github.mistvesper.lemma.ui.components
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -30,7 +31,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.theme.DISABLED_ALPHA
 import io.github.mistvesper.lemma.theme.LemmaTheme
 
@@ -39,17 +39,19 @@ private val INPUT_SHAPE = RoundedCornerShape(20.dp)
 
 /**
  * A box of [header] sections above a message field and a footer row of [footer] controls with a
- * round button that sends the text while [canSend]; [focusRequester] moves the keyboard focus into
- * the field. An [overlay] covers the field and the footer, which are dimmed and read-only below it.
+ * round button that shows [actionIcon] and calls [onAction] while [actionEnabled]; [focusRequester]
+ * moves the keyboard focus into the field. An [overlay] covers the field and the footer, which are
+ * dimmed and read-only below it.
  */
 @Composable
 fun LemmaInput(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
-    sendDescription: String,
-    canSend: Boolean,
-    onSend: () -> Unit,
+    @DrawableRes actionIcon: Int,
+    actionDescription: String,
+    actionEnabled: Boolean,
+    onAction: () -> Unit,
     focusRequester: FocusRequester,
     overlay: (@Composable BoxScope.() -> Unit)?,
     header: @Composable ColumnScope.() -> Unit,
@@ -96,7 +98,12 @@ fun LemmaInput(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     footer()
-                    SendButton(description = sendDescription, enabled = canSend, onClick = onSend)
+                    ActionButton(
+                        icon = actionIcon,
+                        description = actionDescription,
+                        enabled = actionEnabled,
+                        onClick = onAction,
+                    )
                 }
             }
             overlay?.invoke(this)
@@ -105,7 +112,12 @@ fun LemmaInput(
 }
 
 @Composable
-private fun SendButton(description: String, enabled: Boolean, onClick: () -> Unit) {
+private fun ActionButton(
+    @DrawableRes icon: Int,
+    description: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
     IconButton(
         onClick = onClick,
         enabled = enabled,
@@ -120,7 +132,7 @@ private fun SendButton(description: String, enabled: Boolean, onClick: () -> Uni
         shape = CircleShape,
     ) {
         Icon(
-            painter = painterResource(R.drawable.icon_arrow_up),
+            painter = painterResource(icon),
             contentDescription = description,
             modifier = Modifier.size(18.dp),
         )

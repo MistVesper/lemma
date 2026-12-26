@@ -120,6 +120,7 @@ internal fun SessionStage(
             hasModel = viewModel.selection != null,
             onSend = { viewModel.send(createSession) },
             onSteer = viewModel::steer,
+            onStop = viewModel::stop.takeIf { viewModel.stopsInComposer },
             modelLabel =
                 if (viewModel.providers.any { it.enabled }) {
                     viewModel.selection?.model ?: stringResource(R.string.session_select_model)
@@ -140,7 +141,12 @@ internal fun SessionStage(
                     onNewSession = viewModel::newSession,
                 )
             }
-            status?.run?.let { RunningStatusRow(run = it, onStop = viewModel::stop) }
+            status?.run?.let {
+                RunningStatusRow(
+                    run = it,
+                    onStop = viewModel::stop.takeUnless { viewModel.stopsInComposer },
+                )
+            }
             SessionInfoRow(
                 directories = directories.bound,
                 status = status,
@@ -201,6 +207,10 @@ internal fun SessionStage(
         SessionSheet.None -> Unit
     }
 }
+
+/** Whether the button of the composer stops the running turn, since there is no text to send. */
+private val AgentViewModel.stopsInComposer: Boolean
+    get() = turnRunning && control == ComposerControl.ACTIVE && input.isBlank()
 
 /** The title of the open session, or the app name while none [isOpen]. */
 @Composable

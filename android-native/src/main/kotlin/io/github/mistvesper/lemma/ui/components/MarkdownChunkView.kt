@@ -28,6 +28,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mikepenz.markdown.compose.LocalMarkdownColors
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.compose.elements.MarkdownBlockQuote
@@ -84,6 +85,7 @@ private fun ProseChunkView(
     modifier: Modifier = Modifier,
 ) {
     val inlineCode = LemmaTheme.typography.small.copy(fontFamily = LemmaMonoFontFamily)
+    val heading = LemmaTheme.typography.title
     val quoteColors = markdownColors(LemmaTheme.colors.textSecondary)
     Markdown(
         state =
@@ -93,11 +95,17 @@ private fun ProseChunkView(
         colors = markdownColors(color),
         typography =
             markdownTypography(
-                h1 = LemmaTheme.typography.display,
-                h2 = LemmaTheme.typography.title,
-                h3 = LemmaTheme.typography.title,
+                h1 = heading.copy(fontSize = 24.sp, lineHeight = 34.sp),
+                h2 = heading.copy(fontSize = 20.sp, lineHeight = 30.sp),
+                h3 = heading.copy(fontSize = 18.sp, lineHeight = 26.sp),
+                h4 = heading,
+                h5 = heading,
+                h6 = heading,
                 text = style,
                 paragraph = style,
+                ordered = style,
+                bullet = style,
+                list = style,
                 quote = style.copy(color = LemmaTheme.colors.outline),
                 code = inlineCode,
                 inlineCode = inlineCode,
@@ -113,7 +121,13 @@ private fun ProseChunkView(
             ),
         padding =
             markdownPadding(
+                block = 4.dp,
+                list = 4.dp,
+                listItemTop = 3.dp,
+                listItemBottom = 3.dp,
+                listIndent = 12.dp,
                 blockQuote = PaddingValues(start = 16.dp),
+                blockQuoteText = PaddingValues(vertical = 6.dp),
                 blockQuoteBar = PaddingValues.Absolute(left = 1.dp, top = 2.dp, bottom = 2.dp),
             ),
         components =
@@ -135,7 +149,8 @@ private fun ProseChunkView(
                 },
                 table = { MarkdownTableBlock(it) },
             ),
-        modifier = modifier.fillMaxWidth(),
+        modifier =
+            modifier.fillMaxWidth().padding(top = if (content.startsWith('#')) 12.dp else 0.dp),
     )
 }
 

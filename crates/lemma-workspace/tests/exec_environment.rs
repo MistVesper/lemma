@@ -297,6 +297,7 @@ async fn assert_powershell_cases(cases: &[(&str, i32, &str)]) -> Result<(), Box<
         let env = workspace
             .env(ExecEnvironment {
                 shell: shell.clone(),
+                variables: variables(&[("NO_COLOR", "1")]),
                 ..ExecEnvironment::default()
             })
             .await?;

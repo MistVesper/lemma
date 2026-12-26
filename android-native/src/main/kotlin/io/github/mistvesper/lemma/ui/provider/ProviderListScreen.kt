@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,6 +42,7 @@ import io.github.mistvesper.lemma.ui.components.LemmaSettingsGroup
 import io.github.mistvesper.lemma.ui.components.LemmaSwitch
 import io.github.mistvesper.lemma.ui.components.LemmaTextField
 import io.github.mistvesper.lemma.ui.components.LemmaTopBar
+import io.github.mistvesper.lemma.ui.components.pageInsets
 
 @Composable
 internal fun ProviderListScreen(
@@ -50,7 +52,9 @@ internal fun ProviderListScreen(
     onNew: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxSize().background(LemmaTheme.colors.surfaceLow)) {
+    Column(
+        modifier = modifier.fillMaxSize().background(LemmaTheme.colors.surfaceLow).pageInsets()
+    ) {
         LemmaTopBar(title = stringResource(R.string.settings_ai_providers), onBack = onBack) {
             LemmaIconButton(
                 icon = R.drawable.icon_plus,
@@ -62,6 +66,7 @@ internal fun ProviderListScreen(
             modifier =
                 Modifier.fillMaxSize()
                     .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
             LemmaTextField(

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -23,6 +24,7 @@ import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.LemmaOptionRow
 import io.github.mistvesper.lemma.ui.components.LemmaSettingsGroup
 import io.github.mistvesper.lemma.ui.components.LemmaTopBar
+import io.github.mistvesper.lemma.ui.components.pageInsets
 
 @Composable
 internal fun AppearanceScreen(
@@ -32,12 +34,15 @@ internal fun AppearanceScreen(
 ) {
     val theme by settings.theme.collectAsState()
     val language by settings.language.collectAsState()
-    Column(modifier = modifier.fillMaxSize().background(LemmaTheme.colors.surfaceLow)) {
+    Column(
+        modifier = modifier.fillMaxSize().background(LemmaTheme.colors.surfaceLow).pageInsets()
+    ) {
         LemmaTopBar(title = stringResource(R.string.settings_appearance), onBack = onBack)
         Column(
             modifier =
                 Modifier.fillMaxSize()
                     .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             LemmaSettingsGroup(

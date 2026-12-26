@@ -82,11 +82,7 @@ fun App(
             NavHost(
                 navController = navController,
                 startDestination = startRoute,
-                modifier =
-                    modifier
-                        .fillMaxSize()
-                        .background(LemmaTheme.colors.canvas)
-                        .safeDrawingPadding(),
+                modifier = modifier.fillMaxSize().background(LemmaTheme.colors.canvas),
             ) {
                 appRoutes(navController, appViewModel, settings, onBackAtRoot)
             }
@@ -168,14 +164,20 @@ private fun AppState.route(): Any =
 
 @Composable
 private fun LoadingIndicator() {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    Box(
+        modifier = Modifier.fillMaxSize().safeDrawingPadding(),
+        contentAlignment = Alignment.Center,
+    ) {
         CircularProgressIndicator(color = LemmaTheme.colors.brand)
     }
 }
 
 @Composable
 private fun EngineFailedView(error: String, onRetry: () -> Unit) {
-    Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+    Box(
+        modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),

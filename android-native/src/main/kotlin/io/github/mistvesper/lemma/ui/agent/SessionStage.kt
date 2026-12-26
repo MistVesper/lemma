@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,7 +63,9 @@ internal fun SessionStage(
     SideEffect(Unit) { viewModel.loadProviders() }
     FailureSnackbar(viewModel.error, snackbar, viewModel::dismissError)
 
-    Column(modifier = modifier.fillMaxSize().background(LemmaTheme.colors.canvas)) {
+    Column(
+        modifier = modifier.fillMaxSize().background(LemmaTheme.colors.canvas).safeDrawingPadding()
+    ) {
         SessionTopBar(
             title = stageTitle(isOpen = session != null, sessionTitle = sessionTitle),
             onOpenDrawer = onOpenDrawer,

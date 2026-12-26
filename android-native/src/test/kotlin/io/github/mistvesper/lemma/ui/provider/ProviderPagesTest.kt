@@ -4,6 +4,7 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
@@ -15,8 +16,10 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isPopup
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -34,6 +37,7 @@ import io.github.mistvesper.lemma.client.engineDisconnectedFailure
 import io.github.mistvesper.lemma.client.fieldFailure
 import io.github.mistvesper.lemma.client.generalFailure
 import io.github.mistvesper.lemma.client.requestTimeoutFailure
+import io.github.mistvesper.lemma.client.sampleModel
 import io.github.mistvesper.lemma.client.samplePredefinedProvider
 import io.github.mistvesper.lemma.client.sampleProvider
 import io.github.mistvesper.lemma.client.violation
@@ -326,7 +330,28 @@ class ProviderPagesTest {
 
         compose.onNodeWithText("Predefined").assertIsDisplayed()
         compose.onNodeWithText("Custom").assertIsDisplayed()
-        compose.onNodeWithText("p2").assertIsDisplayed()
+        compose.onNode(hasText("p2") and hasText("Enabled")).assertIsDisplayed()
+        compose.onNode(hasText("p3") and hasText("Disabled")).assertExists()
+        compose.onNode(isToggleable()).assertDoesNotExist()
+    }
+
+    @Test
+    fun predefinedModelsNoteTheirToolCallingWithoutASwitch() {
+        val chat = sampleModel("chat")
+        val plain = sampleModel("plain")
+        compose.setContent {
+            LemmaTheme {
+                PredefinedModelList(
+                    listOf(
+                        chat.copy(capabilities = chat.capabilities.copy(tools = true)),
+                        plain.copy(capabilities = plain.capabilities.copy(tools = false)),
+                    )
+                )
+            }
+        }
+
+        compose.onAllNodesWithText("Tool calling").assertCountEquals(1)
+        compose.onNode(isToggleable()).assertDoesNotExist()
     }
 
     @Test

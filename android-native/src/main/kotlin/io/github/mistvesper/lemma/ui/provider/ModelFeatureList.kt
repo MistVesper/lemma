@@ -20,7 +20,10 @@ import io.github.mistvesper.lemma.ui.components.LemmaIconButton
 import io.github.mistvesper.lemma.ui.components.LemmaSwitch
 import io.github.mistvesper.lemma.ui.components.settingsCard
 
-/** Models with their tool-calling state; read-only without the change and remove callbacks. */
+/**
+ * Models with a switch for their tool calling, or, without [onToolCallingChange], a plain note on
+ * those that support it.
+ */
 @Composable
 internal fun ModelFeatureList(
     models: List<Model>,
@@ -49,18 +52,21 @@ internal fun ModelFeatureList(
                     color = LemmaTheme.colors.text,
                     modifier = Modifier.weight(1f),
                 )
-                Text(
-                    text = stringResource(R.string.provider_tool_calling),
-                    style = LemmaTheme.typography.caption,
-                    color = LemmaTheme.colors.textSecondary,
-                    modifier = Modifier.padding(end = 8.dp),
-                )
-                LemmaSwitch(
-                    checked = model.capabilities.tools,
-                    onCheckedChange =
-                        onToolCallingChange?.let { change -> { change(model.id, it) } },
-                    enabled = onToolCallingChange != null,
-                )
+                if (onToolCallingChange != null || model.capabilities.tools) {
+                    Text(
+                        text = stringResource(R.string.provider_tool_calling),
+                        style = LemmaTheme.typography.caption,
+                        color = LemmaTheme.colors.textSecondary,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+                onToolCallingChange?.let { change ->
+                    LemmaSwitch(
+                        checked = model.capabilities.tools,
+                        onCheckedChange = { change(model.id, it) },
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
                 onRemove?.let { remove ->
                     LemmaIconButton(
                         icon = R.drawable.icon_x,

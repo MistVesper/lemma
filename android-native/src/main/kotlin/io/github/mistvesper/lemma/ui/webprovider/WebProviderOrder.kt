@@ -18,6 +18,7 @@ import io.github.mistvesper.lemma.theme.rowTitle
 import io.github.mistvesper.lemma.ui.components.LemmaIconButton
 import io.github.mistvesper.lemma.ui.components.LemmaSettingsGroup
 
+/** The order [providers] are tried in, where those not in use say so. */
 @Composable
 internal fun WebProviderOrder(
     title: String,
@@ -38,6 +39,14 @@ internal fun WebProviderOrder(
                     color = LemmaTheme.colors.text,
                     modifier = Modifier.weight(1f),
                 )
+                if (!provider.enabled) {
+                    Text(
+                        text = stringResource(R.string.provider_status_disabled),
+                        style = LemmaTheme.typography.caption,
+                        color = LemmaTheme.colors.textTertiary,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                }
                 LemmaIconButton(
                     icon = R.drawable.icon_arrow_up,
                     contentDescription =

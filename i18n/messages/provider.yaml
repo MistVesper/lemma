@@ -490,11 +490,11 @@ provider:
     en: "Provider settings"
     zh: "服务商设置"
   statusDisabled:
-    platforms: [web]
+    platforms: [web, android]
     en: "Disabled"
     zh: "未启用"
   statusEnabled:
-    platforms: [web]
+    platforms: [web, android]
     en: "Enabled"
     zh: "已启用"
   toolCalling:

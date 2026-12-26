@@ -36,7 +36,6 @@ import io.github.mistvesper.lemma.ui.components.FailureNoticeText
 import io.github.mistvesper.lemma.ui.components.LemmaButton
 import io.github.mistvesper.lemma.ui.components.LemmaIconButton
 import io.github.mistvesper.lemma.ui.components.LemmaSettingsGroup
-import io.github.mistvesper.lemma.ui.components.LemmaSwitch
 import io.github.mistvesper.lemma.ui.components.LemmaTextField
 import io.github.mistvesper.lemma.ui.components.LemmaTopBar
 import io.github.mistvesper.lemma.ui.components.ModelBrandIcon
@@ -163,7 +162,18 @@ private fun ProviderRow(provider: Provider, onClick: () -> Unit) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        LemmaSwitch(checked = provider.enabled, onCheckedChange = null, enabled = false)
+        Text(
+            text =
+                stringResource(
+                    if (provider.enabled) R.string.provider_status_enabled
+                    else R.string.provider_status_disabled
+                ),
+            style = LemmaTheme.typography.caption,
+            color =
+                if (provider.enabled) LemmaTheme.colors.success else LemmaTheme.colors.textTertiary,
+            maxLines = 1,
+            modifier = Modifier.padding(start = 8.dp),
+        )
         Spacer(modifier = Modifier.width(8.dp))
         Icon(
             painter = painterResource(R.drawable.icon_chevron_right),

@@ -40,10 +40,7 @@ internal fun SessionScreen(
 
     NavigationBackHandler(
         state = rememberNavigationEventState(NavigationEventInfo.None),
-        onBackCompleted = {
-            if (drawerState.targetValue == DrawerValue.Open) scope.launch { drawerState.close() }
-            else onBackAtRoot()
-        },
+        onBackCompleted = onBackAtRoot,
     )
 
     ModalNavigationDrawer(
@@ -52,6 +49,7 @@ internal fun SessionScreen(
         scrimColor = LemmaTheme.colors.scrim,
         drawerContent = {
             SessionDrawer(
+                drawerState = drawerState,
                 state = sessions.state,
                 currentSessionId = openSessionId,
                 renaming = sessions.renaming,

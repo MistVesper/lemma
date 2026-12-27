@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -79,14 +80,17 @@ fun App(
 
     AppLocale(language.tag) {
         LemmaTheme(darkTheme = dark) {
+            val motion = MaterialTheme.motionScheme
             NavHost(
                 navController = navController,
                 startDestination = startRoute,
                 modifier = modifier.fillMaxSize().background(LemmaTheme.colors.canvas),
-                enterTransition = { pageEnter(forward = true) },
-                exitTransition = { pageExit(forward = true) },
-                popEnterTransition = { pageEnter(forward = false) },
-                popExitTransition = { pageExit(forward = false) },
+                enterTransition = { pageEnter(forward = true, motion) },
+                exitTransition = { pageExit(forward = true, motion) },
+                popEnterTransition = { pageEnter(forward = false, motion) },
+                popExitTransition = { pageExit(forward = false, motion) },
+                predictivePopEnterTransition = { seekablePopEnter() },
+                predictivePopExitTransition = { seekablePopExit() },
             ) {
                 appRoutes(navController, appViewModel, settings, onBackAtRoot)
             }

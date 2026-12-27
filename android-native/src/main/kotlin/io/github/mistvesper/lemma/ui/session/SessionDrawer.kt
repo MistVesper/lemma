@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DrawerState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalDrawerSheet
@@ -60,11 +62,13 @@ internal val SESSION_DRAWER_WIDTH = 280.dp
 
 /**
  * The drawer listing sessions by recency under explicit [state], each with its time or its marker,
- * and the new session and settings buttons; deleting a session asks for confirmation first, and the
- * rename dialog of [renaming] stays open while the engine rejects the title.
+ * and the new session and settings buttons; a back gesture closes the open [drawerState]. Deleting
+ * a session asks for confirmation first, and the rename dialog of [renaming] stays open while the
+ * engine rejects the title.
  */
 @Composable
 internal fun SessionDrawer(
+    drawerState: DrawerState,
     state: SessionListState,
     currentSessionId: String?,
     renaming: Session?,
@@ -82,6 +86,12 @@ internal fun SessionDrawer(
     var deleting by remember { mutableStateOf<Session?>(null) }
     val timeZone = remember { ZoneId.systemDefault() }
     ModalDrawerSheet(
+        drawerState = drawerState,
+        drawerShape =
+            LemmaTheme.shapes.lg.copy(
+                topStart = CornerSize(0.dp),
+                bottomStart = CornerSize(0.dp),
+            ),
         drawerContainerColor = LemmaTheme.colors.surfaceLow,
         drawerContentColor = LemmaTheme.colors.text,
         windowInsets = WindowInsets(0, 0, 0, 0),

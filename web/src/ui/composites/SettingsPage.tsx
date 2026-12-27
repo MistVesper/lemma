@@ -33,7 +33,7 @@ export function SettingsPage({
     const detail = (
         <>
             {hasHeader && (
-                <header className="mb-3.5 flex min-h-9 flex-col justify-center gap-2 border-b border-border pb-4">
+                <header className="mb-5 flex min-h-9 flex-col justify-center gap-2">
                     <div className="flex items-center gap-3.5">
                         {title !== undefined && (
                             <h1 className="min-w-0 truncate text-display">
@@ -71,7 +71,7 @@ export function SettingsPage({
                     )}
                 </header>
             )}
-            <div className="flex flex-col">{children}</div>
+            <div className="flex flex-col gap-4">{children}</div>
         </>
     );
 
@@ -87,14 +87,12 @@ export function SettingsPage({
             ) : (
                 <div
                     data-slot="settings-page"
-                    className="mx-auto flex w-full max-w-210 flex-col gap-6 px-4 pt-4 pb-16 md:px-8 md:pt-12 lg:flex-row lg:items-start lg:gap-11"
+                    className="mx-auto flex w-full max-w-210 flex-col gap-8 px-4 pt-4 pb-16 md:px-8 md:pt-12 lg:flex-row lg:items-start lg:gap-10"
                 >
                     <div className="w-full shrink-0 lg:sticky lg:top-0 lg:w-55">
                         {index}
                     </div>
-                    <div className="flex min-w-0 flex-1 flex-col border-t border-border pt-6 lg:min-h-115 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-10">
-                        {detail}
-                    </div>
+                    <div className="flex min-w-0 flex-1 flex-col">{detail}</div>
                 </div>
             )}
         </ScrollArea>

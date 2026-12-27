@@ -268,7 +268,7 @@ export function ProviderDetail({
                 />
             </SettingsSectionCompact>
             {!predefined && (
-                <div className="mt-5 border-t border-border pt-3">
+                <div className="pt-1">
                     <ConfirmButton
                         label={t("provider.deleteProvider")}
                         confirmLabel={t("provider.deleteConfirmInline")}

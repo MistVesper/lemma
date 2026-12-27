@@ -1,8 +1,9 @@
 package io.github.mistvesper.lemma.ui.components
 
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import dev.snipme.highlights.model.SyntaxLanguage
+import io.github.mistvesper.lemma.theme.DarkLemmaColorScheme
+import io.github.mistvesper.lemma.theme.LightLemmaColorScheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -32,7 +33,8 @@ class CodeHighlightTest {
 
     @Test
     fun commentsStayReadableOnTheCodeSurfaceOfBothThemes() {
-        val surfaces = mapOf(false to Color(0xFFFFFFFF), true to Color(0xFF1F1F1F))
+        val surfaces =
+            mapOf(false to LightLemmaColorScheme.surface, true to DarkLemmaColorScheme.surface)
         for ((dark, surface) in surfaces) {
             for (comment in listOf("// line", "/* block */")) {
                 val spans = highlightCode("$comment\n", "kotlin", dark).spanStyles

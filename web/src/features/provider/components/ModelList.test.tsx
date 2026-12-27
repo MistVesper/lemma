@@ -187,9 +187,14 @@ it("closes the add field with Escape, cancel, or the toggle", async () => {
     ).toBeDefined();
 });
 
-it("removes listed models", async () => {
+const confirmation = async () =>
+    within(
+        await screen.findByRole("alertdialog", { name: "Remove gpt-4o-mini?" }),
+    );
+
+it("removes a listed model once the removal is confirmed", async () => {
     const user = userEvent.setup();
-    renderList({
+    const { onChange } = renderList({
         initial: [model("gpt-4o"), model("gpt-4o-mini"), model("o3")],
     });
 
@@ -197,6 +202,18 @@ it("removes listed models", async () => {
         name: "Remove model",
     });
     await user.click(removeButtons[1]!);
+    await user.click(
+        (await confirmation()).getByRole("button", { name: "Cancel" }),
+    );
+    await vi.waitFor(() => {
+        expect(listed()).toEqual(["gpt-4o", "gpt-4o-mini", "o3"]);
+    });
+    expect(onChange).not.toHaveBeenCalled();
+
+    await user.click(removeButtons[1]!);
+    await user.click(
+        (await confirmation()).getByRole("button", { name: "Remove model" }),
+    );
 
     await vi.waitFor(() => {
         expect(listed()).toEqual(["gpt-4o", "o3"]);
@@ -368,8 +385,10 @@ it("adds the models the engine builds for the picked upstream IDs", async () => 
 
     expect(onNewModels).toHaveBeenCalledWith(["o3"]);
     expect(
-        within(dialog).getByRole("button", { name: "Add 1 model" }),
-    ).toHaveProperty("disabled", true);
+        within(dialog)
+            .getByRole("button", { name: "Add 1 model" })
+            .getAttribute("aria-disabled"),
+    ).toBe("true");
     expect(within(dialog).getByRole("status").textContent).toBe(
         "Loading model details…",
     );
@@ -400,7 +419,7 @@ it("disables the add controls while the engine builds the models", async () => {
     expect(onNewModels).toHaveBeenCalledOnce();
     expect(onNewModels).toHaveBeenCalledWith(["o3"]);
     expect(addButton(0)).toHaveProperty("disabled", true);
-    expect(addButton(1)).toHaveProperty("disabled", true);
+    expect(addButton(1).getAttribute("aria-disabled")).toBe("true");
     expect(listed()).toEqual(["gpt-4o"]);
     expect(screen.getByRole("status").textContent).toBe(
         "Loading model details…",

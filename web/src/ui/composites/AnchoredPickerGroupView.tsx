@@ -61,7 +61,7 @@ export function AnchoredPickerGroupView({
                         <button
                             type="button"
                             onClick={group.onAction}
-                            className="cursor-pointer rounded-sm px-1 text-caption text-text-secondary transition-colors outline-none hover:text-text focus-visible:ring-2 focus-visible:ring-brand/60"
+                            className="cursor-pointer rounded-sm px-1 text-caption text-text-secondary transition-colors hover:text-text focus-visible:text-text focus-visible:outline-hidden contrast-more:focus-visible:outline-2 contrast-more:focus-visible:outline-offset-2 contrast-more:focus-visible:outline-text contrast-more:focus-visible:outline-solid"
                         >
                             {group.actionLabel}
                         </button>
@@ -79,9 +79,11 @@ export function AnchoredPickerGroupView({
                         role="option"
                         aria-selected={item.selected === true}
                         data-active={active ? "" : undefined}
-                        onMouseEnter={() => onHoverIndex(itemIndex)}
+                        tabIndex={-1}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onMouseMove={() => onHoverIndex(itemIndex)}
                         onClick={() => onSelectItem(item)}
-                        className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-small text-text outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-brand/60 data-active:bg-hover"
+                        className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-small text-text outline-none hover:bg-hover active:bg-selected data-active:bg-hover data-active:outline-hidden contrast-more:data-active:outline-2 contrast-more:data-active:-outline-offset-2 contrast-more:data-active:outline-text contrast-more:data-active:outline-solid"
                     >
                         <span className="min-w-0 flex-1">
                             <span

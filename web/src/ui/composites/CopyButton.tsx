@@ -56,7 +56,7 @@ export function CopyButton({
                         data-on={copied}
                     >
                         <svg
-                            className="fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"
+                            className="fill-none stroke-current stroke-[1.75] [stroke-linecap:round] [stroke-linejoin:round]"
                             viewBox="0 0 24 24"
                         >
                             <path

@@ -38,11 +38,11 @@ function TurnOutline({ turns }: { turns: StageTurn[] }) {
                                         `[data-turn-id="${CSS.escape(turn.id)}"]`,
                                     )
                                 }
-                                className="group pointer-events-auto flex cursor-pointer items-center gap-2 py-0.5 outline-none"
+                                className="group pointer-events-auto flex cursor-pointer items-center gap-2 rounded-sm py-0.5 focus-visible:outline-hidden contrast-more:focus-visible:outline-2 contrast-more:focus-visible:outline-offset-2 contrast-more:focus-visible:outline-text contrast-more:focus-visible:outline-solid"
                             />
                         }
                     >
-                        <span className="h-0.5 w-3 rounded-full bg-outline transition-all duration-fast group-hover:w-5 group-hover:bg-text group-focus-visible:w-5 group-focus-visible:bg-text" />
+                        <span className="h-0.5 w-3 rounded-full bg-outline transition-width-color duration-fast group-hover:w-5 group-hover:bg-text group-focus-visible:w-5 group-focus-visible:bg-text" />
                     </TooltipTrigger>
                     <TooltipContent side="left">{turn.label}</TooltipContent>
                 </Tooltip>

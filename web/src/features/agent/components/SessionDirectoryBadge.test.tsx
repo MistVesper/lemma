@@ -49,7 +49,7 @@ const bind = (...directories: string[]) =>
     });
 
 const badge = (sessionId: string, editable: boolean) => (
-    <TooltipProvider>
+    <TooltipProvider delay={0}>
         <Toaster />
         <SessionDirectoryBadge
             sessionId={sessionId}

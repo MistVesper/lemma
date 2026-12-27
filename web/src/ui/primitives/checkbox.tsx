@@ -8,7 +8,7 @@ function Checkbox({ className, ...props }: CheckboxPrimitive.Root.Props) {
         <CheckboxPrimitive.Root
             data-slot="checkbox"
             className={cn(
-                "peer relative flex size-4 shrink-0 items-center justify-center rounded-sm border border-outline bg-surface-high transition-colors outline-none after:absolute after:-inset-x-3 after:-inset-y-2 focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-danger aria-invalid:ring-3 aria-invalid:ring-danger/25 aria-invalid:aria-checked:border-primary data-checked:border-primary data-checked:bg-primary data-checked:text-on-primary",
+                "peer relative flex size-4 shrink-0 items-center justify-center rounded-sm border border-outline bg-fill transition-colors after:absolute after:-inset-x-3 after:-inset-y-2 hover:bg-hover focus-visible:bg-hover focus-visible:outline-hidden active:bg-selected disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-danger aria-invalid:aria-checked:border-primary contrast-more:focus-visible:outline-2 contrast-more:focus-visible:outline-offset-2 contrast-more:focus-visible:outline-text contrast-more:focus-visible:outline-solid data-checked:border-primary data-checked:bg-primary data-checked:text-on-primary data-checked:hover:bg-primary/88 data-checked:focus-visible:bg-primary/88",
                 className,
             )}
             {...props}

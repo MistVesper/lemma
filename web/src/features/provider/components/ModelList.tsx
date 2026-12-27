@@ -15,7 +15,12 @@ import {
 } from "@/i18n/failure-text";
 import { toFailure } from "@/rpc/errors";
 import { FailureLines } from "@/store/failure-notice";
-import { Button, SearchInput, SettingsSectionCompact } from "@/ui";
+import {
+    Button,
+    ConfirmDialog,
+    SearchInput,
+    SettingsSectionCompact,
+} from "@/ui";
 
 import { AddModelField } from "./AddModelField";
 import { FetchModelsDialog } from "./FetchModelsDialog";
@@ -34,10 +39,10 @@ interface ModelListProps {
 }
 
 /**
- * Editable model list of a provider: search, enable switches, removal, manual
- * additions, and picks from the fetched upstream list, both built by the
- * engine; a failed save shows each violation under the model row it names and
- * the rest beside the list.
+ * Editable model list of a provider: search, enable switches, confirmed
+ * removal, manual additions, and picks from the fetched upstream list, both
+ * built by the engine; a failed save shows each violation under the model row
+ * it names and the rest beside the list.
  */
 export function ModelList({
     apiFormat,
@@ -52,9 +57,7 @@ export function ModelList({
     const { t } = useTranslation();
     const [fetching, setFetching] = useState(false);
     const [pending, setPending] = useState(false);
-    const [failure, setFailure] = useState<ClientFailure | undefined>(
-        undefined,
-    );
+    const [failure, setFailure] = useState<ClientFailure>();
     const listedIds = models.map((model) => model.id);
     const [seenIds, setSeenIds] = useState(listedIds);
     const [remote, setRemote] = useState<string[] | null>(null);
@@ -62,6 +65,7 @@ export function ModelList({
     const [draftId, setDraftId] = useState("");
     const [query, setQuery] = useState("");
     const [editingId, setEditingId] = useState<string | null>(null);
+    const [removal, setRemoval] = useState<{ model: Model; open: boolean }>();
     if (
         seenIds.length !== listedIds.length ||
         !seenIds.every((id, index) => id === listedIds[index])
@@ -138,11 +142,11 @@ export function ModelList({
         void attempt(() => onChange(models.filter((model) => model.id !== id)));
     };
 
-    const setEnabled = (id: string, enabled: boolean) => {
+    const replace = (edited: Model) => {
         void attempt(() =>
             onChange(
                 models.map((model) =>
-                    model.id === id ? { ...model, enabled } : model,
+                    model.id === edited.id ? edited : model,
                 ),
             ),
         );
@@ -166,7 +170,6 @@ export function ModelList({
     }));
     const detailed = rows.find((row) => row.lines.length > 0);
     const detail = failure === undefined ? "" : failureDetail(failure);
-    const sectionDetail = detailed === undefined ? detail : "";
 
     return (
         <>
@@ -176,7 +179,7 @@ export function ModelList({
                     failure !== undefined && lines.length > 0 ? (
                         <FailureLines
                             lines={lines}
-                            detail={sectionDetail}
+                            detail={detailed === undefined ? detail : ""}
                             t={t}
                         />
                     ) : undefined
@@ -224,10 +227,10 @@ export function ModelList({
                         detail={model === detailed?.model ? detail : ""}
                         disabled={pending}
                         onEnabledChange={(enabled) =>
-                            setEnabled(model.id, enabled)
+                            replace({ ...model, enabled })
                         }
                         onEdit={() => setEditingId(model.id)}
-                        onRemove={() => remove(model.id)}
+                        onRemove={() => setRemoval({ model, open: true })}
                     />
                 ))}
                 {models.length > 0 && visible.length === 0 && (
@@ -255,6 +258,23 @@ export function ModelList({
                     </p>
                 )}
             </SettingsSectionCompact>
+            {removal !== undefined && (
+                <ConfirmDialog
+                    open={removal.open}
+                    onOpenChange={(open) => setRemoval({ ...removal, open })}
+                    title={t("provider.removeModelTitle", {
+                        name: removal.model.name,
+                    })}
+                    description={t("provider.removeModelDesc")}
+                    confirmLabel={t("provider.removeModel")}
+                    cancelLabel={t("common.cancel")}
+                    tone="destructive"
+                    onConfirm={() => {
+                        setRemoval({ ...removal, open: false });
+                        remove(removal.model.id);
+                    }}
+                />
+            )}
             <FetchModelsDialog
                 remote={remote}
                 existing={models.map((model) => model.id)}
@@ -269,13 +289,7 @@ export function ModelList({
                 paramCatalog={paramCatalog}
                 onClose={() => setEditingId(null)}
                 onSave={(edited) => {
-                    void attempt(() =>
-                        onChange(
-                            models.map((model) =>
-                                model.id === edited.id ? edited : model,
-                            ),
-                        ),
-                    );
+                    replace(edited);
                     setEditingId(null);
                 }}
             />

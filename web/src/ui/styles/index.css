@@ -15,10 +15,10 @@
 
 @layer base {
     * {
-        @apply border-border outline-brand/50;
+        @apply border-border outline-text;
     }
     ::selection {
-        background-color: color-mix(in oklab, var(--brand) 22%, transparent);
+        background-color: color-mix(in oklab, var(--primary) 18%, transparent);
     }
     input::-ms-reveal {
         display: none;
@@ -28,7 +28,7 @@
     }
     html {
         @apply font-sans;
-        caret-color: var(--brand);
+        caret-color: var(--text);
         scrollbar-color: var(--outline) transparent;
     }
 }

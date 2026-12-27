@@ -78,7 +78,7 @@ it("handles ModelPickerPopover groups, disabled providers, and empty states", as
     expect(
         (await screen.findByRole("option", { name: /Model One/u })).textContent,
     ).toBe("Model Onem1");
-    const searchWithModels = await screen.findByRole("searchbox", {
+    const searchWithModels = await screen.findByRole("combobox", {
         name: "Search models…",
     });
     expect(screen.queryByRole("option", { name: "m-off" })).toBeNull();
@@ -129,7 +129,7 @@ it("handles ModelPickerPopover groups, disabled providers, and empty states", as
         />,
     );
     await user.click(screen.getByRole("button", { name: "Select model" }));
-    const search = await screen.findByRole("searchbox", {
+    const search = await screen.findByRole("combobox", {
         name: "Search models…",
     });
     await user.type(search, "zzz");

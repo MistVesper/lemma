@@ -196,7 +196,7 @@ function RowAction({
                         aria-label={label}
                         disabled={disabled}
                         onClick={onClick}
-                        className="inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-text-tertiary transition-colors duration-fast outline-none group-focus-within/settings-row:text-text group-hover/settings-row:text-text hover:bg-hover focus-visible:ring-2 focus-visible:ring-brand/60"
+                        className="inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-text-tertiary transition-colors duration-fast group-hover/settings-row:text-text group-has-focus-visible/settings-row:text-text hover:bg-hover focus-visible:bg-hover focus-visible:outline-hidden active:bg-selected contrast-more:focus-visible:outline-2 contrast-more:focus-visible:outline-offset-2 contrast-more:focus-visible:outline-text contrast-more:focus-visible:outline-solid"
                     />
                 }
             >

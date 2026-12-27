@@ -29,7 +29,7 @@ class LemmaIconButtonTest {
                 Column {
                     for (enabled in listOf(true, false)) {
                         LemmaIconButton(
-                            icon = R.drawable.icon_plus,
+                            icon = R.drawable.icon_stop,
                             contentDescription = if (enabled) "on" else "off",
                             onClick = {},
                             enabled = enabled,

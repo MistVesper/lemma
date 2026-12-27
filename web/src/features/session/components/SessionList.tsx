@@ -12,15 +12,8 @@ import { toFailure } from "@/rpc/errors";
 import { FailureLines } from "@/store/failure-notice";
 import { showFailureTextToast, showFailureToast } from "@/store/failure-toast";
 import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
     Button,
+    ConfirmDialog,
     Dialog,
     DialogClose,
     DialogContent,
@@ -184,45 +177,25 @@ export function SessionList({
                     }
                 />
             )}
-            <AlertDialog
+            <ConfirmDialog
                 open={pendingDeleteId !== null}
-                onOpenChange={() => {
-                    setPendingDeleteId(null);
+                onOpenChange={() => setPendingDeleteId(null)}
+                title={t("session.deleteTitle")}
+                description={t("session.deleteDescription")}
+                confirmLabel={t("session.delete")}
+                cancelLabel={t("common.cancel")}
+                tone="destructive"
+                onConfirm={() => {
+                    if (pendingDeleteId !== null) {
+                        const deletingId = pendingDeleteId;
+                        setPendingDeleteId(null);
+                        void runAction(async () => {
+                            await useSessionStore.getState().delete(deletingId);
+                            onSessionDeleted?.(deletingId);
+                        });
+                    }
                 }}
-            >
-                <AlertDialogContent size="sm">
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>
-                            {t("session.deleteTitle")}
-                        </AlertDialogTitle>
-                        <AlertDialogDescription>
-                            {t("session.deleteDescription")}
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>
-                            {t("common.cancel")}
-                        </AlertDialogCancel>
-                        <AlertDialogAction
-                            variant="destructive"
-                            onClick={() => {
-                                if (pendingDeleteId !== null) {
-                                    const deletingId = pendingDeleteId;
-                                    setPendingDeleteId(null);
-                                    void runAction(async () => {
-                                        await useSessionStore
-                                            .getState()
-                                            .delete(deletingId);
-                                        onSessionDeleted?.(deletingId);
-                                    });
-                                }
-                            }}
-                        >
-                            {t("session.delete")}
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            />
         </>
     );
 }

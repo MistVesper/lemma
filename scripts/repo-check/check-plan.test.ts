@@ -182,6 +182,31 @@ void test("selectChecks rebuilds web and desktop when the wire generator changes
     assert.deepEqual(plan.consentRequired, []);
 });
 
+void test("selectChecks checks the icons and Android when the generator or an icon drawable changes", () => {
+    for (const file of [
+        "scripts/icons/android-icons.ts",
+        "android-native/src/main/res/drawable/icon_x.xml",
+    ]) {
+        const plan = selectChecks([file], DEPENDENTS);
+        assert.ok(plan.commands.includes("just icons-check"), file);
+        assert.deepEqual(
+            plan.consentRequired,
+            [
+                "just android-lint-check",
+                "just android-build",
+                "just android-test",
+            ],
+            file,
+        );
+    }
+
+    const brandPlan = selectChecks(
+        ["android-native/src/main/res/drawable/brand_openai.xml"],
+        DEPENDENTS,
+    );
+    assert.ok(!brandPlan.commands.includes("just icons-check"));
+});
+
 void test("selectChecks marks workspace Rust and Android checks as requiring consent", () => {
     const plan = selectChecks(
         ["Cargo.toml", "android-native/build.gradle.kts"],

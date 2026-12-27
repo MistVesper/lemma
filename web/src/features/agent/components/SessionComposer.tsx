@@ -29,9 +29,10 @@ interface SessionComposerProps {
  * send; it owns the per-session draft subscription so typing never re-renders
  * the turn stage, loads the engine-stored draft of `sessionKey`, and saves
  * waiting drafts when `sessionKey` changes or the composer unmounts. A
- * `disabled` composer has no model to send to; a composer with a `lock` shows
- * the stored draft dimmed, keeps `runBar` usable, and focuses the input once
- * the control it asked for arrives.
+ * `disabled` composer blocks editing and sending, and without `onSubmit` it
+ * states that no model is available; a composer with a `lock` shows the stored
+ * draft dimmed, keeps `runBar` usable, and focuses the input once the control
+ * it asked for arrives.
  */
 export function SessionComposer({
     sessionKey,
@@ -59,9 +60,10 @@ export function SessionComposer({
     const wasTakingControlRef = useRef(isTakingControl);
     const trimmed = draft.trim();
     const sendAllowed = trimmed !== "" && !disabled;
-    const placeholder = disabled
-        ? t("session.noModelPlaceholder")
-        : t("session.inputPlaceholder");
+    const placeholder =
+        disabled && onSubmit === undefined
+            ? t("session.noModelPlaceholder")
+            : t("session.inputPlaceholder");
 
     useEffect(() => {
         const store = useActiveSessionStore.getState();
@@ -101,7 +103,7 @@ export function SessionComposer({
     };
 
     return (
-        <div className="w-full max-w-192 overflow-hidden rounded-xl border border-border bg-surface shadow-raised transition-colors duration-fast focus-within:border-brand/70">
+        <div className="w-full max-w-192 overflow-hidden rounded-xl border border-border bg-surface shadow-raised has-[textarea:focus-visible]:outline-hidden contrast-more:has-[textarea:focus-visible]:outline-2 contrast-more:has-[textarea:focus-visible]:outline-offset-2 contrast-more:has-[textarea:focus-visible]:outline-text contrast-more:has-[textarea:focus-visible]:outline-solid">
             <div
                 className="grid-collapse"
                 data-open={dock !== undefined}

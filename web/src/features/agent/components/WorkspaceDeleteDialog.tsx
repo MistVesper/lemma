@@ -1,15 +1,6 @@
 import { useTranslation } from "react-i18next";
 
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-} from "@/ui";
+import { ConfirmDialog } from "@/ui";
 
 interface WorkspaceDeleteDialogProps {
     name: string;
@@ -25,31 +16,15 @@ export function WorkspaceDeleteDialog({
 }: WorkspaceDeleteDialogProps) {
     const { t } = useTranslation();
     return (
-        <AlertDialog
+        <ConfirmDialog
             open
             onOpenChange={onClose}
-        >
-            <AlertDialogContent size="sm">
-                <AlertDialogHeader>
-                    <AlertDialogTitle>
-                        <span className="wrap-anywhere">
-                            {t("session.deleteWorkspaceTitle", { name })}
-                        </span>
-                    </AlertDialogTitle>
-                    <AlertDialogDescription>
-                        {t("session.deleteWorkspaceDescription")}
-                    </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                    <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
-                    <AlertDialogAction
-                        variant="destructive"
-                        onClick={onConfirm}
-                    >
-                        {t("session.delete")}
-                    </AlertDialogAction>
-                </AlertDialogFooter>
-            </AlertDialogContent>
-        </AlertDialog>
+            title={t("session.deleteWorkspaceTitle", { name })}
+            description={t("session.deleteWorkspaceDescription")}
+            confirmLabel={t("session.delete")}
+            cancelLabel={t("common.cancel")}
+            tone="destructive"
+            onConfirm={onConfirm}
+        />
     );
 }

@@ -69,6 +69,10 @@ jobs:
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: just brand-check
 
+      - name: Check Android icons
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: just icons-check
+
       - name: Generate client strings
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: just i18n-gen

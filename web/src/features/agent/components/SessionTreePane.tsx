@@ -79,11 +79,12 @@ export function SessionTreePane({
 
     const moveCursor = (nextIndex: number, focusDom: boolean) => {
         setCursor(nextIndex);
-        if (focusDom) {
-            for (const [idx, el] of rowRefs.current) {
-                if (idx === nextIndex) {
+        for (const [idx, el] of rowRefs.current) {
+            if (idx === nextIndex) {
+                if (focusDom) {
                     el.focus();
                 }
+                el.scrollIntoView({ block: "nearest" });
             }
         }
     };
@@ -164,7 +165,7 @@ export function SessionTreePane({
                                     setCursor(0);
                                 }}
                                 className={cn(
-                                    "cursor-pointer rounded-full border px-2.5 py-0.5 text-caption transition-colors duration-fast outline-none focus-visible:ring-2 focus-visible:ring-brand/60",
+                                    "cursor-pointer rounded-full border px-2.5 py-0.5 text-caption transition-colors duration-fast focus-visible:bg-hover focus-visible:text-text focus-visible:outline-hidden contrast-more:focus-visible:outline-2 contrast-more:focus-visible:outline-offset-2 contrast-more:focus-visible:outline-text contrast-more:focus-visible:outline-solid",
                                     active
                                         ? "border-outline bg-selected font-medium text-text"
                                         : "border-transparent text-text-secondary hover:bg-hover hover:text-text",

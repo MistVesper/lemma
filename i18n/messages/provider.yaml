@@ -465,6 +465,15 @@ provider:
     platforms: [web, android]
     en: "Remove model"
     zh: "移除模型"
+  removeModelDesc:
+    platforms: [web]
+    en: "Requests can no longer use this model unless you add it again."
+    zh: "移除后请求将无法使用该模型，除非重新添加。"
+  removeModelTitle:
+    platforms: [web]
+    params: { name: string }
+    en: "Remove {name}?"
+    zh: "移除 {name}？"
   resetConfirmInline:
     platforms: [web]
     en: "Click again to reset"

@@ -127,7 +127,7 @@ const viewOf = ({
     sessionId = "c1",
     ...props
 }: Partial<ActiveSessionViewProps> = {}) => (
-    <TooltipProvider>
+    <TooltipProvider delay={0}>
         <Toaster />
         <ActiveSessionView
             key={sessionId}
@@ -640,7 +640,7 @@ it("retries a failed turn with the selected model and offers no retry without on
     rerender(viewOf());
     await user.click(button("Switch model"));
     expect(
-        await screen.findByRole("searchbox", { name: "Search models…" }),
+        await screen.findByRole("combobox", { name: "Search models…" }),
     ).toBeDefined();
     await user.keyboard("{Escape}");
 

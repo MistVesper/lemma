@@ -270,6 +270,16 @@ brand-gen:
 brand-check:
     node scripts/brand/gen-brand.ts --check
 
+# Generate the Android interface icons from Lucide
+[group('design')]
+icons-gen:
+    node scripts/icons/gen-icons.ts
+
+# Check that the committed Android interface icons match Lucide and the icon manifest
+[group('design')]
+icons-check:
+    node scripts/icons/gen-icons.ts --check
+
 # Generate client strings from the platform-neutral sources
 [group('i18n')]
 i18n-gen:

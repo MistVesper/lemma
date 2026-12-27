@@ -85,11 +85,13 @@
     --color-vendor-glm: var(--vendor-glm);
     --color-vendor-kimi: var(--vendor-kimi);
     --color-vendor-qwen: var(--vendor-qwen);
+    --duration-quick: var(--motion-duration-quick);
     --duration-fast: var(--motion-duration-fast);
     --duration-base: var(--motion-duration-base);
     --duration-slow: var(--motion-duration-slow);
     --ease-enter: var(--motion-easing-enter);
     --ease-exit: var(--motion-easing-exit);
+    --transition-property-width-color: width, background-color;
     --default-transition-duration: var(--motion-duration-fast);
     --default-transition-timing-function: var(--motion-easing-enter);
     --shadow-raised:

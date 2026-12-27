@@ -73,7 +73,7 @@ export function TurnReplyActions({
     const { t } = useTranslation();
 
     return (
-        <div className="stagger-children flex items-center gap-1 text-caption text-text-tertiary transition-colors duration-base ease-enter group-focus-within/turn:text-text-secondary group-hover/turn:text-text-secondary motion-reduce:transition-none">
+        <div className="stagger-children flex items-center gap-1 text-caption text-text-tertiary transition-colors duration-base ease-enter group-hover/turn:text-text-secondary group-has-focus-visible/turn:text-text-secondary motion-reduce:transition-none">
             {text !== "" && (
                 <CopyButton
                     text={text}

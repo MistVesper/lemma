@@ -71,7 +71,7 @@ export const TurnView = memo(function TurnView({
                 <div className="max-w-82/100 rounded-xl bg-fill px-4 py-2.5 text-reading wrap-break-word whitespace-pre-wrap text-text">
                     {turn.question}
                 </div>
-                <time className="shrink-0 pb-1 text-caption text-text-tertiary tabular-nums opacity-0 transition-opacity duration-fast group-focus-within/turn:opacity-100 group-hover/turn:opacity-100">
+                <time className="shrink-0 pb-1 text-caption text-text-tertiary tabular-nums opacity-0 transition-opacity duration-fast group-hover/turn:opacity-100 group-has-focus-visible/turn:opacity-100">
                     {formatClockTime(turn.askedAt)}
                 </time>
             </div>

@@ -12,7 +12,7 @@ function InputGroup({ className, ...props }: React.ComponentProps<"div">) {
             data-slot="input-group"
             role="group"
             className={cn(
-                "group/input-group relative flex h-8 w-full min-w-0 items-center rounded-lg border border-outline/60 bg-fill transition outline-none in-data-[slot=combobox-content]:focus-within:border-inherit in-data-[slot=combobox-content]:focus-within:ring-0 has-[[data-slot=input-group-control]:disabled]:opacity-50 has-[[data-slot=input-group-control]:focus-visible]:border-brand has-[[data-slot=input-group-control]:focus-visible]:ring-3 has-[[data-slot=input-group-control]:focus-visible]:ring-brand/50 has-[[data-slot][aria-invalid=true]]:border-danger has-[[data-slot][aria-invalid=true]]:ring-3 has-[[data-slot][aria-invalid=true]]:ring-danger/25 has-[>textarea]:h-auto has-[>[data-align=inline-end]]:[&>input]:pr-1.5 has-[>[data-align=inline-start]]:[&>input]:pl-1.5",
+                "group/input-group relative flex h-8 w-full min-w-0 items-center rounded-lg border border-transparent bg-fill transition-colors has-[[data-slot=input-group-control]:disabled]:opacity-50 has-[[data-slot=input-group-control]:focus]:bg-hover has-[[data-slot=input-group-control]:focus-visible]:outline-hidden has-[[data-slot=input-group-control]:hover]:bg-hover has-[[data-slot][aria-invalid=true]]:border-danger has-[>textarea]:h-auto contrast-more:has-[[data-slot=input-group-control]:focus-visible]:outline-2 contrast-more:has-[[data-slot=input-group-control]:focus-visible]:outline-offset-2 contrast-more:has-[[data-slot=input-group-control]:focus-visible]:outline-text contrast-more:has-[[data-slot=input-group-control]:focus-visible]:outline-solid has-[>[data-align=inline-end]]:[&>input]:pr-1.5 has-[>[data-align=inline-start]]:[&>input]:pl-1.5",
                 className,
             )}
             {...props}
@@ -107,7 +107,7 @@ function InputGroupInput({
         <Input
             data-slot="input-group-control"
             className={cn(
-                "flex-1 rounded-none border-0 bg-transparent shadow-none ring-0 focus-visible:ring-0 aria-invalid:ring-0",
+                "flex-1 rounded-none border-0 bg-transparent shadow-none hover:bg-transparent focus:bg-transparent focus-visible:outline-none contrast-more:focus-visible:outline-none",
                 className,
             )}
             {...props}

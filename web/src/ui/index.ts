@@ -4,6 +4,7 @@ export {
     type AnchoredPickerItem,
 } from "./composites/AnchoredPicker";
 export { CodeBlock } from "./composites/CodeBlock";
+export { ConfirmDialog } from "./composites/ConfirmDialog";
 export { CopyButton } from "./composites/CopyButton";
 export { DrawerHeader, DrawerLayout } from "./composites/DrawerLayout";
 export { FollowScroll } from "./composites/FollowScroll";
@@ -39,6 +40,7 @@ export {
     HammerIcon,
     LightbulbIcon,
     LoaderCircleIcon,
+    LucideProvider,
     MicIcon,
     PencilIcon,
     PlusIcon,
@@ -49,16 +51,6 @@ export {
     Trash2Icon,
     XIcon,
 } from "lucide-react";
-export {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-} from "./primitives/alert-dialog";
 export { Button } from "./primitives/button";
 export { Checkbox } from "./primitives/checkbox";
 export {

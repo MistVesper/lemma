@@ -66,7 +66,7 @@
                     },
                     {
                         "pattern": "(^|:)duration-\\d+$",
-                        "message": "use a motion duration: duration-fast, duration-base, or duration-slow"
+                        "message": "use a motion duration: duration-quick, duration-fast, duration-base, or duration-slow"
                     },
                     {
                         "pattern": "(^|:)ease-(in|out|in-out|linear)$",
@@ -85,8 +85,16 @@
                         "message": "use a corner radius: rounded-sm, rounded-md, rounded-lg, rounded-xl, or rounded-full"
                     },
                     {
-                        "pattern": "(^|:)shadow-(2xs|xs|sm|md|lg|xl|2xl)$",
+                        "pattern": "(^|:)shadow-(2xs|xs|sm|md|lg|xl|2xl)(/|$)",
                         "message": "use an elevation shadow: shadow-raised, shadow-overlay, or shadow-modal"
+                    },
+                    {
+                        "pattern": "(^|:)!?transition-all$",
+                        "message": "list transitioned properties explicitly, such as transition-colors or transition-[opacity,scale]"
+                    },
+                    {
+                        "pattern": "(^|:)data-(open|closed):animate-(in|out)$",
+                        "message": "animate Base UI popups with data-starting-style and data-ending-style CSS transitions"
                     },
                     {
                         "pattern": "(^|:)[a-z-]+-(black|white)(/|$)",

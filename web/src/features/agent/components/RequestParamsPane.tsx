@@ -25,7 +25,6 @@ export function RequestParamsPane({
     return (
         <div className="flex min-h-0 flex-1 flex-col">
             <DrawerHeader
-                verb={t("session.paramsVerb")}
                 title={t("session.requestParams")}
                 closeLabel={t("common.close")}
                 onClose={onClose}
@@ -34,16 +33,17 @@ export function RequestParamsPane({
                 fade
                 className="flex-1"
             >
-                <div className="px-4">
+                <div className="flex flex-col gap-4 p-4">
                     {params.length === 0 ? (
-                        <p className="py-6 text-center text-small text-text-secondary">
+                        <p className="py-2 text-center text-small text-text-secondary">
                             {t("session.noRequestParams")}
                         </p>
                     ) : (
-                        params.map((param) => (
+                        params.map((param, index) => (
                             <RequestParamRow
                                 key={param.name}
                                 param={param}
+                                divider={index === 0 ? "none" : "top"}
                                 onChange={(state) =>
                                     onChange(param.name, state)
                                 }

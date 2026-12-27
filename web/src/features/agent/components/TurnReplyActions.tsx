@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { cn, CopyButton, IconButton, RefreshCwIcon } from "@/ui";
+import { CopyButton, IconButton, RefreshCwIcon, SpinOnce } from "@/ui";
 
 import { useActiveSessionStore } from "../store";
 
@@ -22,15 +22,9 @@ function RegenerateButton({ onRegenerate }: { onRegenerate: () => void }) {
                 onRegenerate();
             }}
         >
-            <span
-                key={spins}
-                className={cn(
-                    "grid place-items-center",
-                    spins > 0 && "animate-spin-once",
-                )}
-            >
+            <SpinOnce turns={spins}>
                 <RefreshCwIcon />
-            </span>
+            </SpinOnce>
         </IconButton>
     );
 }

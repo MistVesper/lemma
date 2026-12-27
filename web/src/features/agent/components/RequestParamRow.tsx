@@ -2,7 +2,10 @@ import { useTranslation } from "react-i18next";
 
 import type { ParamState } from "@/gen/surface/ParamState";
 import {
+    Badge,
+    Button,
     CircleQuestionMarkIcon,
+    PaneSection,
     Switch,
     Tooltip,
     TooltipContent,
@@ -16,6 +19,7 @@ import { StopSequencesField } from "./StopSequencesField";
 
 interface RequestParamRowProps {
     param: RequestParam;
+    divider: "none" | "top";
     onChange: (state: ParamState) => void;
 }
 
@@ -23,34 +27,37 @@ interface RequestParamRowProps {
  * One advanced request parameter: its label with a tooltip naming the wire
  * field, and a switch that sends the parameter and reveals its value controls.
  */
-export function RequestParamRow({ param, onChange }: RequestParamRowProps) {
+export function RequestParamRow({
+    param,
+    divider,
+    onChange,
+}: RequestParamRowProps) {
     const { t } = useTranslation();
     const label = t(`modelFeature.${param.name}.label`);
     return (
-        <div className="flex flex-col gap-2.5 border-b border-border py-3 last:border-b-0">
-            <div className="flex items-center justify-between gap-3">
-                <span className="flex min-w-0 items-center gap-1.5">
+        <PaneSection divider={divider}>
+            <div className="flex items-center justify-between gap-2">
+                <span className="flex min-w-0 items-center gap-1">
                     <span className="truncate text-body text-text">
                         {label}
                     </span>
                     <Tooltip>
                         <TooltipTrigger
                             render={
-                                <button
+                                <Button
                                     type="button"
+                                    variant="quiet"
+                                    size="icon-xs"
                                     aria-label={t("session.paramHelp", {
                                         name: label,
                                     })}
-                                    className="inline-flex shrink-0 cursor-help rounded-full text-text-tertiary transition-colors outline-none hover:text-text focus-visible:ring-2 focus-visible:ring-brand/60"
                                 />
                             }
                         >
-                            <CircleQuestionMarkIcon size={14} />
+                            <CircleQuestionMarkIcon />
                         </TooltipTrigger>
                         <TooltipContent className="flex-col items-start">
-                            <code className="rounded-sm bg-fill px-1 font-mono">
-                                {param.meta.wire}
-                            </code>
+                            <Badge mono>{param.meta.wire}</Badge>
                             <span>{t(`modelFeature.${param.name}.desc`)}</span>
                         </TooltipContent>
                     </Tooltip>
@@ -68,7 +75,7 @@ export function RequestParamRow({ param, onChange }: RequestParamRowProps) {
                     onChange={onChange}
                 />
             )}
-        </div>
+        </PaneSection>
     );
 }
 

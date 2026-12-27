@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import type { StepSummary } from "@/gen/surface/StepSummary";
 import type { StepView } from "@/gen/surface/StepView";
-import { cn, Disclosure, formatDuration, ListRow } from "@/ui";
+import { cn, Disclosure, formatDuration, ListRow, ShimmerText } from "@/ui";
 
 import { stepFailure, stepsSummary, stepVerb } from "../step-labels";
 
@@ -34,13 +34,7 @@ function StepRow({
     return (
         <ListRow
             active={active}
-            render={(props) => (
-                <button
-                    type="button"
-                    {...props}
-                    onClick={onSelect}
-                />
-            )}
+            onClick={onSelect}
             leading={
                 <span
                     className={cn(
@@ -55,12 +49,13 @@ function StepRow({
                 <span
                     className={cn(
                         !step.plainArgument && "font-mono text-caption",
-                        running && "shimmer-text",
                     )}
                 >
-                    {step.argument === ""
-                        ? t("agent.thinkingInProgress")
-                        : step.argument}
+                    <ShimmerText active={running}>
+                        {step.argument === ""
+                            ? t("agent.thinkingInProgress")
+                            : step.argument}
+                    </ShimmerText>
                 </span>
             }
             meta={
@@ -100,11 +95,9 @@ export function StepTimeline({
                 open={open}
                 onOpenChange={setOpen}
                 label={
-                    <span
-                        className={cn(steps.some(isRunning) && "shimmer-text")}
-                    >
+                    <ShimmerText active={steps.some(isRunning)}>
                         {stepsSummary(summary, t)}
-                    </span>
+                    </ShimmerText>
                 }
                 meta={
                     <>

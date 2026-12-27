@@ -71,23 +71,21 @@ export function SessionSidebar({ activeId }: { activeId: string | null }) {
                 </ViewTransition>
             </SidebarContent>
             <SidebarFooter>
-                <div className="border-t border-border pt-2">
-                    <SidebarMenu>
-                        <SidebarMenuItem>
-                            <SidebarMenuButton
-                                aria-label={t("sidebar.appSettings")}
-                                render={<Link to={paths.settings} />}
-                                onClick={() => {
-                                    rememberSessionPath(sessionPath(activeId));
-                                    setOpenMobile(false);
-                                }}
-                            >
-                                <SettingsIcon />
-                                <span>{t("common.settings")}</span>
-                            </SidebarMenuButton>
-                        </SidebarMenuItem>
-                    </SidebarMenu>
-                </div>
+                <SidebarMenu>
+                    <SidebarMenuItem>
+                        <SidebarMenuButton
+                            aria-label={t("sidebar.appSettings")}
+                            render={<Link to={paths.settings} />}
+                            onClick={() => {
+                                rememberSessionPath(sessionPath(activeId));
+                                setOpenMobile(false);
+                            }}
+                        >
+                            <SettingsIcon />
+                            <span>{t("common.settings")}</span>
+                        </SidebarMenuButton>
+                    </SidebarMenuItem>
+                </SidebarMenu>
             </SidebarFooter>
         </>
     );

@@ -2,7 +2,14 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Button, FieldError, Input, SettingsSection, XIcon } from "@/ui";
+import {
+    Button,
+    FieldError,
+    IconButton,
+    Input,
+    SettingsSection,
+    XIcon,
+} from "@/ui";
 
 import { newVariableRow } from "../environment-draft";
 import type { VariableRow } from "../environment-draft";
@@ -69,7 +76,7 @@ export function VariablesSection({
                 return (
                     <div
                         key={row.id}
-                        className="flex flex-col gap-1.5 py-2"
+                        className="flex flex-col gap-2 py-2"
                     >
                         <div className="flex items-center gap-2 font-mono">
                             <div className="w-2/5 shrink-0">
@@ -107,11 +114,8 @@ export function VariablesSection({
                                 autoComplete="off"
                                 spellCheck={false}
                             />
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon-sm"
-                                aria-label={t("environment.removeVariable", {
+                            <IconButton
+                                label={t("environment.removeVariable", {
                                     name: row.key,
                                 })}
                                 disabled={disabled}
@@ -122,7 +126,7 @@ export function VariablesSection({
                                 }
                             >
                                 <XIcon />
-                            </Button>
+                            </IconButton>
                         </div>
                         {keyError !== undefined && (
                             <FieldError>{keyError}</FieldError>

@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 
 import type { RunView } from "@/gen/surface/RunView";
-import { Button, cn, formatDuration, StatusDot } from "@/ui";
+import { Button, formatDuration, ShimmerText, StatusDot } from "@/ui";
 
 import { runLabel } from "../active-session-chrome";
 import { useStopwatch } from "../useStopwatch";
@@ -19,9 +19,9 @@ export function RunBar({ run, onStop }: { run: RunView; onStop: () => void }) {
         <div className="flex items-center gap-2 text-small">
             <StatusDot tone={run.reconnecting ? "warning" : "live"} />
             <span className="min-w-0 flex-1 truncate text-text">
-                <span className={cn(!run.reconnecting && "shimmer-text")}>
+                <ShimmerText active={!run.reconnecting}>
                     {runLabel(run, t)}
-                </span>
+                </ShimmerText>
             </span>
             {run.queuedCount > 0 && (
                 <span className="shrink-0 text-caption text-text-secondary tabular-nums">

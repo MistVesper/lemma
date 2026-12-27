@@ -4,13 +4,12 @@ import type { DragEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
-    Button,
     ChevronDownIcon,
     ChevronUpIcon,
     cn,
-    Tooltip,
-    TooltipContent,
-    TooltipTrigger,
+    IconButton,
+    SettingsRow,
+    TruncatedText,
 } from "@/ui";
 
 import { isWebProviderActive } from "../store";
@@ -116,24 +115,31 @@ export function WebProviderOrder({
                     onDragLeave={() => handleDragLeave(provider.id)}
                     onDrop={(event) => handleDrop(event, index, provider.id)}
                     onDragEnd={resetDrag}
-                    className={cn(
-                        "flex cursor-grab items-center gap-3 py-2.5 transition-opacity first:pt-0 active:cursor-grabbing pointer-coarse:cursor-default",
-                        !active && "opacity-60",
-                        dropTargetId === provider.id && "bg-hover",
-                    )}
+                    className="cursor-grab pointer-coarse:cursor-default"
                 >
-                    <span className="w-5 shrink-0 text-center font-mono text-caption text-text-tertiary tabular-nums">
-                        {rank ?? "–"}
-                    </span>
-                    <div className="flex min-w-0 flex-1 items-baseline gap-2">
-                        <span className="truncate text-body font-medium text-text">
-                            {provider.name}
-                        </span>
-                        <span className="shrink-0 text-caption text-text-tertiary">
-                            {roleLabel(rank, t)}
-                        </span>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1">
+                    <SettingsRow
+                        highlighted={dropTargetId === provider.id}
+                        label={
+                            <span className="flex min-w-0 items-baseline gap-2">
+                                <span className="w-5 shrink-0 text-center font-mono text-caption font-normal text-text-tertiary tabular-nums">
+                                    {rank ?? "–"}
+                                </span>
+                                <span
+                                    className={cn(
+                                        "min-w-0",
+                                        !active && "text-text-tertiary",
+                                    )}
+                                >
+                                    <TruncatedText>
+                                        {provider.name}
+                                    </TruncatedText>
+                                </span>
+                                <span className="shrink-0 text-caption font-normal text-text-tertiary">
+                                    {roleLabel(rank, t)}
+                                </span>
+                            </span>
+                        }
+                    >
                         <MoveButton
                             direction="up"
                             label={t("provider.webMoveUp", {
@@ -154,7 +160,7 @@ export function WebProviderOrder({
                                 onReorder(moveItem(ids, index, index + 1))
                             }
                         />
-                    </div>
+                    </SettingsRow>
                 </div>
             ))}
         </>
@@ -187,22 +193,12 @@ interface MoveButtonProps {
 
 function MoveButton({ direction, label, disabled, onClick }: MoveButtonProps) {
     return (
-        <Tooltip>
-            <TooltipTrigger
-                render={
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={label}
-                        disabled={disabled}
-                        onClick={onClick}
-                    />
-                }
-            >
-                {direction === "up" ? <ChevronUpIcon /> : <ChevronDownIcon />}
-            </TooltipTrigger>
-            <TooltipContent>{label}</TooltipContent>
-        </Tooltip>
+        <IconButton
+            label={label}
+            disabled={disabled}
+            onClick={onClick}
+        >
+            {direction === "up" ? <ChevronUpIcon /> : <ChevronDownIcon />}
+        </IconButton>
     );
 }

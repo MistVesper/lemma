@@ -1,10 +1,10 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { listDirectories } from "@/features/session";
 import type { ListDirectoriesReply } from "@/gen/wire/ListDirectoriesReply";
 import { showFailureToast } from "@/store/failure-toast";
-import { Button, Skeleton } from "@/ui";
+import { Button, PaneSection, Skeleton } from "@/ui";
 
 import { DirectoryListing } from "./DirectoryListing";
 
@@ -28,7 +28,6 @@ const START: Visit = { path: undefined };
  */
 export function DirectoryBrowser({ selected, onAdd }: DirectoryBrowserProps) {
     const { t } = useTranslation();
-    const headingId = useId();
     const [visit, setVisit] = useState(START);
     const [loading, setLoading] = useState(true);
     const [listing, setListing] = useState<ListDirectoriesReply | undefined>(
@@ -70,16 +69,10 @@ export function DirectoryBrowser({ selected, onAdd }: DirectoryBrowserProps) {
     }
 
     return (
-        <section
-            aria-labelledby={headingId}
-            className="flex min-w-0 flex-col gap-2"
+        <PaneSection
+            title={t("session.hostDirectories")}
+            divider="none"
         >
-            <h3
-                id={headingId}
-                className="text-body font-medium"
-            >
-                {t("session.hostDirectories")}
-            </h3>
             {listing !== undefined && (
                 <DirectoryListing
                     listing={listing}
@@ -107,6 +100,6 @@ export function DirectoryBrowser({ selected, onAdd }: DirectoryBrowserProps) {
                     {t("common.retry")}
                 </Button>
             )}
-        </section>
+        </PaneSection>
     );
 }

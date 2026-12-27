@@ -118,7 +118,6 @@ export function SessionComposer({
             input={
                 <Textarea
                     ref={textareaRef}
-                    variant="flush"
                     value={draft}
                     onChange={(event) =>
                         setDraft(sessionKey, event.currentTarget.value)

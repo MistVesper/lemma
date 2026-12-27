@@ -8,7 +8,7 @@ interface ConfigLineProps {
 /** One labelled control row inside a feature card. */
 export function ConfigLine({ label, children }: ConfigLineProps) {
     return (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <span className="w-36 shrink-0 text-small text-text-secondary">
                 {label}
             </span>

@@ -1,7 +1,15 @@
 import { useTranslation } from "react-i18next";
 
 import type { ListDirectoriesReply } from "@/gen/wire/ListDirectoriesReply";
-import { Button, ChevronUpIcon, FolderIcon, ScrollArea } from "@/ui";
+import {
+    Button,
+    ChevronUpIcon,
+    FolderIcon,
+    IconButton,
+    PaneSection,
+    ScrollArea,
+    Surface,
+} from "@/ui";
 
 interface DirectoryListingProps {
     listing: ListDirectoriesReply;
@@ -24,41 +32,45 @@ export function DirectoryListing({
 }: DirectoryListingProps) {
     const { t } = useTranslation();
     return (
-        <section
-            aria-label={t("session.addDirectory")}
-            aria-busy={loading}
-            className="flex min-w-0 flex-col overflow-hidden rounded-md border border-border"
+        <Surface
+            variant="inset"
+            render={
+                <section
+                    aria-label={t("session.addDirectory")}
+                    aria-busy={loading}
+                />
+            }
+            className="flex min-w-0 flex-col"
         >
-            <div className="flex items-center gap-2 border-b border-border p-1.5">
-                <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={t("session.parentDirectory")}
-                    disabled={atTop}
-                    onClick={() => onOpen(parent)}
-                >
-                    <ChevronUpIcon />
-                </Button>
-                <span className="min-w-0 flex-1 font-mono text-caption wrap-anywhere text-text-secondary">
-                    {current}
-                </span>
-                <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={
-                        current === undefined || selected.includes(current)
-                    }
-                    onClick={() => {
-                        if (current !== undefined) {
-                            onAdd(current);
+            <PaneSection divider="bottom">
+                <div className="flex items-center gap-2">
+                    <IconButton
+                        label={t("session.parentDirectory")}
+                        disabled={atTop}
+                        onClick={() => onOpen(parent)}
+                    >
+                        <ChevronUpIcon />
+                    </IconButton>
+                    <span className="min-w-0 flex-1 font-mono text-caption wrap-anywhere text-text-secondary">
+                        {current}
+                    </span>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={
+                            current === undefined || selected.includes(current)
                         }
-                    }}
-                >
-                    {t("session.addCurrentDirectory")}
-                </Button>
-            </div>
+                        onClick={() => {
+                            if (current !== undefined) {
+                                onAdd(current);
+                            }
+                        }}
+                    >
+                        {t("session.addCurrentDirectory")}
+                    </Button>
+                </div>
+            </PaneSection>
             <ScrollArea
                 key={current}
                 fade
@@ -85,6 +97,6 @@ export function DirectoryListing({
                     )}
                 </div>
             </ScrollArea>
-        </section>
+        </Surface>
     );
 }

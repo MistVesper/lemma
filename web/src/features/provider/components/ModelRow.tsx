@@ -13,6 +13,7 @@ import {
     GlobeIcon,
     HammerIcon,
     IconButton,
+    IconHint,
     LightbulbIcon,
     MicIcon,
     ModelBrandIcon,
@@ -20,9 +21,6 @@ import {
     SettingsRow,
     Switch,
     Trash2Icon,
-    Tooltip,
-    TooltipContent,
-    TooltipTrigger,
     TruncatedText,
 } from "@/ui";
 
@@ -33,7 +31,7 @@ import type { Model, ParamCatalogItem } from "../store";
 
 const CAPABILITY_ICONS: Record<
     ModelCapability,
-    ComponentType<{ size?: number; "aria-label"?: string }>
+    ComponentType<{ size?: number }>
 > = {
     image: EyeIcon,
     audio: MicIcon,
@@ -170,14 +168,8 @@ function CapabilityIcon({ capability }: { capability: ModelCapability }) {
     const Icon = CAPABILITY_ICONS[capability];
     const label = t(CAPABILITY_LABELS[capability]);
     return (
-        <Tooltip>
-            <TooltipTrigger render={<span className="inline-flex" />}>
-                <Icon
-                    size={14}
-                    aria-label={label}
-                />
-            </TooltipTrigger>
-            <TooltipContent>{label}</TooltipContent>
-        </Tooltip>
+        <IconHint label={label}>
+            <Icon size={14} />
+        </IconHint>
     );
 }

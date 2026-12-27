@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { FailureNotice } from "@/store/failure-notice";
 import { showFailureToast } from "@/store/failure-toast";
+import { LoadFailure } from "@/store/LoadFailure";
 import {
     Button,
     Empty,
@@ -92,23 +93,15 @@ export function ProviderPanel({
     if (store.loadState.status === "error") {
         return (
             <SettingsPage index={renderListPane(leaveNow)}>
-                <Empty>
-                    <EmptyDescription>
-                        <FailureNotice
-                            cause={store.loadState.error}
-                            t={t}
-                        />
-                    </EmptyDescription>
-                    <EmptyContent>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => void store.refresh()}
-                        >
-                            {t("common.retry")}
-                        </Button>
-                    </EmptyContent>
-                </Empty>
+                <LoadFailure
+                    layout="page"
+                    onRetry={() => void store.refresh()}
+                >
+                    <FailureNotice
+                        cause={store.loadState.error}
+                        t={t}
+                    />
+                </LoadFailure>
             </SettingsPage>
         );
     }

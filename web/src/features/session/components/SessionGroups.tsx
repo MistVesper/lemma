@@ -1,11 +1,11 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Session } from "@/gen/wire/Session";
 import { FailureNotice } from "@/store/failure-notice";
+import { LoadFailure } from "@/store/LoadFailure";
 import {
-    Button,
     SidebarGroup,
     SidebarGroupContent,
     SidebarMenu,
@@ -62,7 +62,6 @@ export function SessionGroups({
     onDeleteSession,
 }: SessionGroupsProps) {
     const { t } = useTranslation();
-    const idPrefix = useId();
     const { setOpenMobile } = useSidebar();
     const {
         list: sessions,
@@ -112,21 +111,16 @@ export function SessionGroups({
 
     if (loadState.status === "error") {
         return (
-            <div className="flex flex-col items-start gap-2.5 px-4 pt-6 text-small text-text-secondary">
-                <div>
+            <div className="px-4 pt-6">
+                <LoadFailure
+                    layout="inline"
+                    onRetry={() => void refresh()}
+                >
                     <FailureNotice
                         cause={loadState.error}
                         t={t}
                     />
-                </div>
-                <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void refresh()}
-                >
-                    {t("common.retry")}
-                </Button>
+                </LoadFailure>
             </div>
         );
     }
@@ -135,8 +129,7 @@ export function SessionGroups({
 
     return (
         <>
-            {groups.map((group, groupIndex) => {
-                const panelId = `${idPrefix}-${groupIndex}`;
+            {groups.map((group) => {
                 const collapsed = collapsedDirs.has(group.directory);
                 const expanded = expandedDirs.has(group.directory);
                 const { visible, hiddenCount } = visibleDirectorySessions(
@@ -147,7 +140,7 @@ export function SessionGroups({
                     group.directory,
                     t("sidebar.defaultWorkspace"),
                 );
-                const highlighted =
+                const active =
                     isNewSessionView &&
                     group.directory === (activeNewDirectory ?? "");
 
@@ -156,67 +149,53 @@ export function SessionGroups({
                         <DirectoryGroupHeader
                             directory={group.directory}
                             label={label}
-                            panelId={panelId}
-                            collapsed={collapsed}
-                            highlighted={highlighted}
+                            open={!collapsed}
+                            active={active}
                             onToggle={() =>
                                 toggleSet(setCollapsedDirs, group.directory)
                             }
                             onNewInDirectory={onNewInDirectory}
-                        />
-                        <div
-                            id={panelId}
-                            className="grid-collapse"
-                            data-open={!collapsed}
-                            inert={collapsed}
                         >
-                            <div>
-                                <SidebarGroupContent>
-                                    <SidebarMenu>
-                                        {visible.map((listed) => (
-                                            <SessionItem
-                                                key={listed.session.id}
-                                                listed={listed}
-                                                active={
-                                                    listed.session.id ===
-                                                    activeSessionId
+                            <SidebarGroupContent>
+                                <SidebarMenu>
+                                    {visible.map((listed) => (
+                                        <SessionItem
+                                            key={listed.session.id}
+                                            listed={listed}
+                                            active={
+                                                listed.session.id ===
+                                                activeSessionId
+                                            }
+                                            onOpen={(id) => {
+                                                setOpenMobile(false);
+                                                onOpenSession(id);
+                                            }}
+                                            onRequestRename={onRequestRename}
+                                            onDelete={onDeleteSession}
+                                        />
+                                    ))}
+                                    {hiddenCount > 0 && (
+                                        <SidebarMenuItem>
+                                            <SidebarMenuButton
+                                                size="sm"
+                                                onClick={() =>
+                                                    toggleSet(
+                                                        setExpandedDirs,
+                                                        group.directory,
+                                                    )
                                                 }
-                                                onOpen={(id) => {
-                                                    setOpenMobile(false);
-                                                    onOpenSession(id);
-                                                }}
-                                                onRequestRename={
-                                                    onRequestRename
-                                                }
-                                                onDelete={onDeleteSession}
-                                            />
-                                        ))}
-                                        {hiddenCount > 0 && (
-                                            <SidebarMenuItem>
-                                                <SidebarMenuButton
-                                                    size="sm"
-                                                    onClick={() =>
-                                                        toggleSet(
-                                                            setExpandedDirs,
-                                                            group.directory,
-                                                        )
-                                                    }
-                                                >
-                                                    <span className="text-caption text-text-tertiary">
-                                                        {t(
-                                                            "sidebar.moreSessions",
-                                                            {
-                                                                count: hiddenCount,
-                                                            },
-                                                        )}
-                                                    </span>
-                                                </SidebarMenuButton>
-                                            </SidebarMenuItem>
-                                        )}
-                                    </SidebarMenu>
-                                </SidebarGroupContent>
-                            </div>
-                        </div>
+                                            >
+                                                <span className="text-caption text-text-tertiary">
+                                                    {t("sidebar.moreSessions", {
+                                                        count: hiddenCount,
+                                                    })}
+                                                </span>
+                                            </SidebarMenuButton>
+                                        </SidebarMenuItem>
+                                    )}
+                                </SidebarMenu>
+                            </SidebarGroupContent>
+                        </DirectoryGroupHeader>
                     </SidebarGroup>
                 );
             })}

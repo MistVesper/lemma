@@ -226,6 +226,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
     vi.resetAllMocks();
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1200);
     toast.dismiss();
     rpc.listMessages.mockResolvedValue(history([]));
     rpc.sendInput.mockResolvedValue({

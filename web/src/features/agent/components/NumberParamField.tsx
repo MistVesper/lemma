@@ -26,7 +26,7 @@ export function NumberParamField({
     onChange,
 }: NumberParamFieldProps) {
     return (
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-4">
             {min !== undefined && max !== undefined && (
                 <div className="min-w-0 flex-1">
                     <Slider

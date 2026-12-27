@@ -162,7 +162,7 @@ export function AnchoredPicker({
             <PopoverContent
                 align="start"
                 side={side}
-                sideOffset={10}
+                sideOffset={16}
                 initialFocus={searchInputRef}
                 onKeyDown={handleKeyDown}
                 className="w-85 overflow-hidden"

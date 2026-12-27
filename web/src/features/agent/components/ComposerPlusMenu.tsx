@@ -48,7 +48,7 @@ export function ComposerPlusMenu({
                 }
             />
             <DropdownMenuContent
-                sideOffset={10}
+                sideOffset={16}
                 className="w-64"
             >
                 <DropdownMenuGroup>

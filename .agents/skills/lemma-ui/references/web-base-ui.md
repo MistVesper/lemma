@@ -136,7 +136,7 @@ contrast-more:focus-visible:outline-offset-2 contrast-more:focus-visible:outline
 - Leave `side` at `bottom` for menus and pickers. The Base UI `Positioner` flips the popup to `data-side="top"` when the space below is too small, which happens when the composer is docked at the bottom of a session.
 - Never pass `side="top"` from a control that a vertically centered stage also uses. There the popup would cover the input and the brand mark.
 - Cap a scrolling list inside a popup by viewport height, as `AnchoredPicker` does with `max-h-[min(18rem,28vh)]`. A list capped only in `rem` outgrows the space below a centered composer and flips over the input.
-- Pass `sideOffset={10}` to popups that open from the composer footer.
+- Pass `sideOffset={16}` to popups that open from the composer footer.
 - Rotate the trigger's chevron by 180° while `data-popup-open` is set, over `duration-fast` with `ease-enter`.
 - Let pointer and keyboard share one active option. `AnchoredPicker` moves `activeIndex` on pointer movement and styles only `data-active`.
 

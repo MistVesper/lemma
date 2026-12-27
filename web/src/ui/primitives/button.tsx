@@ -12,7 +12,7 @@ const buttonVariants = cva(
             variant: {
                 default: "bg-primary text-on-primary hover:bg-primary/85",
                 outline:
-                    "border-transparent bg-fill text-text hover:bg-hover aria-expanded:bg-hover",
+                    "border-outline/60 bg-fill text-text hover:bg-hover aria-expanded:bg-hover",
                 ghost: "hover:bg-hover aria-expanded:bg-hover",
                 row: "w-full justify-start text-left font-normal text-text hover:bg-hover data-active:bg-selected data-active:font-medium",
                 destructive:

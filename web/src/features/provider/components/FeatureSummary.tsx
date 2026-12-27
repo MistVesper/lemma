@@ -15,7 +15,7 @@ export function FeatureSummary({ entry }: { entry: FeatureSummaryMeta }) {
                 <span className="text-body font-medium">
                     {t(`modelFeature.${entry.key}.label`)}
                 </span>
-                <code className="rounded-sm bg-fill px-1 font-mono text-caption font-normal text-text-secondary">
+                <code className="rounded-sm border border-border bg-fill px-1 font-mono text-caption font-normal text-text-secondary">
                     {entry.wire}
                 </code>
                 <VendorBadges vendors={entry.vendors} />

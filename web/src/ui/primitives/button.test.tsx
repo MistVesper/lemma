@@ -70,5 +70,5 @@ it("colors only the icon of a success outcome", () => {
 
     expect(classList.contains("[&_svg]:text-success")).toBe(true);
     expect(classList.contains("text-text")).toBe(true);
-    expect(classList.contains("border-transparent")).toBe(true);
+    expect(classList.contains("border-outline/60")).toBe(true);
 });

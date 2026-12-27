@@ -32,8 +32,8 @@ function PreviewSurface({ theme }: { theme: "light" | "dark" }) {
 }
 
 /**
- * The theme choice as a group of three 92×58px radio tiles previewing the
- * light, dark, and system appearance.
+ * The theme choice as a group of three radio tiles, up to 92×58px each,
+ * previewing the light, dark, and system appearance.
  */
 export function ThemePreviewTiles({
     value,
@@ -46,14 +46,14 @@ export function ThemePreviewTiles({
     const name = useId();
 
     return (
-        <fieldset className="flex flex-wrap gap-3.5 sm:flex-nowrap">
+        <fieldset className="flex w-full min-w-0 gap-2">
             <legend className="sr-only">{t("settings.themeLabel")}</legend>
             {OPTIONS.map((option) => {
                 const checked = value === option.value;
                 return (
                     <label
                         key={option.value}
-                        className="group flex cursor-pointer flex-col items-start gap-1.5"
+                        className="group flex max-w-23 min-w-0 flex-1 cursor-pointer flex-col gap-2"
                     >
                         <input
                             type="radio"
@@ -66,7 +66,7 @@ export function ThemePreviewTiles({
                         <span
                             aria-hidden="true"
                             className={cn(
-                                "relative flex h-14.5 w-23 overflow-hidden rounded-md transition-shadow duration-fast peer-focus-visible:ring-2 peer-focus-visible:ring-brand",
+                                "relative flex h-14.5 overflow-hidden rounded-md transition-shadow duration-fast peer-focus-visible:outline-2 peer-focus-visible:outline-offset-3 peer-focus-visible:outline-text",
                                 checked
                                     ? "ring-2 ring-text"
                                     : "ring-1 ring-outline group-hover:ring-text-secondary",

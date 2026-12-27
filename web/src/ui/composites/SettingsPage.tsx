@@ -5,7 +5,7 @@ import { ScrollArea } from "@/ui/primitives/scroll-area";
 import { TruncatedText } from "./TruncatedText";
 
 /**
- * A scrolling settings page: one centered 760px column, or a 1040px two-pane
+ * A scrolling settings page: one centered 840px column, or a 1040px two-pane
  * workbench when `index` supplies a 220px sticky directory before the detail
  * canvas. `description` stands under the title.
  */
@@ -71,7 +71,7 @@ export function SettingsPage({
             {index === undefined ? (
                 <div
                     data-slot="settings-page"
-                    className="mx-auto flex w-full max-w-190 flex-col px-4 pt-4 pb-16 md:px-8 md:pt-12"
+                    className="mx-auto flex w-full max-w-210 flex-col px-4 pt-4 pb-16 md:px-8 md:pt-12"
                 >
                     {detail}
                 </div>

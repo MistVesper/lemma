@@ -47,7 +47,10 @@ export function ComposerPlusMenu({
                     </IconButton>
                 }
             />
-            <DropdownMenuContent className="w-64">
+            <DropdownMenuContent
+                sideOffset={10}
+                className="w-64"
+            >
                 <DropdownMenuGroup>
                     <DropdownMenuLabel>
                         {t("session.webSearch")}

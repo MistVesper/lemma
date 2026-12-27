@@ -1,6 +1,11 @@
-import { Popover } from "@base-ui/react/popover";
 import { isValidElement, useId, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
+
+import {
+    Popover,
+    PopoverContent,
+    PopoverTrigger,
+} from "@/ui/primitives/popover";
 
 import { AnchoredPickerGroupView } from "./AnchoredPickerGroupView";
 import type {
@@ -29,11 +34,14 @@ interface AnchoredPickerProps {
     groups: AnchoredPickerGroup[];
     footerAction?: AnchoredPickerFooterAction | undefined;
     side?: "top" | "bottom" | undefined;
+    multiple?: boolean | undefined;
 }
 
 /**
  * 340px anchored searchable picker popover with grouped options, keyboard
  * navigation from the search field, and optional `header` controls above it.
+ * Choosing an option closes the picker unless `multiple` options can be
+ * selected.
  */
 export function AnchoredPicker({
     open,
@@ -45,6 +53,7 @@ export function AnchoredPicker({
     groups,
     footerAction,
     side = "bottom",
+    multiple = false,
 }: AnchoredPickerProps) {
     const baseId = useId();
     const [query, setQuery] = useState("");
@@ -99,6 +108,25 @@ export function AnchoredPicker({
     const activeOptionId =
         activeItem === undefined ? undefined : `${baseId}-opt-${activeItem.id}`;
 
+    const selectItem = (item: AnchoredPickerItem) => {
+        item.onSelect();
+        if (!multiple) {
+            handleOpenChange(false);
+        }
+    };
+
+    const moveActive = (step: 1 | -1) => {
+        const nextIndex =
+            (safeIndex + step + flatItems.length) % flatItems.length;
+        const nextItem = flatItems[nextIndex];
+        setActiveIndex(nextIndex);
+        if (nextItem !== undefined) {
+            document
+                .querySelector(`#${CSS.escape(`${baseId}-opt-${nextItem.id}`)}`)
+                ?.scrollIntoView({ block: "nearest" });
+        }
+    };
+
     const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
         if (event.target !== searchInputRef.current) {
             return;
@@ -110,107 +138,96 @@ export function AnchoredPicker({
         }
         if (event.key === "ArrowDown" && flatItems.length > 0) {
             event.preventDefault();
-            setActiveIndex((current) => (current + 1) % flatItems.length);
+            moveActive(1);
         } else if (event.key === "ArrowUp" && flatItems.length > 0) {
             event.preventDefault();
-            setActiveIndex(
-                (current) =>
-                    (current - 1 + flatItems.length) % flatItems.length,
-            );
+            moveActive(-1);
         } else if (event.key === "Enter" && activeItem !== undefined) {
             event.preventDefault();
-            activeItem.onSelect();
-            handleOpenChange(false);
+            selectItem(activeItem);
         }
     };
 
     return (
-        <Popover.Root
+        <Popover
             open={open}
             onOpenChange={handleOpenChange}
         >
             {isValidElement(trigger) ? (
-                <Popover.Trigger render={trigger} />
+                <PopoverTrigger render={trigger} />
             ) : (
-                <Popover.Trigger>{trigger}</Popover.Trigger>
+                <PopoverTrigger>{trigger}</PopoverTrigger>
             )}
-            <Popover.Portal>
-                <Popover.Positioner
-                    align="start"
-                    side={side}
-                    sideOffset={6}
-                    className="isolate z-50 outline-none"
+            <PopoverContent
+                align="start"
+                side={side}
+                sideOffset={6}
+                initialFocus={searchInputRef}
+                onKeyDown={handleKeyDown}
+                className="w-85 overflow-hidden"
+            >
+                {header !== undefined && (
+                    <div className="border-b border-border p-1">{header}</div>
+                )}
+                <SearchInput
+                    inputRef={searchInputRef}
+                    variant="flush"
+                    value={query}
+                    onChange={(event) => {
+                        setQuery(event.currentTarget.value);
+                        setActiveIndex(0);
+                    }}
+                    placeholder={searchPlaceholder}
+                    role="combobox"
+                    aria-expanded={open}
+                    aria-autocomplete="list"
+                    aria-controls={`${baseId}-list`}
+                    aria-activedescendant={activeOptionId}
+                />
+                <div
+                    id={`${baseId}-list`}
+                    role="listbox"
+                    tabIndex={-1}
+                    aria-label={searchPlaceholder}
+                    aria-multiselectable={multiple || undefined}
+                    className="max-h-72 overflow-y-auto p-1"
                 >
-                    <Popover.Popup
-                        initialFocus={searchInputRef}
-                        onKeyDown={handleKeyDown}
-                        className="w-85 origin-(--transform-origin) overflow-hidden rounded-lg border border-outline bg-surface-high text-text shadow-overlay duration-fast ease-enter outline-none data-[side=bottom]:slide-in-from-top-1 data-[side=top]:slide-in-from-bottom-1 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:duration-fast data-closed:ease-exit data-closed:fade-out-0 data-closed:zoom-out-95"
-                    >
-                        {header !== undefined && (
-                            <div className="border-b border-border p-1">
-                                {header}
-                            </div>
-                        )}
-                        <SearchInput
-                            inputRef={searchInputRef}
-                            variant="flush"
-                            value={query}
-                            onChange={(event) => {
-                                setQuery(event.currentTarget.value);
-                                setActiveIndex(0);
-                            }}
-                            placeholder={searchPlaceholder}
-                            aria-controls={`${baseId}-list`}
-                        />
+                    {groupedEntries.length === 0 ? (
                         <div
-                            id={`${baseId}-list`}
-                            role="listbox"
-                            tabIndex={-1}
-                            aria-label={searchPlaceholder}
-                            aria-activedescendant={activeOptionId}
-                            className="max-h-72 overflow-y-auto p-1"
+                            role="presentation"
+                            className="px-2 py-6 text-center text-small text-text-secondary"
                         >
-                            {groupedEntries.length === 0 ? (
-                                <div
-                                    role="presentation"
-                                    className="px-2 py-6 text-center text-small text-text-secondary"
-                                >
-                                    {emptyText}
-                                </div>
-                            ) : (
-                                groupedEntries.map(({ group, offset }) => (
-                                    <AnchoredPickerGroupView
-                                        key={group.id}
-                                        baseId={baseId}
-                                        group={group}
-                                        offset={offset}
-                                        safeIndex={safeIndex}
-                                        onHoverIndex={setActiveIndex}
-                                        onSelectItem={(item) => {
-                                            item.onSelect();
-                                            handleOpenChange(false);
-                                        }}
-                                    />
-                                ))
-                            )}
+                            {emptyText}
                         </div>
-                        {footerAction !== undefined && (
-                            <div className="border-t border-border p-1">
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        footerAction.onSelect();
-                                        handleOpenChange(false);
-                                    }}
-                                    className="flex w-full cursor-pointer items-center rounded-md px-2 py-1.5 text-left text-small text-text-secondary transition-colors outline-none hover:bg-hover hover:text-text focus-visible:ring-2 focus-visible:ring-brand/60"
-                                >
-                                    {footerAction.label}
-                                </button>
-                            </div>
-                        )}
-                    </Popover.Popup>
-                </Popover.Positioner>
-            </Popover.Portal>
-        </Popover.Root>
+                    ) : (
+                        groupedEntries.map(({ group, offset }) => (
+                            <AnchoredPickerGroupView
+                                key={group.id}
+                                baseId={baseId}
+                                group={group}
+                                offset={offset}
+                                safeIndex={safeIndex}
+                                onHoverIndex={setActiveIndex}
+                                onSelectItem={selectItem}
+                            />
+                        ))
+                    )}
+                </div>
+                {footerAction !== undefined && (
+                    <div className="border-t border-border p-1">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                footerAction.onSelect();
+                                handleOpenChange(false);
+                            }}
+                            className="flex w-full cursor-pointer items-center rounded-md px-2 py-1.5 text-left text-small text-text-secondary transition-colors hover:bg-hover hover:text-text focus-visible:bg-hover focus-visible:text-text focus-visible:outline-hidden active:bg-selected contrast-more:focus-visible:outline-2 contrast-more:focus-visible:outline-offset-2 contrast-more:focus-visible:outline-text contrast-more:focus-visible:outline-solid"
+                        >
+                            {footerAction.label}
+                        </button>
+                    </div>
+                )}
+            </PopoverContent>
+        </Popover>
     );
 }

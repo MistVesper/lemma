@@ -11,7 +11,8 @@ import { DirectoryDialog } from "./DirectoryDialog";
 
 /**
  * Directories of the new session: a popover that binds and unbinds recent
- * directories, and a dialog that browses the engine's host for others.
+ * directories, whose order stays fixed while it is open, and a dialog that
+ * browses the engine's host for others.
  */
 export function SessionDirectoryPicker() {
     const { t } = useTranslation();
@@ -20,8 +21,8 @@ export function SessionDirectoryPicker() {
     const shownPath = useShownPath();
     const [open, setOpen] = useState(false);
     const [browsing, setBrowsing] = useState(false);
+    const [choices, setChoices] = useState<string[]>([]);
 
-    const choices = [...new Set([...directories, ...recentDirectories])];
     const items: AnchoredPickerItem[] = [
         {
             id: "__default__",
@@ -51,7 +52,15 @@ export function SessionDirectoryPicker() {
         <>
             <AnchoredPicker
                 open={open}
-                onOpenChange={setOpen}
+                onOpenChange={(nextOpen) => {
+                    if (nextOpen) {
+                        setChoices([
+                            ...new Set([...directories, ...recentDirectories]),
+                        ]);
+                    }
+                    setOpen(nextOpen);
+                }}
+                multiple
                 side="top"
                 searchPlaceholder={t("session.filterDirectories")}
                 emptyText={t("session.noMatchingDirectories")}

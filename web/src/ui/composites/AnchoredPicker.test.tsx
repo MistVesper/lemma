@@ -14,11 +14,13 @@ function PickerHarness({
     onFooter,
     trigger,
     header,
+    multiple,
 }: {
     groups: AnchoredPickerGroup[];
     onFooter?: () => void;
     trigger?: "button" | "text";
     header?: ReactNode;
+    multiple?: boolean;
 }) {
     const [open, setOpen] = useState(false);
     return (
@@ -28,6 +30,7 @@ function PickerHarness({
                 open={open}
                 onOpenChange={setOpen}
                 header={header}
+                multiple={multiple}
                 trigger={
                     trigger === "text" ? (
                         "Open Picker"
@@ -91,12 +94,12 @@ it("filters items, supports keyboard navigation, actions, and footer", async () 
     );
 
     await user.click(screen.getByRole("button", { name: "Open Picker" }));
-    await screen.findByRole("searchbox", { name: "Search models" });
+    await screen.findByRole("combobox", { name: "Search models" });
     await user.click(screen.getByRole("button", { name: "Refresh" }));
     expect(onGroupAction).toHaveBeenCalledTimes(1);
 
     await user.hover(screen.getByRole("option", { name: /o3-mini/u }));
-    await user.click(screen.getByRole("searchbox", { name: "Search models" }));
+    await user.click(screen.getByRole("combobox", { name: "Search models" }));
     await user.keyboard("{ArrowUp}{ArrowUp}{ArrowDown}{Enter}");
     expect(onFirst).toHaveBeenCalledTimes(1);
     await waitFor(() => {
@@ -104,7 +107,7 @@ it("filters items, supports keyboard navigation, actions, and footer", async () 
     });
 
     await user.click(screen.getByRole("button", { name: "Open Picker" }));
-    const searchAgain = await screen.findByRole("searchbox", {
+    const searchAgain = await screen.findByRole("combobox", {
         name: "Search models",
     });
     await user.type(searchAgain, "Fast");
@@ -168,7 +171,7 @@ it("clicks an option directly and closes on outside click", async () => {
     await waitFor(() => {
         expect(screen.queryByRole("listbox")).toBeNull();
     });
-    expect(screen.queryAllByRole("searchbox")).toHaveLength(0);
+    expect(screen.queryAllByRole("combobox")).toHaveLength(0);
 });
 
 it("renders header controls whose keys leave the options alone", async () => {
@@ -198,4 +201,62 @@ it("renders header controls whose keys leave the options alone", async () => {
     expect(onHeader).toHaveBeenCalledOnce();
     expect(onSelect).not.toHaveBeenCalled();
     expect(screen.getByRole("listbox")).toBeDefined();
+});
+
+it("keeps focus in the search field and scrolls the active option into view", async () => {
+    const user = userEvent.setup();
+    const scrollIntoView = vi
+        .spyOn(HTMLElement.prototype, "scrollIntoView")
+        .mockReturnValue();
+    const items = ["alpha", "beta"].map((label) => ({
+        id: `/work/${label}`,
+        label,
+        onSelect: vi.fn<() => void>(),
+    }));
+    render(<PickerHarness groups={[{ id: "g1", items }]} />);
+
+    await user.click(screen.getByRole("button", { name: "Open Picker" }));
+    const search = await screen.findByRole("combobox");
+    const beta = screen.getByRole("option", { name: "beta" });
+    expect(search.getAttribute("aria-expanded")).toBe("true");
+    expect(search.getAttribute("aria-controls")).toBe(
+        screen.getByRole("listbox").id,
+    );
+    expect(beta.tabIndex).toBe(-1);
+
+    await user.keyboard("{ArrowDown}");
+    expect(document.activeElement).toBe(search);
+    expect(search.getAttribute("aria-activedescendant")).toBe(beta.id);
+    expect(scrollIntoView).toHaveBeenLastCalledWith({ block: "nearest" });
+    expect(scrollIntoView.mock.contexts.at(-1)).toBe(beta);
+    scrollIntoView.mockRestore();
+});
+
+it("stays open while several options are chosen", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn<(label: string) => void>();
+    const items = ["alpha", "beta"].map((label) => ({
+        id: label,
+        label,
+        onSelect: () => onSelect(label),
+    }));
+    render(
+        <PickerHarness
+            multiple
+            groups={[{ id: "g1", items }]}
+        />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Open Picker" }));
+    await user.click(await screen.findByRole("option", { name: "beta" }));
+    await user.keyboard("{ArrowUp}{Enter}");
+    expect(onSelect.mock.calls).toEqual([["beta"], ["alpha"]]);
+    expect(
+        screen.getByRole("listbox").getAttribute("aria-multiselectable"),
+    ).toBe("true");
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+        expect(screen.queryByRole("listbox")).toBeNull();
+    });
 });

@@ -36,6 +36,8 @@ const renderPicker = () => {
 
 const button = (name: string) => screen.findByRole("button", { name });
 const option = (name: RegExp) => screen.findByRole("option", { name });
+const labels = () =>
+    screen.getAllByRole("option").map((item) => item.textContent);
 
 beforeEach(() => {
     rpc.listDirectories.mockImplementation(listHostDirectories);
@@ -57,22 +59,23 @@ it("binds none, one, or several recent directories", async () => {
     const { user, selection } = renderPicker();
 
     await user.click(await button("Default workspace"));
+    await option(/alpha/u);
+    const listed = labels();
     await user.click(await option(/beta/u));
-    await user.click(await button("beta"));
+    expect(labels()).toEqual(listed);
     await user.click(await option(/alpha/u));
     expect(selection.current.directories).toEqual([
         "/work/alpha",
         "/work/beta",
     ]);
-
-    await user.click(await button("alpha +1"));
     expect((await option(/alpha/u)).getAttribute("aria-selected")).toBe("true");
+
     await user.click(await option(/alpha/u));
     expect(selection.current.directories).toEqual(["/work/beta"]);
 
-    await user.click(await button("beta"));
     await user.click(await option(/^Default workspace$/u));
     expect(selection.current.directories).toEqual([]);
+    await user.keyboard("{Escape}");
     expect(await button("Default workspace")).toBeDefined();
 });
 
@@ -81,7 +84,7 @@ it("notes a filter without matches", async () => {
 
     await user.click(await button("Default workspace"));
     await user.type(
-        await screen.findByRole("searchbox", { name: "Filter directories…" }),
+        await screen.findByRole("combobox", { name: "Filter directories…" }),
         "zzz",
     );
 

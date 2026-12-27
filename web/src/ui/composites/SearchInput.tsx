@@ -12,6 +12,10 @@ type SearchFieldProps = Pick<
     | "placeholder"
     | "aria-label"
     | "aria-controls"
+    | "aria-expanded"
+    | "aria-autocomplete"
+    | "aria-activedescendant"
+    | "role"
     | "disabled"
 >;
 

@@ -79,11 +79,12 @@ export function SessionTreePane({
 
     const moveCursor = (nextIndex: number, focusDom: boolean) => {
         setCursor(nextIndex);
-        if (focusDom) {
-            for (const [idx, el] of rowRefs.current) {
-                if (idx === nextIndex) {
+        for (const [idx, el] of rowRefs.current) {
+            if (idx === nextIndex) {
+                if (focusDom) {
                     el.focus();
                 }
+                el.scrollIntoView({ block: "nearest" });
             }
         }
     };

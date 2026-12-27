@@ -197,3 +197,31 @@ it("clears a non-empty search on Escape before Escape closes the drawer, and mar
     await user.keyboard("{Escape}");
     expect(onClose).toHaveBeenCalledTimes(1);
 });
+
+it("scrolls the active row into view from the search field and the tree", async () => {
+    const user = userEvent.setup();
+    const scrollIntoView = vi
+        .spyOn(HTMLElement.prototype, "scrollIntoView")
+        .mockReturnValue();
+    await openTree();
+    render(
+        <SessionTreePane
+            onSelectRow={vi.fn<(row: TreeRow) => void>()}
+            onClose={vi.fn<() => void>()}
+        />,
+    );
+    const treeItems = screen.getAllByRole("treeitem");
+    const search = screen.getByRole("searchbox", { name: "Search tree…" });
+
+    await user.click(search);
+    await user.keyboard("{ArrowDown}");
+    expect(scrollIntoView).toHaveBeenLastCalledWith({ block: "nearest" });
+    expect(scrollIntoView.mock.contexts.at(-1)).toBe(treeItems[1]);
+    expect(document.activeElement).toBe(search);
+
+    treeItems[1]?.focus();
+    await user.keyboard("{End}");
+    expect(scrollIntoView.mock.contexts.at(-1)).toBe(treeItems[3]);
+    expect(document.activeElement).toBe(treeItems[3]);
+    scrollIntoView.mockRestore();
+});

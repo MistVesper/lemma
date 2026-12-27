@@ -1,4 +1,10 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import {
+    act,
+    fireEvent,
+    render,
+    screen,
+    waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
@@ -131,8 +137,8 @@ it("atomically creates a session, adopts request choices, notifies onSessionCrea
     const { rerender } = renderStage({ onSessionCreated });
     await user.click(screen.getByRole("button", { name: "Default workspace" }));
     await user.click(await screen.findByRole("option", { name: /custom/u }));
-    await user.click(screen.getByRole("button", { name: "custom" }));
     await user.click(await screen.findByRole("option", { name: /alpha/u }));
+    await user.keyboard("{Escape}");
 
     const composer = screen.getByRole("textbox", { name: "Type a message…" });
     await user.type(composer, "start here");
@@ -164,6 +170,7 @@ it("atomically creates a session, adopts request choices, notifies onSessionCrea
         await screen.findByText("Connection failed, try again"),
     ).toBeDefined();
     expect(failedComposer).toHaveProperty("value", "keep on failure");
+    expect(document.activeElement).toBe(failedComposer);
 
     rerender(
         <TooltipProvider>
@@ -200,4 +207,30 @@ it("restores the stored draft of the session not created yet and clears it once 
         sessionId: "created",
         content: "stored idea",
     });
+});
+
+it("creates one session when the message is submitted again before the first is created", async () => {
+    const user = userEvent.setup();
+    const created = Promise.withResolvers<Session>();
+    rpc.createSession.mockReturnValue(created.promise);
+    const onSessionCreated = vi.fn<(id: string) => void>();
+    renderStage({ onSessionCreated });
+    const composer = screen.getByRole("textbox", { name: "Type a message…" });
+    await user.type(composer, "start once");
+    const send = screen.getByRole("button", { name: "Send" });
+
+    act(() => {
+        fireEvent.keyDown(composer, { key: "Enter" });
+        fireEvent.keyDown(composer, { key: "Enter" });
+        fireEvent.click(send);
+        fireEvent.click(send);
+    });
+    expect(composer).toHaveProperty("disabled", true);
+    created.resolve(createdSession("new"));
+
+    await waitFor(() => {
+        expect(onSessionCreated).toHaveBeenCalledWith("new");
+    });
+    expect(rpc.createSession).toHaveBeenCalledOnce();
+    expect(rpc.sendInput).toHaveBeenCalledOnce();
 });

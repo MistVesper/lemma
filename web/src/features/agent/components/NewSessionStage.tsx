@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useNewSessionDirectories } from "@/features/session";
@@ -20,7 +20,11 @@ export interface NewSessionStageProps {
     onSessionCreated?: ((sessionId: string) => void) | undefined;
 }
 
-/** Centered home stage for composing the first message of a new session. */
+/**
+ * Centered home stage for composing the first message of a new session. The
+ * composer is disabled while a session is created and takes focus back when the
+ * creation fails.
+ */
 export function NewSessionStage({
     providers,
     onOpenProviders,
@@ -28,6 +32,8 @@ export function NewSessionStage({
 }: NewSessionStageProps) {
     const { t } = useTranslation();
     const [creating, setCreating] = useState(false);
+    const [failures, setFailures] = useState(0);
+    const inFlightRef = useRef(false);
     const { model, selectModel } = useModelSelection(providers, undefined);
     const request = useSessionRequest("", providers, model);
     const { turnTarget } = request;
@@ -38,6 +44,10 @@ export function NewSessionStage({
         turnTarget === undefined
             ? undefined
             : (text: string) => {
+                  if (inFlightRef.current) {
+                      return;
+                  }
+                  inFlightRef.current = true;
                   setCreating(true);
                   void (async () => {
                       try {
@@ -51,7 +61,9 @@ export function NewSessionStage({
                           onSessionCreated?.(sessionId);
                       } catch (error) {
                           showFailureToast(error, t);
+                          setFailures((count) => count + 1);
                       } finally {
+                          inFlightRef.current = false;
                           setCreating(false);
                       }
                   })();
@@ -68,7 +80,8 @@ export function NewSessionStage({
                     sessionKey=""
                     onSubmit={handleSubmit}
                     streaming={creating}
-                    disabled={turnTarget === undefined}
+                    focusTrigger={failures}
+                    disabled={turnTarget === undefined || creating}
                     footerStart={
                         <>
                             <ComposerPlusMenu

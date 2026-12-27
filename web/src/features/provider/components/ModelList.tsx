@@ -15,12 +15,7 @@ import {
 } from "@/i18n/failure-text";
 import { toFailure } from "@/rpc/errors";
 import { FailureLines } from "@/store/failure-notice";
-import {
-    Button,
-    ConfirmDialog,
-    SearchInput,
-    SettingsSectionCompact,
-} from "@/ui";
+import { Button, ConfirmDialog, SearchInput, SettingsSection } from "@/ui";
 
 import { AddModelField } from "./AddModelField";
 import { FetchModelsDialog } from "./FetchModelsDialog";
@@ -173,8 +168,10 @@ export function ModelList({
 
     return (
         <>
-            <SettingsSectionCompact
-                title={t("provider.modelListHint")}
+            <SettingsSection
+                layout="stacked"
+                title={t("provider.modelList")}
+                description={t("provider.modelListHint")}
                 error={
                     failure !== undefined && lines.length > 0 ? (
                         <FailureLines
@@ -234,7 +231,7 @@ export function ModelList({
                     />
                 ))}
                 {models.length > 0 && visible.length === 0 && (
-                    <p className="py-2.5 text-small text-text-secondary">
+                    <p className="py-3 text-small text-text-secondary">
                         {t("provider.noModels")}
                     </p>
                 )}
@@ -253,11 +250,11 @@ export function ModelList({
                     </div>
                 )}
                 {models.length === 0 && !fieldOpen && (
-                    <p className="py-2.5 text-small text-text-secondary">
+                    <p className="py-3 text-small text-text-secondary">
                         {t("provider.emptyModels")}
                     </p>
                 )}
-            </SettingsSectionCompact>
+            </SettingsSection>
             {removal !== undefined && (
                 <ConfirmDialog
                     open={removal.open}

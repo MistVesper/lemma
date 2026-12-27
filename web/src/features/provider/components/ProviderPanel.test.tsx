@@ -568,39 +568,35 @@ it("renames the provider inline, falling back to its ID for a blank name", async
     });
 });
 
-it("deletes the provider with two-step inline confirmation or disarms on Escape/blur", async () => {
+const confirmation = async (title: string) =>
+    within(await screen.findByRole("alertdialog", { name: title }));
+
+it("deletes the provider once the dialog is confirmed", async () => {
     const user = userEvent.setup();
     rpc.deleteProvider.mockResolvedValue();
     renderPanel();
     await screen.findByRole("heading", { name: "Acme" });
 
-    const del = screen.getByRole("button", { name: "Delete provider" });
-    await user.click(del);
-    expect(
-        screen.getByRole("button", {
-            name: /Click again to confirm deletion/u,
-        }),
-    ).toBeDefined();
-    await user.keyboard("a{Escape}");
-    expect(
-        screen.getByRole("button", { name: "Delete provider" }),
-    ).toBeDefined();
-
     await user.click(screen.getByRole("button", { name: "Delete provider" }));
-    await user.click(screen.getByLabelText("Base URL"));
-    expect(
-        screen.getByRole("button", { name: "Delete provider" }),
-    ).toBeDefined();
+    await user.click(
+        (await confirmation("Delete this provider?")).getByRole("button", {
+            name: "Cancel",
+        }),
+    );
+    await vi.waitFor(() => {
+        expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+    expect(rpc.deleteProvider).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "Delete provider" }));
     await user.click(
-        screen.getByRole("button", {
-            name: /Click again to confirm deletion/u,
+        (await confirmation("Delete this provider?")).getByRole("button", {
+            name: "Delete provider",
         }),
     );
 
     expect(await screen.findByRole("heading", { name: "Beta" })).toBeDefined();
-    expect(rpc.deleteProvider).toHaveBeenCalledWith({ id: "acme" });
+    expect(rpc.deleteProvider).toHaveBeenCalledExactlyOnceWith({ id: "acme" });
 });
 
 it("shows a failed delete on the provider page", async () => {
@@ -611,8 +607,8 @@ it("shows a failed delete on the provider page", async () => {
 
     await user.click(screen.getByRole("button", { name: "Delete provider" }));
     await user.click(
-        screen.getByRole("button", {
-            name: /Click again to confirm deletion/u,
+        (await confirmation("Delete this provider?")).getByRole("button", {
+            name: "Delete provider",
         }),
     );
 
@@ -842,7 +838,9 @@ it("resets a modified predefined provider after confirming, discarding unsaved e
     );
     expect(rpc.resetProvider).not.toHaveBeenCalled();
     await user.click(
-        screen.getByRole("button", { name: "Click again to reset" }),
+        (await confirmation("Reset this provider?")).getByRole("button", {
+            name: "Reset to preset defaults",
+        }),
     );
     expect(
         within(await screen.findByRole("alert")).getByText(OFFLINE_TEXT),
@@ -853,7 +851,9 @@ it("resets a modified predefined provider after confirming, discarding unsaved e
         screen.getByRole("button", { name: "Reset to preset defaults" }),
     );
     await user.click(
-        screen.getByRole("button", { name: "Click again to reset" }),
+        (await confirmation("Reset this provider?")).getByRole("button", {
+            name: "Reset to preset defaults",
+        }),
     );
 
     expect(

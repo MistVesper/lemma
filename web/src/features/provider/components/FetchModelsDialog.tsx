@@ -11,6 +11,8 @@ import {
     DialogFooter,
     DialogHeader,
     DialogTitle,
+    Label,
+    ListRow,
     SearchInput,
 } from "@/ui";
 
@@ -141,24 +143,25 @@ function RemoteModelPicker({
                     visible.map((model) => {
                         const isAdded = added.has(model);
                         return (
-                            <label
+                            <ListRow
                                 key={model}
-                                className="flex h-8 items-center gap-2 rounded-md px-2 text-small hover:bg-hover has-disabled:hover:bg-transparent"
-                            >
-                                <Checkbox
-                                    checked={isAdded || picked.has(model)}
-                                    disabled={isAdded}
-                                    onCheckedChange={(on) => toggle(model, on)}
-                                />
-                                <span className="min-w-0 flex-1 truncate">
-                                    {model}
-                                </span>
-                                {isAdded && (
-                                    <span className="text-caption text-text-tertiary">
-                                        {t("provider.modelAdded")}
-                                    </span>
-                                )}
-                            </label>
+                                render={<Label />}
+                                leading={
+                                    <Checkbox
+                                        checked={isAdded || picked.has(model)}
+                                        disabled={isAdded}
+                                        onCheckedChange={(on) =>
+                                            toggle(model, on)
+                                        }
+                                    />
+                                }
+                                title={model}
+                                meta={
+                                    isAdded
+                                        ? t("provider.modelAdded")
+                                        : undefined
+                                }
+                            />
                         );
                     })
                 ) : (

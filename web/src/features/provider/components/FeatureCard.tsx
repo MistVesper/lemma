@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 
 import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
 import type { ParamSpec } from "@/gen/wire/ParamSpec";
-import { Button, XIcon } from "@/ui";
+import { IconButton, XIcon } from "@/ui";
 
 import { BOOL_CHOICES } from "../model-features";
 import type { FeatureSummaryMeta } from "../model-features";
@@ -31,22 +31,20 @@ export function FeatureCard({
 }: FeatureCardProps) {
     const { t } = useTranslation();
     return (
-        <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface-low p-3.5">
+        <div className="flex flex-col gap-4 rounded-lg border border-border bg-surface-low p-4">
             <div className="flex items-start gap-2">
                 <div className="min-w-0 flex-1">
                     <FeatureSummary entry={entry} />
                 </div>
-                <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={t("provider.unmountFeature", {
+                <IconButton
+                    size="xs"
+                    label={t("provider.unmountFeature", {
                         name: t(`modelFeature.${entry.key}.label`),
                     })}
                     onClick={onUnmount}
                 >
                     <XIcon />
-                </Button>
+                </IconButton>
             </div>
             {param !== undefined && onChangeParam !== undefined && (
                 <ParamSpecFields

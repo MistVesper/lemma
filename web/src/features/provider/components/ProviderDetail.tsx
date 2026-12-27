@@ -11,7 +11,7 @@ import {
     Input,
     SaveBar,
     SettingsField,
-    SettingsSectionCompact,
+    SettingsSection,
     UnsavedChangesGuard,
     useUnsavedGuard,
 } from "@/ui";
@@ -27,7 +27,7 @@ import type {
     Provider,
     ProviderPatch,
 } from "../store";
-import { ConfirmButton } from "./ConfirmButton";
+import { ConfirmedAction } from "./ConfirmedAction";
 import { ConnectionCheck } from "./ConnectionCheck";
 import { ConnectionFields } from "./ConnectionFields";
 import { ModelList } from "./ModelList";
@@ -171,15 +171,18 @@ export function ProviderDetail({
             onToggleEnabled={onToggleEnabled}
             resetAction={
                 provider.presetModified && (
-                    <ConfirmButton
+                    <ConfirmedAction
                         label={t("provider.resetPreset")}
-                        confirmLabel={t("provider.resetConfirmInline")}
+                        title={t("provider.resetTitle")}
+                        description={t("provider.resetDescription")}
+                        tone="default"
                         onConfirm={() => void run(onReset, discardDrafts)}
                     />
                 )
             }
         >
-            <SettingsSectionCompact
+            <SettingsSection
+                layout="stacked"
                 error={failureLinesNode(failure, formLines, t)}
                 footer={
                     dirty && (
@@ -240,7 +243,7 @@ export function ProviderDetail({
                         }
                     }}
                 />
-            </SettingsSectionCompact>
+            </SettingsSection>
             <ModelList
                 key={provider.apiFormat}
                 apiFormat={provider.apiFormat}
@@ -254,7 +257,10 @@ export function ProviderDetail({
                 onChange={onModelsChange}
                 onFetch={onFetchModels}
             />
-            <SettingsSectionCompact title={t("provider.diagnostics")}>
+            <SettingsSection
+                layout="stacked"
+                title={t("provider.diagnostics")}
+            >
                 <ConnectionCheck
                     key={provider.apiFormat}
                     models={provider.models.map((model) => model.id)}
@@ -266,12 +272,14 @@ export function ProviderDetail({
                     disabled={dirty || missingKey}
                     onCheck={onCheck}
                 />
-            </SettingsSectionCompact>
+            </SettingsSection>
             {!predefined && (
-                <div className="pt-1">
-                    <ConfirmButton
+                <div className="flex">
+                    <ConfirmedAction
                         label={t("provider.deleteProvider")}
-                        confirmLabel={t("provider.deleteConfirmInline")}
+                        title={t("provider.deleteTitle")}
+                        description={t("provider.deleteDescription")}
+                        tone="destructive"
                         onConfirm={() => void run(onDelete, discardDrafts)}
                     />
                 </div>

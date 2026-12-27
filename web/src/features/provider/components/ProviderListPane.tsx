@@ -3,9 +3,9 @@ import { useTranslation } from "react-i18next";
 import type { LoadState } from "@/store/loaded-hook";
 import {
     Button,
-    cn,
     PlusIcon,
     Skeleton,
+    StatusDot,
     Tooltip,
     TooltipContent,
     TooltipTrigger,
@@ -28,18 +28,16 @@ function ProviderGroup({
     providers,
     selectedId,
     onSelect,
-    spaced,
 }: {
     label: string;
     providers: Provider[];
     selectedId: string | null;
     onSelect: (id: string) => void;
-    spaced: boolean;
 }) {
     const { t } = useTranslation();
     return (
-        <div className={cn("flex flex-col gap-0.5", spaced && "mt-3.5")}>
-            <div className="px-2 pb-1 text-caption font-medium text-text-tertiary">
+        <div className="flex flex-col gap-1">
+            <div className="px-2 text-caption font-medium text-text-tertiary">
                 {label}
             </div>
             {providers.map((provider) => {
@@ -59,13 +57,7 @@ function ProviderGroup({
                                 />
                             }
                         >
-                            <span
-                                aria-hidden="true"
-                                className={cn(
-                                    "size-1.5 shrink-0 rounded-full",
-                                    provider.enabled ? "bg-text" : "bg-outline",
-                                )}
-                            />
+                            <StatusDot tone={provider.enabled ? "on" : "off"} />
                             <span className="min-w-0 flex-1 truncate">
                                 {displayName}
                             </span>
@@ -75,7 +67,7 @@ function ProviderGroup({
                         </TooltipTrigger>
                         <TooltipContent side="right">
                             {displayName}
-                            <span className="opacity-70">
+                            <span className="text-text-secondary">
                                 {t(API_FORMAT_I18N_KEYS[provider.apiFormat])}
                             </span>
                         </TooltipContent>
@@ -109,7 +101,7 @@ export function ProviderListPane({
     return (
         <section
             aria-label={t("settings.aiProviders")}
-            className="flex flex-col"
+            className="flex flex-col gap-4"
         >
             {loadState.status === "loading" && (
                 <output
@@ -140,7 +132,6 @@ export function ProviderListPane({
                             providers={predefinedProviders}
                             selectedId={selectedId}
                             onSelect={onSelect}
-                            spaced={false}
                         />
                     )}
                     {customProviders.length > 0 && (
@@ -149,7 +140,6 @@ export function ProviderListPane({
                             providers={customProviders}
                             selectedId={selectedId}
                             onSelect={onSelect}
-                            spaced={predefinedProviders.length > 0}
                         />
                     )}
                     <Button
@@ -158,7 +148,6 @@ export function ProviderListPane({
                         data-active={creating ? "" : undefined}
                         aria-pressed={creating}
                         onClick={onCreate}
-                        className={providers.length > 0 ? "mt-2.5" : undefined}
                     >
                         <PlusIcon className="size-3.5 shrink-0" />
                         <span className="truncate">

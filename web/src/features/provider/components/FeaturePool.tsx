@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 
 import {
+    Badge,
     Button,
     PlusIcon,
     Tooltip,
@@ -23,7 +24,7 @@ interface FeaturePoolProps {
 export function FeaturePool({ entries, onMount }: FeaturePoolProps) {
     const { t } = useTranslation();
     return (
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-2">
             {entries.map((entry) => {
                 const label = t(`modelFeature.${entry.key}.label`);
                 return (
@@ -33,7 +34,7 @@ export function FeaturePool({ entries, onMount }: FeaturePoolProps) {
                                 <Button
                                     type="button"
                                     variant="outline"
-                                    size="xs"
+                                    size="sm"
                                     aria-label={t("provider.mountFeature", {
                                         name: label,
                                     })}
@@ -46,9 +47,7 @@ export function FeaturePool({ entries, onMount }: FeaturePoolProps) {
                             <VendorBadges vendors={entry.vendors} />
                         </TooltipTrigger>
                         <TooltipContent className="flex-col items-start">
-                            <code className="rounded-sm bg-fill px-1 font-mono">
-                                {entry.wire}
-                            </code>
+                            <Badge mono>{entry.wire}</Badge>
                             <span>{t(`modelFeature.${entry.key}.desc`)}</span>
                         </TooltipContent>
                     </Tooltip>

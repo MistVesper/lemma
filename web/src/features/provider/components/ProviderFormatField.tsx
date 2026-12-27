@@ -40,7 +40,7 @@ export function ProviderFormatField({
             error={error}
         >
             {switchable ? (
-                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <div className="flex min-w-0 flex-1 flex-col gap-2">
                     <ApiFormatSelect
                         id={formatId}
                         formats={formats}

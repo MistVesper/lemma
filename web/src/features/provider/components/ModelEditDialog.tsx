@@ -161,8 +161,8 @@ function ModelEditForm({
                         </SettingsRow>
                     ))}
                 </section>
-                <section className="flex flex-col gap-3 border-t border-border pt-4">
-                    <div className="flex flex-col gap-0.5">
+                <section className="flex flex-col gap-4 border-t border-border pt-4">
+                    <div className="flex flex-col gap-1">
                         <h3 className="text-body font-medium">
                             {t("provider.extendedFeatures")}
                         </h3>

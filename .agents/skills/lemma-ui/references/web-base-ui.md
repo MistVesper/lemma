@@ -12,6 +12,7 @@ Applies to `web/src/`, which the desktop renderer also uses. Read [web/AGENTS.md
 
 - Edit a primitive when every caller needs the change, add a composite when callers repeat an arrangement, and keep one-off layout in the page.
 - `just source-check` rejects `className` and `style` props outside `web/src/ui/primitives/` (`ENCAPSULATED_COMPONENT`).
+- `web/.oxlintrc.json` rejects fills, borders, corners, shadows, focus and interaction styles, motion, raw controls, and gaps outside the four steps in `web/src/features/` and `web/src/app/`. Compose or extend a component of `@/ui` for them.
 - Export a component from `web/src/ui/index.ts` in the change that adds its first caller; `just deadcode-check` rejects unused exports.
 
 ## Choosing a component
@@ -20,15 +21,24 @@ Applies to `web/src/`, which the desktop renderer also uses. Read [web/AGENTS.md
 | ----------------------------------------------------- | ------------------------------------------------------------------------------- |
 | Button that shows only an icon                        | `IconButton`; its `label` is the accessible name and the tooltip                |
 | Button that opens details about muted metadata        | `Button variant="quiet"` as the `PopoverTrigger`                                |
-| Row of a list, with or without buttons at its end     | `ListRow`; put the row's own control in `render` and other buttons in `actions` |
+| Row of a list, with or without buttons at its end     | `ListRow`; a button with `onClick`, a label with `render`; others in `actions`  |
+| Row of a `role="tree"` container                      | `TreeItem`                                                                      |
 | Tag, code identifier, or removable chip               | `Badge`                                                                         |
 | State marker beside text                              | `StatusDot`                                                                     |
-| Section that expands in place                         | `Disclosure`                                                                    |
+| Section that expands in place                         | `Disclosure`, or `SidebarGroupHeader` in the sidebar                            |
+| Section of a drawer, dialog, or parameter pane        | `PaneSection`                                                                   |
+| Bordered container                                    | `Surface`: `card` in a dialog, `inset` list or link, `floating` controls        |
+| List or pane that scrolls                             | `ScrollArea`                                                                    |
+| Plain command output or failure detail                | `CodeOutput`                                                                    |
+| Filter with exactly one choice                        | `ToggleGroup`                                                                   |
+| Icon that informs without an action                   | `IconHint`                                                                      |
+| Ticks that jump to parts of a long scroll             | `ScrollOutline`                                                                 |
+| Failed load with a retry                              | `LoadFailure` from `web/src/store/` around a `FailureNotice`                    |
 | One line of text that can overflow                    | `TruncatedText`; it takes focus and shows a tooltip only while truncated        |
 | Two icons of one button that trade places             | `IconSwap`                                                                      |
 | Confirmation before a deletion or a reset             | `ConfirmDialog`                                                                 |
 | Question, reply, and reply actions                    | `Message`                                                                       |
-| Message input with its notices, status, and controls  | `ComposerFrame` holding a `Textarea variant="flush"`                            |
+| Message input with its notices, status, and controls  | `ComposerFrame` holding a `Textarea`                                            |
 
 Show details that a user reads or copies in a `Popover`, which opens on click and from the keyboard. A tooltip only names or completes its trigger, so a button always performs an action.
 
@@ -67,7 +77,7 @@ In the light theme `surface` equals `canvas`, so a raised container on the page 
 | Shell                                                 | Width                                                                                       |
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | `SessionStage`, `NewSessionStage`                     | 768px (`max-w-192`), with a 720px text column in `SessionStage`                             |
-| `SettingsPage` without `index`                        | 760px (`max-w-190`)                                                                         |
+| `SettingsPage` without `index`                        | 840px (`max-w-210`), which leaves a `split` section 576px beside its aside                  |
 | `SettingsPage` with `index`                           | 1040px (`max-w-260`): 220px sticky index, 40px gap, ~716px detail, and side padding         |
 
 - Compose the detail of an indexed page from `SettingsSection layout="stacked"`; the `split` layout spends 176px of a single-column page on its aside.
@@ -76,6 +86,14 @@ In the light theme `surface` equals `canvas`, so a raised container on the page 
 - Use four gaps: `gap-1` (4px) between a title and its description, `gap-2` (8px) inside a row, `gap-4` (16px) between form groups and around dialog sections, and `gap-6` (24px) between page sections and turns.
 - Give setting and model rows `py-3`. Adjacent rows then sit 24px apart and need no divider.
 - Align the text of stacked bands to one left edge. In `ComposerFrame` the dock, run status, input text, and first footer icon all start 16px from the frame.
+
+## Scroll areas
+
+- Choose `fade` explicitly. `fade` softens the content over 14px at each edge that hides more of it, and the width shrinks with the remaining distance. Pass `fade={false}` around sticky content and diagnostic text.
+- Bound the height on `ScrollArea` with a fixed height, a `max-h-*`, or `flex-1`, and put padding on a child element.
+- Pass `tabIndex: -1` in `viewportProps` when the list manages focus itself, together with its `role`, `id`, and label. Otherwise the viewport is a tab stop while it overflows.
+- The fade is off with `prefers-contrast: more` and `forced-colors: active`. The root draws the focus outline of the viewport, because a mask also dims outlines.
+- Keep the fade off popups that scroll as a whole: it would also dim their border and shadow.
 
 ## Brand marks
 
@@ -100,7 +118,7 @@ contrast-more:focus-visible:outline-offset-2 contrast-more:focus-visible:outline
 - `outline-hidden` removes the browser outline and, under `forced-colors: active`, sets a transparent 2px outline that the browser paints in a system color. `outline-none` leaves no outline in that mode.
 - Keep the `focus-visible:` prefix. Without it, forced colors outline every control at rest and focus is no longer distinguishable.
 - Keep `outline-solid`. Both `outline-hidden` and `outline-none` set `--tw-outline-style: none`, and `outline-2` reads that variable, so the outline stays invisible without it.
-- Use `-outline-offset-2` for full-width rows inside a container that clips its overflow, such as `ListRow` in a `Disclosure`.
+- Use `-outline-offset-2` for full-width rows inside a container that clips its overflow, such as `ListRow` in a `ScrollArea`, and repeat it as `forced-colors:focus-visible:-outline-offset-2`, because `outline-hidden` sets an offset of 2px in that mode.
 - On a wrapper that shows the focus of an inner field, replace `focus-visible:` with a `has-` variant for that field and set `outline-none` on the field itself.
 - `outline-none` is allowed on containers that receive focus only from code, such as dialog popups.
 
@@ -118,6 +136,7 @@ contrast-more:focus-visible:outline-offset-2 contrast-more:focus-visible:outline
 - Leave `side` at `bottom` for menus and pickers. The Base UI `Positioner` flips the popup to `data-side="top"` when the space below is too small, which happens when the composer is docked at the bottom of a session.
 - Never pass `side="top"` from a control that a vertically centered stage also uses. There the popup would cover the input and the brand mark.
 - Cap a scrolling list inside a popup by viewport height, as `AnchoredPicker` does with `max-h-[min(18rem,28vh)]`. A list capped only in `rem` outgrows the space below a centered composer and flips over the input.
+- Pass `sideOffset={10}` to popups that open from the composer footer.
 - Rotate the trigger's chevron by 180° while `data-popup-open` is set, over `duration-fast` with `ease-enter`.
 - Let pointer and keyboard share one active option. `AnchoredPicker` moves `activeIndex` on pointer movement and styles only `data-active`.
 
@@ -135,7 +154,7 @@ Use CSS only; the client has no JavaScript animation runtime. `ease-enter` is `c
 
 1. **Popup.** Transition `opacity` and `scale` between `data-starting-style` and `data-ending-style`. A transition continues from the current value when the popup reverses; a keyframe animation restarts. Menus, selects, pickers, and tooltips scale from 0.98 over `duration-fast` and leave over `duration-quick`. Dialogs scale from 0.97 over `duration-base` and leave over `duration-fast`.
 2. **Content swap.** When a state change replaces the icon or label of a button, dissolve between the two over `duration-base`: `opacity: 0`, `blur(2px)`, and `scale(0.85)` to none. `IconSwap` keeps both icons mounted, so the swap reverses midway. Content that enters without a counterpart, such as reply actions, starts from `translateY(3px)` in `stagger-children`.
-3. **Text shimmer.** Put `shimmer-text` on the text of work in progress: a running step, the summary of a turn that has one, and the run status. The light crosses the text every 1.7s. Reduced motion and forced colors show plain text. Remove the class once the work ends, and keep a text that says what runs.
+3. **Text shimmer.** Wrap the text of work in progress in `ShimmerText`: a running step, the summary of a turn that has one, and the run status. The light crosses the text every 1.7s. Reduced motion and forced colors show plain text. Clear `active` once the work ends, and keep a text that says what runs.
 4. **Drawn check.** `DrawnCheck` draws its stroke over 260ms after 40ms (`stroke-dasharray: 1`, `stroke-dashoffset` from 1 to 0) each time it mounts. Use it for copy confirmations and selected options.
 5. **Switch press.** While pressed, the thumb widens from 16px to 19px toward the free side over `duration-fast`. Its `translate` runs over `duration-slow` with `ease-enter`.
 6. **Highlight.** Fade the background and text color of interactive rows over `duration-fast`. In a segmented toggle, move one pill between the segments with a `translate` and `width` transition over `duration-base` instead of recoloring each segment.

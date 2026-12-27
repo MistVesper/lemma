@@ -81,7 +81,7 @@ function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
 }
 
 const sidebarMenuButtonVariants = cva(
-    "peer/menu-button group/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md px-2 text-left text-small text-text ring-brand/60 outline-hidden transition-[background-color,color] duration-fast ease-enter group-has-data-[sidebar=menu-action]/menu-item:pr-8 hover:bg-hover focus-visible:ring-2 active:bg-hover disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-open:bg-hover data-active:bg-selected data-active:font-medium [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-text-secondary data-active:[&_svg]:text-text [&>span:last-child]:truncate",
+    "peer/menu-button group/menu-button flex w-full items-center gap-2 overflow-hidden rounded-lg px-2 text-left text-small text-text ring-brand/60 outline-hidden transition-[background-color,color] duration-fast ease-enter group-has-data-[sidebar=menu-action]/menu-item:pr-8 hover:bg-hover focus-visible:ring-2 active:bg-hover disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-open:bg-hover data-active:bg-selected data-active:font-medium [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-text-secondary data-active:[&_svg]:text-text [&>span:last-child]:truncate",
     {
         variants: { size: { default: "h-8", sm: "h-7" } },
         defaultVariants: { size: "default" },

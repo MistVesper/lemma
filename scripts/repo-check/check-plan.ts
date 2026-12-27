@@ -41,6 +41,9 @@ export function selectChecks(
         nonDocFiles.some((f) => pattern.test(f));
 
     const design = touchesCode(/^(?:design|scripts\/design-token)\//u);
+    const icons = touchesCode(
+        /^(?:scripts\/icons\/|android-native\/src\/main\/res\/drawable\/icon_[^/]+\.xml$)/u,
+    );
     const tsShared = touches(
         /^(?:\.oxlintrc\.json|\.oxfmtrc\.json|tsconfig\.base\.json)$/u,
     );
@@ -77,6 +80,7 @@ export function selectChecks(
     const android =
         wire ||
         design ||
+        icons ||
         touchesCode(/^(?:android-native|i18n|crates\/lemma-uniffi)\//u);
     const e2eTest = touchesCode(/^e2e\//u);
     const e2e = tsShared || touches(/^e2e\//u);
@@ -99,6 +103,9 @@ export function selectChecks(
 
     if (design) {
         addRecipes("design-gen");
+    }
+    if (icons) {
+        addRecipes("icons-check");
     }
     if (web) {
         addRecipes("web-fmt-check", "web-lint-check", "web-build", "web-test");

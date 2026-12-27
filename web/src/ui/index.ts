@@ -40,6 +40,7 @@ export {
     LightbulbIcon,
     LoaderCircleIcon,
     MicIcon,
+    LucideProvider,
     PencilIcon,
     PlusIcon,
     RefreshCwIcon,

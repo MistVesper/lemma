@@ -6,6 +6,7 @@ import {
     PopoverContent,
     PopoverTrigger,
 } from "@/ui/primitives/popover";
+import { ScrollArea } from "@/ui/primitives/scroll-area";
 
 import { AnchoredPickerGroupView } from "./AnchoredPickerGroupView";
 import type {
@@ -184,35 +185,43 @@ export function AnchoredPicker({
                     aria-controls={`${baseId}-list`}
                     aria-activedescendant={activeOptionId}
                 />
-                <div
-                    id={`${baseId}-list`}
-                    role="listbox"
-                    tabIndex={-1}
-                    aria-label={searchPlaceholder}
-                    aria-multiselectable={multiple || undefined}
-                    className="max-h-[min(18rem,28vh)] overflow-y-auto p-1"
+                <ScrollArea
+                    fade
+                    className="max-h-[min(18rem,28vh)]"
+                    viewportProps={{
+                        id: `${baseId}-list`,
+                        role: "listbox",
+                        tabIndex: -1,
+                        "aria-label": searchPlaceholder,
+                        "aria-multiselectable": multiple || undefined,
+                    }}
                 >
-                    {groupedEntries.length === 0 ? (
-                        <div
-                            role="presentation"
-                            className="px-2 py-6 text-center text-small text-text-secondary"
-                        >
-                            {emptyText}
-                        </div>
-                    ) : (
-                        groupedEntries.map(({ group, offset }) => (
-                            <AnchoredPickerGroupView
-                                key={group.id}
-                                baseId={baseId}
-                                group={group}
-                                offset={offset}
-                                safeIndex={safeIndex}
-                                onHoverIndex={setActiveIndex}
-                                onSelectItem={selectItem}
-                            />
-                        ))
-                    )}
-                </div>
+                    <div
+                        role="presentation"
+                        className="p-1"
+                    >
+                        {groupedEntries.length === 0 ? (
+                            <div
+                                role="presentation"
+                                className="px-2 py-6 text-center text-small text-text-secondary"
+                            >
+                                {emptyText}
+                            </div>
+                        ) : (
+                            groupedEntries.map(({ group, offset }) => (
+                                <AnchoredPickerGroupView
+                                    key={group.id}
+                                    baseId={baseId}
+                                    group={group}
+                                    offset={offset}
+                                    safeIndex={safeIndex}
+                                    onHoverIndex={setActiveIndex}
+                                    onSelectItem={selectItem}
+                                />
+                            ))
+                        )}
+                    </div>
+                </ScrollArea>
                 {footerAction !== undefined && (
                     <div className="border-t border-border p-1">
                         <button

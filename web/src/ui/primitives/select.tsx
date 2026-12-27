@@ -1,13 +1,12 @@
 import { Select as SelectPrimitive } from "@base-ui/react/select";
-import {
-    ChevronDownIcon,
-    ChevronsUpDownIcon,
-    ChevronUpIcon,
-} from "lucide-react";
-import * as React from "react";
+import { ChevronsUpDownIcon } from "lucide-react";
 
 import { cn } from "@/ui/lib/cn";
 import { DrawnCheck } from "@/ui/primitives/drawn-check";
+import {
+    ScrollAreaRoot,
+    ScrollAreaViewport,
+} from "@/ui/primitives/scroll-area";
 
 const Select = SelectPrimitive.Root;
 
@@ -73,14 +72,29 @@ function SelectContent({
                     data-slot="select-content"
                     data-align-trigger={alignItemWithTrigger}
                     className={cn(
-                        "relative z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg border border-outline bg-surface-high p-1 text-text shadow-overlay transition-[opacity,scale] duration-fast ease-enter data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-quick data-instant:transition-none data-starting-style:scale-98 data-starting-style:opacity-0 data-[align-trigger=true]:transition-none data-[side=none]:transition-none motion-reduce:transition-none",
+                        "relative z-50 flex max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) flex-col overflow-hidden rounded-lg border border-outline bg-surface-high text-text shadow-overlay transition-[opacity,scale] duration-fast ease-enter data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-quick data-instant:transition-none data-starting-style:scale-98 data-starting-style:opacity-0 data-[align-trigger=true]:transition-none data-[side=none]:transition-none motion-reduce:transition-none",
                         className,
                     )}
                     {...props}
                 >
-                    <SelectScrollUpButton />
-                    <SelectPrimitive.List>{children}</SelectPrimitive.List>
-                    <SelectScrollDownButton />
+                    <ScrollAreaRoot>
+                        <SelectPrimitive.List
+                            render={
+                                <ScrollAreaViewport
+                                    fade
+                                    tabIndex={-1}
+                                    className="overflow-scroll!"
+                                />
+                            }
+                        >
+                            <div
+                                role="presentation"
+                                className="p-1"
+                            >
+                                {children}
+                            </div>
+                        </SelectPrimitive.List>
+                    </ScrollAreaRoot>
                 </SelectPrimitive.Popup>
             </SelectPrimitive.Positioner>
         </SelectPrimitive.Portal>
@@ -96,7 +110,7 @@ function SelectItem({
         <SelectPrimitive.Item
             data-slot="select-item"
             className={cn(
-                "relative flex h-8 w-full cursor-default items-center gap-1.5 rounded-md pr-8 pl-2 text-body outline-none select-none data-highlighted:bg-hover data-highlighted:outline-hidden contrast-more:data-highlighted:outline-2 contrast-more:data-highlighted:-outline-offset-2 contrast-more:data-highlighted:outline-text contrast-more:data-highlighted:outline-solid data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
+                "relative flex h-8 w-full cursor-default items-center gap-1.5 rounded-md pr-8 pl-2 text-body outline-none select-none data-highlighted:bg-hover data-highlighted:outline-hidden contrast-more:data-highlighted:outline-2 contrast-more:data-highlighted:-outline-offset-2 contrast-more:data-highlighted:outline-text contrast-more:data-highlighted:outline-solid forced-colors:data-highlighted:-outline-offset-2 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
                 className,
             )}
             {...props}
@@ -112,42 +126,6 @@ function SelectItem({
                 <DrawnCheck className="pointer-events-none" />
             </SelectPrimitive.ItemIndicator>
         </SelectPrimitive.Item>
-    );
-}
-
-function SelectScrollUpButton({
-    className,
-    ...props
-}: React.ComponentProps<typeof SelectPrimitive.ScrollUpArrow>) {
-    return (
-        <SelectPrimitive.ScrollUpArrow
-            data-slot="select-scroll-up-button"
-            className={cn(
-                "top-0 z-10 flex w-full cursor-default items-center justify-center bg-surface-high py-1 [&_svg:not([class*='size-'])]:size-4",
-                className,
-            )}
-            {...props}
-        >
-            <ChevronUpIcon />
-        </SelectPrimitive.ScrollUpArrow>
-    );
-}
-
-function SelectScrollDownButton({
-    className,
-    ...props
-}: React.ComponentProps<typeof SelectPrimitive.ScrollDownArrow>) {
-    return (
-        <SelectPrimitive.ScrollDownArrow
-            data-slot="select-scroll-down-button"
-            className={cn(
-                "bottom-0 z-10 flex w-full cursor-default items-center justify-center bg-surface-high py-1 [&_svg:not([class*='size-'])]:size-4",
-                className,
-            )}
-            {...props}
-        >
-            <ChevronDownIcon />
-        </SelectPrimitive.ScrollDownArrow>
     );
 }
 

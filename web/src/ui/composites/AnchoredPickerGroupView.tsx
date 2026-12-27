@@ -82,7 +82,7 @@ export function AnchoredPickerGroupView({
                         onMouseDown={(event) => event.preventDefault()}
                         onMouseMove={() => onHoverIndex(itemIndex)}
                         onClick={() => onSelectItem(item)}
-                        className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-small text-text transition-colors duration-fast ease-enter outline-none active:bg-selected motion-reduce:transition-none data-active:bg-hover data-active:outline-hidden contrast-more:data-active:outline-2 contrast-more:data-active:-outline-offset-2 contrast-more:data-active:outline-text contrast-more:data-active:outline-solid"
+                        className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-small text-text transition-colors duration-fast ease-enter outline-none active:bg-selected motion-reduce:transition-none data-active:bg-hover data-active:outline-hidden contrast-more:data-active:outline-2 contrast-more:data-active:-outline-offset-2 contrast-more:data-active:outline-text contrast-more:data-active:outline-solid forced-colors:data-active:-outline-offset-2"
                     >
                         <span className="min-w-0 flex-1">
                             <span

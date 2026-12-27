@@ -104,6 +104,7 @@ export { Kbd } from "./primitives/kbd";
 export { Label } from "./primitives/label";
 export { NumberField } from "./primitives/number-field";
 export { Popover, PopoverContent, PopoverTrigger } from "./primitives/popover";
+export { ScrollArea } from "./primitives/scroll-area";
 export {
     Select,
     SelectContent,

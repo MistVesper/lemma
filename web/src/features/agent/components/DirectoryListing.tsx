@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 
 import type { ListDirectoriesReply } from "@/gen/wire/ListDirectoriesReply";
-import { Button, ChevronUpIcon, FolderIcon } from "@/ui";
+import { Button, ChevronUpIcon, FolderIcon, ScrollArea } from "@/ui";
 
 interface DirectoryListingProps {
     listing: ListDirectoriesReply;
@@ -59,29 +59,32 @@ export function DirectoryListing({
                     {t("session.addCurrentDirectory")}
                 </Button>
             </div>
-            <div
+            <ScrollArea
                 key={current}
-                className="h-56 overflow-y-auto p-1"
+                fade
+                className="h-56"
             >
-                {entries.map(({ name, path }) => (
-                    <Button
-                        key={path}
-                        type="button"
-                        variant="row"
-                        onClick={() => onOpen(path)}
-                    >
-                        <span className="shrink-0 text-text-tertiary">
-                            <FolderIcon />
-                        </span>
-                        <span className="min-w-0 truncate">{name}</span>
-                    </Button>
-                ))}
-                {entries.length === 0 && (
-                    <p className="px-2 py-6 text-center text-small text-text-secondary">
-                        {t("session.noSubdirectories")}
-                    </p>
-                )}
-            </div>
+                <div className="p-1">
+                    {entries.map(({ name, path }) => (
+                        <Button
+                            key={path}
+                            type="button"
+                            variant="row"
+                            onClick={() => onOpen(path)}
+                        >
+                            <span className="shrink-0 text-text-tertiary">
+                                <FolderIcon />
+                            </span>
+                            <span className="min-w-0 truncate">{name}</span>
+                        </Button>
+                    ))}
+                    {entries.length === 0 && (
+                        <p className="px-2 py-6 text-center text-small text-text-secondary">
+                            {t("session.noSubdirectories")}
+                        </p>
+                    )}
+                </div>
+            </ScrollArea>
         </section>
     );
 }

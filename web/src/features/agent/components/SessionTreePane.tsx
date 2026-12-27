@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import type { TreeRow } from "@/gen/surface/TreeRow";
 import type { TreeTitle } from "@/gen/surface/TreeTitle";
 import { failureText } from "@/i18n/failure-text";
-import { cn, DrawerHeader, SearchInput } from "@/ui";
+import { cn, DrawerHeader, ScrollArea, SearchInput } from "@/ui";
 
 import { useActiveSessionStore } from "../store";
 import { TreePaneRow } from "./TreePaneRow";
@@ -177,53 +177,64 @@ export function SessionTreePane({
                     })}
                 </div>
             </div>
-            <div
-                id={treeId}
-                role="tree"
-                aria-label={t("session.treeTitle")}
-                className="min-h-0 flex-1 overflow-y-auto p-2"
+            <ScrollArea
+                fade
+                className="flex-1"
+                viewportProps={{
+                    id: treeId,
+                    role: "tree",
+                    tabIndex: -1,
+                    "aria-label": t("session.treeTitle"),
+                }}
             >
-                {visibleRows.length === 0 ? (
-                    <div className="px-2 py-8 text-center text-small text-text-secondary">
-                        {t("session.treeEmpty")}
-                    </div>
-                ) : (
-                    visibleRows.map(({ row, title }, index) => (
-                        <TreePaneRow
-                            key={row.id}
-                            row={row}
-                            title={title}
-                            active={index === safeCursor}
-                            isEditing={canLabel && editingId === row.id}
-                            draft={draft}
-                            rowRef={(el) => {
-                                if (el === null) {
-                                    rowRefs.current.delete(index);
-                                } else {
-                                    rowRefs.current.set(index, el);
+                <div
+                    role="presentation"
+                    className="p-2"
+                >
+                    {visibleRows.length === 0 ? (
+                        <div className="px-2 py-8 text-center text-small text-text-secondary">
+                            {t("session.treeEmpty")}
+                        </div>
+                    ) : (
+                        visibleRows.map(({ row, title }, index) => (
+                            <TreePaneRow
+                                key={row.id}
+                                row={row}
+                                title={title}
+                                active={index === safeCursor}
+                                isEditing={canLabel && editingId === row.id}
+                                draft={draft}
+                                rowRef={(el) => {
+                                    if (el === null) {
+                                        rowRefs.current.delete(index);
+                                    } else {
+                                        rowRefs.current.set(index, el);
+                                    }
+                                }}
+                                onFocusRow={() => setCursor(index)}
+                                onTreeKeyDown={(e) =>
+                                    handleKeyNavigation(e, true)
                                 }
-                            }}
-                            onFocusRow={() => setCursor(index)}
-                            onTreeKeyDown={(e) => handleKeyNavigation(e, true)}
-                            onSelect={() => onSelectRow(row)}
-                            onStartEdit={
-                                canLabel
-                                    ? () => {
-                                          setEditingId(row.id);
-                                          setDraft(row.label ?? "");
-                                      }
-                                    : undefined
-                            }
-                            onDraftChange={setDraft}
-                            onCommitEdit={() => {
-                                setLabel(row.id, draft.trim());
-                                setEditingId(null);
-                            }}
-                            onCancelEdit={() => setEditingId(null)}
-                        />
-                    ))
-                )}
-            </div>
+                                onSelect={() => onSelectRow(row)}
+                                onStartEdit={
+                                    canLabel
+                                        ? () => {
+                                              setEditingId(row.id);
+                                              setDraft(row.label ?? "");
+                                          }
+                                        : undefined
+                                }
+                                onDraftChange={setDraft}
+                                onCommitEdit={() => {
+                                    setLabel(row.id, draft.trim());
+                                    setEditingId(null);
+                                }}
+                                onCancelEdit={() => setEditingId(null)}
+                            />
+                        ))
+                    )}
+                </div>
+            </ScrollArea>
         </div>
     );
 }

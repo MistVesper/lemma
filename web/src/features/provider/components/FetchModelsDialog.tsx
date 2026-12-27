@@ -13,6 +13,7 @@ import {
     DialogTitle,
     Label,
     ListRow,
+    ScrollArea,
     SearchInput,
 } from "@/ui";
 
@@ -138,7 +139,10 @@ function RemoteModelPicker({
                 />
                 {t("provider.selectAll")}
             </label>
-            <div className="-mx-1 max-h-80 overflow-y-auto">
+            <ScrollArea
+                fade
+                className="-mx-1 max-h-80"
+            >
                 {visible.length > 0 ? (
                     visible.map((model) => {
                         const isAdded = added.has(model);
@@ -169,7 +173,7 @@ function RemoteModelPicker({
                         {t("provider.noModels")}
                     </p>
                 )}
-            </div>
+            </ScrollArea>
             {pending && (
                 <output className="text-small text-text-secondary">
                     {t("provider.loadingModelMetadata")}

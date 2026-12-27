@@ -12,6 +12,7 @@ import {
     IconButton,
     Label,
     ListRow,
+    ScrollArea,
     Skeleton,
     Trash2Icon,
 } from "@/ui";
@@ -94,46 +95,57 @@ export function WorkspaceSection({
                             {t("session.noWorkspaces")}
                         </p>
                     ) : (
-                        <ul className="flex max-h-40 flex-col overflow-y-auto">
-                            {workspaces.map((workspace) => (
-                                <li key={workspace.name}>
-                                    <ListRow
-                                        render={<Label />}
-                                        leading={
-                                            <Checkbox
-                                                checked={selected.includes(
-                                                    workspace.path,
-                                                )}
-                                                onCheckedChange={(checked) => {
-                                                    if (checked) {
-                                                        onAdd(workspace.path);
-                                                    } else {
-                                                        onRemove(
-                                                            workspace.path,
-                                                        );
+                        <ScrollArea
+                            fade
+                            className="max-h-40"
+                        >
+                            <ul className="flex flex-col">
+                                {workspaces.map((workspace) => (
+                                    <li key={workspace.name}>
+                                        <ListRow
+                                            render={<Label />}
+                                            leading={
+                                                <Checkbox
+                                                    checked={selected.includes(
+                                                        workspace.path,
+                                                    )}
+                                                    onCheckedChange={(
+                                                        checked,
+                                                    ) => {
+                                                        if (checked) {
+                                                            onAdd(
+                                                                workspace.path,
+                                                            );
+                                                        } else {
+                                                            onRemove(
+                                                                workspace.path,
+                                                            );
+                                                        }
+                                                    }}
+                                                />
+                                            }
+                                            title={workspace.name}
+                                            actions={
+                                                <IconButton
+                                                    size="xs"
+                                                    label={t(
+                                                        "session.deleteWorkspace",
+                                                        {
+                                                            name: workspace.name,
+                                                        },
+                                                    )}
+                                                    onClick={() =>
+                                                        setDeleting(workspace)
                                                     }
-                                                }}
-                                            />
-                                        }
-                                        title={workspace.name}
-                                        actions={
-                                            <IconButton
-                                                size="xs"
-                                                label={t(
-                                                    "session.deleteWorkspace",
-                                                    { name: workspace.name },
-                                                )}
-                                                onClick={() =>
-                                                    setDeleting(workspace)
-                                                }
-                                            >
-                                                <Trash2Icon />
-                                            </IconButton>
-                                        }
-                                    />
-                                </li>
-                            ))}
-                        </ul>
+                                                >
+                                                    <Trash2Icon />
+                                                </IconButton>
+                                            }
+                                        />
+                                    </li>
+                                ))}
+                            </ul>
+                        </ScrollArea>
                     )}
                 </>
             )}

@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 
 import type { Workspace } from "@/gen/wire/Workspace";
-import { Button, FolderIcon, XIcon } from "@/ui";
+import { Button, FolderIcon, ScrollArea, XIcon } from "@/ui";
 
 import { lastPathSegment } from "../path-segment";
 
@@ -31,48 +31,53 @@ export function BoundDirectories({
     }
 
     return (
-        <ul className="flex max-h-40 min-w-0 shrink-0 flex-col gap-1 overflow-y-auto">
-            {directories.map((directory) => {
-                const workspace = workspaces.find(
-                    ({ path }) => path === directory,
-                );
-                return (
-                    <li
-                        key={directory}
-                        className="flex min-h-8 items-center gap-2 rounded-md bg-fill py-1 pr-1 pl-2.5"
-                    >
-                        {workspace === undefined ? (
-                            <span className="min-w-0 flex-1 font-mono text-caption wrap-anywhere">
-                                {directory}
-                            </span>
-                        ) : (
-                            <span className="flex min-w-0 flex-1 items-center gap-2 text-small">
-                                <span className="shrink-0 text-text-tertiary">
-                                    <FolderIcon size={14} />
+        <ScrollArea
+            fade
+            className="max-h-40 shrink-0"
+        >
+            <ul className="flex flex-col gap-1">
+                {directories.map((directory) => {
+                    const workspace = workspaces.find(
+                        ({ path }) => path === directory,
+                    );
+                    return (
+                        <li
+                            key={directory}
+                            className="flex min-h-8 items-center gap-2 rounded-md bg-fill py-1 pr-1 pl-2.5"
+                        >
+                            {workspace === undefined ? (
+                                <span className="min-w-0 flex-1 font-mono text-caption wrap-anywhere">
+                                    {directory}
                                 </span>
-                                <span className="min-w-0 wrap-anywhere">
-                                    {workspace.name}
+                            ) : (
+                                <span className="flex min-w-0 flex-1 items-center gap-2 text-small">
+                                    <span className="shrink-0 text-text-tertiary">
+                                        <FolderIcon size={14} />
+                                    </span>
+                                    <span className="min-w-0 wrap-anywhere">
+                                        {workspace.name}
+                                    </span>
                                 </span>
-                            </span>
-                        )}
-                        {editable && (
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon-xs"
-                                aria-label={t("session.removeDirectory", {
-                                    name:
-                                        workspace?.name ??
-                                        lastPathSegment(directory),
-                                })}
-                                onClick={() => onRemove(directory)}
-                            >
-                                <XIcon />
-                            </Button>
-                        )}
-                    </li>
-                );
-            })}
-        </ul>
+                            )}
+                            {editable && (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon-xs"
+                                    aria-label={t("session.removeDirectory", {
+                                        name:
+                                            workspace?.name ??
+                                            lastPathSegment(directory),
+                                    })}
+                                    onClick={() => onRemove(directory)}
+                                >
+                                    <XIcon />
+                                </Button>
+                            )}
+                        </li>
+                    );
+                })}
+            </ul>
+        </ScrollArea>
     );
 }

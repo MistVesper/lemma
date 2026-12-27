@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 
 import type { ParamState } from "@/gen/surface/ParamState";
-import { DrawerHeader } from "@/ui";
+import { DrawerHeader, ScrollArea } from "@/ui";
 
 import type { RequestParam } from "../param-surfaces";
 import { RequestParamRow } from "./RequestParamRow";
@@ -30,21 +30,28 @@ export function RequestParamsPane({
                 closeLabel={t("common.close")}
                 onClose={onClose}
             />
-            <div className="min-h-0 flex-1 overflow-y-auto px-4">
-                {params.length === 0 ? (
-                    <p className="py-6 text-center text-small text-text-secondary">
-                        {t("session.noRequestParams")}
-                    </p>
-                ) : (
-                    params.map((param) => (
-                        <RequestParamRow
-                            key={param.name}
-                            param={param}
-                            onChange={(state) => onChange(param.name, state)}
-                        />
-                    ))
-                )}
-            </div>
+            <ScrollArea
+                fade
+                className="flex-1"
+            >
+                <div className="px-4">
+                    {params.length === 0 ? (
+                        <p className="py-6 text-center text-small text-text-secondary">
+                            {t("session.noRequestParams")}
+                        </p>
+                    ) : (
+                        params.map((param) => (
+                            <RequestParamRow
+                                key={param.name}
+                                param={param}
+                                onChange={(state) =>
+                                    onChange(param.name, state)
+                                }
+                            />
+                        ))
+                    )}
+                </div>
+            </ScrollArea>
         </div>
     );
 }

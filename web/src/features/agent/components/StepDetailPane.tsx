@@ -8,6 +8,7 @@ import {
     CopyButton,
     DrawerHeader,
     Markdown,
+    ScrollArea,
     Tooltip,
     TooltipContent,
     TooltipTrigger,
@@ -140,14 +141,19 @@ export function StepDetailPane({
                 }
                 onClose={onClose}
             />
-            <div className="min-h-0 flex-1 overflow-y-auto p-4">
-                {detail !== null && (
-                    <DetailBody
-                        detail={detail}
-                        warn={warn}
-                    />
-                )}
-            </div>
+            <ScrollArea
+                fade
+                className="flex-1"
+            >
+                <div className="p-4">
+                    {detail !== null && (
+                        <DetailBody
+                            detail={detail}
+                            warn={warn}
+                        />
+                    )}
+                </div>
+            </ScrollArea>
         </div>
     );
 }

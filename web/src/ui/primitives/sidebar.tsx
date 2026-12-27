@@ -7,6 +7,7 @@ import type { SidebarState } from "@/ui/hooks/useSidebar";
 import { cn } from "@/ui/lib/cn";
 import { isShortcutIgnored } from "@/ui/lib/shortcut";
 import { Button } from "@/ui/primitives/button";
+import { ScrollArea } from "@/ui/primitives/scroll-area";
 import {
     Sheet,
     SheetContent,
@@ -222,17 +223,17 @@ function SidebarFooter({ className, ...props }: React.ComponentProps<"div">) {
     );
 }
 
-function SidebarContent({ className, ...props }: React.ComponentProps<"div">) {
+/** The part of the sidebar between header and footer, which scrolls. */
+function SidebarContent({ children }: { children: React.ReactNode }) {
     return (
-        <div
+        <ScrollArea
+            fade
             data-slot="sidebar-content"
             data-sidebar="content"
-            className={cn(
-                "no-scrollbar flex min-h-0 flex-1 flex-col gap-0 overflow-auto px-0.5",
-                className,
-            )}
-            {...props}
-        />
+            className="flex-1"
+        >
+            <div className="flex flex-col px-0.5">{children}</div>
+        </ScrollArea>
     );
 }
 

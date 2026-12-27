@@ -1,12 +1,12 @@
 package io.github.mistvesper.lemma.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -25,30 +25,37 @@ internal fun SaveBar(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxWidth().background(LemmaTheme.colors.surfaceLow)) {
-        HorizontalDivider(color = LemmaTheme.colors.border)
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = message,
-                style = LemmaTheme.typography.body,
-                color = LemmaTheme.colors.textSecondary,
-                modifier = Modifier.weight(1f),
-            )
-            LemmaButton(
-                text = stringResource(R.string.common_cancel),
-                onClick = onCancel,
-                variant = LemmaButtonVariant.Secondary,
-                enabled = !busy,
-            )
-            LemmaButton(
-                text = stringResource(if (busy) R.string.common_saving else R.string.common_save),
-                onClick = onSave,
-                enabled = !busy,
-            )
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = LemmaTheme.colors.surfaceLow,
+        contentColor = LemmaTheme.colors.text,
+    ) {
+        Column {
+            HorizontalDivider(color = LemmaTheme.colors.border)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = message,
+                    style = LemmaTheme.typography.body,
+                    color = LemmaTheme.colors.textSecondary,
+                    modifier = Modifier.weight(1f),
+                )
+                LemmaButton(
+                    text = stringResource(R.string.common_cancel),
+                    onClick = onCancel,
+                    variant = LemmaButtonVariant.Secondary,
+                    enabled = !busy,
+                )
+                LemmaButton(
+                    text =
+                        stringResource(if (busy) R.string.common_saving else R.string.common_save),
+                    onClick = onSave,
+                    enabled = !busy,
+                )
+            }
         }
     }
 }

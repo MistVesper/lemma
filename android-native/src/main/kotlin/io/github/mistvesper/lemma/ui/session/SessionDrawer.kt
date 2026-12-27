@@ -83,6 +83,7 @@ internal fun SessionDrawer(
     val timeZone = remember { ZoneId.systemDefault() }
     ModalDrawerSheet(
         drawerContainerColor = LemmaTheme.colors.surfaceLow,
+        drawerContentColor = LemmaTheme.colors.text,
         windowInsets = WindowInsets(0, 0, 0, 0),
         modifier = Modifier.width(SESSION_DRAWER_WIDTH),
     ) {

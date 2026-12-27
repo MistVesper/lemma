@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -43,7 +44,11 @@ fun LemmaDisclosureChevron(
     size: Dp = 14.dp,
     tint: Color = LemmaTheme.colors.textTertiary,
 ) {
-    val rotation by animateFloatAsState(if (expanded) 180f else 0f)
+    val rotation by
+        animateFloatAsState(
+            if (expanded) 180f else 0f,
+            MaterialTheme.motionScheme.fastSpatialSpec(),
+        )
     Icon(
         painter = painterResource(R.drawable.icon_chevron_down),
         contentDescription = null,

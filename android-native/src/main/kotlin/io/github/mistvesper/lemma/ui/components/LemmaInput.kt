@@ -42,9 +42,9 @@ private const val MAX_LINES = 6
 
 /**
  * A box of [header] sections above a message field and a footer row of [footer] controls with a
- * round button that shows [actionIcon] and calls [onAction] while [actionEnabled]; [focusRequester]
- * moves the keyboard focus into the field. An [overlay] covers the field and the footer, which are
- * dimmed and read-only below it.
+ * round button, squarer while pressed, that shows [actionIcon] and calls [onAction] while
+ * [actionEnabled]; [focusRequester] moves the keyboard focus into the field. An [overlay] covers
+ * the field and the footer, which are dimmed and read-only below it.
  */
 @Composable
 fun LemmaInput(
@@ -131,16 +131,16 @@ private fun ActionButton(
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onClick()
         },
+        shapes =
+            IconButtonDefaults.shapes(shape = CircleShape, pressedShape = LemmaTheme.shapes.lg),
         enabled = enabled,
-        modifier = Modifier.alpha(if (enabled) 1f else DISABLED_ALPHA),
         colors =
             IconButtonDefaults.iconButtonColors(
                 containerColor = LemmaTheme.colors.primary,
                 contentColor = LemmaTheme.colors.onPrimary,
-                disabledContainerColor = LemmaTheme.colors.primary,
-                disabledContentColor = LemmaTheme.colors.onPrimary,
+                disabledContainerColor = LemmaTheme.colors.fill,
+                disabledContentColor = LemmaTheme.colors.textTertiary,
             ),
-        shape = CircleShape,
     ) {
         Icon(
             painter = painterResource(icon),

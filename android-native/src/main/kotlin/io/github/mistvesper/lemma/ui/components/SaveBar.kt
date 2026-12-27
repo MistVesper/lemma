@@ -27,7 +27,7 @@ internal fun SaveBar(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = LemmaTheme.colors.surfaceLow,
+        color = LemmaTheme.colors.surface,
         contentColor = LemmaTheme.colors.text,
     ) {
         Column {

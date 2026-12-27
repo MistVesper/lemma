@@ -61,7 +61,7 @@ internal fun StepTimeline(
         Row(
             modifier =
                 Modifier.fillMaxWidth()
-                    .heightIn(min = 40.dp)
+                    .heightIn(min = 48.dp)
                     .clip(LemmaTheme.shapes.md)
                     .lemmaDisclosure(open) { open = !open }
                     .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
@@ -106,7 +106,7 @@ private fun StepRow(step: StepView, onClick: () -> Unit) {
     Row(
         modifier =
             Modifier.fillMaxWidth()
-                .heightIn(min = 40.dp)
+                .heightIn(min = 48.dp)
                 .clip(LemmaTheme.shapes.md)
                 .clickable(role = Role.Button, onClick = onClick)
                 .padding(horizontal = 10.dp),

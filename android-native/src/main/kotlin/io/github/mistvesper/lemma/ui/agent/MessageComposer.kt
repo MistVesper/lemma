@@ -1,9 +1,9 @@
 package io.github.mistvesper.lemma.ui.agent
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
@@ -18,7 +18,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -31,6 +30,7 @@ import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.surface.ComposerControl
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.LemmaInput
+import io.github.mistvesper.lemma.ui.components.controlSurface
 
 /**
  * The composer box: the [header] sections that take over its top, the message field, and a footer
@@ -128,13 +128,15 @@ private fun actionLabel(stops: Boolean, turnRunning: Boolean): Int =
 
 @Composable
 private fun ModelButton(label: String, onClick: () -> Unit) {
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier =
             Modifier.minimumInteractiveComponentSize()
                 .widthIn(max = 160.dp)
-                .clip(LemmaTheme.shapes.sm)
-                .background(LemmaTheme.colors.fill)
+                .controlSurface(interactionSource, LemmaTheme.shapes.sm)
                 .clickable(
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
                     role = Role.Button,
                     onClickLabel = stringResource(R.string.session_select_model),
                     onClick = onClick,
@@ -153,13 +155,17 @@ private fun ModelButton(label: String, onClick: () -> Unit) {
 
 @Composable
 private fun ProviderSetupButton(label: String, onClick: () -> Unit) {
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier =
             Modifier.minimumInteractiveComponentSize()
-                .clip(LemmaTheme.shapes.sm)
-                .background(LemmaTheme.colors.fill)
-                .border(1.dp, LemmaTheme.colors.border, LemmaTheme.shapes.sm)
-                .clickable(role = Role.Button, onClick = onClick)
+                .controlSurface(interactionSource, LemmaTheme.shapes.sm)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
+                    role = Role.Button,
+                    onClick = onClick,
+                )
                 .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
         Text(

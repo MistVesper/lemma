@@ -187,6 +187,9 @@ class DirectorySheetTest {
         workspaceRow("lab").assertIsOff()
         compose.onNodeWithContentDescription("Delete workspace lab").assertIsEnabled()
         inSheet("Default workspace").assertIsDisplayed()
+
+        workspaceRow("lab").performClick()
+        workspaceRow("lab").assertIsOn()
     }
 
     @Test

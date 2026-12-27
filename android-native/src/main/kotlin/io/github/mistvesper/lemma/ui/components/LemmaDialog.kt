@@ -32,8 +32,8 @@ fun LemmaDialog(
 ) {
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            shape = LemmaTheme.shapes.lg,
-            color = LemmaTheme.colors.surfaceHigh,
+            shape = LemmaTheme.shapes.xl,
+            color = LemmaTheme.colors.surface,
             contentColor = LemmaTheme.colors.text,
         ) {
             Column(modifier = Modifier.padding(20.dp)) {

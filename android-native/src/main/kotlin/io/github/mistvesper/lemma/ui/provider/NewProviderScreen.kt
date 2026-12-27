@@ -82,6 +82,7 @@ internal fun NewProviderScreen(
                     value = viewModel.identifier,
                     onValueChange = viewModel::changeIdentifier,
                     placeholder = stringResource(R.string.provider_identifier_placeholder),
+                    isError = viewModel.identifierError != null,
                 )
             }
             LemmaField(

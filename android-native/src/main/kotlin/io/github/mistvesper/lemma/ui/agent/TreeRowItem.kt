@@ -147,7 +147,7 @@ private fun DrawScope.drawNode(row: TreeRow, depth: Int, colors: LemmaColorSchem
     } else if (row.kind == TreeRowKind.QUESTION) {
         drawCircle(color, QUESTION_RADIUS.toPx(), node)
     } else {
-        drawCircle(colors.surfaceHigh, ANSWER_RADIUS.toPx(), node)
+        drawCircle(colors.surface, ANSWER_RADIUS.toPx(), node)
         drawCircle(color, ANSWER_RADIUS.toPx(), node, style = Stroke(ANSWER_RING.toPx()))
     }
 }

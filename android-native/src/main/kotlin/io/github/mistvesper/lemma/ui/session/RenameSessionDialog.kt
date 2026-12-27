@@ -50,6 +50,7 @@ internal fun RenameSessionDialog(
                 value = value,
                 onValueChange = { value = it },
                 placeholder = stringResource(R.string.sidebar_new_session),
+                isError = titleError != null,
                 focusRequester = focusRequester,
             )
             ErrorLine(titleError, modifier = Modifier.padding(top = 4.dp))

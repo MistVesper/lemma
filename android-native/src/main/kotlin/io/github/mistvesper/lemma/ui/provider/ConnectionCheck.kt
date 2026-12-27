@@ -1,8 +1,8 @@
 package io.github.mistvesper.lemma.ui.provider
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -34,6 +33,7 @@ import io.github.mistvesper.lemma.ui.components.LemmaButtonVariant
 import io.github.mistvesper.lemma.ui.components.LemmaDropdownMenu
 import io.github.mistvesper.lemma.ui.components.LemmaDropdownMenuItem
 import io.github.mistvesper.lemma.ui.components.LemmaField
+import io.github.mistvesper.lemma.ui.components.controlSurface
 
 /**
  * The connectivity check: a choice among [models] and the check action, which [enabled] gates
@@ -50,6 +50,7 @@ internal fun ConnectionCheck(
     modifier: Modifier = Modifier,
 ) {
     var picking by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
     Column(modifier = modifier) {
         LemmaField(
             label = stringResource(R.string.provider_check),
@@ -68,10 +69,10 @@ internal fun ConnectionCheck(
                         modifier =
                             Modifier.fillMaxWidth()
                                 .heightIn(min = 48.dp)
-                                .clip(LemmaTheme.shapes.md)
-                                .background(LemmaTheme.colors.surfaceHigh)
-                                .border(1.dp, LemmaTheme.colors.outline, LemmaTheme.shapes.md)
+                                .controlSurface(interactionSource, LemmaTheme.shapes.lg)
                                 .clickable(
+                                    interactionSource = interactionSource,
+                                    indication = LocalIndication.current,
                                     enabled = models.isNotEmpty(),
                                     role = Role.DropdownList,
                                 ) {

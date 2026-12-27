@@ -57,11 +57,11 @@ fun LemmaBottomSheet(
                 enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
             ),
         shape =
-            LemmaTheme.shapes.lg.copy(
+            LemmaTheme.shapes.xl.copy(
                 bottomStart = CornerSize(0.dp),
                 bottomEnd = CornerSize(0.dp),
             ),
-        containerColor = LemmaTheme.colors.surfaceHigh,
+        containerColor = LemmaTheme.colors.surface,
         contentColor = LemmaTheme.colors.text,
         tonalElevation = 0.dp,
         scrimColor = LemmaTheme.colors.scrim,

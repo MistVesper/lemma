@@ -89,6 +89,7 @@ private fun NewWorkspace(
                 value = name,
                 onValueChange = onNameChange,
                 placeholder = stringResource(R.string.session_new_workspace_placeholder),
+                isError = error != null,
                 modifier = Modifier.weight(1f),
             )
             LemmaButton(

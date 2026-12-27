@@ -104,6 +104,7 @@ internal fun EnvironmentField(
             onValueChange = onValueChange,
             placeholder = placeholder,
             enabled = enabled,
+            isError = error != null,
             keyboardOptions =
                 KeyboardOptions(
                     capitalization = KeyboardCapitalization.None,

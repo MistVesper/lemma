@@ -16,7 +16,7 @@ function repositoryThemes() {
 
 void test("contrastRatio computes WCAG luminance ratios", () => {
     assert.equal(contrastRatio("#ffffff", "#000000"), 21);
-    assert.equal(contrastRatio("#161618", "#161618"), 1);
+    assert.equal(contrastRatio("#171717", "#171717"), 1);
 });
 
 void test("repository tokens pass the contrast standard", () => {
@@ -35,36 +35,36 @@ const VIOLATIONS: [string, ThemeName, string, string, RegExp][] = [
         "tertiary text below 4.5:1 on a static surface",
         "light",
         "text-tertiary",
-        "#6f6f78",
-        /light: text-tertiary \(#6f6f78\) on fill .* \(< 4\.5:1\)/u,
+        "#707070",
+        /light: text-tertiary \(#707070\) on fill .* \(< 4\.5:1\)/u,
     ],
     [
         "tertiary text below 3.8:1 on an interactive surface",
         "dark",
         "selected",
-        "#3c3c42",
-        /dark: text-tertiary \(#92929b\) on selected .* \(< 3\.8:1\)/u,
+        "#3e3e3e",
+        /dark: text-tertiary \(#969696\) on selected .* \(< 3\.8:1\)/u,
     ],
     [
         "low-contrast text on primary",
         "dark",
         "on-primary",
-        "#92929b",
-        /dark: on-primary \(#92929b\) on primary/u,
+        "#969696",
+        /dark: on-primary \(#969696\) on primary/u,
     ],
     [
         "dark surfaces out of luminance order",
         "dark",
         "surface-high",
-        "#1a1a1d",
-        /dark: surface-high \(#1a1a1d\) must be lighter than surface/u,
+        "#181818",
+        /dark: surface-high \(#181818\) must be lighter than surface/u,
     ],
     [
         "an outline no stronger than the border",
         "light",
         "outline",
-        "#e8e8ed",
-        /light: outline \(#e8e8ed\) must contrast with surface/u,
+        "#e8e8e8",
+        /light: outline \(#e8e8e8\) must contrast with surface/u,
     ],
 ];
 

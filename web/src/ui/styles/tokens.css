@@ -85,6 +85,7 @@
     --color-vendor-glm: var(--vendor-glm);
     --color-vendor-kimi: var(--vendor-kimi);
     --color-vendor-qwen: var(--vendor-qwen);
+    --duration-quick: var(--motion-duration-quick);
     --duration-fast: var(--motion-duration-fast);
     --duration-base: var(--motion-duration-base);
     --duration-slow: var(--motion-duration-slow);

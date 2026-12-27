@@ -14,13 +14,13 @@ English | [中文](README.zh.md)
 - `radius` and `typography` dimensions use pixel units (`lineHeight` is a pixel dimension rather than a unitless multiplier); font families stay with each client.
 - `motion` holds millisecond durations and cubic Bézier `[x1, y1, x2, y2]` easings (consumed by web only).
 
-Neutrals form a low-chroma, cool-biased ladder: red and green are equal and blue is slightly higher, except for pure white in the light theme. Color roles fall into five families:
+Neutrals form a grayscale ladder in which red, green, and blue are equal. Color roles fall into five families:
 
-- **Surfaces:** `canvas` (page and desktop window), `surface-low` (sidebars, grouped settings pages, code-block and composer status headers, save bars, web and desktop sheets, and cards nested in dialogs), `surface` (cards, composer, code-block body, drawers, and web and desktop dialogs), `surface-high` (popovers, menus, tooltips, checkboxes, and Android dialogs, sheets, inputs, and secondary buttons), and `fill` (user message bubbles, inline code, tags, table headers, unchecked switch tracks, and web and desktop inputs and secondary buttons).
-- **Interaction:** `hover` (hover and pressed highlight), `selected` (only the active list row or chip), `primary`/`on-primary` (high-emphasis actions and checked switches).
-- **Text:** `text`, `text-secondary` (descriptions, metadata, inactive navigation), `text-tertiary` (captions, timestamps, placeholders, line numbers).
-- **Lines:** `border` (dividers and card borders), `outline` (popovers, menus, dialogs, tooltips, checkboxes, selected chips, scrollbars, Android inputs and secondary buttons, and, at reduced opacity, resting web and desktop inputs and secondary buttons).
-- **Status, brand, and overlay:** `brand` (links, caret, focus ring, live and branch indicators), `completion` (end-of-reply marker), `success`, `warning`, `danger`, `scrim` (modal backdrop), `shadow` (elevation).
+- **Surfaces:** `canvas` (page and desktop window), `surface-low` (sidebars, grouped settings pages, code-block and composer status headers, save bars, and cards nested in dialogs), `surface` (cards, composer, code-block body, drawers, dialogs, and sheets), `surface-high` (floating popovers, menus, tooltips, snackbars, and toasts), and `fill` (resting controls, user message bubbles, inline code, tags, table headers, and unchecked switch tracks).
+- **Interaction:** `hover` (hovered or focused controls and rows), `selected` (pressed controls and the active list row or chip), `primary`/`on-primary` (high-emphasis actions and checked switches).
+- **Text:** `text` (body text, caret, and the focus outline in high-contrast modes), `text-secondary` (descriptions, metadata, inactive navigation), `text-tertiary` (captions, timestamps, placeholders, line numbers).
+- **Lines:** `border` (dividers and card borders), `outline` (popovers, menus, dialogs, tooltips, checkboxes, unchecked switch tracks, selected chips, and scrollbars).
+- **Status, brand, and overlay:** `brand` (links, live and branch indicators), `completion` (end-of-reply marker), `success`, `warning`, `danger`, `scrim` (modal backdrop), `shadow` (elevation).
 
 **Contrast standard:** in both themes, [`check-contrast.ts`](../scripts/design-token/check-contrast.ts) enforces the following during `just design-gen`, and [`read-theme.ts`](../scripts/design-token/read-theme.ts) rejects any unreferenced palette entry:
 
@@ -31,6 +31,22 @@ Neutrals form a low-chroma, cool-biased ladder: red and green are equal and blue
 - Dark surfaces rise in luminance in the order `canvas`, `surface-low`, `surface`, `surface-high`, `fill`, `hover`, `selected`.
 
 `completion` is for non-text markers and has no contrast requirement.
+
+## Component roles
+
+Controls have no resting border and change fill in three steps on a `canvas` or `surface` container: `fill` at rest, `hover` while hovered or focused, and `selected` while pressed. Shared components on web, desktop, and Android bind to these roles:
+
+| Component                                    | Container or resting role                     | State roles                                                          |
+| -------------------------------------------- | --------------------------------------------- | -------------------------------------------------------------------- |
+| Dialog, sheet, drawer                        | `surface` over `scrim`                        | None                                                                 |
+| Popover, menu, tooltip, snackbar, toast      | `surface-high` with an `outline` border       | `hover` for the highlighted item                                     |
+| Composer                                     | `surface` with a `border` border and `shadow` | None                                                                 |
+| Text field, select trigger, secondary button | `fill`                                        | `hover`, then `selected` while pressed; `danger` border when invalid |
+| Primary button                               | `primary` with `on-primary` text              | `fill` with `text-tertiary` text while disabled                      |
+| Checkbox, switch                             | `fill` with an `outline` border               | `primary` with an `on-primary` mark when checked                     |
+| List row                                     | Transparent                                   | `hover`, then `selected` for the current row                         |
+
+The composer keeps its border because `surface` and `canvas` are equal in the light theme. High-contrast modes add a `text` outline to the focused control.
 
 ## Outputs
 

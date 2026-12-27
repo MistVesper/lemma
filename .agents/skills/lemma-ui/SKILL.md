@@ -19,6 +19,8 @@ description: Use when building or changing Lemma UI on web, desktop, or Android 
 - **Keep lines that carry structure:** dividers, tables, code blocks, the composer border, and the `outline` of floating layers.
 - **Reveal focus in high-contrast modes.** Fill steps differ by less than 3:1, so every interactive control also shows a `text` outline when the system requests more contrast.
 - **Draw interface icons with a 1.75 stroke** on a 24-unit grid. Web icons inherit it from `LucideProvider`; Android icons come from `just icons-gen`.
+- **Size columns and focal marks by measure and hierarchy.** Give side-by-side form descriptions at least `280px` of measure, stacking labels above controls in narrower containers, and scale empty-stage brand marks clearly above reading text.
+- **Open anchored popups into free viewport space.** Default anchored menus and pickers to open below their trigger with collision flipping so they avoid covering the active input area when space exists on the opposite side, and keep chevron indicators aligned with open state.
 - **Make motion interruptible.** A reversed animation continues from the value on screen.
 
 ## Platform differences

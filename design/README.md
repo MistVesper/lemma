@@ -14,12 +14,12 @@ English | [中文](README.zh.md)
 - `radius` and `typography` dimensions use pixel units (`lineHeight` is a pixel dimension rather than a unitless multiplier); font families stay with each client.
 - `motion` holds millisecond durations and cubic Bézier `[x1, y1, x2, y2]` easings (consumed by web only).
 
-Every neutral is a pure gray (equal red, green, and blue). Color roles fall into five families:
+Neutrals form a low-chroma, cool-biased ladder: red and green are equal and blue is slightly higher, except for pure white in the light theme. Color roles fall into five families:
 
-- **Surfaces:** `canvas` (page and desktop window), `surface-low` (sidebars, grouped settings pages, code-block and composer status headers), `surface` (cards, composer, code-block body, drawers), `surface-high` (popovers, menus, dialogs, tooltips, and inputs), and `fill` (user message bubbles, inline code, tags, table headers, unchecked switch tracks).
+- **Surfaces:** `canvas` (page and desktop window), `surface-low` (sidebars, grouped settings pages, code-block and composer status headers, save bars, web and desktop sheets, and cards nested in dialogs), `surface` (cards, composer, code-block body, drawers, and web and desktop dialogs), `surface-high` (popovers, menus, tooltips, checkboxes, and Android dialogs, sheets, inputs, and secondary buttons), and `fill` (user message bubbles, inline code, tags, table headers, unchecked switch tracks, and web and desktop inputs and secondary buttons).
 - **Interaction:** `hover` (hover and pressed highlight), `selected` (only the active list row or chip), `primary`/`on-primary` (high-emphasis actions and checked switches).
 - **Text:** `text`, `text-secondary` (descriptions, metadata, inactive navigation), `text-tertiary` (captions, timestamps, placeholders, line numbers).
-- **Lines:** `border` (dividers and card borders), `outline` (inputs, secondary buttons, popovers, selected chips, scrollbars).
+- **Lines:** `border` (dividers and card borders), `outline` (popovers, menus, dialogs, tooltips, checkboxes, selected chips, scrollbars, Android inputs and secondary buttons, and, at reduced opacity, resting web and desktop inputs and secondary buttons).
 - **Status, brand, and overlay:** `brand` (links, caret, focus ring, live and branch indicators), `completion` (end-of-reply marker), `success`, `warning`, `danger`, `scrim` (modal backdrop), `shadow` (elevation).
 
 **Contrast standard:** in both themes, [`check-contrast.ts`](../scripts/design-token/check-contrast.ts) enforces the following during `just design-gen`, and [`read-theme.ts`](../scripts/design-token/read-theme.ts) rejects any unreferenced palette entry:

@@ -101,7 +101,7 @@ export function SessionComposer({
     };
 
     return (
-        <div className="w-full max-w-192 overflow-hidden rounded-lg border border-outline bg-surface shadow-raised transition-colors duration-fast focus-within:border-brand/70">
+        <div className="w-full max-w-192 overflow-hidden rounded-xl border border-border bg-surface shadow-raised transition-colors duration-fast focus-within:border-brand/70">
             <div
                 className="grid-collapse"
                 data-open={dock !== undefined}
@@ -156,6 +156,7 @@ export function SessionComposer({
                                         type="button"
                                         variant="ghost"
                                         size="xs"
+                                        shape="pill"
                                         onClick={() => onSteer(trimmed)}
                                     >
                                         {t("agent.steer")}
@@ -165,6 +166,7 @@ export function SessionComposer({
                             <Button
                                 type="button"
                                 size="icon-sm"
+                                shape="pill"
                                 aria-label={
                                     streaming
                                         ? t("agent.followUp")

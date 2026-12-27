@@ -31,7 +31,7 @@ export function SettingsField({
             data-slot="settings-field"
             data-invalid={invalid ? "" : undefined}
             className={cn(
-                "group/settings-field grid gap-x-6 gap-y-2 py-3.5",
+                "group/settings-field grid gap-x-6 gap-y-2 py-2.5",
                 align === "top"
                     ? "@md/settings-section:grid-cols-[minmax(0,1fr)_auto] @md/settings-section:items-start"
                     : "@md/settings-section:grid-cols-[minmax(0,1fr)_min(20rem,52%)] @md/settings-section:items-center",
@@ -61,8 +61,8 @@ export function SettingsField({
 }
 
 /**
- * One hairline row of a section: `label` with its compact controls or actions
- * at the end.
+ * One compact row of a section: `label` with its compact controls or actions at
+ * the end.
  */
 export function SettingsRow({
     label,

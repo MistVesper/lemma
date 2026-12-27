@@ -4,6 +4,11 @@ import { expect, it, vi } from "vitest";
 
 import { Button } from "./button";
 
+const cornersOf = (name: string) =>
+    [...screen.getByRole("button", { name }).classList].filter((cls) =>
+        cls.startsWith("rounded-"),
+    );
+
 it("blocks clicks and reports busy while loading", async () => {
     const user = userEvent.setup();
     const onClick = vi.fn<() => void>();
@@ -34,4 +39,36 @@ it("stays disabled when asked", () => {
         "disabled",
         true,
     );
+});
+
+it("rounds small buttons less by default and every pill fully", () => {
+    render(
+        <>
+            <Button size="xs">Small</Button>
+            <Button
+                size="xs"
+                shape="pill"
+            >
+                Pill
+            </Button>
+        </>,
+    );
+    expect(cornersOf("Small")).toEqual(["rounded-sm"]);
+    expect(cornersOf("Pill")).toEqual(["rounded-full"]);
+});
+
+it("colors only the icon of a success outcome", () => {
+    render(
+        <Button
+            variant="outline"
+            tone="success"
+        >
+            Check
+        </Button>,
+    );
+    const { classList } = screen.getByRole("button", { name: "Check" });
+
+    expect(classList.contains("[&_svg]:text-success")).toBe(true);
+    expect(classList.contains("text-text")).toBe(true);
+    expect(classList.contains("border-outline/60")).toBe(true);
 });

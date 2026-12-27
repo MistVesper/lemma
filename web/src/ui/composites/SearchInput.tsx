@@ -21,7 +21,7 @@ type SearchInputProps = SearchFieldProps & {
 };
 
 /**
- * Search box with a leading magnifier icon, either bordered (`field`) or
+ * Search box with a leading magnifier icon, either filled (`field`) or
  * divider-bottom (`flush`) inside popovers.
  */
 export function SearchInput({
@@ -39,7 +39,7 @@ export function SearchInput({
                 "flex items-center gap-2 transition-colors duration-fast",
                 variant === "flush"
                     ? "border-b border-border px-3 py-2"
-                    : "h-8 rounded-md border border-outline bg-surface-high px-2.5 focus-within:border-brand focus-within:ring-3 focus-within:ring-brand/25",
+                    : "h-8 rounded-lg border border-outline/60 bg-fill px-2.5 focus-within:border-brand focus-within:ring-3 focus-within:ring-brand/25",
             )}
         >
             <SearchIcon

@@ -4,8 +4,8 @@ import type { ReactNode } from "react";
 import { FieldError } from "@/ui/primitives/field";
 
 /**
- * A 2-column hairline-divided settings section with a 200px left aside
- * (`title`, `description`, `meta`, `actions`) beside stacked rows.
+ * A settings card with a 176px left aside on wide screens (`title`,
+ * `description`, `meta`, `actions`) beside stacked rows.
  */
 export function SettingsSection({
     title,
@@ -31,7 +31,7 @@ export function SettingsSection({
         <section
             data-slot="settings-section"
             aria-labelledby={title === undefined ? undefined : titleId}
-            className="grid grid-cols-1 gap-x-11 gap-y-3.5 border-t border-border py-7 first:border-t-0 first:pt-0 lg:grid-cols-[200px_1fr]"
+            className="grid grid-cols-1 gap-x-6 gap-y-3.5 rounded-xl border border-border bg-surface p-5 lg:grid-cols-[11rem_1fr]"
         >
             <div className="flex min-w-0 flex-col gap-1.5">
                 {title !== undefined && (
@@ -59,7 +59,7 @@ export function SettingsSection({
                 )}
             </div>
             <div className="flex min-w-0 flex-col gap-3">
-                <div className="@container/settings-section flex flex-col divide-y divide-border/60">
+                <div className="@container/settings-section flex flex-col">
                     {children}
                 </div>
                 {hasError && <FieldError>{error}</FieldError>}
@@ -70,8 +70,8 @@ export function SettingsSection({
 }
 
 /**
- * A compact single-column hairline-divided settings section with a subhead bar
- * (`title` and `actions`) above stacked rows.
+ * A compact single-column settings card with a subhead bar (`title` and
+ * `actions`) above stacked rows.
  */
 export function SettingsSectionCompact({
     title,
@@ -93,14 +93,14 @@ export function SettingsSectionCompact({
         <section
             data-slot="settings-section-compact"
             aria-labelledby={title === undefined ? undefined : titleId}
-            className="flex flex-col gap-2 pt-5 pb-2 first:pt-0"
+            className="flex flex-col gap-2 rounded-xl border border-border bg-surface p-5"
         >
             {(title !== undefined || actions !== undefined) && (
-                <div className="flex flex-wrap items-center justify-end gap-2 border-b border-border pb-1.5">
+                <div className="flex flex-wrap items-center justify-end gap-2">
                     {title !== undefined && (
                         <h2
                             id={titleId}
-                            className="min-w-0 flex-auto truncate text-caption font-medium text-text-tertiary"
+                            className="min-w-0 flex-auto truncate text-small font-medium text-text-secondary"
                         >
                             {title}
                         </h2>
@@ -113,7 +113,7 @@ export function SettingsSectionCompact({
                 </div>
             )}
             <div className="flex flex-col gap-3">
-                <div className="@container/settings-section flex flex-col divide-y divide-border/60">
+                <div className="@container/settings-section flex flex-col">
                     {children}
                 </div>
                 {hasError && <FieldError>{error}</FieldError>}

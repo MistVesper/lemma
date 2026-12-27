@@ -31,7 +31,7 @@ export function FeatureCard({
 }: FeatureCardProps) {
     const { t } = useTranslation();
     return (
-        <div className="flex flex-col gap-3 rounded-md border border-border p-3">
+        <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface-low p-3.5">
             <div className="flex items-start gap-2">
                 <div className="min-w-0 flex-1">
                     <FeatureSummary entry={entry} />

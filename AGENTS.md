@@ -13,6 +13,9 @@ Lemma runs LLM agents for web, desktop, and Android clients from one Rust core. 
 
 ## Engineering principles
 
+- **Code is truth.** Treat executable source, schemas, generated outputs, and check results as authoritative; verify every claim, diagnosis, and document against live code, and generate or mechanically verify derived files instead of maintaining hand-synced copies.
+- **Shift left.** Enforce invariants at the earliest mechanical stage (types, constructors, schemas, generators, lints, `just source-check`, and automated tests) so defects fail before manual review.
+- **First principles.** Reason from concrete runtime, platform, and user-task constraints down to root causes at the owning layer; fix owning contracts directly without symptom patches.
 - **Keep no backward compatibility.** Delete obsolete code, APIs, fields, and settings outright. Discuss migrations of persisted data (such as `sessions/*.jsonl` and `providers.json`) with the user in detail before writing them.
 - **Build the simplest long-term design for the current requirement.** Add no speculative abstraction or option; grow end-to-end in layers; keep modules focused on one concern ([lemma-improve-architecture](.agents/skills/lemma-improve-architecture/SKILL.md)).
 - **Reuse before writing, and follow proven designs.** Prefer mature third-party libraries unless a stated requirement rules them out; study how mature products solve the problem before designing.

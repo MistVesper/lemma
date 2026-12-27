@@ -5,7 +5,7 @@ import { Button } from "@/ui/primitives/button";
 
 import { SettingsRow } from "./SettingsField";
 import { SettingsPage } from "./SettingsPage";
-import { SettingsSection, SettingsSectionCompact } from "./SettingsSection";
+import { SettingsSection } from "./SettingsSection";
 
 it("heads a page with its index slot, title, badge, actions, and description", () => {
     const { rerender } = render(
@@ -16,11 +16,14 @@ it("heads a page with its index slot, title, badge, actions, and description", (
             actions={<Button>Delete</Button>}
             description="Used by every session."
         >
-            <SettingsSectionCompact error={null}>
+            <SettingsSection
+                layout="stacked"
+                error={null}
+            >
                 <SettingsRow label="gpt-4o">
                     <Button>Remove</Button>
                 </SettingsRow>
-            </SettingsSectionCompact>
+            </SettingsSection>
         </SettingsPage>,
     );
 
@@ -51,11 +54,14 @@ it("heads a page with its index slot, title, badge, actions, and description", (
 it("omits the page header when no title, badge, or actions are passed", () => {
     render(
         <SettingsPage>
-            <SettingsSectionCompact actions={<Button>Add</Button>}>
+            <SettingsSection
+                layout="stacked"
+                actions={<Button>Add</Button>}
+            >
                 <SettingsRow label="Item">
                     <Button>Edit</Button>
                 </SettingsRow>
-            </SettingsSectionCompact>
+            </SettingsSection>
         </SettingsPage>,
     );
 

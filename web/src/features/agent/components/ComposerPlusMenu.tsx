@@ -2,7 +2,6 @@ import { useTranslation } from "react-i18next";
 
 import type { WebSearchMode } from "@/gen/wire/WebSearchMode";
 import {
-    Button,
     DropdownMenu,
     DropdownMenuCheckboxItem,
     DropdownMenuContent,
@@ -12,6 +11,7 @@ import {
     DropdownMenuRadioItem,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
+    IconButton,
     PlusIcon,
     SlidersHorizontalIcon,
 } from "@/ui";
@@ -39,19 +39,16 @@ export function ComposerPlusMenu({
         <DropdownMenu>
             <DropdownMenuTrigger
                 render={
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
+                    <IconButton
+                        label={t("session.composerMenu")}
                         shape="pill"
-                        aria-label={t("session.composerMenu")}
-                    />
+                    >
+                        <PlusIcon />
+                    </IconButton>
                 }
-            >
-                <PlusIcon />
-            </DropdownMenuTrigger>
+            />
             <DropdownMenuContent
-                side="top"
+                sideOffset={16}
                 className="w-64"
             >
                 <DropdownMenuGroup>

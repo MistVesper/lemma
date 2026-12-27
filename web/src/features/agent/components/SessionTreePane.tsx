@@ -6,7 +6,13 @@ import { useTranslation } from "react-i18next";
 import type { TreeRow } from "@/gen/surface/TreeRow";
 import type { TreeTitle } from "@/gen/surface/TreeTitle";
 import { failureText } from "@/i18n/failure-text";
-import { cn, DrawerHeader, SearchInput } from "@/ui";
+import {
+    DrawerHeader,
+    PaneSection,
+    ScrollArea,
+    SearchInput,
+    ToggleGroup,
+} from "@/ui";
 
 import { useActiveSessionStore } from "../store";
 import { TreePaneRow } from "./TreePaneRow";
@@ -14,9 +20,9 @@ import { TreePaneRow } from "./TreePaneRow";
 type TreePaneFilter = "all" | "questions" | "labeled";
 
 const FILTERS = [
-    { id: "all", label: "session.treeFilterAll" },
-    { id: "questions", label: "session.treeFilterQuestions" },
-    { id: "labeled", label: "session.treeFilterLabeled" },
+    { value: "all", label: "session.treeFilterAll" },
+    { value: "questions", label: "session.treeFilterQuestions" },
+    { value: "labeled", label: "session.treeFilterLabeled" },
 ] as const;
 
 /**
@@ -141,7 +147,7 @@ export function SessionTreePane({
                     {t("session.treeHint")}
                 </span>
             </DrawerHeader>
-            <div className="flex flex-col gap-2 border-b border-border px-3 py-2.5">
+            <PaneSection divider="bottom">
                 <SearchInput
                     aria-controls={treeId}
                     value={query}
@@ -152,78 +158,77 @@ export function SessionTreePane({
                     }}
                     placeholder={t("session.treeSearchPlaceholder")}
                 />
-                <div className="flex flex-wrap items-center gap-1.5">
-                    {FILTERS.map((item) => {
-                        const active = filter === item.id;
-                        return (
-                            <button
-                                key={item.id}
-                                type="button"
-                                aria-pressed={active}
-                                onClick={() => {
-                                    setFilter(item.id);
-                                    setCursor(0);
-                                }}
-                                className={cn(
-                                    "cursor-pointer rounded-full border px-2.5 py-0.5 text-caption transition-colors duration-fast focus-visible:bg-hover focus-visible:text-text focus-visible:outline-hidden contrast-more:focus-visible:outline-2 contrast-more:focus-visible:outline-offset-2 contrast-more:focus-visible:outline-text contrast-more:focus-visible:outline-solid",
-                                    active
-                                        ? "border-outline bg-selected font-medium text-text"
-                                        : "border-transparent text-text-secondary hover:bg-hover hover:text-text",
-                                )}
-                            >
-                                {t(item.label)}
-                            </button>
-                        );
-                    })}
-                </div>
-            </div>
-            <div
-                id={treeId}
-                role="tree"
-                aria-label={t("session.treeTitle")}
-                className="min-h-0 flex-1 overflow-y-auto p-2"
+                <ToggleGroup
+                    aria-label={t("session.treeTitle")}
+                    items={FILTERS.map(({ value, label }) => ({
+                        value,
+                        label: t(label),
+                    }))}
+                    value={filter}
+                    onValueChange={(next) => {
+                        setFilter(next);
+                        setCursor(0);
+                    }}
+                />
+            </PaneSection>
+            <ScrollArea
+                fade
+                className="flex-1"
+                viewportProps={{
+                    id: treeId,
+                    role: "tree",
+                    tabIndex: -1,
+                    "aria-label": t("session.treeTitle"),
+                }}
             >
-                {visibleRows.length === 0 ? (
-                    <div className="px-2 py-8 text-center text-small text-text-secondary">
-                        {t("session.treeEmpty")}
-                    </div>
-                ) : (
-                    visibleRows.map(({ row, title }, index) => (
-                        <TreePaneRow
-                            key={row.id}
-                            row={row}
-                            title={title}
-                            active={index === safeCursor}
-                            isEditing={canLabel && editingId === row.id}
-                            draft={draft}
-                            rowRef={(el) => {
-                                if (el === null) {
-                                    rowRefs.current.delete(index);
-                                } else {
-                                    rowRefs.current.set(index, el);
+                <div
+                    role="presentation"
+                    className="p-2"
+                >
+                    {visibleRows.length === 0 ? (
+                        <div className="px-2 py-8 text-center text-small text-text-secondary">
+                            {t("session.treeEmpty")}
+                        </div>
+                    ) : (
+                        visibleRows.map(({ row, title }, index) => (
+                            <TreePaneRow
+                                key={row.id}
+                                row={row}
+                                title={title}
+                                active={index === safeCursor}
+                                isEditing={canLabel && editingId === row.id}
+                                draft={draft}
+                                rowRef={(el) => {
+                                    if (el === null) {
+                                        rowRefs.current.delete(index);
+                                    } else {
+                                        rowRefs.current.set(index, el);
+                                    }
+                                }}
+                                onFocusRow={() => setCursor(index)}
+                                onTreeKeyDown={(e) =>
+                                    handleKeyNavigation(e, true)
                                 }
-                            }}
-                            onFocusRow={() => setCursor(index)}
-                            onTreeKeyDown={(e) => handleKeyNavigation(e, true)}
-                            onSelect={() => onSelectRow(row)}
-                            onStartEdit={
-                                canLabel
-                                    ? () => {
-                                          setEditingId(row.id);
-                                          setDraft(row.label ?? "");
-                                      }
-                                    : undefined
-                            }
-                            onDraftChange={setDraft}
-                            onCommitEdit={() => {
-                                setLabel(row.id, draft.trim());
-                                setEditingId(null);
-                            }}
-                            onCancelEdit={() => setEditingId(null)}
-                        />
-                    ))
-                )}
-            </div>
+                                onSelect={() => onSelectRow(row)}
+                                onStartEdit={
+                                    canLabel
+                                        ? () => {
+                                              setEditingId(row.id);
+                                              setDraft(row.label ?? "");
+                                          }
+                                        : undefined
+                                }
+                                onDraftChange={setDraft}
+                                onCommitEdit={() => {
+                                    setLabel(row.id, draft.trim());
+                                    setEditingId(null);
+                                }}
+                                onCancelEdit={() => setEditingId(null)}
+                            />
+                        ))
+                    )}
+                </div>
+            </ScrollArea>
         </div>
     );
 }

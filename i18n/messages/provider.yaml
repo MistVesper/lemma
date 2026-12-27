@@ -156,12 +156,8 @@ provider:
     platforms: [web]
     en: "Custom endpoint paths"
     zh: "自定义接口路径"
-  deleteConfirmInline:
-    platforms: [web]
-    en: "Click again to confirm deletion (API key and models cannot be recovered)"
-    zh: "再点一次确认删除（API 密钥与模型列表不可恢复）"
   deleteDescription:
-    platforms: [android]
+    platforms: [web, android]
     en: "Its API key and model list are removed. This cannot be undone."
     zh: "API 密钥和模型列表会一并删除，此操作不可恢复。"
   deleteProvider:
@@ -169,7 +165,7 @@ provider:
     en: "Delete provider"
     zh: "删除服务商"
   deleteTitle:
-    platforms: [android]
+    platforms: [web, android]
     en: "Delete this provider?"
     zh: "删除该服务商？"
   diagnostics:
@@ -336,13 +332,13 @@ provider:
     en: "Added"
     zh: "已添加"
   modelList:
-    platforms: [android]
+    platforms: [web, android]
     en: "Model list"
     zh: "模型列表"
   modelListHint:
     platforms: [web]
-    en: "Model list · switches enable models"
-    zh: "模型列表 · 右侧开关控制是否启用模型"
+    en: "Switches choose the models sessions can use."
+    zh: "开关控制会话可以使用哪些模型。"
   modelPlaceholder:
     platforms: [web, android]
     en: "e.g. gpt-4o"
@@ -474,14 +470,18 @@ provider:
     params: { name: string }
     en: "Remove {name}?"
     zh: "移除 {name}？"
-  resetConfirmInline:
+  resetDescription:
     platforms: [web]
-    en: "Click again to reset"
-    zh: "再次点击以确认重置"
+    en: "Its name, connection settings, and models return to the preset. The API key stays."
+    zh: "名称、连接设置和模型列表会恢复为预置内容，API 密钥保留。"
   resetPreset:
     platforms: [web]
     en: "Reset to preset defaults"
     zh: "重置为预置默认"
+  resetTitle:
+    platforms: [web]
+    en: "Reset this provider?"
+    zh: "重置该服务商？"
   searchPlaceholder:
     platforms: [android]
     en: "Search providers…"

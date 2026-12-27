@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ParamState } from "@/gen/surface/ParamState";
@@ -20,11 +21,27 @@ interface SessionRightPaneProps {
     onClose: () => void;
 }
 
-/** The step the store inspects, following it while it streams. */
+/**
+ * The step the store inspects, following it while it streams. It keeps the last
+ * step on screen once the store inspects none, while the drawer slides out.
+ */
 function InspectedStepPane({ onClose }: { onClose: () => void }) {
     const { t } = useTranslation();
-    const step = useActiveSessionStore(selectInspectedStep);
-    const detail = useActiveSessionStore((state) => state.inspectedDetail);
+    const inspected = useActiveSessionStore(selectInspectedStep);
+    const inspectedDetail = useActiveSessionStore(
+        (state) => state.inspectedDetail,
+    );
+    const [shown, setShown] = useState({
+        step: inspected,
+        detail: inspectedDetail,
+    });
+    if (
+        inspected !== undefined &&
+        (inspected !== shown.step || inspectedDetail !== shown.detail)
+    ) {
+        setShown({ step: inspected, detail: inspectedDetail });
+    }
+    const { step, detail } = shown;
     if (step === undefined) {
         return null;
     }

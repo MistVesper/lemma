@@ -1,9 +1,10 @@
 import { memo, useCallback } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { TurnView as Turn } from "@/gen/surface/TurnView";
 import { FailureLine } from "@/store/failure-notice";
-import { Button, cn, formatClockTime, Markdown } from "@/ui";
+import { Button, formatClockTime, Markdown, Message, StatusDot } from "@/ui";
 
 import { StepTimeline } from "./StepTimeline";
 import { TurnMeta } from "./TurnMeta";
@@ -19,12 +20,7 @@ export interface TurnViewProps {
     onRegenerate: ((questionId: string) => void) | undefined;
 }
 
-const QED_MARK = (
-    <span
-        aria-hidden="true"
-        className="qed-mark"
-    />
-);
+const END_MARK = <StatusDot tone="completion" />;
 
 /**
  * Single conversation turn: the question in a bubble at the right edge, then
@@ -54,89 +50,94 @@ export const TurnView = memo(function TurnView({
         [onInspectCode, t],
     );
 
-    const { questionId, reply, state, steps } = turn;
+    const { reply, state, steps } = turn;
     const replyText = reply?.text ?? "";
-    const showReply = replyText !== "";
+
+    return (
+        <div
+            data-turn-id={turn.key}
+            className="scroll-mt-4"
+        >
+            <Message
+                question={turn.question}
+                time={formatClockTime(turn.askedAt)}
+                actions={settledActions(
+                    turn,
+                    onRegenerate,
+                    t("agent.abortedNotice"),
+                )}
+            >
+                {steps.length > 0 && (
+                    <StepTimeline
+                        steps={steps}
+                        summary={turn.summary}
+                        live={state.case === "open"}
+                        activeStepId={activeStepId}
+                        onSelectStep={onInspectStep}
+                    />
+                )}
+                {replyText !== "" && (
+                    <Markdown
+                        streaming={state.case === "open"}
+                        endMark={state.case === "done" ? END_MARK : undefined}
+                        renderCodeActions={renderCodeActions}
+                    >
+                        {replyText}
+                    </Markdown>
+                )}
+                {state.case === "failed" && (
+                    <div className="text-small text-danger">
+                        <FailureLine
+                            failure={state.value}
+                            t={t}
+                        />
+                    </div>
+                )}
+                {reply?.contentFiltered === true && (
+                    <p className="text-small text-text-tertiary">
+                        {t("session.contentFiltered")}
+                    </p>
+                )}
+            </Message>
+        </div>
+    );
+});
+
+function settledActions(
+    { questionId, reply, state, usage }: Turn,
+    onRegenerate: ((questionId: string) => void) | undefined,
+    abortedNotice: string,
+): ReactNode {
     const regenerate =
         onRegenerate === undefined || questionId === undefined
             ? undefined
             : () => onRegenerate(questionId);
 
-    return (
-        <div
-            data-turn-id={turn.key}
-            className="group/turn flex scroll-mt-4 flex-col"
-        >
-            <div className="mb-3.5 flex flex-row-reverse items-end gap-2">
-                <div className="max-w-82/100 rounded-xl bg-fill px-4 py-2.5 text-reading wrap-break-word whitespace-pre-wrap text-text">
-                    {turn.question}
-                </div>
-                <time className="shrink-0 pb-1 text-caption text-text-tertiary tabular-nums opacity-0 transition-opacity duration-fast group-hover/turn:opacity-100 group-has-focus-visible/turn:opacity-100">
-                    {formatClockTime(turn.askedAt)}
-                </time>
-            </div>
-            {steps.length > 0 && (
-                <div
-                    className={cn(
-                        (showReply || state.case === "aborted") && "mb-3",
-                    )}
-                >
-                    <StepTimeline
-                        steps={steps}
-                        summary={turn.summary}
-                        activeStepId={activeStepId}
-                        onSelectStep={onInspectStep}
+    if (state.case === "done" && reply !== undefined) {
+        return (
+            <TurnReplyActions
+                text={reply.text}
+                meta={
+                    <TurnMeta
+                        reply={reply}
+                        usage={usage}
                     />
-                </div>
-            )}
-            {showReply && (
-                <Markdown
-                    streaming={state.case === "open"}
-                    endMark={state.case === "done" ? QED_MARK : undefined}
-                    renderCodeActions={renderCodeActions}
-                >
-                    {replyText}
-                </Markdown>
-            )}
-            {state.case === "done" && reply !== undefined && (
-                <div className="mt-2">
-                    <TurnReplyActions
-                        text={replyText}
-                        meta={
-                            <TurnMeta
-                                reply={reply}
-                                usage={turn.usage}
-                            />
-                        }
-                        onRegenerate={regenerate}
-                    />
-                </div>
-            )}
-            {state.case === "failed" && (
-                <div className="mt-1.5 text-small text-danger">
-                    <FailureLine
-                        failure={state.value}
-                        t={t}
-                    />
-                </div>
-            )}
-            {reply?.contentFiltered === true && (
-                <p className="mt-1.5 text-small text-text-tertiary">
-                    {t("session.contentFiltered")}
-                </p>
-            )}
-            {state.case === "aborted" && (
-                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <p className="text-small text-text-tertiary">
-                        {t("agent.abortedNotice")}
-                    </p>
-                    <TurnReplyActions
-                        text={replyText}
-                        meta={undefined}
-                        onRegenerate={regenerate}
-                    />
-                </div>
-            )}
-        </div>
-    );
-});
+                }
+                onRegenerate={regenerate}
+            />
+        );
+    }
+    if (state.case === "aborted") {
+        return (
+            <>
+                <p className="text-small">{abortedNotice}</p>
+                <TurnReplyActions
+                    text={reply?.text ?? ""}
+                    meta={undefined}
+                    onRegenerate={regenerate}
+                />
+            </>
+        );
+    }
+    return undefined;
+}

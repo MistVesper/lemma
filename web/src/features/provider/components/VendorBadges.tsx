@@ -1,27 +1,25 @@
 import type { ParseKeys } from "i18next";
+import type { ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 
-import { cn } from "@/ui";
+import { Badge } from "@/ui";
 
-const TAG_TONES: Readonly<Record<string, string>> = {
-    openai: "border-vendor-openai/30 bg-vendor-openai/10 text-vendor-openai",
-    deepseek:
-        "border-vendor-deepseek/30 bg-vendor-deepseek/10 text-vendor-deepseek",
-    glm: "border-vendor-glm/30 bg-vendor-glm/10 text-vendor-glm",
-    kimi: "border-vendor-kimi/30 bg-vendor-kimi/10 text-vendor-kimi",
-    qwen: "border-vendor-qwen/30 bg-vendor-qwen/10 text-vendor-qwen",
-    generic: "border-warning/30 bg-warning/10 text-warning",
-    legacy: "border-warning/30 bg-warning/10 text-warning",
-};
-
-const TAG_LABELS: Readonly<Record<string, ParseKeys>> = {
-    openai: "provider.vendorOpenai",
-    deepseek: "provider.vendorDeepseek",
-    glm: "provider.vendorGlm",
-    kimi: "provider.vendorKimi",
-    qwen: "provider.vendorQwen",
-    generic: "provider.vendorGeneric",
-    legacy: "provider.vendorLegacy",
+const VENDOR_TAGS: Readonly<
+    Record<
+        string,
+        {
+            label: ParseKeys;
+            tone: NonNullable<ComponentProps<typeof Badge>["tone"]>;
+        }
+    >
+> = {
+    openai: { label: "provider.vendorOpenai", tone: "openai" },
+    deepseek: { label: "provider.vendorDeepseek", tone: "deepseek" },
+    glm: { label: "provider.vendorGlm", tone: "glm" },
+    kimi: { label: "provider.vendorKimi", tone: "kimi" },
+    qwen: { label: "provider.vendorQwen", tone: "qwen" },
+    generic: { label: "provider.vendorGeneric", tone: "warning" },
+    legacy: { label: "provider.vendorLegacy", tone: "warning" },
 };
 
 /**
@@ -31,21 +29,16 @@ const TAG_LABELS: Readonly<Record<string, ParseKeys>> = {
 export function VendorBadges({ vendors }: { vendors: readonly string[] }) {
     const { t } = useTranslation();
     return vendors.flatMap((vendor) => {
-        const label = TAG_LABELS[vendor];
-        const tone = TAG_TONES[vendor];
-        if (label === undefined || tone === undefined) {
-            return [];
-        }
-        return [
-            <span
-                key={vendor}
-                className={cn(
-                    "inline-flex h-4 shrink-0 items-center rounded-sm border px-1 text-caption leading-none font-medium",
-                    tone,
-                )}
-            >
-                {t(label)}
-            </span>,
-        ];
+        const tag = VENDOR_TAGS[vendor];
+        return tag === undefined
+            ? []
+            : [
+                  <Badge
+                      key={vendor}
+                      tone={tag.tone}
+                  >
+                      {t(tag.label)}
+                  </Badge>,
+              ];
     });
 }

@@ -1,13 +1,16 @@
 import { useId } from "react";
 import type { ReactNode } from "react";
 
+import { cn } from "@/ui/lib/cn";
 import { FieldError } from "@/ui/primitives/field";
 
 /**
- * A settings section on the page background with a 176px left aside on wide
- * screens (`title`, `description`, `meta`, `actions`) beside stacked rows.
+ * A settings section on the page background, named by its `title`. `split` puts
+ * the heading and `actions` in a 176px aside beside the rows on wide screens;
+ * `stacked` puts them in one bar above the rows, which get the full width.
  */
 export function SettingsSection({
+    layout = "split",
     title,
     description,
     meta,
@@ -16,6 +19,7 @@ export function SettingsSection({
     footer,
     children,
 }: {
+    layout?: "split" | "stacked" | undefined;
     title?: ReactNode;
     description?: ReactNode;
     meta?: ReactNode;
@@ -25,94 +29,65 @@ export function SettingsSection({
     children: ReactNode;
 }) {
     const titleId = useId();
+    const stacked = layout === "stacked";
     const hasError = error !== undefined && error !== null;
+    const hasHeading =
+        title !== undefined || description !== undefined || meta !== undefined;
 
     return (
         <section
             data-slot="settings-section"
+            data-layout={layout}
             aria-labelledby={title === undefined ? undefined : titleId}
-            className="grid grid-cols-1 gap-x-6 gap-y-3.5 lg:grid-cols-[11rem_1fr]"
+            className={cn(
+                "grid grid-cols-1 gap-x-6 gap-y-2",
+                !stacked && "lg:grid-cols-[11rem_1fr]",
+            )}
         >
-            <div className="flex min-w-0 flex-col gap-1.5">
-                {title !== undefined && (
-                    <h2
-                        id={titleId}
-                        className="text-title text-text"
-                    >
-                        {title}
-                    </h2>
-                )}
-                {description !== undefined && (
-                    <p className="text-small text-text-secondary">
-                        {description}
-                    </p>
-                )}
-                {meta !== undefined && (
-                    <div className="text-caption text-text-tertiary">
-                        {meta}
-                    </div>
-                )}
-                {actions !== undefined && (
-                    <div className="mt-1 flex flex-wrap items-center gap-2">
-                        {actions}
-                    </div>
-                )}
-            </div>
-            <div className="flex min-w-0 flex-col gap-3">
-                <div className="@container/settings-section flex flex-col">
-                    {children}
-                </div>
-                {hasError && <FieldError>{error}</FieldError>}
-                {footer}
-            </div>
-        </section>
-    );
-}
-
-/**
- * A compact single-column settings section with a subhead bar (`title` and
- * `actions`) above stacked rows.
- */
-export function SettingsSectionCompact({
-    title,
-    actions,
-    error,
-    footer,
-    children,
-}: {
-    title?: ReactNode;
-    actions?: ReactNode;
-    error?: ReactNode;
-    footer?: ReactNode;
-    children: ReactNode;
-}) {
-    const titleId = useId();
-    const hasError = error !== undefined && error !== null;
-
-    return (
-        <section
-            data-slot="settings-section-compact"
-            aria-labelledby={title === undefined ? undefined : titleId}
-            className="flex flex-col gap-2"
-        >
-            {(title !== undefined || actions !== undefined) && (
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                    {title !== undefined && (
-                        <h2
-                            id={titleId}
-                            className="min-w-0 flex-auto truncate text-small font-medium text-text-secondary"
+            {(hasHeading || actions !== undefined || !stacked) && (
+                <div
+                    className={cn(
+                        "flex min-w-0 gap-2",
+                        stacked
+                            ? "flex-wrap items-center justify-end"
+                            : "flex-col",
+                    )}
+                >
+                    {hasHeading && (
+                        <div
+                            className={cn(
+                                "flex min-w-0 flex-col gap-1",
+                                stacked && "flex-auto",
+                            )}
                         >
-                            {title}
-                        </h2>
+                            {title !== undefined && (
+                                <h2
+                                    id={titleId}
+                                    className="text-title text-text"
+                                >
+                                    {title}
+                                </h2>
+                            )}
+                            {description !== undefined && (
+                                <p className="text-small text-text-secondary">
+                                    {description}
+                                </p>
+                            )}
+                            {meta !== undefined && (
+                                <div className="text-caption text-text-tertiary">
+                                    {meta}
+                                </div>
+                            )}
+                        </div>
                     )}
                     {actions !== undefined && (
-                        <div className="flex min-w-0 items-center gap-2">
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
                             {actions}
                         </div>
                     )}
                 </div>
             )}
-            <div className="flex flex-col gap-3">
+            <div className="flex min-w-0 flex-col gap-4">
                 <div className="@container/settings-section flex flex-col">
                     {children}
                 </div>

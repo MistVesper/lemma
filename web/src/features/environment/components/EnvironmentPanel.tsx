@@ -1,14 +1,8 @@
 import { useTranslation } from "react-i18next";
 
 import { FailureNotice } from "@/store/failure-notice";
-import {
-    Button,
-    Empty,
-    EmptyContent,
-    EmptyDescription,
-    SettingsPage,
-    Skeleton,
-} from "@/ui";
+import { LoadFailure } from "@/store/LoadFailure";
+import { SettingsPage, Skeleton } from "@/ui";
 
 import { useEnvironment } from "../useEnvironment";
 import { EnvironmentForm } from "./EnvironmentForm";
@@ -33,23 +27,15 @@ export function EnvironmentPanel() {
                 </output>
             )}
             {loadState.status === "error" && (
-                <Empty>
-                    <EmptyDescription>
-                        <FailureNotice
-                            cause={loadState.error}
-                            t={t}
-                        />
-                    </EmptyDescription>
-                    <EmptyContent>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => void refresh()}
-                        >
-                            {t("common.retry")}
-                        </Button>
-                    </EmptyContent>
-                </Empty>
+                <LoadFailure
+                    layout="page"
+                    onRetry={() => void refresh()}
+                >
+                    <FailureNotice
+                        cause={loadState.error}
+                        t={t}
+                    />
+                </LoadFailure>
             )}
             {loadState.status === "ready" && (
                 <EnvironmentForm

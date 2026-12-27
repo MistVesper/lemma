@@ -89,7 +89,7 @@ it("shows the model and duration of a settled reply, regenerates it, and inspect
     expect(onInspectStep).toHaveBeenCalledExactlyOnceWith("a1:1");
 });
 
-it("shows the tokens of a turn and breaks them down on hover", async () => {
+it("shows the tokens of a turn and breaks them down on click", async () => {
     const user = userEvent.setup();
     renderTurn({
         reply: reply({ text: "Answer", model: "gpt-5", elapsedMs: 2400 }),
@@ -102,7 +102,7 @@ it("shows the tokens of a turn and breaks them down on hover", async () => {
         },
     });
 
-    await user.hover(
+    await user.click(
         screen.getByRole("button", {
             name: "gpt-5 · 2.4s · 12.4k in · 340 out",
         }),
@@ -117,7 +117,7 @@ it("shows the tokens of a turn and breaks them down on hover", async () => {
     ]);
 });
 
-it("breaks down only the token parts the provider reported, on focus too", async () => {
+it("breaks down only the token parts the provider reported, from the keyboard too", async () => {
     const user = userEvent.setup();
     renderTurn(
         {
@@ -128,10 +128,11 @@ it("breaks down only the token parts the provider reported, on focus too", async
     );
 
     await user.tab();
+    await user.keyboard("{Enter}");
 
-    expect(document.activeElement?.textContent).toBe(
-        "gpt-5 · 1.2k in · 56 out",
-    );
+    expect(
+        screen.getByRole("button", { name: "gpt-5 · 1.2k in · 56 out" }),
+    ).toBeDefined();
     expect(await breakdown()).toEqual([
         ["Input", "1,240"],
         ["Output", "56"],

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
-import { SettingsField } from "@/ui";
+import { Badge, SettingsField } from "@/ui";
 
 import { API_FORMAT_I18N_KEYS } from "../api-format";
 import type { Provider } from "../store";
@@ -40,7 +40,7 @@ export function ProviderFormatField({
             error={error}
         >
             {switchable ? (
-                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <div className="flex min-w-0 flex-1 flex-col gap-2">
                     <ApiFormatSelect
                         id={formatId}
                         formats={formats}
@@ -65,8 +65,7 @@ export function ProviderFormatField({
 function ProviderId({ identifier }: Pick<Provider, "identifier">) {
     return (
         <span className="text-small text-text-secondary">
-            ID{" "}
-            <code className="font-mono text-small text-text">{identifier}</code>
+            ID <Badge mono>{identifier}</Badge>
         </span>
     );
 }

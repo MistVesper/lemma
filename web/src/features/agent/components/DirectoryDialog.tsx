@@ -10,6 +10,7 @@ import {
     DialogFooter,
     DialogHeader,
     DialogTitle,
+    ScrollArea,
     Skeleton,
 } from "@/ui";
 
@@ -71,36 +72,41 @@ export function DirectoryDialog({
                 <DialogHeader>
                     <DialogTitle>{t("session.directories")}</DialogTitle>
                 </DialogHeader>
-                <div className="-mx-4 flex min-h-0 flex-col gap-4 overflow-y-auto px-4">
-                    {loading && shown.length > 0 ? (
-                        <output aria-label={t("common.loading")}>
-                            <Skeleton className="h-8 w-full" />
-                        </output>
-                    ) : (
-                        <BoundDirectories
-                            directories={shown}
-                            workspaces={workspaces}
-                            editable={editable}
-                            onRemove={remove}
-                        />
-                    )}
-                    {editable && (
-                        <>
-                            <WorkspaceSection
+                <ScrollArea
+                    fade
+                    className="-mx-4"
+                >
+                    <div className="flex flex-col gap-4 px-4">
+                        {loading && shown.length > 0 ? (
+                            <output aria-label={t("common.loading")}>
+                                <Skeleton className="h-8 w-full" />
+                            </output>
+                        ) : (
+                            <BoundDirectories
+                                directories={shown}
                                 workspaces={workspaces}
-                                loadState={loadState}
-                                selected={draft}
-                                onRetry={() => void refresh()}
-                                onAdd={add}
+                                editable={editable}
                                 onRemove={remove}
                             />
-                            <DirectoryBrowser
-                                selected={draft}
-                                onAdd={add}
-                            />
-                        </>
-                    )}
-                </div>
+                        )}
+                        {editable && (
+                            <>
+                                <WorkspaceSection
+                                    workspaces={workspaces}
+                                    loadState={loadState}
+                                    selected={draft}
+                                    onRetry={() => void refresh()}
+                                    onAdd={add}
+                                    onRemove={remove}
+                                />
+                                <DirectoryBrowser
+                                    selected={draft}
+                                    onAdd={add}
+                                />
+                            </>
+                        )}
+                    </div>
+                </ScrollArea>
                 {editable && (
                     <DialogFooter>
                         {draft.length > 0 && (

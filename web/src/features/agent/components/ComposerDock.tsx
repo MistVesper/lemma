@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 
 import type { DockView } from "@/gen/surface/DockView";
 import type { FailureAction } from "@/gen/surface/FailureAction";
-import { Button, Tooltip, TooltipContent, TooltipTrigger } from "@/ui";
+import { Button, TruncatedText } from "@/ui";
 
 interface ComposerDockProps {
     dock: DockView;
@@ -31,19 +31,9 @@ export function ComposerDock({
     const { t } = useTranslation();
 
     if (dock.case === "rewinding") {
-        const banner = t("session.rewindBanner");
         return (
-            <div className="flex items-center justify-between gap-2 text-small">
-                <Tooltip>
-                    <TooltipTrigger
-                        render={
-                            <span className="min-w-0 truncate text-text-secondary" />
-                        }
-                    >
-                        {banner}
-                    </TooltipTrigger>
-                    <TooltipContent>{banner}</TooltipContent>
-                </Tooltip>
+            <div className="flex items-center justify-between gap-2 text-small text-text-secondary">
+                <TruncatedText>{t("session.rewindBanner")}</TruncatedText>
                 <Button
                     type="button"
                     size="xs"
@@ -70,7 +60,7 @@ export function ComposerDock({
     };
 
     return (
-        <div className="flex flex-wrap items-center justify-end gap-1.5 text-small">
+        <div className="flex flex-wrap items-center justify-end gap-2 text-small">
             {dock.value.actions.map((action) => (
                 <Button
                     key={action}

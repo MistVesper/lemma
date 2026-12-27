@@ -1,7 +1,15 @@
 import { useTranslation } from "react-i18next";
 
 import type { ListDirectoriesReply } from "@/gen/wire/ListDirectoriesReply";
-import { Button, ChevronUpIcon, FolderIcon } from "@/ui";
+import {
+    Button,
+    ChevronUpIcon,
+    FolderIcon,
+    IconButton,
+    PaneSection,
+    ScrollArea,
+    Surface,
+} from "@/ui";
 
 interface DirectoryListingProps {
     listing: ListDirectoriesReply;
@@ -24,64 +32,71 @@ export function DirectoryListing({
 }: DirectoryListingProps) {
     const { t } = useTranslation();
     return (
-        <section
-            aria-label={t("session.addDirectory")}
-            aria-busy={loading}
-            className="flex min-w-0 flex-col overflow-hidden rounded-md border border-border"
+        <Surface
+            variant="inset"
+            render={
+                <section
+                    aria-label={t("session.addDirectory")}
+                    aria-busy={loading}
+                />
+            }
+            className="flex min-w-0 flex-col"
         >
-            <div className="flex items-center gap-2 border-b border-border p-1.5">
-                <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={t("session.parentDirectory")}
-                    disabled={atTop}
-                    onClick={() => onOpen(parent)}
-                >
-                    <ChevronUpIcon />
-                </Button>
-                <span className="min-w-0 flex-1 font-mono text-caption wrap-anywhere text-text-secondary">
-                    {current}
-                </span>
-                <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={
-                        current === undefined || selected.includes(current)
-                    }
-                    onClick={() => {
-                        if (current !== undefined) {
-                            onAdd(current);
-                        }
-                    }}
-                >
-                    {t("session.addCurrentDirectory")}
-                </Button>
-            </div>
-            <div
-                key={current}
-                className="h-56 overflow-y-auto p-1"
-            >
-                {entries.map(({ name, path }) => (
-                    <Button
-                        key={path}
-                        type="button"
-                        variant="row"
-                        onClick={() => onOpen(path)}
+            <PaneSection divider="bottom">
+                <div className="flex items-center gap-2">
+                    <IconButton
+                        label={t("session.parentDirectory")}
+                        disabled={atTop}
+                        onClick={() => onOpen(parent)}
                     >
-                        <span className="shrink-0 text-text-tertiary">
-                            <FolderIcon />
-                        </span>
-                        <span className="min-w-0 truncate">{name}</span>
+                        <ChevronUpIcon />
+                    </IconButton>
+                    <span className="min-w-0 flex-1 font-mono text-caption wrap-anywhere text-text-secondary">
+                        {current}
+                    </span>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={
+                            current === undefined || selected.includes(current)
+                        }
+                        onClick={() => {
+                            if (current !== undefined) {
+                                onAdd(current);
+                            }
+                        }}
+                    >
+                        {t("session.addCurrentDirectory")}
                     </Button>
-                ))}
-                {entries.length === 0 && (
-                    <p className="px-2 py-6 text-center text-small text-text-secondary">
-                        {t("session.noSubdirectories")}
-                    </p>
-                )}
-            </div>
-        </section>
+                </div>
+            </PaneSection>
+            <ScrollArea
+                key={current}
+                fade
+                className="h-56"
+            >
+                <div className="p-1">
+                    {entries.map(({ name, path }) => (
+                        <Button
+                            key={path}
+                            type="button"
+                            variant="row"
+                            onClick={() => onOpen(path)}
+                        >
+                            <span className="shrink-0 text-text-tertiary">
+                                <FolderIcon />
+                            </span>
+                            <span className="min-w-0 truncate">{name}</span>
+                        </Button>
+                    ))}
+                    {entries.length === 0 && (
+                        <p className="px-2 py-6 text-center text-small text-text-secondary">
+                            {t("session.noSubdirectories")}
+                        </p>
+                    )}
+                </div>
+            </ScrollArea>
+        </Surface>
     );
 }

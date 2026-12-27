@@ -61,7 +61,6 @@ export function SessionDirectoryPicker() {
                     setOpen(nextOpen);
                 }}
                 multiple
-                side="top"
                 searchPlaceholder={t("session.filterDirectories")}
                 emptyText={t("session.noMatchingDirectories")}
                 groups={[{ id: "directories", items }]}

@@ -138,7 +138,7 @@ export function EnvironmentForm({ environment, onSave }: EnvironmentFormProps) {
                 onChange={(variables) => setDraft({ ...draft, variables })}
             />
             {dirty && (
-                <div className="flex flex-col gap-3">
+                <div className="flex flex-col gap-4">
                     {formError !== undefined && (
                         <FieldError>{formError}</FieldError>
                     )}

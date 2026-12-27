@@ -178,7 +178,7 @@ it("disables the input without a model", () => {
     );
 });
 
-it("keeps the lock notice at the top, clear of the footer", async () => {
+it("asks for control on a click anywhere on the locked composer", async () => {
     const user = userEvent.setup();
     const onTakeControl = vi.fn<() => void>();
     renderComposer({ lock: { takingControl: false, onTakeControl } });
@@ -186,7 +186,6 @@ it("keeps the lock notice at the top, clear of the footer", async () => {
     const lock = screen.getByRole("button", {
         name: "Read-only here · click to take over",
     });
-    expect(lock.classList.contains("items-start")).toBe(true);
     await user.click(lock);
     expect(onTakeControl).toHaveBeenCalledOnce();
 });

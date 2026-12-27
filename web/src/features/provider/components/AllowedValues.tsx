@@ -26,14 +26,14 @@ export function AllowedValues({
     return (
         <fieldset
             aria-label={label}
-            className="flex flex-wrap gap-x-3 gap-y-1.5"
+            className="flex flex-wrap gap-x-4 gap-y-2"
         >
             {choices.map((wire) => {
                 const checked = allowed.includes(wire);
                 return (
                     <label
                         key={wire}
-                        className="flex items-center gap-1.5 font-mono text-small"
+                        className="flex items-center gap-2 font-mono text-small"
                     >
                         <Checkbox
                             checked={checked}

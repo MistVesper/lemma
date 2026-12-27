@@ -3,16 +3,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
-import {
-    Button,
-    ChevronDownIcon,
-    ChevronRightIcon,
-    Collapsible,
-    CollapsibleContent,
-    CollapsibleTrigger,
-    Input,
-    SettingsField,
-} from "@/ui";
+import { Disclosure, Input, SettingsField } from "@/ui";
 
 import { CONNECTION_PLACEHOLDERS } from "../connection";
 import type { ConnectionValues } from "../connection";
@@ -68,72 +59,47 @@ export function ConnectionFields({
                 />
             </SettingsField>
             <div className="py-2">
-                <Collapsible
+                <Disclosure
+                    label={t("provider.customPaths")}
                     open={pathsOpen}
                     onOpenChange={setPathsOpen}
                 >
-                    <CollapsibleTrigger
-                        render={
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                aria-label={t("provider.customPaths")}
-                            />
+                    <SettingsField
+                        label={t("provider.apiPath")}
+                        htmlFor={apiPathId}
+                        description={
+                            apiFormat === "google-generative-ai"
+                                ? t("provider.apiPathDescGoogleGenerativeAi")
+                                : t("provider.apiPathDesc")
                         }
                     >
-                        {pathsOpen ? (
-                            <ChevronDownIcon className="size-3.5 shrink-0" />
-                        ) : (
-                            <ChevronRightIcon className="size-3.5 shrink-0" />
-                        )}
-                        <span>{t("provider.customPaths")}</span>
-                    </CollapsibleTrigger>
-                    <CollapsibleContent>
-                        <div className="flex flex-col divide-y divide-border/60 pt-1">
-                            <SettingsField
-                                label={t("provider.apiPath")}
-                                htmlFor={apiPathId}
-                                description={
-                                    apiFormat === "google-generative-ai"
-                                        ? t(
-                                              "provider.apiPathDescGoogleGenerativeAi",
-                                          )
-                                        : t("provider.apiPathDesc")
-                                }
-                            >
-                                <Input
-                                    id={apiPathId}
-                                    value={values.apiPath}
-                                    onChange={(e) =>
-                                        onChange({
-                                            ...values,
-                                            apiPath: e.target.value,
-                                        })
-                                    }
-                                    placeholder={placeholders.apiPath}
-                                />
-                            </SettingsField>
-                            <SettingsField
-                                label={t("provider.modelsPath")}
-                                htmlFor={modelsPathId}
-                                description={t("provider.modelsPathDesc")}
-                            >
-                                <Input
-                                    id={modelsPathId}
-                                    value={values.modelsPath}
-                                    onChange={(e) =>
-                                        onChange({
-                                            ...values,
-                                            modelsPath: e.target.value,
-                                        })
-                                    }
-                                    placeholder={placeholders.modelsPath}
-                                />
-                            </SettingsField>
-                        </div>
-                    </CollapsibleContent>
-                </Collapsible>
+                        <Input
+                            id={apiPathId}
+                            value={values.apiPath}
+                            onChange={(e) =>
+                                onChange({ ...values, apiPath: e.target.value })
+                            }
+                            placeholder={placeholders.apiPath}
+                        />
+                    </SettingsField>
+                    <SettingsField
+                        label={t("provider.modelsPath")}
+                        htmlFor={modelsPathId}
+                        description={t("provider.modelsPathDesc")}
+                    >
+                        <Input
+                            id={modelsPathId}
+                            value={values.modelsPath}
+                            onChange={(e) =>
+                                onChange({
+                                    ...values,
+                                    modelsPath: e.target.value,
+                                })
+                            }
+                            placeholder={placeholders.modelsPath}
+                        />
+                    </SettingsField>
+                </Disclosure>
             </div>
         </>
     );

@@ -84,7 +84,7 @@ export function WebProviderDetail({
             <SettingsField
                 align="top"
                 label={
-                    <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                    <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                         <span id={nameId}>{provider.name}</span>
                         <span className="text-caption font-normal text-text-secondary">
                             {host === undefined ? (

@@ -2,7 +2,6 @@ import { useTranslation } from "react-i18next";
 
 import {
     formatModShortcut,
-    Kbd,
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
@@ -23,16 +22,10 @@ export function NewSessionButton() {
             <SidebarMenuItem>
                 <SidebarMenuButton
                     aria-keyshortcuts="Control+N Meta+N"
-                    className="justify-between"
+                    shortcut={formatModShortcut("n")}
                     onClick={start}
                 >
                     <span className="truncate">{t("sidebar.newSession")}</span>
-                    <span
-                        aria-hidden="true"
-                        className="opacity-0 transition-opacity duration-fast group-hover/menu-button:opacity-100 group-focus-visible/menu-button:opacity-100"
-                    >
-                        <Kbd>{formatModShortcut("n")}</Kbd>
-                    </span>
                 </SidebarMenuButton>
             </SidebarMenuItem>
         </SidebarMenu>

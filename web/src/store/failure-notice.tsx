@@ -4,13 +4,7 @@ import { useState } from "react";
 import type { ClientFailure } from "@/gen/surface/ClientFailure";
 import { failureDetail, failureText } from "@/i18n/failure-text";
 import { toFailure } from "@/rpc/errors";
-import {
-    Button,
-    Collapsible,
-    CollapsibleContent,
-    CollapsibleTrigger,
-    useCopyText,
-} from "@/ui";
+import { Button, CodeOutput, Disclosure, useCopyText } from "@/ui";
 
 /**
  * `lines` beside a toggle that expands `detail` and a button that copies it; a
@@ -29,55 +23,39 @@ export function FailureLines({
     const { copied, copy } = useCopyText(t("common.copyFailed"));
     const [openDetail, setOpenDetail] = useState<string | null>(null);
     const open = openDetail === detail;
-    const detailText = (
-        <pre
-            // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable region must be focusable so keyboard users can scroll the detail
-            tabIndex={0}
-            className="mt-1 max-h-40 overflow-auto rounded-sm bg-fill p-2 font-mono text-caption wrap-break-word whitespace-pre-wrap text-text-secondary"
-        >
-            {detail}
-        </pre>
-    );
 
     return (
-        <Collapsible
-            open={open}
-            onOpenChange={(next) => setOpenDetail(next ? detail : null)}
-        >
-            <span className="flex flex-wrap items-center gap-x-2">
-                <span className="whitespace-pre-line">{lines.join("\n")}</span>
-                {detail !== "" && (
-                    <>
-                        <CollapsibleTrigger
-                            render={
-                                <Button
-                                    type="button"
-                                    variant="link"
-                                    size="xs"
-                                />
-                            }
-                        >
-                            {open
-                                ? t("common.hideDetails")
-                                : t("common.showDetails")}
-                        </CollapsibleTrigger>
+        <div className="flex flex-col gap-1">
+            <span className="whitespace-pre-line">{lines.join("\n")}</span>
+            {detail !== "" && (
+                <Disclosure
+                    label={
+                        open ? t("common.hideDetails") : t("common.showDetails")
+                    }
+                    open={open}
+                    onOpenChange={(next) => setOpenDetail(next ? detail : null)}
+                    action={
                         <Button
                             type="button"
-                            variant="link"
-                            size="xs"
+                            variant="quiet"
+                            size="sm"
                             onClick={() => copy(detail)}
                         >
                             {copied
                                 ? t("common.copied")
                                 : t("common.copyDetails")}
                         </Button>
-                    </>
-                )}
-            </span>
-            {detail !== "" && (
-                <CollapsibleContent>{detailText}</CollapsibleContent>
+                    }
+                >
+                    <CodeOutput
+                        size="compact"
+                        tone="default"
+                    >
+                        {detail}
+                    </CodeOutput>
+                </Disclosure>
             )}
-        </Collapsible>
+        </div>
     );
 }
 

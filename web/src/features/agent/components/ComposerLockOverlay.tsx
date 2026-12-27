@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 
-import { LoaderCircleIcon } from "@/ui";
+import { ComposerOverlay } from "@/ui";
 
 export interface ComposerLock {
     /** Whether this client has asked for control and awaits the answer. */
@@ -10,9 +10,8 @@ export interface ComposerLock {
 
 /**
  * Layer over the composer of a session this client does not control: a click
- * anywhere asks for control, and a pill at the top right, clear of the usage in
- * the footer, says so or shows that the request is on its way. It fills the
- * nearest positioned ancestor.
+ * anywhere asks for control, and its pill says so or shows that the request is
+ * on its way.
  */
 export function ComposerLockOverlay({
     takingControl,
@@ -21,31 +20,14 @@ export function ComposerLockOverlay({
     const { t } = useTranslation();
 
     return (
-        <button
-            type="button"
-            aria-busy={takingControl}
-            disabled={takingControl}
-            onClick={onTakeControl}
-            className="absolute inset-0 flex cursor-pointer items-start justify-end p-2 outline-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-inset disabled:cursor-progress"
-        >
-            <span className="flex items-center gap-1.5 rounded-full border border-outline bg-surface-high px-2.5 py-1 text-caption text-text-secondary shadow-raised">
-                {takingControl ? (
-                    <span
-                        aria-hidden="true"
-                        className="animate-spin"
-                    >
-                        <LoaderCircleIcon className="size-3" />
-                    </span>
-                ) : (
-                    <span
-                        aria-hidden="true"
-                        className="size-1.5 rounded-full bg-text-tertiary"
-                    />
-                )}
-                {takingControl
+        <ComposerOverlay
+            label={
+                takingControl
                     ? t("session.takingControl")
-                    : t("session.observingHint")}
-            </span>
-        </button>
+                    : t("session.observingHint")
+            }
+            busy={takingControl}
+            onClick={onTakeControl}
+        />
     );
 }

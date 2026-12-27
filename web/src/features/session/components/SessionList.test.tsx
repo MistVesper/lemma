@@ -87,7 +87,10 @@ const renderList = (props: Partial<SessionListProps> = {}) =>
 
 const rowOf = (title: string) => screen.getByText(title).closest("button");
 const finishedMark = (title: string) =>
-    rowOf(title)?.querySelector(".bg-completion");
+    rowOf(title)?.querySelector('[data-tone="completion"]');
+
+const isCurrent = (toggle: HTMLElement) =>
+    toggle.querySelector('[aria-current="true"]') !== null;
 
 const openActions = async (user: UserEvent, title: string) => {
     const row = (await screen.findByText(title)).closest("li");
@@ -215,8 +218,8 @@ it("highlights the active new-session directory header and starts new sessions i
     const defaultToggle = screen.getByRole("button", {
         name: "Default workspace",
     });
-    expect(alphaToggle.className).toContain("text-text");
-    expect(defaultToggle.className).toContain("text-text-secondary");
+    expect(isCurrent(alphaToggle)).toBe(true);
+    expect(isCurrent(defaultToggle)).toBe(false);
 
     await user.click(
         screen.getByRole("button", { name: "New session in alpha" }),
@@ -237,7 +240,7 @@ it("highlights Default workspace when new-session directory is undefined", async
     const defaultToggle = await screen.findByRole("button", {
         name: "Default workspace",
     });
-    expect(defaultToggle.className).toContain("text-text");
+    expect(isCurrent(defaultToggle)).toBe(true);
 });
 
 it("collapses and expands directory groups and reveals overflow sessions", async () => {
@@ -263,6 +266,7 @@ it("collapses and expands directory groups and reveals overflow sessions", async
     const toggle = screen.getByRole("button", { name: "many" });
     await user.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText("One")).toBeNull();
     await user.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
 });
@@ -292,12 +296,12 @@ it("renders running, failed, finished, and hover-time trailing indicators", asyn
         ended(activeDone, { case: "done" }),
     ]);
 
-    expect(rowOf("Live")?.querySelector(".live-dot")).not.toBeNull();
+    expect(rowOf("Live")?.querySelector('[data-tone="live"]')).not.toBeNull();
     expect(
-        rowOf("Errored")?.querySelector('[data-slot="session-error-dot"]'),
+        rowOf("Errored")?.querySelector('[data-tone="danger"]'),
     ).not.toBeNull();
-    expect(rowOf("Unseen")?.querySelector(".bg-completion")).not.toBeNull();
-    expect(rowOf("ActiveDone")?.querySelector(".bg-completion")).toBeNull();
+    expect(finishedMark("Unseen")).not.toBeNull();
+    expect(finishedMark("ActiveDone")).toBeNull();
     expect(rowOf("Timed")?.textContent).toContain("12:00");
     expect(rowOf("NoTime")?.querySelector(".tabular-nums")).toBeNull();
 });

@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { deleteWorkspace } from "@/features/session";
@@ -6,7 +6,18 @@ import type { Workspace } from "@/gen/wire/Workspace";
 import { FailureNotice } from "@/store/failure-notice";
 import { showFailureToast } from "@/store/failure-toast";
 import type { LoadState } from "@/store/loaded-hook";
-import { Button, Checkbox, Skeleton, Trash2Icon } from "@/ui";
+import { LoadFailure } from "@/store/LoadFailure";
+import {
+    Checkbox,
+    IconButton,
+    Label,
+    ListRow,
+    PaneSection,
+    ScrollArea,
+    Skeleton,
+    Trash2Icon,
+    TruncatedText,
+} from "@/ui";
 
 import { WorkspaceCreateForm } from "./WorkspaceCreateForm";
 import { WorkspaceDeleteDialog } from "./WorkspaceDeleteDialog";
@@ -31,7 +42,6 @@ export function WorkspaceSection({
     onRemove,
 }: WorkspaceSectionProps) {
     const { t } = useTranslation();
-    const headingId = useId();
     const [deleting, setDeleting] = useState<Workspace | null>(null);
 
     const confirmDelete = async (workspace: Workspace) => {
@@ -45,36 +55,25 @@ export function WorkspaceSection({
     };
 
     return (
-        <section
-            aria-labelledby={headingId}
-            className="flex min-w-0 flex-col gap-2"
+        <PaneSection
+            title={t("session.workspaces")}
+            divider="none"
         >
-            <h3
-                id={headingId}
-                className="text-body font-medium"
-            >
-                {t("session.workspaces")}
-            </h3>
             {loadState.status === "loading" && (
                 <output aria-label={t("common.loading")}>
                     <Skeleton className="h-18 w-full" />
                 </output>
             )}
             {loadState.status === "error" && (
-                <div className="flex flex-wrap items-center justify-between gap-2 text-small text-text-secondary">
+                <LoadFailure
+                    layout="inline"
+                    onRetry={onRetry}
+                >
                     <FailureNotice
                         cause={loadState.error}
                         t={t}
                     />
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={onRetry}
-                    >
-                        {t("common.retry")}
-                    </Button>
-                </div>
+                </LoadFailure>
             )}
             {loadState.status === "ready" && (
                 <>
@@ -86,44 +85,61 @@ export function WorkspaceSection({
                             {t("session.noWorkspaces")}
                         </p>
                     ) : (
-                        <ul className="flex max-h-40 flex-col overflow-y-auto">
-                            {workspaces.map((workspace) => (
-                                <li
-                                    key={workspace.name}
-                                    className="flex items-center gap-1 rounded-md pr-1 hover:bg-hover"
-                                >
-                                    <label className="flex h-8 min-w-0 flex-1 items-center gap-2 px-2 text-small">
-                                        <Checkbox
-                                            checked={selected.includes(
-                                                workspace.path,
-                                            )}
-                                            onCheckedChange={(checked) => {
-                                                if (checked) {
-                                                    onAdd(workspace.path);
-                                                } else {
-                                                    onRemove(workspace.path);
-                                                }
-                                            }}
+                        <ScrollArea
+                            fade
+                            className="max-h-40"
+                        >
+                            <ul className="flex flex-col">
+                                {workspaces.map((workspace) => (
+                                    <li key={workspace.name}>
+                                        <ListRow
+                                            render={<Label />}
+                                            leading={
+                                                <Checkbox
+                                                    checked={selected.includes(
+                                                        workspace.path,
+                                                    )}
+                                                    onCheckedChange={(
+                                                        checked,
+                                                    ) => {
+                                                        if (checked) {
+                                                            onAdd(
+                                                                workspace.path,
+                                                            );
+                                                        } else {
+                                                            onRemove(
+                                                                workspace.path,
+                                                            );
+                                                        }
+                                                    }}
+                                                />
+                                            }
+                                            title={
+                                                <TruncatedText>
+                                                    {workspace.name}
+                                                </TruncatedText>
+                                            }
+                                            actions={
+                                                <IconButton
+                                                    size="xs"
+                                                    label={t(
+                                                        "session.deleteWorkspace",
+                                                        {
+                                                            name: workspace.name,
+                                                        },
+                                                    )}
+                                                    onClick={() =>
+                                                        setDeleting(workspace)
+                                                    }
+                                                >
+                                                    <Trash2Icon />
+                                                </IconButton>
+                                            }
                                         />
-                                        <span className="min-w-0 truncate">
-                                            {workspace.name}
-                                        </span>
-                                    </label>
-                                    <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="icon-xs"
-                                        aria-label={t(
-                                            "session.deleteWorkspace",
-                                            { name: workspace.name },
-                                        )}
-                                        onClick={() => setDeleting(workspace)}
-                                    >
-                                        <Trash2Icon />
-                                    </Button>
-                                </li>
-                            ))}
-                        </ul>
+                                    </li>
+                                ))}
+                            </ul>
+                        </ScrollArea>
                     )}
                 </>
             )}
@@ -134,6 +150,6 @@ export function WorkspaceSection({
                     onClose={() => setDeleting(null)}
                 />
             )}
-        </section>
+        </PaneSection>
     );
 }

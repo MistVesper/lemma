@@ -2,11 +2,12 @@ import {
     CircleAlertIcon,
     CircleCheckIcon,
     InfoIcon,
-    LoaderCircleIcon,
     TriangleAlertIcon,
 } from "lucide-react";
 import { Toaster as Sonner } from "sonner";
 import type { ToasterProps } from "sonner";
+
+import { Spinner } from "@/ui/primitives/spinner";
 
 /**
  * Toast host at the top center; the app passes the resolved `theme`. Toasts fit
@@ -23,7 +24,7 @@ function Toaster(props: ToasterProps) {
                 info: <InfoIcon className="size-4" />,
                 warning: <TriangleAlertIcon className="size-4" />,
                 error: <CircleAlertIcon className="size-4 text-danger" />,
-                loading: <LoaderCircleIcon className="size-4 animate-spin" />,
+                loading: <Spinner className="size-4" />,
             }}
             style={{
                 "--normal-bg": "var(--surface-high)",

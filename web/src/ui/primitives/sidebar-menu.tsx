@@ -5,6 +5,7 @@ import type { VariantProps } from "class-variance-authority";
 import * as React from "react";
 
 import { cn } from "@/ui/lib/cn";
+import { Kbd } from "@/ui/primitives/kbd";
 
 function SidebarGroup({ className, ...props }: React.ComponentProps<"div">) {
     return (
@@ -88,20 +89,44 @@ const sidebarMenuButtonVariants = cva(
     },
 );
 
+/**
+ * `isActive` marks the entry of the page on screen. `shortcut` shows a key
+ * combination at the end on hover or keyboard focus, hidden from assistive
+ * technology; name it in `aria-keyshortcuts` too.
+ */
 function SidebarMenuButton({
     render,
     isActive = false,
+    shortcut,
     size = "default",
     className,
+    children,
     ...props
 }: useRender.ComponentProps<"button"> &
-    React.ComponentProps<"button"> & { isActive?: boolean } & VariantProps<
-        typeof sidebarMenuButtonVariants
-    >) {
+    React.ComponentProps<"button"> & {
+        isActive?: boolean;
+        shortcut?: string | undefined;
+    } & VariantProps<typeof sidebarMenuButtonVariants>) {
     return useRender({
         defaultTagName: "button",
         props: mergeProps<"button">(
-            { className: cn(sidebarMenuButtonVariants({ size }), className) },
+            {
+                "aria-current": isActive ? "page" : undefined,
+                className: cn(sidebarMenuButtonVariants({ size }), className),
+                children: (
+                    <>
+                        {children}
+                        {shortcut !== undefined && (
+                            <span
+                                aria-hidden="true"
+                                className="ml-auto opacity-0 transition-opacity duration-fast ease-enter group-hover/menu-button:opacity-100 group-focus-visible/menu-button:opacity-100 motion-reduce:transition-none"
+                            >
+                                <Kbd>{shortcut}</Kbd>
+                            </span>
+                        )}
+                    </>
+                ),
+            },
             props,
         ),
         render,
@@ -112,6 +137,26 @@ function SidebarMenuButton({
             active: isActive,
         },
     });
+}
+
+/**
+ * Caption at the end of a `SidebarMenuButton`, shown on hover or focus of its
+ * item.
+ */
+function SidebarMenuHint({
+    className,
+    ...props
+}: React.ComponentProps<"span">) {
+    return (
+        <span
+            data-slot="sidebar-menu-hint"
+            className={cn(
+                "hidden shrink-0 text-caption text-text-tertiary tabular-nums group-hover/menu-item:inline group-has-focus-visible/menu-item:inline pointer-coarse:inline",
+                className,
+            )}
+            {...props}
+        />
+    );
 }
 
 function SidebarMenuAction({
@@ -146,5 +191,6 @@ export {
     SidebarMenu,
     SidebarMenuAction,
     SidebarMenuButton,
+    SidebarMenuHint,
     SidebarMenuItem,
 };

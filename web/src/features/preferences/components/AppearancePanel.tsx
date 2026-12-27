@@ -53,7 +53,6 @@ export function AppearancePanel() {
                 description={t("settings.appearanceDesc")}
             >
                 <SettingsField
-                    align="top"
                     label={t("settings.themeLabel")}
                     description={t("settings.themeDesc")}
                 >

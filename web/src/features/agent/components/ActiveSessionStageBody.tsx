@@ -1,7 +1,8 @@
 import { useTranslation } from "react-i18next";
 
 import { FailureLine } from "@/store/failure-notice";
-import { Button, Empty, EmptyContent, EmptyDescription, Skeleton } from "@/ui";
+import { LoadFailure } from "@/store/LoadFailure";
+import { Skeleton } from "@/ui";
 
 import { useActiveSessionStore } from "../store";
 import { TurnView } from "./TurnView";
@@ -56,23 +57,15 @@ export function ActiveSessionStageBody(
                 />
             ))}
             {phase.case === "loadFailed" && (
-                <Empty>
-                    <EmptyDescription>
-                        <FailureLine
-                            failure={phase.value}
-                            t={t}
-                        />
-                    </EmptyDescription>
-                    <EmptyContent>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={retryLoad}
-                        >
-                            {t("common.retry")}
-                        </Button>
-                    </EmptyContent>
-                </Empty>
+                <LoadFailure
+                    layout="page"
+                    onRetry={retryLoad}
+                >
+                    <FailureLine
+                        failure={phase.value}
+                        t={t}
+                    />
+                </LoadFailure>
             )}
             {reconnecting && (
                 <p className="text-small text-warning">

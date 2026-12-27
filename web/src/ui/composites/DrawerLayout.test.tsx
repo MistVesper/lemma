@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -160,4 +160,59 @@ it("sizes the drawer by the width of the layout and leaves the titlebar inset to
             .parentElement?.classList.contains("@5xl:pr-120"),
     ).toBe(true);
     expect(aside?.className).not.toContain("--titlebar-safe-top");
+});
+
+const isInert = () => screen.getByText("Body").closest("[inert]") !== null;
+
+it("makes the column inert only while the open drawer covers it", () => {
+    const layoutWidth = vi
+        .spyOn(HTMLElement.prototype, "clientWidth", "get")
+        .mockReturnValue(640);
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(640);
+    const onClose = vi.fn<() => void>();
+    const layout = (drawer: ReactNode | undefined) => (
+        <Layout
+            drawer={drawer}
+            onClose={onClose}
+        />
+    );
+
+    const { rerender } = render(layout(undefined));
+    expect(isInert()).toBe(false);
+    rerender(layout(<div>Drawer</div>));
+    expect(isInert()).toBe(true);
+    rerender(layout(undefined));
+    expect(isInert()).toBe(false);
+
+    layoutWidth.mockReturnValue(1200);
+    rerender(layout(<div>Drawer</div>));
+    expect(isInert()).toBe(false);
+});
+
+it("keeps the last content, inert, until the exit transition ends", async () => {
+    const exit = Promise.withResolvers<Animation>();
+    const transition = new Animation();
+    Object.defineProperty(transition, "finished", { value: exit.promise });
+    vi.spyOn(HTMLElement.prototype, "getAnimations").mockReturnValue([
+        transition,
+    ]);
+    const onClose = vi.fn<() => void>();
+    const { rerender } = render(
+        <Layout
+            drawer={<div>Drawer</div>}
+            onClose={onClose}
+        />,
+    );
+    rerender(
+        <Layout
+            drawer={undefined}
+            onClose={onClose}
+        />,
+    );
+    expect(screen.getByText("Drawer").closest("[inert]")).not.toBeNull();
+
+    exit.resolve(transition);
+    await waitFor(() => {
+        expect(screen.queryByText("Drawer")).toBeNull();
+    });
 });

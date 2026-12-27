@@ -12,7 +12,7 @@ import {
     Input,
     SettingsField,
     SettingsPage,
-    SettingsSectionCompact,
+    SettingsSection,
     UnsavedChangesGuard,
     useUnsavedGuard,
 } from "@/ui";
@@ -110,10 +110,11 @@ export function NewProviderForm({
             title={title === "" ? t("provider.newProvider") : title}
             badge={t("provider.newProviderHint")}
         >
-            <SettingsSectionCompact
+            <SettingsSection
+                layout="stacked"
                 error={failureLinesNode(failure, formLines, t)}
                 footer={
-                    <div className="flex items-center gap-2.5 pt-2">
+                    <div className="flex items-center gap-2">
                         <Button
                             type="button"
                             disabled={busy}
@@ -195,7 +196,7 @@ export function NewProviderForm({
                         }
                     }}
                 />
-            </SettingsSectionCompact>
+            </SettingsSection>
             <UnsavedChangesGuard
                 {...guard}
                 description={t("provider.discardDesc")}

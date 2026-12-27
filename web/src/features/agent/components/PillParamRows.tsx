@@ -17,13 +17,13 @@ interface PillParamRowsProps {
 export function PillParamRows({ params, onChange }: PillParamRowsProps) {
     const { t } = useTranslation();
     return (
-        <div className="flex flex-col gap-0.5">
+        <div className="flex flex-col gap-1">
             {params.map((param) => {
                 const label = t(`modelFeature.${param.name}.label`);
                 return (
                     <div
                         key={param.name}
-                        className="flex items-center justify-between gap-3 pl-2"
+                        className="flex items-center justify-between gap-4 pl-2"
                     >
                         <span className="min-w-0 truncate text-small text-text-secondary">
                             {label}

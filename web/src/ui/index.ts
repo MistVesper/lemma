@@ -4,22 +4,33 @@ export {
     type AnchoredPickerItem,
 } from "./composites/AnchoredPicker";
 export { CodeBlock } from "./composites/CodeBlock";
+export { CodeOutput } from "./composites/CodeOutput";
+export { ComposerFrame } from "./composites/ComposerFrame";
+export { ComposerOverlay } from "./composites/ComposerOverlay";
 export { ConfirmDialog } from "./composites/ConfirmDialog";
 export { CopyButton } from "./composites/CopyButton";
+export { Disclosure } from "./composites/Disclosure";
 export { DrawerHeader, DrawerLayout } from "./composites/DrawerLayout";
 export { FollowScroll } from "./composites/FollowScroll";
+export { IconButton } from "./composites/IconButton";
+export { IconHint } from "./composites/IconHint";
+export { IconSwap } from "./composites/IconSwap";
+export { ListRow } from "./composites/ListRow";
 export { Markdown } from "./composites/Markdown";
+export { Message } from "./composites/Message";
 export { ModelBrandIcon, type ModelBrand } from "./composites/ModelBrandIcon";
+export { PaneSection } from "./composites/PaneSection";
 export { PasswordInput } from "./composites/PasswordInput";
 export { PickerTrigger } from "./composites/PickerTrigger";
 export { SaveBar } from "./composites/SaveBar";
+export { ScrollOutline } from "./composites/ScrollOutline";
 export { SearchInput } from "./composites/SearchInput";
 export { SettingsField, SettingsRow } from "./composites/SettingsField";
 export { SettingsPage } from "./composites/SettingsPage";
-export {
-    SettingsSection,
-    SettingsSectionCompact,
-} from "./composites/SettingsSection";
+export { SettingsSection } from "./composites/SettingsSection";
+export { SidebarGroupHeader } from "./composites/SidebarGroupHeader";
+export { TreeItem } from "./composites/TreeItem";
+export { TruncatedText } from "./composites/TruncatedText";
 export { UnsavedChangesGuard } from "./composites/UnsavedChangesGuard";
 export { Wordmark } from "./composites/Wordmark";
 export { copyText, useCopyText } from "./composites/useCopyText";
@@ -27,7 +38,6 @@ export { useFollowScroll } from "./composites/useFollowScroll";
 export {
     CheckIcon,
     ChevronDownIcon,
-    ChevronRightIcon,
     ChevronUpIcon,
     CircleQuestionMarkIcon,
     ClapperboardIcon,
@@ -39,7 +49,7 @@ export {
     GlobeIcon,
     HammerIcon,
     LightbulbIcon,
-    LoaderCircleIcon,
+    ListPlusIcon,
     LucideProvider,
     MicIcon,
     PencilIcon,
@@ -51,13 +61,9 @@ export {
     Trash2Icon,
     XIcon,
 } from "lucide-react";
+export { Badge } from "./primitives/badge";
 export { Button } from "./primitives/button";
 export { Checkbox } from "./primitives/checkbox";
-export {
-    Collapsible,
-    CollapsibleContent,
-    CollapsibleTrigger,
-} from "./primitives/collapsible";
 export {
     Dialog,
     DialogClose,
@@ -86,6 +92,7 @@ export {
     EmptyHeader,
     EmptyTitle,
 } from "./primitives/empty";
+export { ExternalLink } from "./primitives/external-link";
 export { FieldError } from "./primitives/field";
 export { Input } from "./primitives/input";
 export {
@@ -95,7 +102,10 @@ export {
     InputGroupInput,
 } from "./primitives/input-group";
 export { Kbd } from "./primitives/kbd";
+export { Label } from "./primitives/label";
 export { NumberField } from "./primitives/number-field";
+export { Popover, PopoverContent, PopoverTrigger } from "./primitives/popover";
+export { ScrollArea } from "./primitives/scroll-area";
 export {
     Select,
     SelectContent,
@@ -119,12 +129,19 @@ export {
     SidebarMenu,
     SidebarMenuAction,
     SidebarMenuButton,
+    SidebarMenuHint,
     SidebarMenuItem,
 } from "./primitives/sidebar-menu";
+export { ShimmerText } from "./primitives/shimmer-text";
 export { Skeleton } from "./primitives/skeleton";
 export { Slider } from "./primitives/slider";
 export { Toaster } from "./primitives/sonner";
+export { SpinOnce } from "./primitives/spin-once";
+export { StatusDot } from "./primitives/status-dot";
 export { Switch } from "./primitives/switch";
+export { Surface } from "./primitives/surface";
+export { Textarea } from "./primitives/textarea";
+export { ToggleGroup } from "./primitives/toggle-group";
 export {
     Tooltip,
     TooltipContent,

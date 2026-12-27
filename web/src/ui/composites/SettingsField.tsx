@@ -5,9 +5,12 @@ import { FieldDescription, FieldError } from "@/ui/primitives/field";
 import { Label } from "@/ui/primitives/label";
 
 /**
- * One setting row with a wide control beside `label` and `description`.
- * `htmlFor` binds the label to the control with that id. `error` replaces the
- * description and styles the field invalid.
+ * One setting: `label` and `description` beside its control, and above it once
+ * the text would get less than 280px. `center` gives the control a column of
+ * 280px to 352px in sections at least 576px wide; `top` keeps the natural width
+ * of a compact control and aligns it with the label. `htmlFor` binds the label
+ * to the control with that id. `error` replaces the description and styles the
+ * field invalid.
  */
 export function SettingsField({
     label,
@@ -31,13 +34,18 @@ export function SettingsField({
             data-slot="settings-field"
             data-invalid={invalid ? "" : undefined}
             className={cn(
-                "group/settings-field grid gap-x-6 gap-y-2 py-2.5",
+                "group/settings-field gap-x-4 gap-y-2 py-3",
                 align === "top"
-                    ? "@md/settings-section:grid-cols-[minmax(0,1fr)_auto] @md/settings-section:items-start"
-                    : "@md/settings-section:grid-cols-[minmax(0,1fr)_min(20rem,52%)] @md/settings-section:items-center",
+                    ? "flex flex-wrap items-start justify-between"
+                    : "grid @xl/settings-section:grid-cols-[minmax(17.5rem,1fr)_minmax(0,min(22rem,50%))] @xl/settings-section:items-center",
             )}
         >
-            <div className="flex min-w-0 flex-col gap-0.5 group-data-invalid/settings-field:text-danger">
+            <div
+                className={cn(
+                    "flex min-w-0 flex-col gap-1 group-data-invalid/settings-field:text-danger",
+                    align === "top" && "flex-[1_1_17.5rem]",
+                )}
+            >
                 {htmlFor === undefined ? (
                     <div className="text-body font-medium">{label}</div>
                 ) : (
@@ -47,13 +55,18 @@ export function SettingsField({
                     <FieldError>{error}</FieldError>
                 ) : (
                     description !== undefined && (
-                        <FieldDescription className="text-balance">
+                        <FieldDescription className="text-pretty">
                             {description}
                         </FieldDescription>
                     )
                 )}
             </div>
-            <div className="flex min-w-0 items-center gap-2 @md/settings-section:justify-end">
+            <div
+                className={cn(
+                    "flex min-w-0 items-center gap-2",
+                    align === "center" && "@xl/settings-section:justify-end",
+                )}
+            >
                 {children}
             </div>
         </div>
@@ -62,19 +75,22 @@ export function SettingsField({
 
 /**
  * One compact row of a section: `label` with its compact controls or actions at
- * the end.
+ * the end. `highlighted` fills the row, such as a drop target.
  */
 export function SettingsRow({
     label,
+    highlighted = false,
     children,
 }: {
     label: ReactNode;
+    highlighted?: boolean | undefined;
     children: ReactNode;
 }) {
     return (
         <div
             data-slot="settings-row"
-            className="group/settings-row flex min-h-9 items-center gap-3.5 py-2"
+            data-highlighted={highlighted ? "" : undefined}
+            className="flex items-center gap-4 rounded-md py-3 data-highlighted:bg-hover"
         >
             <div className="min-w-0 flex-1 text-body font-medium wrap-anywhere">
                 {label}

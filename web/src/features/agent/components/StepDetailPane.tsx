@@ -3,14 +3,15 @@ import { useTranslation } from "react-i18next";
 
 import type { StepDetail } from "@/gen/surface/StepDetail";
 import {
-    cn,
     CodeBlock,
+    CodeOutput,
     CopyButton,
     DrawerHeader,
+    ExternalLink,
     Markdown,
-    Tooltip,
-    TooltipContent,
-    TooltipTrigger,
+    ScrollArea,
+    Surface,
+    TruncatedText,
 } from "@/ui";
 
 /** Memoized, so frames that leave the detail alone do not render it again. */
@@ -58,39 +59,37 @@ const DetailBody = memo(function DetailBody({
                         <p className="text-small text-text-secondary">{note}</p>
                     )}
                     {sources.map(({ key, source }) => (
-                        <a
+                        <Surface
                             key={key}
-                            href={source.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="flex flex-col gap-1 rounded-md border border-border p-3 transition-colors duration-fast hover:bg-hover"
+                            variant="inset"
+                            render={<ExternalLink href={source.url} />}
                         >
-                            <span className="text-body font-medium text-text">
-                                {source.title}
-                            </span>
-                            <span className="truncate font-mono text-caption text-brand">
-                                {source.url}
-                            </span>
-                            {source.snippet !== "" && (
-                                <span className="text-small text-text-secondary">
-                                    {source.snippet}
+                            <span className="flex flex-col gap-1">
+                                <span className="text-body font-medium text-text">
+                                    {source.title}
                                 </span>
-                            )}
-                        </a>
+                                <span className="truncate font-mono text-caption text-brand">
+                                    {source.url}
+                                </span>
+                                {source.snippet !== "" && (
+                                    <span className="text-small text-text-secondary">
+                                        {source.snippet}
+                                    </span>
+                                )}
+                            </span>
+                        </Surface>
                     ))}
                 </div>
             );
         }
         case "output":
             return (
-                <pre
-                    className={cn(
-                        "overflow-x-auto rounded-md border border-border bg-fill p-3 font-mono text-small whitespace-pre-wrap",
-                        warn ? "text-danger" : "text-text",
-                    )}
+                <CodeOutput
+                    size="full"
+                    tone={warn ? "danger" : "default"}
                 >
                     {detail.value}
-                </pre>
+                </CodeOutput>
             );
     }
 });
@@ -120,16 +119,7 @@ export function StepDetailPane({
         <div className="flex min-h-0 flex-1 flex-col">
             <DrawerHeader
                 verb={verb}
-                title={
-                    <Tooltip>
-                        <TooltipTrigger
-                            render={<span className="block truncate" />}
-                        >
-                            {title}
-                        </TooltipTrigger>
-                        <TooltipContent>{title}</TooltipContent>
-                    </Tooltip>
-                }
+                title={<TruncatedText>{title}</TruncatedText>}
                 closeLabel={t("common.close")}
                 meta={
                     meta === undefined ? undefined : (
@@ -140,14 +130,19 @@ export function StepDetailPane({
                 }
                 onClose={onClose}
             />
-            <div className="min-h-0 flex-1 overflow-y-auto p-4">
-                {detail !== null && (
-                    <DetailBody
-                        detail={detail}
-                        warn={warn}
-                    />
-                )}
-            </div>
+            <ScrollArea
+                fade
+                className="flex-1"
+            >
+                <div className="p-4">
+                    {detail !== null && (
+                        <DetailBody
+                            detail={detail}
+                            warn={warn}
+                        />
+                    )}
+                </div>
+            </ScrollArea>
         </div>
     );
 }

@@ -19,7 +19,10 @@ export function SaveBar({
     onCancel,
 }: SaveBarProps) {
     return (
-        <div className="flex animate-in items-center justify-between gap-3 rounded-xl border border-border bg-surface-low py-2 pr-2 pl-4 text-small text-text-secondary duration-fast ease-enter fade-in slide-in-from-top-1">
+        <div
+            data-slot="save-bar"
+            className="flex animate-in items-center justify-between gap-4 rounded-xl border border-border bg-surface py-2 pr-2 pl-4 text-small text-text-secondary shadow-raised duration-fast ease-enter fade-in slide-in-from-top-1"
+        >
             <span>{message}</span>
             <div className="flex gap-2">
                 <Button

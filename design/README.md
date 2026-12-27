@@ -16,7 +16,7 @@ English | [中文](README.zh.md)
 
 Neutrals form a grayscale ladder in which red, green, and blue are equal. Color roles fall into five families:
 
-- **Surfaces:** `canvas` (page and desktop window), `surface-low` (sidebars, grouped settings pages, code-block and composer status headers, save bars, and cards nested in dialogs), `surface` (cards, composer, code-block body, drawers, dialogs, and sheets), `surface-high` (floating popovers, menus, tooltips, snackbars, and toasts), and `fill` (resting controls, user message bubbles, inline code, tags, table headers, and unchecked switch tracks).
+- **Surfaces:** `canvas` (page and desktop window), `surface-low` (sidebars, grouped settings pages, code-block and composer status headers, and cards nested in dialogs), `surface` (cards, composer, save bars, code-block body, drawers, dialogs, and sheets), `surface-high` (floating popovers, menus, tooltips, snackbars, and toasts), and `fill` (resting controls, user message bubbles, inline code, tags, table headers, and unchecked switch tracks).
 - **Interaction:** `hover` (hovered or focused controls and rows), `selected` (pressed controls and the active list row or chip), `primary`/`on-primary` (high-emphasis actions and checked switches).
 - **Text:** `text` (body text, caret, and the focus outline in high-contrast modes), `text-secondary` (descriptions, metadata, inactive navigation), `text-tertiary` (captions, timestamps, placeholders, line numbers).
 - **Lines:** `border` (dividers and card borders), `outline` (popovers, menus, dialogs, tooltips, checkboxes, unchecked switch tracks, selected chips, and scrollbars).

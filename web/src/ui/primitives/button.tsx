@@ -1,9 +1,9 @@
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cva } from "class-variance-authority";
 import type { VariantProps } from "class-variance-authority";
-import { LoaderCircleIcon } from "lucide-react";
 
 import { cn } from "@/ui/lib/cn";
+import { Spinner } from "@/ui/primitives/spinner";
 
 const buttonVariants = cva(
     "group/button inline-flex shrink-0 items-center justify-center border border-transparent bg-clip-padding font-medium whitespace-nowrap transition-[background-color,color,border-color,scale] duration-fast ease-enter select-none focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 aria-invalid:border-danger motion-safe:not-aria-[haspopup]:active:scale-98 contrast-more:focus-visible:outline-2 contrast-more:focus-visible:outline-offset-2 contrast-more:focus-visible:outline-text contrast-more:focus-visible:outline-solid [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
@@ -15,7 +15,8 @@ const buttonVariants = cva(
                 outline:
                     "border-transparent bg-fill text-text hover:bg-hover focus-visible:bg-hover active:bg-selected data-popup-open:bg-hover",
                 ghost: "hover:bg-hover focus-visible:bg-hover active:bg-selected data-popup-open:bg-hover",
-                row: "w-full justify-start text-left font-normal text-text transition-none hover:bg-hover focus-visible:bg-hover active:bg-selected motion-safe:not-aria-[haspopup]:active:scale-100 data-active:bg-selected data-active:font-medium",
+                quiet: "font-normal text-text-tertiary tabular-nums hover:bg-hover hover:text-text focus-visible:bg-hover focus-visible:text-text active:bg-selected data-popup-open:bg-hover data-popup-open:text-text",
+                row: "w-full justify-start text-left font-normal text-text hover:bg-hover focus-visible:bg-hover active:bg-selected motion-safe:not-aria-[haspopup]:active:scale-100 data-active:bg-selected data-active:font-medium",
                 destructive:
                     "bg-danger/12 text-danger hover:bg-danger/18 focus-visible:bg-danger/18 active:bg-danger/24",
                 link: "text-brand underline-offset-4 hover:underline focus-visible:underline",
@@ -57,7 +58,8 @@ const buttonVariants = cva(
  * `loading` disables the button, keeps it focusable, and shows a spinner before
  * its content; `tone` reports an outcome: `success` colors only the icon,
  * `destructive` the border and text. `shape` picks corners by size or a `pill`.
- * The `row` variant draws a list row and marks the current row through
+ * The `quiet` variant opens details about metadata in its muted text color. The
+ * `row` variant draws a list row and marks the current row through
  * `data-active`.
  */
 function Button({
@@ -84,12 +86,7 @@ function Button({
             aria-busy={loading || undefined}
             {...props}
         >
-            {loading && (
-                <LoaderCircleIcon
-                    aria-hidden="true"
-                    className="animate-spin"
-                />
-            )}
+            {loading && <Spinner />}
             {children}
         </ButtonPrimitive>
     );

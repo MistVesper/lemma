@@ -68,6 +68,8 @@ const orderRows = (name: string) =>
             .querySelectorAll("[data-slot=web-order-row]"),
     );
 
+const dropTarget = (row: Element) => row.querySelector("[data-highlighted]");
+
 const orderRow = (sectionName: string, providerName: string) => {
     const match = orderRows(sectionName).find((item) =>
         item.textContent?.includes(providerName),
@@ -167,9 +169,6 @@ it("loads backends with plaintext key prefill, reveal, captions, live chains, an
         "2ExaFallback #2",
         "–DeepSeekDisabled · skipped",
     ]);
-    expect(orderRow("Fetch backend order", "DeepSeek").className).toContain(
-        "opacity-60",
-    );
     expect(
         order("Search backend order").getByRole("button", {
             name: "Move Exa up",
@@ -371,9 +370,9 @@ it("reorders via up and down buttons and drag-and-drop while ignoring cross-list
     fireEvent.dragLeave(searchExa);
     fireEvent.dragOver(searchDeepSeek);
     fireEvent.dragOver(searchDeepSeek);
-    expect(searchDeepSeek.className).toContain("bg-hover");
+    expect(dropTarget(searchDeepSeek)).not.toBeNull();
     fireEvent.dragLeave(searchDeepSeek);
-    expect(searchDeepSeek.className).not.toContain("bg-hover");
+    expect(dropTarget(searchDeepSeek)).toBeNull();
     fireEvent.drop(searchExa);
     expect(rpc.setWebProviderOrder).toHaveBeenCalledTimes(2);
 

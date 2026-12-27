@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Input, isImeComposing, XIcon } from "@/ui";
+import { Badge, Input, isImeComposing } from "@/ui";
 
 interface StopSequencesFieldProps {
     label: string;
@@ -41,28 +41,26 @@ export function StopSequencesField({
             {value.length > 0 && (
                 <ul
                     aria-label={label}
-                    className="flex flex-wrap gap-1.5"
+                    className="flex flex-wrap gap-2"
                 >
                     {value.map((stop) => (
                         <li
                             key={stop}
-                            className="flex items-center gap-0.5 rounded-sm bg-fill py-0.5 pr-0.5 pl-1.5 font-mono text-caption text-text"
+                            className="flex min-w-0"
                         >
-                            {stop}
-                            <button
-                                type="button"
-                                aria-label={t("session.removeStop", {
+                            <Badge
+                                mono
+                                removeLabel={t("session.removeStop", {
                                     value: stop,
                                 })}
-                                onClick={() =>
+                                onRemove={() =>
                                     onChange(
                                         value.filter((item) => item !== stop),
                                     )
                                 }
-                                className="inline-flex cursor-pointer rounded-sm p-0.5 text-text-secondary transition-colors outline-none hover:text-text focus-visible:ring-2 focus-visible:ring-brand/60"
                             >
-                                <XIcon size={12} />
-                            </button>
+                                {stop}
+                            </Badge>
                         </li>
                     ))}
                 </ul>

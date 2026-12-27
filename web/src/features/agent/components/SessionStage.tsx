@@ -4,9 +4,7 @@ import { useTranslation } from "react-i18next";
 import {
     DrawerLayout,
     FollowScroll,
-    Tooltip,
-    TooltipContent,
-    TooltipTrigger,
+    ScrollOutline,
     useFollowScroll,
 } from "@/ui";
 
@@ -20,34 +18,17 @@ function TurnOutline({ turns }: { turns: StageTurn[] }) {
     const { scrollIntoView } = useFollowScroll();
 
     return (
-        <nav
-            aria-label={t("session.outlineLabel")}
-            className="pointer-events-none absolute top-1/2 right-3 z-20 hidden -translate-y-1/2 flex-col items-end gap-1.5 md:flex"
-        >
-            {turns.map((turn, index) => (
-                <Tooltip key={turn.id}>
-                    <TooltipTrigger
-                        render={
-                            <button
-                                type="button"
-                                aria-label={t("session.jumpToTurn", {
-                                    index: index + 1,
-                                })}
-                                onClick={() =>
-                                    scrollIntoView(
-                                        `[data-turn-id="${CSS.escape(turn.id)}"]`,
-                                    )
-                                }
-                                className="group pointer-events-auto flex cursor-pointer items-center gap-2 rounded-sm py-0.5 focus-visible:outline-hidden contrast-more:focus-visible:outline-2 contrast-more:focus-visible:outline-offset-2 contrast-more:focus-visible:outline-text contrast-more:focus-visible:outline-solid"
-                            />
-                        }
-                    >
-                        <span className="h-0.5 w-3 rounded-full bg-outline transition-width-color duration-fast group-hover:w-5 group-hover:bg-text group-focus-visible:w-5 group-focus-visible:bg-text" />
-                    </TooltipTrigger>
-                    <TooltipContent side="left">{turn.label}</TooltipContent>
-                </Tooltip>
-            ))}
-        </nav>
+        <ScrollOutline
+            label={t("session.outlineLabel")}
+            items={turns.map(({ id, label }, index) => ({
+                id,
+                name: t("session.jumpToTurn", { index: index + 1 }),
+                preview: label,
+            }))}
+            onSelect={(id) =>
+                scrollIntoView(`[data-turn-id="${CSS.escape(id)}"]`)
+            }
+        />
     );
 }
 

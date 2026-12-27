@@ -226,6 +226,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
     vi.resetAllMocks();
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1200);
     toast.dismiss();
     rpc.listMessages.mockResolvedValue(history([]));
     rpc.sendInput.mockResolvedValue({
@@ -928,7 +929,7 @@ it("fills the context window with the active path and totals the whole session",
     );
     const { rerender } = render(viewOf());
 
-    await user.hover(
+    await user.click(
         await screen.findByRole("button", { name: "12.4k / 128k context" }),
     );
     expect(await screen.findByText("Token usage")).toBeDefined();

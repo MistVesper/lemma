@@ -13,7 +13,9 @@ import {
     PencilIcon,
     SidebarMenuAction,
     SidebarMenuButton,
+    SidebarMenuHint,
     SidebarMenuItem,
+    StatusDot,
     Tooltip,
     TooltipContent,
     TooltipTrigger,
@@ -29,6 +31,12 @@ interface SessionItemProps {
     onRequestRename: (session: Session) => void;
     onDelete: (id: string) => void;
 }
+
+const MARKER_TONES = {
+    running: "live",
+    failed: "danger",
+    finished: "completion",
+} as const satisfies Record<SessionMarker, string>;
 
 function SessionActions({ children }: { children: ReactNode }) {
     const { t } = useTranslation();
@@ -68,38 +76,11 @@ function TrailingIndicator({
     marker: SessionMarker | undefined;
     timeText: string;
 }) {
-    if (marker === "running") {
-        return (
-            <span
-                aria-hidden="true"
-                className="live-dot shrink-0"
-            />
-        );
+    if (marker !== undefined) {
+        return <StatusDot tone={MARKER_TONES[marker]} />;
     }
-    if (marker === "failed") {
-        return (
-            <span
-                aria-hidden="true"
-                data-slot="session-error-dot"
-                className="size-1.5 shrink-0 rounded-full bg-danger"
-            />
-        );
-    }
-    if (marker === "finished") {
-        return (
-            <span
-                aria-hidden="true"
-                className="size-1.5 shrink-0 bg-completion"
-            />
-        );
-    }
-    if (timeText === "") {
-        return null;
-    }
-    return (
-        <span className="hidden shrink-0 text-caption text-text-tertiary tabular-nums group-hover/menu-item:inline group-has-focus-visible/menu-item:inline pointer-coarse:inline">
-            {timeText}
-        </span>
+    return timeText === "" ? null : (
+        <SidebarMenuHint>{timeText}</SidebarMenuHint>
     );
 }
 
@@ -149,7 +130,7 @@ export function SessionItem({
                     <div className="flex flex-col">
                         <span>{titleLabel}</span>
                         {directoryCount > 1 && (
-                            <span className="opacity-80">
+                            <span className="text-text-secondary">
                                 {t("session.directoryCount", {
                                     count: directoryCount,
                                 })}

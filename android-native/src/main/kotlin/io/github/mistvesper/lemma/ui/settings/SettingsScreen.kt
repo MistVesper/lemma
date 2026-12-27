@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -49,6 +48,8 @@ internal fun SettingsScreen(
                 LemmaSettingsRow(
                     icon = R.drawable.icon_palette,
                     title = stringResource(R.string.settings_appearance),
+                    index = 0,
+                    count = 1,
                     onClick = onAppearance,
                     value = stringResource(theme.label),
                 )
@@ -58,30 +59,25 @@ internal fun SettingsScreen(
                 LemmaSettingsRow(
                     icon = R.drawable.icon_bot,
                     title = stringResource(R.string.settings_ai_providers),
+                    index = 0,
+                    count = 3,
                     onClick = onProviders,
                 )
-                RowDivider()
                 LemmaSettingsRow(
                     icon = R.drawable.icon_search,
                     title = stringResource(R.string.settings_web),
+                    index = 1,
+                    count = 3,
                     onClick = onWebProviders,
                 )
-                RowDivider()
                 LemmaSettingsRow(
                     icon = R.drawable.icon_terminal,
                     title = stringResource(R.string.settings_environment),
+                    index = 2,
+                    count = 3,
                     onClick = onEnvironment,
                 )
             }
         }
     }
-}
-
-/** A line between two rows that starts below their text. */
-@Composable
-private fun RowDivider() {
-    HorizontalDivider(
-        color = LemmaTheme.colors.border,
-        modifier = Modifier.padding(start = 50.dp),
-    )
 }

@@ -1,7 +1,6 @@
 package io.github.mistvesper.lemma.ui.provider
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,16 +8,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -41,6 +39,8 @@ import io.github.mistvesper.lemma.ui.components.LemmaTopBar
 import io.github.mistvesper.lemma.ui.components.ModelBrandIcon
 import io.github.mistvesper.lemma.ui.components.pageInsets
 import io.github.mistvesper.lemma.ui.components.providerBrand
+import io.github.mistvesper.lemma.ui.components.settingsCard
+import io.github.mistvesper.lemma.ui.components.settingsRowColors
 
 @Composable
 internal fun ProviderListScreen(
@@ -71,6 +71,7 @@ internal fun ProviderListScreen(
                 value = viewModel.query,
                 onValueChange = { viewModel.query = it },
                 placeholder = stringResource(R.string.provider_search_placeholder),
+                modifier = Modifier.settingsCard().padding(8.dp),
                 leadingIcon = R.drawable.icon_search,
             )
             Spacer(modifier = Modifier.height(20.dp))
@@ -127,54 +128,58 @@ private fun ProviderGroup(label: String, providers: List<Provider>, onOpen: (Str
     if (providers.isEmpty()) return
     LemmaSettingsGroup(label = label) {
         providers.forEachIndexed { index, provider ->
-            if (index > 0) {
-                HorizontalDivider(
-                    color = LemmaTheme.colors.border,
-                    modifier = Modifier.padding(start = 52.dp),
-                )
-            }
-            ProviderRow(provider = provider, onClick = { onOpen(provider.id) })
+            ProviderRow(
+                provider = provider,
+                index = index,
+                count = providers.size,
+                onClick = { onOpen(provider.id) },
+            )
         }
     }
 }
 
 @Composable
-private fun ProviderRow(provider: Provider, onClick: () -> Unit) {
-    Row(
-        modifier =
-            Modifier.fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+private fun ProviderRow(provider: Provider, index: Int, count: Int, onClick: () -> Unit) {
+    SegmentedListItem(
+        onClick = onClick,
+        shapes = ListItemDefaults.segmentedShapes(index = index, count = count),
+        modifier = Modifier.fillMaxWidth(),
+        leadingContent = {
+            ModelBrandIcon(
+                brand = providerBrand(provider.identifier, provider.name),
+                fallback = provider.name.ifEmpty { provider.identifier },
+                size = 24.dp,
+            )
+        },
+        trailingContent = { ProviderStatus(provider.enabled) },
+        colors = settingsRowColors(),
     ) {
-        ModelBrandIcon(
-            brand = providerBrand(provider.identifier, provider.name),
-            fallback = provider.name.ifEmpty { provider.identifier },
-            size = 24.dp,
-        )
-        Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = provider.name,
             style = LemmaTheme.typography.rowTitle,
             color = LemmaTheme.colors.text,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
         )
+    }
+}
+
+@Composable
+private fun ProviderStatus(enabled: Boolean) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(
             text =
                 stringResource(
-                    if (provider.enabled) R.string.provider_status_enabled
+                    if (enabled) R.string.provider_status_enabled
                     else R.string.provider_status_disabled
                 ),
             style = LemmaTheme.typography.caption,
-            color =
-                if (provider.enabled) LemmaTheme.colors.success else LemmaTheme.colors.textTertiary,
+            color = if (enabled) LemmaTheme.colors.success else LemmaTheme.colors.textTertiary,
             maxLines = 1,
-            modifier = Modifier.padding(start = 8.dp),
         )
-        Spacer(modifier = Modifier.width(8.dp))
         Icon(
             painter = painterResource(R.drawable.icon_chevron_right),
             contentDescription = null,

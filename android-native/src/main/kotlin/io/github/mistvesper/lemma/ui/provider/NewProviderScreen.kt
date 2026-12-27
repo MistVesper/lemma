@@ -62,50 +62,52 @@ internal fun NewProviderScreen(
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            LemmaField(
-                label = stringResource(R.string.provider_api_format),
-                description = stringResource(R.string.provider_api_format_desc),
-            ) {
-                ApiFormatPicker(
+            ProviderFormCard {
+                LemmaField(
+                    label = stringResource(R.string.provider_api_format),
+                    description = stringResource(R.string.provider_api_format_desc),
+                ) {
+                    ApiFormatPicker(
+                        apiFormat = viewModel.apiFormat,
+                        options = SUPPORTED_API_FORMATS,
+                        onSelect = { viewModel.apiFormat = it },
+                    )
+                }
+                LemmaField(
+                    label = stringResource(R.string.provider_identifier),
+                    description = stringResource(R.string.provider_identifier_hint),
+                    modifier = Modifier.bringIntoViewRequester(identifierView),
+                    error = viewModel.identifierError?.text(),
+                ) {
+                    LemmaTextField(
+                        value = viewModel.identifier,
+                        onValueChange = viewModel::changeIdentifier,
+                        placeholder = stringResource(R.string.provider_identifier_placeholder),
+                        isError = viewModel.identifierError != null,
+                    )
+                }
+                LemmaField(
+                    label = stringResource(R.string.provider_name),
+                    description = stringResource(R.string.provider_name_desc),
+                ) {
+                    LemmaTextField(
+                        value = viewModel.name,
+                        onValueChange = { viewModel.name = it },
+                        placeholder = stringResource(R.string.provider_name_placeholder),
+                    )
+                }
+                ProviderConnectionFields(
                     apiFormat = viewModel.apiFormat,
-                    options = SUPPORTED_API_FORMATS,
-                    onSelect = { viewModel.apiFormat = it },
+                    apiKey = viewModel.apiKey,
+                    onApiKeyChange = { viewModel.apiKey = it },
+                    baseUrl = viewModel.baseUrl,
+                    onBaseUrlChange = viewModel::changeBaseUrl,
+                    baseUrlError = viewModel.baseUrlError?.text(),
+                    apiPath = viewModel.apiPath,
+                    onApiPathChange = { viewModel.apiPath = it },
+                    baseUrlModifier = Modifier.bringIntoViewRequester(baseUrlView),
                 )
             }
-            LemmaField(
-                label = stringResource(R.string.provider_identifier),
-                description = stringResource(R.string.provider_identifier_hint),
-                modifier = Modifier.bringIntoViewRequester(identifierView),
-                error = viewModel.identifierError?.text(),
-            ) {
-                LemmaTextField(
-                    value = viewModel.identifier,
-                    onValueChange = viewModel::changeIdentifier,
-                    placeholder = stringResource(R.string.provider_identifier_placeholder),
-                    isError = viewModel.identifierError != null,
-                )
-            }
-            LemmaField(
-                label = stringResource(R.string.provider_name),
-                description = stringResource(R.string.provider_name_desc),
-            ) {
-                LemmaTextField(
-                    value = viewModel.name,
-                    onValueChange = { viewModel.name = it },
-                    placeholder = stringResource(R.string.provider_name_placeholder),
-                )
-            }
-            ProviderConnectionFields(
-                apiFormat = viewModel.apiFormat,
-                apiKey = viewModel.apiKey,
-                onApiKeyChange = { viewModel.apiKey = it },
-                baseUrl = viewModel.baseUrl,
-                onBaseUrlChange = viewModel::changeBaseUrl,
-                baseUrlError = viewModel.baseUrlError?.text(),
-                apiPath = viewModel.apiPath,
-                onApiPathChange = { viewModel.apiPath = it },
-                baseUrlModifier = Modifier.bringIntoViewRequester(baseUrlView),
-            )
             FailureNoticeText(viewModel.error)
         }
         SaveBar(

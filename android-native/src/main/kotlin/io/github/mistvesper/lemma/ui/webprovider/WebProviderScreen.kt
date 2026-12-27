@@ -32,6 +32,7 @@ import io.github.mistvesper.lemma.ui.components.LoadFailure
 import io.github.mistvesper.lemma.ui.components.ProviderEnabledRow
 import io.github.mistvesper.lemma.ui.components.SaveBar
 import io.github.mistvesper.lemma.ui.components.pageInsets
+import io.github.mistvesper.lemma.ui.components.settingsCard
 
 @Composable
 internal fun WebProviderScreen(
@@ -69,18 +70,20 @@ internal fun WebProviderScreen(
                     ) {
                         val backends =
                             state.providers.sortedBy { it.kind == WebProviderKind.NATIVE }
-                        backends.forEachIndexed { index, provider ->
-                            if (index > 0) HorizontalDivider(color = LemmaTheme.colors.border)
-                            WebProviderBackend(
-                                provider = provider,
-                                apiKey = viewModel.apiKey(provider.id),
-                                hasUnsavedKey = viewModel.hasUnsavedKey(provider.id),
-                                saving = viewModel.isSaving(provider.id),
-                                onEnabledChange = { viewModel.setEnabled(provider.id, it) },
-                                onApiKeyChange = { viewModel.setApiKey(provider.id, it) },
-                                onSaveApiKey = { viewModel.saveApiKey(provider.id) },
-                                onDiscardApiKey = { viewModel.discardApiKey(provider.id) },
-                            )
+                        Column(modifier = Modifier.fillMaxWidth().settingsCard()) {
+                            backends.forEachIndexed { index, provider ->
+                                if (index > 0) HorizontalDivider(color = LemmaTheme.colors.border)
+                                WebProviderBackend(
+                                    provider = provider,
+                                    apiKey = viewModel.apiKey(provider.id),
+                                    hasUnsavedKey = viewModel.hasUnsavedKey(provider.id),
+                                    saving = viewModel.isSaving(provider.id),
+                                    onEnabledChange = { viewModel.setEnabled(provider.id, it) },
+                                    onApiKeyChange = { viewModel.setApiKey(provider.id, it) },
+                                    onSaveApiKey = { viewModel.saveApiKey(provider.id) },
+                                    onDiscardApiKey = { viewModel.discardApiKey(provider.id) },
+                                )
+                            }
                         }
                     }
                     WebProviderOrder(

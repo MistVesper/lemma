@@ -85,6 +85,7 @@ class LemmaTextFieldTest {
 
     @Test
     fun theMessageInputKeepsItsBorderUntilTheContrastIsRaised() {
+        val focusRequester = FocusRequester()
         show {
             LemmaInput(
                 value = "",
@@ -94,7 +95,7 @@ class LemmaTextFieldTest {
                 actionDescription = "Send",
                 actionEnabled = false,
                 onAction = {},
-                focusRequester = FocusRequester(),
+                focusRequester = focusRequester,
                 overlay = null,
                 header = {},
             ) {}

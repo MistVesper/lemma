@@ -1,5 +1,6 @@
 package io.github.mistvesper.lemma.ui.webprovider
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -17,6 +18,7 @@ import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.theme.rowTitle
 import io.github.mistvesper.lemma.ui.components.LemmaIconButton
 import io.github.mistvesper.lemma.ui.components.LemmaSettingsGroup
+import io.github.mistvesper.lemma.ui.components.settingsCard
 
 /** The order [providers] are tried in, where those not in use say so. */
 @Composable
@@ -27,42 +29,44 @@ internal fun WebProviderOrder(
     onMove: (id: String, direction: Int) -> Unit,
 ) {
     LemmaSettingsGroup(label = title, description = description) {
-        providers.forEachIndexed { index, provider ->
-            if (index > 0) HorizontalDivider(color = LemmaTheme.colors.border)
-            Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = provider.name,
-                    style = LemmaTheme.typography.rowTitle,
-                    color = LemmaTheme.colors.text,
-                    modifier = Modifier.weight(1f),
-                )
-                if (!provider.enabled) {
+        Column(modifier = Modifier.fillMaxWidth().settingsCard()) {
+            providers.forEachIndexed { index, provider ->
+                if (index > 0) HorizontalDivider(color = LemmaTheme.colors.border)
+                Row(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
-                        text = stringResource(R.string.provider_status_disabled),
-                        style = LemmaTheme.typography.caption,
-                        color = LemmaTheme.colors.textTertiary,
-                        modifier = Modifier.padding(horizontal = 4.dp),
+                        text = provider.name,
+                        style = LemmaTheme.typography.rowTitle,
+                        color = LemmaTheme.colors.text,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (!provider.enabled) {
+                        Text(
+                            text = stringResource(R.string.provider_status_disabled),
+                            style = LemmaTheme.typography.caption,
+                            color = LemmaTheme.colors.textTertiary,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
+                    LemmaIconButton(
+                        icon = R.drawable.icon_arrow_up,
+                        contentDescription =
+                            stringResource(R.string.provider_web_move_up, provider.name),
+                        onClick = { onMove(provider.id, -1) },
+                        enabled = index > 0,
+                        tint = LemmaTheme.colors.textSecondary,
+                    )
+                    LemmaIconButton(
+                        icon = R.drawable.icon_arrow_down,
+                        contentDescription =
+                            stringResource(R.string.provider_web_move_down, provider.name),
+                        onClick = { onMove(provider.id, 1) },
+                        enabled = index < providers.lastIndex,
+                        tint = LemmaTheme.colors.textSecondary,
                     )
                 }
-                LemmaIconButton(
-                    icon = R.drawable.icon_arrow_up,
-                    contentDescription =
-                        stringResource(R.string.provider_web_move_up, provider.name),
-                    onClick = { onMove(provider.id, -1) },
-                    enabled = index > 0,
-                    tint = LemmaTheme.colors.textSecondary,
-                )
-                LemmaIconButton(
-                    icon = R.drawable.icon_arrow_down,
-                    contentDescription =
-                        stringResource(R.string.provider_web_move_down, provider.name),
-                    onClick = { onMove(provider.id, 1) },
-                    enabled = index < providers.lastIndex,
-                    tint = LemmaTheme.colors.textSecondary,
-                )
             }
         }
     }

@@ -293,7 +293,7 @@ class ProviderPagesTest {
 
         compose.onNodeWithText(SWITCH_DESCRIPTION).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("OpenAI Chat Completions").assertIsSelected()
-        compose.onNodeWithText("Anthropic Messages").performClick()
+        compose.onNodeWithText("Anthropic Messages").performScrollTo().performClick()
 
         compose.onNodeWithText("Anthropic Messages").assertIsSelected()
         assertEquals(ApiFormat.ANTHROPIC_MESSAGES, stored.single().apiFormat)

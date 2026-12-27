@@ -28,6 +28,7 @@ import io.github.mistvesper.lemma.ui.components.LemmaButton
 import io.github.mistvesper.lemma.ui.components.LemmaButtonVariant
 import io.github.mistvesper.lemma.ui.components.LemmaIconButton
 import io.github.mistvesper.lemma.ui.components.LemmaTextField
+import io.github.mistvesper.lemma.ui.components.settingsCard
 
 /** The editable models of a custom provider and their tool-calling feature. */
 @Composable
@@ -52,66 +53,68 @@ internal fun ModelList(
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = stringResource(R.string.provider_model_list),
-                style = LemmaTheme.typography.body.copy(fontWeight = FontWeight.Medium),
-                color = LemmaTheme.colors.text,
-                modifier = Modifier.weight(1f),
-            )
-            LemmaButton(
-                text = stringResource(R.string.provider_fetch_model_list),
-                onClick = onFetch,
-                variant = LemmaButtonVariant.Secondary,
-                enabled = fetchEnabled && !fetching,
-                icon = R.drawable.icon_refresh_cw,
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-            LemmaIconButton(
-                icon = R.drawable.icon_plus,
-                contentDescription = stringResource(R.string.provider_add_model),
-                onClick = { adding = !adding },
-            )
-        }
-        Text(
-            text = stringResource(R.string.provider_tool_calling_desc),
-            style = LemmaTheme.typography.caption,
-            color = LemmaTheme.colors.textTertiary,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-        if (models.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(8.dp))
-            LemmaTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = stringResource(R.string.provider_model_search_placeholder),
-                leadingIcon = R.drawable.icon_search,
-            )
-        }
-        if (adding) {
-            SideEffect(Unit) { newModelFocus.requestFocus() }
-            Spacer(modifier = Modifier.height(8.dp))
+        Column(modifier = Modifier.fillMaxWidth().settingsCard().padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                LemmaTextField(
-                    value = newModel,
-                    onValueChange = { newModel = it },
-                    placeholder = stringResource(R.string.provider_model_placeholder),
+                Text(
+                    text = stringResource(R.string.provider_model_list),
+                    style = LemmaTheme.typography.body.copy(fontWeight = FontWeight.Medium),
+                    color = LemmaTheme.colors.text,
                     modifier = Modifier.weight(1f),
-                    focusRequester = newModelFocus,
                 )
+                LemmaButton(
+                    text = stringResource(R.string.provider_fetch_model_list),
+                    onClick = onFetch,
+                    variant = LemmaButtonVariant.Secondary,
+                    enabled = fetchEnabled && !fetching,
+                    icon = R.drawable.icon_refresh_cw,
+                )
+                Spacer(modifier = Modifier.width(4.dp))
                 LemmaIconButton(
-                    icon = R.drawable.icon_check,
+                    icon = R.drawable.icon_plus,
                     contentDescription = stringResource(R.string.provider_add_model),
-                    onClick = {
-                        onAdd(newModel)
-                        closeAdding()
-                    },
+                    onClick = { adding = !adding },
                 )
-                LemmaIconButton(
-                    icon = R.drawable.icon_x,
-                    contentDescription = stringResource(R.string.common_cancel),
-                    onClick = closeAdding,
+            }
+            Text(
+                text = stringResource(R.string.provider_tool_calling_desc),
+                style = LemmaTheme.typography.caption,
+                color = LemmaTheme.colors.textTertiary,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            if (models.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                LemmaTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = stringResource(R.string.provider_model_search_placeholder),
+                    leadingIcon = R.drawable.icon_search,
                 )
+            }
+            if (adding) {
+                SideEffect(Unit) { newModelFocus.requestFocus() }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    LemmaTextField(
+                        value = newModel,
+                        onValueChange = { newModel = it },
+                        placeholder = stringResource(R.string.provider_model_placeholder),
+                        modifier = Modifier.weight(1f),
+                        focusRequester = newModelFocus,
+                    )
+                    LemmaIconButton(
+                        icon = R.drawable.icon_check,
+                        contentDescription = stringResource(R.string.provider_add_model),
+                        onClick = {
+                            onAdd(newModel)
+                            closeAdding()
+                        },
+                    )
+                    LemmaIconButton(
+                        icon = R.drawable.icon_x,
+                        contentDescription = stringResource(R.string.common_cancel),
+                        onClick = closeAdding,
+                    )
+                }
             }
         }
         Spacer(modifier = Modifier.height(12.dp))

@@ -43,6 +43,7 @@ export function ComposerPlusMenu({
                         type="button"
                         variant="ghost"
                         size="icon-sm"
+                        shape="pill"
                         aria-label={t("session.composerMenu")}
                     />
                 }

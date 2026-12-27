@@ -2,16 +2,7 @@ import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useBlocker, useInRouterContext } from "react-router";
 
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-} from "../primitives/alert-dialog";
+import { ConfirmDialog } from "./ConfirmDialog";
 
 interface UnsavedChangesGuardProps {
     /** Whether leaving the form would lose edits. */
@@ -99,31 +90,15 @@ function DiscardChangesDialog({
     const { t } = useTranslation();
 
     return (
-        <AlertDialog
+        <ConfirmDialog
             open={open}
             onOpenChange={onKeep}
-        >
-            <AlertDialogContent size="sm">
-                <AlertDialogHeader>
-                    <AlertDialogTitle>
-                        {t("provider.discardTitle")}
-                    </AlertDialogTitle>
-                    <AlertDialogDescription>
-                        {description}
-                    </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                    <AlertDialogCancel>
-                        {t("provider.keepEditing")}
-                    </AlertDialogCancel>
-                    <AlertDialogAction
-                        variant="destructive"
-                        onClick={onDiscard}
-                    >
-                        {t("provider.discard")}
-                    </AlertDialogAction>
-                </AlertDialogFooter>
-            </AlertDialogContent>
-        </AlertDialog>
+            title={t("provider.discardTitle")}
+            description={description}
+            confirmLabel={t("provider.discard")}
+            cancelLabel={t("provider.keepEditing")}
+            tone="destructive"
+            onConfirm={onDiscard}
+        />
     );
 }

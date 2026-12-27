@@ -187,9 +187,14 @@ it("closes the add field with Escape, cancel, or the toggle", async () => {
     ).toBeDefined();
 });
 
-it("removes listed models", async () => {
+const confirmation = async () =>
+    within(
+        await screen.findByRole("alertdialog", { name: "Remove gpt-4o-mini?" }),
+    );
+
+it("removes a listed model once the removal is confirmed", async () => {
     const user = userEvent.setup();
-    renderList({
+    const { onChange } = renderList({
         initial: [model("gpt-4o"), model("gpt-4o-mini"), model("o3")],
     });
 
@@ -197,6 +202,18 @@ it("removes listed models", async () => {
         name: "Remove model",
     });
     await user.click(removeButtons[1]!);
+    await user.click(
+        (await confirmation()).getByRole("button", { name: "Cancel" }),
+    );
+    await vi.waitFor(() => {
+        expect(listed()).toEqual(["gpt-4o", "gpt-4o-mini", "o3"]);
+    });
+    expect(onChange).not.toHaveBeenCalled();
+
+    await user.click(removeButtons[1]!);
+    await user.click(
+        (await confirmation()).getByRole("button", { name: "Remove model" }),
+    );
 
     await vi.waitFor(() => {
         expect(listed()).toEqual(["gpt-4o", "o3"]);

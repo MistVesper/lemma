@@ -70,10 +70,10 @@ export function NewSessionStage({
               };
 
     return (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center bg-canvas px-4 pb-12 md:px-6">
-            <div className="flex w-full max-w-192 flex-col items-center gap-7">
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-4 pb-12 md:px-6">
+            <div className="flex w-full max-w-192 flex-col items-center gap-6">
                 <Wordmark
-                    size="lg"
+                    size="hero"
                     label={t("common.appName")}
                 />
                 <SessionComposer

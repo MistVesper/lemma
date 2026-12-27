@@ -107,7 +107,6 @@ export function ModelPickerPopover({
         <AnchoredPicker
             open={open}
             onOpenChange={onOpenChange}
-            side="top"
             header={
                 pills.length === 0 ? undefined : (
                     <PillParamRows

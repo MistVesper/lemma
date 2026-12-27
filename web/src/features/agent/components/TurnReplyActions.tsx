@@ -2,15 +2,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import {
-    Button,
-    cn,
-    CopyButton,
-    RefreshCwIcon,
-    Tooltip,
-    TooltipContent,
-    TooltipTrigger,
-} from "@/ui";
+import { cn, CopyButton, IconButton, RefreshCwIcon } from "@/ui";
 
 import { useActiveSessionStore } from "../store";
 
@@ -20,46 +12,34 @@ function RegenerateButton({ onRegenerate }: { onRegenerate: () => void }) {
     const disabled = useActiveSessionStore(
         ({ status }) => status.run !== undefined || status.control !== "active",
     );
-    const label = t("session.regenerate");
 
     return (
-        <Tooltip>
-            <TooltipTrigger
-                render={
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={label}
-                        disabled={disabled}
-                        onClick={() => {
-                            setSpins((count) => count + 1);
-                            onRegenerate();
-                        }}
-                    />
-                }
+        <IconButton
+            label={t("session.regenerate")}
+            disabled={disabled}
+            onClick={() => {
+                setSpins((count) => count + 1);
+                onRegenerate();
+            }}
+        >
+            <span
+                key={spins}
+                className={cn(
+                    "grid place-items-center",
+                    spins > 0 && "animate-spin-once",
+                )}
             >
-                <span
-                    key={spins}
-                    className={cn(
-                        "grid place-items-center",
-                        spins > 0 && "animate-spin-once",
-                    )}
-                >
-                    <RefreshCwIcon />
-                </span>
-            </TooltipTrigger>
-            <TooltipContent>{label}</TooltipContent>
-        </Tooltip>
+                <RefreshCwIcon />
+            </span>
+        </IconButton>
     );
 }
 
 /**
- * Action row of a settled reply: copy, regenerate (its icon spins once per
- * click, and it stays disabled while the session runs or another client may be
- * writing in it), and `meta`. The row takes a stronger text color while the
- * enclosing `group/turn` is hovered or focused. Only the regenerate button
- * follows the session status, so turns keep their rendering when it changes.
+ * Actions of a settled reply: copy, regenerate (its icon spins once per click,
+ * and it stays disabled while the session runs or another client may be writing
+ * in it), and `meta`. Only the regenerate button follows the session status, so
+ * turns keep their rendering when it changes.
  */
 export function TurnReplyActions({
     text,
@@ -73,7 +53,7 @@ export function TurnReplyActions({
     const { t } = useTranslation();
 
     return (
-        <div className="stagger-children flex items-center gap-1 text-caption text-text-tertiary transition-colors duration-base ease-enter group-hover/turn:text-text-secondary group-has-focus-visible/turn:text-text-secondary motion-reduce:transition-none">
+        <>
             {text !== "" && (
                 <CopyButton
                     text={text}
@@ -86,6 +66,6 @@ export function TurnReplyActions({
                 <RegenerateButton onRegenerate={onRegenerate} />
             )}
             {meta}
-        </div>
+        </>
     );
 }

@@ -2,7 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Button, cn, CornerDownLeftIcon, isImeComposing } from "@/ui";
+import {
+    Button,
+    ComposerFrame,
+    CornerDownLeftIcon,
+    IconButton,
+    IconSwap,
+    isImeComposing,
+    ListPlusIcon,
+    Textarea,
+} from "@/ui";
 
 import { useActiveSessionStore } from "../store";
 import { ComposerLockOverlay } from "./ComposerLockOverlay";
@@ -24,15 +33,15 @@ interface SessionComposerProps {
 }
 
 /**
- * 768px composer with an optional top dock, a collapsible `runBar`, an
- * auto-growing input, the `footerStart` controls, and the `modelControl` beside
- * send; it owns the per-session draft subscription so typing never re-renders
- * the turn stage, loads the engine-stored draft of `sessionKey`, and saves
- * waiting drafts when `sessionKey` changes or the composer unmounts. A
- * `disabled` composer blocks editing and sending, and without `onSubmit` it
- * states that no model is available; a composer with a `lock` shows the stored
- * draft dimmed, keeps `runBar` usable, and focuses the input once the control
- * it asked for arrives.
+ * Composer with an optional top dock, a collapsible `runBar`, an auto-growing
+ * input, the `footerStart` controls, and the `modelControl` beside send; it
+ * owns the per-session draft subscription so typing never re-renders the turn
+ * stage, loads the engine-stored draft of `sessionKey`, and saves waiting
+ * drafts when `sessionKey` changes or the composer unmounts. A `disabled`
+ * composer blocks editing and sending, and without `onSubmit` it states that no
+ * model is available; a composer with a `lock` shows the stored draft dimmed,
+ * keeps `runBar` usable, and focuses the input once the control it asked for
+ * arrives.
  */
 export function SessionComposer({
     sessionKey,
@@ -103,87 +112,62 @@ export function SessionComposer({
     };
 
     return (
-        <div className="w-full max-w-192 overflow-hidden rounded-xl border border-border bg-surface shadow-raised has-[textarea:focus-visible]:outline-hidden contrast-more:has-[textarea:focus-visible]:outline-2 contrast-more:has-[textarea:focus-visible]:outline-offset-2 contrast-more:has-[textarea:focus-visible]:outline-text contrast-more:has-[textarea:focus-visible]:outline-solid">
-            <div
-                className="grid-collapse"
-                data-open={dock !== undefined}
-                inert={dock === undefined}
-            >
-                <div>
-                    {dock !== undefined && (
-                        <div className="border-b border-border bg-surface-low px-3.5 py-2">
-                            {dock}
-                        </div>
+        <ComposerFrame
+            dock={dock}
+            status={runBar}
+            input={
+                <Textarea
+                    ref={textareaRef}
+                    variant="flush"
+                    value={draft}
+                    onChange={(event) =>
+                        setDraft(sessionKey, event.currentTarget.value)
+                    }
+                    onKeyDown={handleKeyDown}
+                    onCompositionStart={() => setIsComposing(true)}
+                    onCompositionEnd={() => setIsComposing(false)}
+                    placeholder={placeholder}
+                    aria-label={placeholder}
+                    disabled={disabled}
+                />
+            }
+            footerStart={footerStart}
+            footerEnd={
+                <>
+                    {streaming && onSteer !== undefined && sendAllowed && (
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="xs"
+                            shape="pill"
+                            onClick={() => onSteer(trimmed)}
+                        >
+                            {t("agent.steer")}
+                        </Button>
                     )}
-                </div>
-            </div>
-            <div
-                className="grid-collapse"
-                data-open={runBar !== undefined}
-                inert={runBar === undefined}
-            >
-                <div>{runBar}</div>
-            </div>
-            <div className="relative">
-                <div
-                    className={cn(
-                        "transition-opacity duration-fast",
-                        isLocked && "opacity-50",
-                    )}
-                    inert={isLocked}
-                >
-                    <textarea
-                        ref={textareaRef}
-                        value={draft}
-                        onChange={(event) =>
-                            setDraft(sessionKey, event.currentTarget.value)
+                    {modelControl}
+                    <IconButton
+                        label={
+                            streaming ? t("agent.followUp") : t("session.send")
                         }
-                        onKeyDown={handleKeyDown}
-                        onCompositionStart={() => setIsComposing(true)}
-                        onCompositionEnd={() => setIsComposing(false)}
-                        placeholder={placeholder}
-                        aria-label={placeholder}
-                        disabled={disabled}
-                        className="block field-sizing-content max-h-48 min-h-14 w-full resize-none bg-transparent px-3.5 pt-3 pb-1.5 text-reading text-text outline-none placeholder:text-text-tertiary disabled:cursor-not-allowed disabled:opacity-50"
-                    />
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2.5 pb-2">
-                        <div className="flex min-w-0 flex-auto flex-wrap items-center gap-1">
-                            {footerStart}
-                        </div>
-                        <div className="ml-auto flex shrink-0 items-center gap-1.5">
-                            {streaming &&
-                                onSteer !== undefined &&
-                                sendAllowed && (
-                                    <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="xs"
-                                        shape="pill"
-                                        onClick={() => onSteer(trimmed)}
-                                    >
-                                        {t("agent.steer")}
-                                    </Button>
-                                )}
-                            {modelControl}
-                            <Button
-                                type="button"
-                                size="icon-sm"
-                                shape="pill"
-                                aria-label={
-                                    streaming
-                                        ? t("agent.followUp")
-                                        : t("session.send")
-                                }
-                                disabled={!sendAllowed}
-                                onClick={() => onSubmit?.(trimmed)}
-                            >
-                                <CornerDownLeftIcon />
-                            </Button>
-                        </div>
-                    </div>
-                </div>
-                {lock !== undefined && <ComposerLockOverlay {...lock} />}
-            </div>
-        </div>
+                        variant="default"
+                        shape="pill"
+                        disabled={!sendAllowed}
+                        onClick={() => onSubmit?.(trimmed)}
+                    >
+                        <IconSwap
+                            icon={<CornerDownLeftIcon />}
+                            alternate={<ListPlusIcon />}
+                            swapped={streaming}
+                        />
+                    </IconButton>
+                </>
+            }
+            overlay={
+                lock === undefined ? undefined : (
+                    <ComposerLockOverlay {...lock} />
+                )
+            }
+        />
     );
 }

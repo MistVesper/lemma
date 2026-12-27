@@ -24,7 +24,7 @@ export function UsageBreakdown({ usage }: { usage: Usage }) {
     const { t } = useTranslation();
 
     return (
-        <dl className="flex flex-col gap-0.5">
+        <dl className="flex flex-col gap-1">
             {ROWS.map(({ part, label, nested }) => {
                 const tokens = usage[part];
                 return tokens === undefined ? null : (
@@ -32,7 +32,9 @@ export function UsageBreakdown({ usage }: { usage: Usage }) {
                         key={part}
                         className="flex justify-between gap-6"
                     >
-                        <dt className={cn(nested && "pl-3 opacity-80")}>
+                        <dt
+                            className={cn(nested && "pl-3 text-text-secondary")}
+                        >
                             {t(label)}
                         </dt>
                         <dd className="tabular-nums">

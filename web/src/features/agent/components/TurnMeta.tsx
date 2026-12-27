@@ -2,14 +2,14 @@ import { useTranslation } from "react-i18next";
 
 import type { ReplyView } from "@/gen/surface/ReplyView";
 import type { Usage } from "@/gen/wire/Usage";
-import { formatDuration, Tooltip, TooltipContent, TooltipTrigger } from "@/ui";
+import { formatDuration } from "@/ui";
 
 import { formatTokenCount } from "../format-token-count";
-import { UsageBreakdown } from "./UsageBreakdown";
+import { UsagePopover } from "./UsagePopover";
 
 /**
  * The model of a settled reply, how long it took, and the tokens of its turn,
- * as far as each is known; with tokens, hover and focus show their breakdown.
+ * as far as each is known; with tokens, it opens their breakdown.
  */
 export function TurnMeta({
     reply: { model, elapsedMs },
@@ -36,25 +36,12 @@ export function TurnMeta({
         return null;
     }
     if (usage === undefined) {
-        return <span className="px-1 tabular-nums">{text}</span>;
+        return <span className="px-2 tabular-nums">{text}</span>;
     }
     return (
-        <Tooltip>
-            <TooltipTrigger
-                closeOnClick={false}
-                render={
-                    <button
-                        type="button"
-                        aria-label={text}
-                        className="cursor-default rounded-sm px-1 text-left tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
-                    />
-                }
-            >
-                {text}
-            </TooltipTrigger>
-            <TooltipContent>
-                <UsageBreakdown usage={usage} />
-            </TooltipContent>
-        </Tooltip>
+        <UsagePopover
+            label={text}
+            usage={usage}
+        />
     );
 }

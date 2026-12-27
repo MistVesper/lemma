@@ -35,12 +35,16 @@ it("expands into its steps, marks the inspected one, and selects a step", async 
                     argument: "npm test",
                     isError: true,
                     selfHealed: true,
+                    startedAt: 1000,
+                    finishedAt: 3000,
                 }),
                 surfaceStep({
                     id: "a1:4",
                     label: { case: "search" },
                     argument: "lemma",
                     via: "tavily",
+                    startedAt: 3000,
+                    finishedAt: 3800,
                 }),
             ]}
             summary={{
@@ -51,6 +55,7 @@ it("expands into its steps, marks the inspected one, and selects a step", async 
                     { case: "searchedWeb" },
                 ],
             }}
+            live
             activeStepId="a1:1"
             onSelectStep={onSelectStep}
         />,
@@ -70,7 +75,12 @@ it("expands into its steps, marks the inspected one, and selects a step", async 
     const grep = screen.getByRole("button", { name: /^grep\s*foo\s*Failed$/u });
     expect(grep.dataset.active).toBeUndefined();
     expect(screen.getByText("Failed · fixed later")).toBeDefined();
-    expect(screen.getByText("tavily")).toBeDefined();
+    expect(screen.queryByText("2.0s")).toBeNull();
+    expect(
+        screen.getByRole("button", {
+            name: /^search\s*lemma\s*tavily\s*800ms$/u,
+        }),
+    ).toBeDefined();
 
     await user.click(grep);
     expect(onSelectStep).toHaveBeenCalledExactlyOnceWith("a1:2");
@@ -84,6 +94,7 @@ it("names no failure while collapsed once a later call fixed it", () => {
                 surfaceStep({ id: "a1:1" }),
             ]}
             summary={{ actions: [{ case: "searchedWeb" }] }}
+            live={false}
             activeStepId={undefined}
             onSelectStep={vi.fn<(stepId: string) => void>()}
         />,
@@ -93,3 +104,26 @@ it("names no failure while collapsed once a later call fixed it", () => {
         screen.getByRole("button", { name: "searched the web 2 steps" }),
     ).toBeDefined();
 });
+
+it.each([
+    { live: true, state: "running" as const, shimmers: true },
+    { live: true, state: "done" as const, shimmers: false },
+    { live: false, state: "running" as const, shimmers: false },
+])(
+    "shimmers: $shimmers for a $state step while the turn is live: $live",
+    ({ live, state, shimmers }) => {
+        render(
+            <StepTimeline
+                steps={[surfaceStep({ state })]}
+                summary={{ actions: [{ case: "ran", value: "ls" }] }}
+                live={live}
+                activeStepId={undefined}
+                onSelectStep={vi.fn<(stepId: string) => void>()}
+            />,
+        );
+
+        expect(
+            screen.getByText("ran ls").classList.contains("shimmer-text"),
+        ).toBe(shimmers);
+    },
+);

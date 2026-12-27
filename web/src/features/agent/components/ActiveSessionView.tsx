@@ -5,7 +5,7 @@ import { useShallow } from "zustand/react/shallow";
 import type { ModelChoice } from "@/gen/surface/ModelChoice";
 import type { TreeRow } from "@/gen/surface/TreeRow";
 import type { Provider } from "@/gen/wire/Provider";
-import { PickerTrigger } from "@/ui";
+import { PickerTrigger, StatusDot } from "@/ui";
 
 import { visibleDock } from "../active-session-chrome";
 import { paneParams } from "../param-surfaces";
@@ -204,9 +204,7 @@ export function ActiveSessionView({
                                 label={t("session.treeButton", {
                                     count: pathCount,
                                 })}
-                                leading={
-                                    <span className="size-1.5 rounded-full bg-brand" />
-                                }
+                                leading={<StatusDot tone="brand" />}
                                 aria-expanded={rightPane.pane?.mode === "tree"}
                                 aria-controls={
                                     rightPane.pane === undefined

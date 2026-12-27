@@ -1,10 +1,9 @@
 import { useTranslation } from "react-i18next";
 
 import type { Usage } from "@/gen/wire/Usage";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui";
 
 import { formatTokenCount } from "../format-token-count";
-import { UsageBreakdown } from "./UsageBreakdown";
+import { UsagePopover } from "./UsagePopover";
 
 interface SessionUsageIndicatorProps {
     /** Prompt tokens of the latest reply on the active path. */
@@ -16,8 +15,8 @@ interface SessionUsageIndicatorProps {
 
 /**
  * How much of the selected model's context window the active path fills, or the
- * tokens of the whole session while either number is unknown; hover and focus
- * show the breakdown of the whole session.
+ * tokens of the whole session while either number is unknown; it opens the
+ * breakdown of the whole session.
  */
 export function SessionUsageIndicator({
     contextTokens,
@@ -37,27 +36,9 @@ export function SessionUsageIndicator({
               });
 
     return (
-        <Tooltip>
-            <TooltipTrigger
-                closeOnClick={false}
-                render={
-                    <button
-                        type="button"
-                        aria-label={label}
-                        className="min-w-0 cursor-default truncate rounded-sm px-1 text-caption text-text-tertiary tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
-                    />
-                }
-            >
-                {label}
-            </TooltipTrigger>
-            <TooltipContent>
-                <div className="flex flex-col gap-1">
-                    <span className="font-medium">
-                        {t("session.usageTitle")}
-                    </span>
-                    <UsageBreakdown usage={totalUsage} />
-                </div>
-            </TooltipContent>
-        </Tooltip>
+        <UsagePopover
+            label={label}
+            usage={totalUsage}
+        />
     );
 }

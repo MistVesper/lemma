@@ -1,32 +1,27 @@
 import { useTranslation } from "react-i18next";
 
 import type { RunView } from "@/gen/surface/RunView";
-import { Button, cn, formatDuration } from "@/ui";
+import { Button, cn, formatDuration, StatusDot } from "@/ui";
 
 import { runLabel } from "../active-session-chrome";
 import { useStopwatch } from "../useStopwatch";
 
 /**
- * Status of the active run with a stop button. It owns the ticking elapsed
- * time, so the composer around it renders only when the run changes.
+ * Status of the active run with a stop button; its label shimmers while the
+ * engine is connected. It owns the ticking elapsed time, so the composer around
+ * it renders only when the run changes.
  */
 export function RunBar({ run, onStop }: { run: RunView; onStop: () => void }) {
     const { t } = useTranslation();
     const elapsed = useStopwatch(run.startedAt);
 
     return (
-        <div className="flex items-center gap-2 border-b border-border bg-surface-low px-3 py-1.5 text-small">
-            <span
-                aria-hidden="true"
-                className={cn(
-                    "shrink-0",
-                    run.reconnecting
-                        ? "size-1.5 rounded-full bg-warning"
-                        : "live-dot",
-                )}
-            />
+        <div className="flex items-center gap-2 text-small">
+            <StatusDot tone={run.reconnecting ? "warning" : "live"} />
             <span className="min-w-0 flex-1 truncate text-text">
-                {runLabel(run, t)}
+                <span className={cn(!run.reconnecting && "shimmer-text")}>
+                    {runLabel(run, t)}
+                </span>
             </span>
             {run.queuedCount > 0 && (
                 <span className="shrink-0 text-caption text-text-secondary tabular-nums">

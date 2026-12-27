@@ -14,7 +14,7 @@ function Switch({ className, ...props }: SwitchPrimitive.Root.Props) {
         >
             <SwitchPrimitive.Thumb
                 data-slot="switch-thumb"
-                className="pointer-events-none block size-4 rounded-full border border-transparent transition-transform group-data-checked/switch:translate-x-4.5 group-data-checked/switch:bg-on-primary group-data-unchecked/switch:translate-x-0 group-data-unchecked/switch:bg-text-tertiary motion-reduce:transition-none"
+                className="pointer-events-none block size-4 rounded-full border border-transparent [transition:translate_var(--motion-duration-slow)_var(--motion-easing-enter),width_var(--motion-duration-fast)_var(--motion-easing-enter)] group-active/switch:group-not-data-disabled/switch:w-4.75 group-data-checked/switch:translate-x-4.5 group-data-checked/switch:bg-on-primary group-active/switch:group-data-checked/switch:group-not-data-disabled/switch:translate-x-3.75 group-data-unchecked/switch:translate-x-0 group-data-unchecked/switch:bg-text-tertiary motion-reduce:transition-none"
             />
         </SwitchPrimitive.Root>
     );

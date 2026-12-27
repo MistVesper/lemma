@@ -3,7 +3,9 @@ import { createContext, useContext, useEffect, useId, useRef } from "react";
 import type { ReactNode } from "react";
 
 import { cn } from "@/ui/lib/cn";
-import { Button } from "@/ui/primitives/button";
+import { Badge } from "@/ui/primitives/badge";
+
+import { IconButton } from "./IconButton";
 
 const DrawerHeadingContext = createContext<string | undefined>(undefined);
 
@@ -118,9 +120,7 @@ export function DrawerHeader({
 
     return (
         <header className="flex h-13 shrink-0 items-center gap-3 border-b border-border px-4">
-            <span className="shrink-0 rounded-sm bg-fill px-1.5 py-0.5 text-caption font-medium text-text-secondary">
-                {verb}
-            </span>
+            <Badge className="shrink-0">{verb}</Badge>
             <h2
                 id={headingId}
                 className="min-w-0 truncate text-body font-medium text-text"
@@ -130,15 +130,12 @@ export function DrawerHeader({
             {children}
             <div className="ml-auto flex shrink-0 items-center gap-3">
                 {meta}
-                <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={closeLabel}
+                <IconButton
+                    label={closeLabel}
                     onClick={onClose}
                 >
                     <XIcon />
-                </Button>
+                </IconButton>
             </div>
         </header>
     );

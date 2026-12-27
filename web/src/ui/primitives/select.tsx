@@ -1,6 +1,5 @@
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import {
-    CheckIcon,
     ChevronDownIcon,
     ChevronsUpDownIcon,
     ChevronUpIcon,
@@ -8,6 +7,7 @@ import {
 import * as React from "react";
 
 import { cn } from "@/ui/lib/cn";
+import { DrawnCheck } from "@/ui/primitives/drawn-check";
 
 const Select = SelectPrimitive.Root;
 
@@ -109,7 +109,7 @@ function SelectItem({
                     <span className="pointer-events-none absolute right-2 flex size-4 items-center justify-center" />
                 }
             >
-                <CheckIcon className="pointer-events-none" />
+                <DrawnCheck className="pointer-events-none" />
             </SelectPrimitive.ItemIndicator>
         </SelectPrimitive.Item>
     );

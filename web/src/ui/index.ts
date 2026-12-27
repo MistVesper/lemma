@@ -4,11 +4,17 @@ export {
     type AnchoredPickerItem,
 } from "./composites/AnchoredPicker";
 export { CodeBlock } from "./composites/CodeBlock";
+export { ComposerFrame } from "./composites/ComposerFrame";
 export { ConfirmDialog } from "./composites/ConfirmDialog";
 export { CopyButton } from "./composites/CopyButton";
+export { Disclosure } from "./composites/Disclosure";
 export { DrawerHeader, DrawerLayout } from "./composites/DrawerLayout";
 export { FollowScroll } from "./composites/FollowScroll";
+export { IconButton } from "./composites/IconButton";
+export { IconSwap } from "./composites/IconSwap";
+export { ListRow } from "./composites/ListRow";
 export { Markdown } from "./composites/Markdown";
+export { Message } from "./composites/Message";
 export { ModelBrandIcon, type ModelBrand } from "./composites/ModelBrandIcon";
 export { PasswordInput } from "./composites/PasswordInput";
 export { PickerTrigger } from "./composites/PickerTrigger";
@@ -16,10 +22,8 @@ export { SaveBar } from "./composites/SaveBar";
 export { SearchInput } from "./composites/SearchInput";
 export { SettingsField, SettingsRow } from "./composites/SettingsField";
 export { SettingsPage } from "./composites/SettingsPage";
-export {
-    SettingsSection,
-    SettingsSectionCompact,
-} from "./composites/SettingsSection";
+export { SettingsSection } from "./composites/SettingsSection";
+export { TruncatedText } from "./composites/TruncatedText";
 export { UnsavedChangesGuard } from "./composites/UnsavedChangesGuard";
 export { Wordmark } from "./composites/Wordmark";
 export { copyText, useCopyText } from "./composites/useCopyText";
@@ -39,6 +43,7 @@ export {
     GlobeIcon,
     HammerIcon,
     LightbulbIcon,
+    ListPlusIcon,
     LoaderCircleIcon,
     LucideProvider,
     MicIcon,
@@ -51,6 +56,7 @@ export {
     Trash2Icon,
     XIcon,
 } from "lucide-react";
+export { Badge } from "./primitives/badge";
 export { Button } from "./primitives/button";
 export { Checkbox } from "./primitives/checkbox";
 export {
@@ -95,7 +101,9 @@ export {
     InputGroupInput,
 } from "./primitives/input-group";
 export { Kbd } from "./primitives/kbd";
+export { Label } from "./primitives/label";
 export { NumberField } from "./primitives/number-field";
+export { Popover, PopoverContent, PopoverTrigger } from "./primitives/popover";
 export {
     Select,
     SelectContent,
@@ -124,7 +132,9 @@ export {
 export { Skeleton } from "./primitives/skeleton";
 export { Slider } from "./primitives/slider";
 export { Toaster } from "./primitives/sonner";
+export { StatusDot } from "./primitives/status-dot";
 export { Switch } from "./primitives/switch";
+export { Textarea } from "./primitives/textarea";
 export {
     Tooltip,
     TooltipContent,

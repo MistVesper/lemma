@@ -190,7 +190,7 @@ export function AnchoredPicker({
                     tabIndex={-1}
                     aria-label={searchPlaceholder}
                     aria-multiselectable={multiple || undefined}
-                    className="max-h-72 overflow-y-auto p-1"
+                    className="max-h-[min(18rem,28vh)] overflow-y-auto p-1"
                 >
                     {groupedEntries.length === 0 ? (
                         <div

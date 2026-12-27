@@ -140,7 +140,7 @@ export const Markdown = memo(function Markdown({
             ) : (
                 <div className="inline">
                     {body}
-                    <span className="whitespace-nowrap">{endMark}</span>
+                    <span className="ml-2 whitespace-nowrap">{endMark}</span>
                 </div>
             )}
         </CodeActionsContext>

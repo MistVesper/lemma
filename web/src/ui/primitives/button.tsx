@@ -15,7 +15,8 @@ const buttonVariants = cva(
                 outline:
                     "border-transparent bg-fill text-text hover:bg-hover focus-visible:bg-hover active:bg-selected data-popup-open:bg-hover",
                 ghost: "hover:bg-hover focus-visible:bg-hover active:bg-selected data-popup-open:bg-hover",
-                row: "w-full justify-start text-left font-normal text-text transition-none hover:bg-hover focus-visible:bg-hover active:bg-selected motion-safe:not-aria-[haspopup]:active:scale-100 data-active:bg-selected data-active:font-medium",
+                quiet: "font-normal text-text-tertiary tabular-nums hover:bg-hover hover:text-text focus-visible:bg-hover focus-visible:text-text active:bg-selected data-popup-open:bg-hover data-popup-open:text-text",
+                row: "w-full justify-start text-left font-normal text-text hover:bg-hover focus-visible:bg-hover active:bg-selected motion-safe:not-aria-[haspopup]:active:scale-100 data-active:bg-selected data-active:font-medium",
                 destructive:
                     "bg-danger/12 text-danger hover:bg-danger/18 focus-visible:bg-danger/18 active:bg-danger/24",
                 link: "text-brand underline-offset-4 hover:underline focus-visible:underline",
@@ -57,7 +58,8 @@ const buttonVariants = cva(
  * `loading` disables the button, keeps it focusable, and shows a spinner before
  * its content; `tone` reports an outcome: `success` colors only the icon,
  * `destructive` the border and text. `shape` picks corners by size or a `pill`.
- * The `row` variant draws a list row and marks the current row through
+ * The `quiet` variant opens details about metadata in its muted text color. The
+ * `row` variant draws a list row and marks the current row through
  * `data-active`.
  */
 function Button({

@@ -1,6 +1,5 @@
-import { CheckIcon } from "lucide-react";
-
 import { cn } from "@/ui/lib/cn";
+import { DrawnCheck } from "@/ui/primitives/drawn-check";
 
 export interface AnchoredPickerItem {
     id: string;
@@ -83,7 +82,7 @@ export function AnchoredPickerGroupView({
                         onMouseDown={(event) => event.preventDefault()}
                         onMouseMove={() => onHoverIndex(itemIndex)}
                         onClick={() => onSelectItem(item)}
-                        className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-small text-text outline-none hover:bg-hover active:bg-selected data-active:bg-hover data-active:outline-hidden contrast-more:data-active:outline-2 contrast-more:data-active:-outline-offset-2 contrast-more:data-active:outline-text contrast-more:data-active:outline-solid"
+                        className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-small text-text transition-colors duration-fast ease-enter outline-none active:bg-selected motion-reduce:transition-none data-active:bg-hover data-active:outline-hidden contrast-more:data-active:outline-2 contrast-more:data-active:-outline-offset-2 contrast-more:data-active:outline-text contrast-more:data-active:outline-solid"
                     >
                         <span className="min-w-0 flex-1">
                             <span
@@ -108,10 +107,7 @@ export function AnchoredPickerGroupView({
                             )}
                         </span>
                         {item.selected === true && (
-                            <CheckIcon
-                                aria-hidden="true"
-                                className="size-4 shrink-0 text-text"
-                            />
+                            <DrawnCheck className="size-4" />
                         )}
                     </button>
                 );

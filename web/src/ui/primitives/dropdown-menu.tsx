@@ -1,7 +1,7 @@
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
-import { CheckIcon } from "lucide-react";
 
 import { cn } from "@/ui/lib/cn";
+import { DrawnCheck } from "@/ui/primitives/drawn-check";
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
     return (
@@ -117,7 +117,7 @@ function DropdownMenuCheckboxItem({
                 className="pointer-events-none absolute right-2 flex items-center justify-center"
             >
                 <MenuPrimitive.CheckboxItemIndicator>
-                    <CheckIcon />
+                    <DrawnCheck />
                 </MenuPrimitive.CheckboxItemIndicator>
             </span>
             {children}
@@ -150,7 +150,7 @@ function DropdownMenuRadioItem({
                 className="pointer-events-none absolute right-2 flex items-center justify-center"
             >
                 <MenuPrimitive.RadioItemIndicator>
-                    <CheckIcon />
+                    <DrawnCheck />
                 </MenuPrimitive.RadioItemIndicator>
             </span>
             {children}

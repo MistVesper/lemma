@@ -2,12 +2,12 @@ import { useId } from "react";
 
 import { cn } from "@/ui/lib/cn";
 
-type WordmarkSize = "default" | "lg" | "splash";
+type WordmarkSize = "default" | "splash" | "hero";
 
 const SIZE_CLASSES: Record<WordmarkSize, string> = {
     default: "h-4.5",
-    lg: "h-5.5",
     splash: "h-6",
+    hero: "h-10",
 };
 
 const MARK_PATH =

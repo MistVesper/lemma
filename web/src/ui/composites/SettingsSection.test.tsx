@@ -5,7 +5,7 @@ import { Button } from "@/ui/primitives/button";
 
 import { SettingsField, SettingsRow } from "./SettingsField";
 import { SettingsPage } from "./SettingsPage";
-import { SettingsSection, SettingsSectionCompact } from "./SettingsSection";
+import { SettingsSection } from "./SettingsSection";
 
 it("renders a two-column section with description, meta, actions, error, and footer", () => {
     render(
@@ -40,10 +40,11 @@ it("renders a two-column section with description, meta, actions, error, and foo
     expect(section.getByRole("button", { name: "Apply" })).toBeDefined();
 });
 
-it("names a compact section by its title and holds its actions, error, and footer", () => {
+it("names a stacked section by its title and holds its actions, error, and footer", () => {
     render(
         <SettingsPage title="Providers">
-            <SettingsSectionCompact
+            <SettingsSection
+                layout="stacked"
                 title="Models"
                 actions={<Button>Fetch</Button>}
                 error="The provider is unreachable."
@@ -52,7 +53,7 @@ it("names a compact section by its title and holds its actions, error, and foote
                 <SettingsRow label="gpt-4o">
                     <Button>Remove</Button>
                 </SettingsRow>
-            </SettingsSectionCompact>
+            </SettingsSection>
         </SettingsPage>,
     );
 

@@ -23,7 +23,10 @@ type PickerTriggerProps = NativeTriggerProps & {
     chevron?: boolean | undefined;
 };
 
-/** Compact sans-serif trigger pill for inline pickers and footer status toggles. */
+/**
+ * Compact sans-serif trigger pill for inline pickers and footer status toggles;
+ * its `chevron` points up while the popup is open.
+ */
 export function PickerTrigger({
     label,
     leading,
@@ -34,7 +37,7 @@ export function PickerTrigger({
         <button
             type="button"
             data-slot="picker-trigger"
-            className="inline-flex h-7 max-w-48 cursor-pointer items-center gap-1.5 rounded-full bg-fill px-2.5 font-sans text-small text-text-secondary transition-[background-color,color] duration-fast ease-enter select-none hover:bg-hover hover:text-text focus-visible:bg-hover focus-visible:text-text focus-visible:outline-hidden active:bg-selected disabled:pointer-events-none disabled:opacity-50 data-popup-open:bg-hover data-popup-open:text-text contrast-more:focus-visible:outline-2 contrast-more:focus-visible:outline-offset-2 contrast-more:focus-visible:outline-text contrast-more:focus-visible:outline-solid"
+            className="group/picker-trigger inline-flex h-7 max-w-48 cursor-pointer items-center gap-1.5 rounded-full bg-fill px-2.5 font-sans text-small text-text-secondary transition-[background-color,color] duration-fast ease-enter select-none hover:bg-hover hover:text-text focus-visible:bg-hover focus-visible:text-text focus-visible:outline-hidden active:bg-selected disabled:pointer-events-none disabled:opacity-50 data-popup-open:bg-hover data-popup-open:text-text contrast-more:focus-visible:outline-2 contrast-more:focus-visible:outline-offset-2 contrast-more:focus-visible:outline-text contrast-more:focus-visible:outline-solid"
             {...props}
         >
             {leading !== undefined && (
@@ -49,7 +52,7 @@ export function PickerTrigger({
             {chevron && (
                 <span
                     aria-hidden="true"
-                    className="inline-flex shrink-0"
+                    className="inline-flex shrink-0 transition-transform duration-fast ease-enter group-data-popup-open/picker-trigger:rotate-180 motion-reduce:transition-none"
                 >
                     <ChevronDownIcon size={14} />
                 </span>

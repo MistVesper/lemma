@@ -7,6 +7,7 @@ Supplements [AGENTS.md](../AGENTS.md); TypeScript and component rules also gover
 - **Platform boundary:** reach desktop capabilities only through `src/platform/`.
 - **Surface boundary:** load and call `surface.wasm` only through `src/surface/`; compute session view state in `crates/lemma-surface` instead of in stores, hooks, or components ([architecture.md](../docs/architecture.md#crate-layers)).
 - **Feature layout:** `src/features/<domain>/` exposes public components and hooks from `index.ts`, centralizes RPC calls and wire-to-view mapping in `store.ts`, and takes route paths as props instead of naming routes; `src/app/` owns routing and page shells.
+- **UI changes:** follow [lemma-ui](../.agents/skills/lemma-ui/SKILL.md); color role bindings of shared components live in [design/README.md](../design/README.md#component-roles).
 - **UI and strings:** reuse `@/ui` controls (`web/src/ui/index.ts`) and compose settings pages from `SettingsPage`/`SettingsSection`/`SettingsField`/`SettingsRow`; route all user-facing strings through `i18n/` ([i18n/README.md](../i18n/README.md)).
 - **Boot sync:** `index.html` boot markup mirrors `src/app/shell/SplashScreen.tsx` and changes together with it.
 

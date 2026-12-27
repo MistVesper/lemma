@@ -34,7 +34,7 @@ export function PickerTrigger({
         <button
             type="button"
             data-slot="picker-trigger"
-            className="inline-flex h-7 max-w-48 cursor-pointer items-center gap-1.5 rounded-full bg-fill px-2.5 font-sans text-small text-text-secondary transition-colors duration-fast outline-none select-none hover:bg-hover hover:text-text focus-visible:ring-2 focus-visible:ring-brand/60 disabled:pointer-events-none disabled:opacity-50 aria-expanded:bg-hover aria-expanded:text-text"
+            className="inline-flex h-7 max-w-48 cursor-pointer items-center gap-1.5 rounded-full bg-fill px-2.5 font-sans text-small text-text-secondary transition-[background-color,color] duration-fast ease-enter select-none hover:bg-hover hover:text-text focus-visible:bg-hover focus-visible:text-text focus-visible:outline-hidden active:bg-selected disabled:pointer-events-none disabled:opacity-50 data-popup-open:bg-hover data-popup-open:text-text contrast-more:focus-visible:outline-2 contrast-more:focus-visible:outline-offset-2 contrast-more:focus-visible:outline-text contrast-more:focus-visible:outline-solid"
             {...props}
         >
             {leading !== undefined && (

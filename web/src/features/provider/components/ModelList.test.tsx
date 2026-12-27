@@ -385,8 +385,10 @@ it("adds the models the engine builds for the picked upstream IDs", async () => 
 
     expect(onNewModels).toHaveBeenCalledWith(["o3"]);
     expect(
-        within(dialog).getByRole("button", { name: "Add 1 model" }),
-    ).toHaveProperty("disabled", true);
+        within(dialog)
+            .getByRole("button", { name: "Add 1 model" })
+            .getAttribute("aria-disabled"),
+    ).toBe("true");
     expect(within(dialog).getByRole("status").textContent).toBe(
         "Loading model details…",
     );
@@ -417,7 +419,7 @@ it("disables the add controls while the engine builds the models", async () => {
     expect(onNewModels).toHaveBeenCalledOnce();
     expect(onNewModels).toHaveBeenCalledWith(["o3"]);
     expect(addButton(0)).toHaveProperty("disabled", true);
-    expect(addButton(1)).toHaveProperty("disabled", true);
+    expect(addButton(1).getAttribute("aria-disabled")).toBe("true");
     expect(listed()).toEqual(["gpt-4o"]);
     expect(screen.getByRole("status").textContent).toBe(
         "Loading model details…",

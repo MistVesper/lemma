@@ -127,7 +127,7 @@ const viewOf = ({
     sessionId = "c1",
     ...props
 }: Partial<ActiveSessionViewProps> = {}) => (
-    <TooltipProvider>
+    <TooltipProvider delay={0}>
         <Toaster />
         <ActiveSessionView
             key={sessionId}

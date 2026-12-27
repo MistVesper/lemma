@@ -61,7 +61,7 @@ export function DirectoryGroupHeader({
                                         directory === "" ? [] : [directory],
                                     )
                                 }
-                                className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-text-secondary opacity-100 ring-brand/60 outline-hidden transition-opacity duration-fast group-focus-within/dir:opacity-100 group-hover/dir:opacity-100 hover:bg-hover hover:text-text focus-visible:opacity-100 focus-visible:ring-2 md:opacity-0"
+                                className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-text-secondary opacity-100 transition-opacity duration-fast group-hover/dir:opacity-100 group-has-focus-visible/dir:opacity-100 hover:bg-hover hover:text-text focus-visible:bg-hover focus-visible:text-text focus-visible:opacity-100 focus-visible:outline-hidden contrast-more:focus-visible:outline-2 contrast-more:focus-visible:outline-offset-2 contrast-more:focus-visible:outline-text contrast-more:focus-visible:outline-solid md:opacity-0"
                             />
                         }
                     >
@@ -98,7 +98,7 @@ function DirectoryToggle({
             aria-controls={panelId}
             onClick={onToggle}
             className={cn(
-                "flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-sm text-left text-caption ring-brand/60 outline-hidden hover:text-text focus-visible:ring-2",
+                "flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-sm text-left text-caption hover:text-text focus-visible:text-text focus-visible:outline-hidden contrast-more:focus-visible:outline-2 contrast-more:focus-visible:outline-offset-2 contrast-more:focus-visible:outline-text contrast-more:focus-visible:outline-solid",
                 highlighted ? "font-medium text-text" : "text-text-secondary",
             )}
         >

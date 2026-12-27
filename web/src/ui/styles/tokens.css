@@ -91,6 +91,7 @@
     --duration-slow: var(--motion-duration-slow);
     --ease-enter: var(--motion-easing-enter);
     --ease-exit: var(--motion-easing-exit);
+    --transition-property-width-color: width, background-color;
     --default-transition-duration: var(--motion-duration-fast);
     --default-transition-timing-function: var(--motion-easing-enter);
     --shadow-raised:

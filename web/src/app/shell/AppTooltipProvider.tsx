@@ -12,6 +12,9 @@ export function AppTooltipProvider({ children }: { children: ReactNode }) {
 
     return (
         <TooltipProvider
+            delay={500}
+            closeDelay={0}
+            timeout={400}
             collisionPadding={
                 titlebarHeight > 0
                     ? { top: titlebarHeight + TOOLTIP_TITLEBAR_GAP }

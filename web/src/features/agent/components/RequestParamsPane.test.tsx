@@ -37,7 +37,7 @@ function renderPane() {
     function Harness() {
         const [stored, setStored] = useState<Record<string, ParamState>>({});
         return (
-            <TooltipProvider>
+            <TooltipProvider delay={0}>
                 <RequestParamsPane
                     params={paneParams(
                         paramControls(

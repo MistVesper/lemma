@@ -1,5 +1,7 @@
 import { Collapsible as CollapsiblePrimitive } from "@base-ui/react/collapsible";
 
+import { cn } from "@/ui/lib/cn";
+
 function Collapsible({ ...props }: CollapsiblePrimitive.Root.Props) {
     return (
         <CollapsiblePrimitive.Root
@@ -18,10 +20,17 @@ function CollapsibleTrigger({ ...props }: CollapsiblePrimitive.Trigger.Props) {
     );
 }
 
-function CollapsibleContent({ ...props }: CollapsiblePrimitive.Panel.Props) {
+function CollapsibleContent({
+    className,
+    ...props
+}: CollapsiblePrimitive.Panel.Props) {
     return (
         <CollapsiblePrimitive.Panel
             data-slot="collapsible-content"
+            className={cn(
+                "h-(--collapsible-panel-height) overflow-hidden transition-[height,opacity] duration-base ease-enter data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0 motion-reduce:transition-none",
+                className,
+            )}
             {...props}
         />
     );

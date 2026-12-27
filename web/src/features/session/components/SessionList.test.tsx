@@ -67,7 +67,7 @@ const push = (sessions: Session[], deleted: string[] = []) =>
     });
 
 const listElement = (props: Partial<SessionListProps>) => (
-    <TooltipProvider>
+    <TooltipProvider delay={0}>
         <Toaster />
         <SidebarProvider
             open

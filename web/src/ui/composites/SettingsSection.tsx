@@ -4,8 +4,8 @@ import type { ReactNode } from "react";
 import { FieldError } from "@/ui/primitives/field";
 
 /**
- * A settings card with a 176px left aside on wide screens (`title`,
- * `description`, `meta`, `actions`) beside stacked rows.
+ * A settings section on the page background with a 176px left aside on wide
+ * screens (`title`, `description`, `meta`, `actions`) beside stacked rows.
  */
 export function SettingsSection({
     title,
@@ -31,7 +31,7 @@ export function SettingsSection({
         <section
             data-slot="settings-section"
             aria-labelledby={title === undefined ? undefined : titleId}
-            className="grid grid-cols-1 gap-x-6 gap-y-3.5 rounded-xl border border-border bg-surface p-5 lg:grid-cols-[11rem_1fr]"
+            className="grid grid-cols-1 gap-x-6 gap-y-3.5 lg:grid-cols-[11rem_1fr]"
         >
             <div className="flex min-w-0 flex-col gap-1.5">
                 {title !== undefined && (
@@ -70,7 +70,7 @@ export function SettingsSection({
 }
 
 /**
- * A compact single-column settings card with a subhead bar (`title` and
+ * A compact single-column settings section with a subhead bar (`title` and
  * `actions`) above stacked rows.
  */
 export function SettingsSectionCompact({
@@ -93,7 +93,7 @@ export function SettingsSectionCompact({
         <section
             data-slot="settings-section-compact"
             aria-labelledby={title === undefined ? undefined : titleId}
-            className="flex flex-col gap-2 rounded-xl border border-border bg-surface p-5"
+            className="flex flex-col gap-2"
         >
             {(title !== undefined || actions !== undefined) && (
                 <div className="flex flex-wrap items-center justify-end gap-2">

@@ -9,10 +9,12 @@ const cornersOf = (name: string) =>
         cls.startsWith("rounded-"),
     );
 
-it("blocks clicks and reports busy while loading", async () => {
+it("blocks clicks, reports busy, and keeps focus while loading", async () => {
     const user = userEvent.setup();
     const onClick = vi.fn<() => void>();
-    const { rerender } = render(
+    const { rerender } = render(<Button onClick={onClick}>Save</Button>);
+    screen.getByRole("button", { name: "Save" }).focus();
+    rerender(
         <Button
             loading
             onClick={onClick}
@@ -22,7 +24,9 @@ it("blocks clicks and reports busy while loading", async () => {
     );
     const button = screen.getByRole("button", { name: "Save" });
 
+    expect(document.activeElement).toBe(button);
     await user.click(button);
+    await user.keyboard("{Enter}");
     expect(onClick).not.toHaveBeenCalled();
     expect(button.getAttribute("aria-busy")).toBe("true");
 
@@ -70,5 +74,5 @@ it("colors only the icon of a success outcome", () => {
 
     expect(classList.contains("[&_svg]:text-success")).toBe(true);
     expect(classList.contains("text-text")).toBe(true);
-    expect(classList.contains("border-outline/60")).toBe(true);
+    expect(classList.contains("bg-fill")).toBe(true);
 });

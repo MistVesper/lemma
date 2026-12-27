@@ -103,7 +103,7 @@ export function SessionComposer({
     };
 
     return (
-        <div className="w-full max-w-192 overflow-hidden rounded-xl border border-border bg-surface shadow-raised transition-colors duration-fast focus-within:border-brand/70">
+        <div className="w-full max-w-192 overflow-hidden rounded-xl border border-border bg-surface shadow-raised has-[textarea:focus-visible]:outline-hidden contrast-more:has-[textarea:focus-visible]:outline-2 contrast-more:has-[textarea:focus-visible]:outline-offset-2 contrast-more:has-[textarea:focus-visible]:outline-text contrast-more:has-[textarea:focus-visible]:outline-solid">
             <div
                 className="grid-collapse"
                 data-open={dock !== undefined}

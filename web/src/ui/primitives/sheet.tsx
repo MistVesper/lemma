@@ -48,7 +48,7 @@ function SheetContent({
                 data-slot="sheet-content"
                 data-side="left"
                 className={cn(
-                    "fixed inset-y-0 left-0 z-50 flex h-full w-3/4 flex-col gap-4 rounded-r-lg border border-border bg-surface-low bg-clip-padding text-body text-text shadow-modal transition duration-slow ease-enter data-ending-style:-translate-x-10 data-ending-style:opacity-0 data-ending-style:duration-base data-ending-style:ease-exit data-starting-style:-translate-x-10 data-starting-style:opacity-0 motion-reduce:transition-opacity sm:max-w-sm",
+                    "fixed inset-y-0 left-0 z-50 flex h-full w-3/4 flex-col gap-4 rounded-r-lg border border-border bg-surface bg-clip-padding text-body text-text shadow-modal transition duration-slow ease-enter data-ending-style:-translate-x-10 data-ending-style:opacity-0 data-ending-style:duration-base data-ending-style:ease-exit data-starting-style:-translate-x-10 data-starting-style:opacity-0 motion-reduce:transition-opacity sm:max-w-sm",
                     className,
                 )}
                 {...props}

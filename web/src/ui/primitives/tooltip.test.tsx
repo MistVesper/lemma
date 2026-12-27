@@ -14,7 +14,10 @@ import {
 const hoverCopy = async (content: ReactNode) => {
     const user = userEvent.setup();
     render(
-        <TooltipProvider collisionPadding={{ top: 44 }}>
+        <TooltipProvider
+            delay={0}
+            collisionPadding={{ top: 44 }}
+        >
             <Tooltip>
                 <TooltipTrigger render={<Button aria-label="Copy" />} />
                 {content}
@@ -36,4 +39,31 @@ it("shows its content on hover within its own padding", async () => {
     );
 
     expect(await screen.findByText("Copy message")).toBeDefined();
+});
+
+it("waits for the first tooltip and opens its neighbor at once", async () => {
+    const user = userEvent.setup();
+    render(
+        <TooltipProvider
+            delay={200}
+            closeDelay={0}
+            timeout={400}
+        >
+            {["Copy", "Edit"].map((label) => (
+                <Tooltip key={label}>
+                    <TooltipTrigger render={<Button aria-label={label} />} />
+                    <TooltipContent>{label} message</TooltipContent>
+                </Tooltip>
+            ))}
+        </TooltipProvider>,
+    );
+
+    await user.hover(screen.getByRole("button", { name: "Copy" }));
+    expect(screen.queryByText("Copy message")).toBeNull();
+    expect(await screen.findByText("Copy message")).toBeDefined();
+
+    await user.hover(screen.getByRole("button", { name: "Edit" }));
+    expect(
+        await screen.findByText("Edit message", undefined, { timeout: 100 }),
+    ).toBeDefined();
 });

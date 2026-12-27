@@ -97,7 +97,7 @@ function TrailingIndicator({
         return null;
     }
     return (
-        <span className="hidden shrink-0 text-caption text-text-tertiary tabular-nums group-focus-within/menu-item:inline group-hover/menu-item:inline pointer-coarse:inline">
+        <span className="hidden shrink-0 text-caption text-text-tertiary tabular-nums group-hover/menu-item:inline group-has-focus-visible/menu-item:inline pointer-coarse:inline">
             {timeText}
         </span>
     );

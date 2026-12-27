@@ -116,7 +116,7 @@ export function TreePaneRow({
                     onTreeKeyDown(event);
                 }
             }}
-            className="group flex min-h-8 items-center gap-2 rounded-md px-2 transition-colors duration-fast outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-brand/60 data-active:bg-hover"
+            className="group flex min-h-8 items-center gap-2 rounded-md px-2 transition-colors duration-fast hover:bg-hover focus-visible:outline-hidden contrast-more:focus-visible:outline-2 contrast-more:focus-visible:outline-offset-2 contrast-more:focus-visible:outline-text contrast-more:focus-visible:outline-solid data-active:bg-hover"
         >
             <TreeRowRail row={row} />
             <button
@@ -166,14 +166,14 @@ export function TreePaneRow({
                     }}
                     placeholder={t("session.treeLabelPlaceholder")}
                     aria-label={t("session.treeLabelPlaceholder")}
-                    className="w-28 shrink-0 rounded-sm border border-outline bg-surface-high px-1.5 py-0.5 text-caption text-text outline-none focus:border-brand"
+                    className="w-28 shrink-0 rounded-sm border border-transparent bg-canvas px-1.5 py-0.5 text-caption text-text focus-visible:outline-hidden contrast-more:focus-visible:outline-2 contrast-more:focus-visible:outline-offset-2 contrast-more:focus-visible:outline-text contrast-more:focus-visible:outline-solid"
                 />
             )}
             {!isEditing && onStartEdit !== undefined && (
                 <button
                     type="button"
                     onClick={onStartEdit}
-                    className="shrink-0 cursor-pointer rounded-sm px-1 text-caption text-text-tertiary opacity-0 transition-opacity duration-fast outline-none group-focus-within:opacity-100 group-hover:opacity-100 hover:text-text focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-brand/60"
+                    className="shrink-0 cursor-pointer rounded-sm px-1 text-caption text-text-tertiary opacity-0 transition-opacity duration-fast group-hover:opacity-100 group-focus-visible:opacity-100 group-has-focus-visible:opacity-100 hover:text-text focus-visible:text-text focus-visible:opacity-100 focus-visible:outline-hidden contrast-more:focus-visible:outline-2 contrast-more:focus-visible:outline-offset-2 contrast-more:focus-visible:outline-text contrast-more:focus-visible:outline-solid"
                 >
                     {hasLabel
                         ? t("session.treeEditLabel")

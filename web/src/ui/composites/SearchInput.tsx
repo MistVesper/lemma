@@ -42,8 +42,8 @@ export function SearchInput({
             className={cn(
                 "flex items-center gap-2 transition-colors duration-fast",
                 variant === "flush"
-                    ? "border-b border-border px-3 py-2"
-                    : "h-8 rounded-lg border border-outline/60 bg-fill px-2.5 focus-within:border-brand focus-within:ring-3 focus-within:ring-brand/25",
+                    ? "border-b border-border px-3 py-2 contrast-more:has-focus-visible:border-text"
+                    : "h-8 rounded-lg border border-transparent bg-fill px-2.5 focus-within:bg-hover hover:bg-hover has-focus-visible:outline-hidden contrast-more:has-focus-visible:outline-2 contrast-more:has-focus-visible:outline-offset-2 contrast-more:has-focus-visible:outline-text contrast-more:has-focus-visible:outline-solid",
             )}
         >
             <SearchIcon
@@ -55,7 +55,12 @@ export function SearchInput({
                 type="search"
                 placeholder={placeholder}
                 aria-label={ariaLabel ?? placeholder}
-                className="min-w-0 flex-1 bg-transparent text-body text-text outline-none placeholder:text-text-tertiary disabled:cursor-not-allowed disabled:opacity-50"
+                className={cn(
+                    "min-w-0 flex-1 bg-transparent text-body text-text placeholder:text-text-tertiary disabled:cursor-not-allowed disabled:opacity-50",
+                    variant === "flush"
+                        ? "focus-visible:outline-hidden"
+                        : "outline-none",
+                )}
                 {...props}
             />
         </div>

@@ -1,6 +1,10 @@
 package io.github.mistvesper.lemma.ui.agent
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -49,6 +54,7 @@ internal fun StepTimeline(
     key: String,
     onOpenStep: (stepId: String) -> Unit,
 ) {
+    val motion = MaterialTheme.motionScheme
     var open by rememberSaveable(key) { mutableStateOf(false) }
     val stepCount = pluralStringResource(R.plurals.agent_step_count, steps.size, steps.size)
     val title =
@@ -61,7 +67,7 @@ internal fun StepTimeline(
         Row(
             modifier =
                 Modifier.fillMaxWidth()
-                    .heightIn(min = 40.dp)
+                    .heightIn(min = 48.dp)
                     .clip(LemmaTheme.shapes.md)
                     .lemmaDisclosure(open) { open = !open }
                     .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
@@ -93,7 +99,13 @@ internal fun StepTimeline(
             }
             LemmaDisclosureChevron(open)
         }
-        AnimatedVisibility(open) {
+        AnimatedVisibility(
+            visible = open,
+            enter =
+                fadeIn(motion.fastEffectsSpec()) + expandVertically(motion.defaultEffectsSpec()),
+            exit =
+                fadeOut(motion.fastEffectsSpec()) + shrinkVertically(motion.defaultEffectsSpec()),
+        ) {
             Column(modifier = Modifier.padding(top = 2.dp)) {
                 for (step in steps) StepRow(step) { onOpenStep(step.id) }
             }
@@ -106,7 +118,7 @@ private fun StepRow(step: StepView, onClick: () -> Unit) {
     Row(
         modifier =
             Modifier.fillMaxWidth()
-                .heightIn(min = 40.dp)
+                .heightIn(min = 48.dp)
                 .clip(LemmaTheme.shapes.md)
                 .clickable(role = Role.Button, onClick = onClick)
                 .padding(horizontal = 10.dp),

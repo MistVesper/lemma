@@ -22,6 +22,7 @@ import io.github.mistvesper.lemma.ui.components.LemmaButtonVariant
 import io.github.mistvesper.lemma.ui.components.LemmaIconButton
 import io.github.mistvesper.lemma.ui.components.LemmaSettingsGroup
 import io.github.mistvesper.lemma.ui.components.LemmaTextField
+import io.github.mistvesper.lemma.ui.components.settingsCard
 
 /**
  * A list of the environment under [title] and [description]: its [rows], or [emptyNote] in their
@@ -40,7 +41,7 @@ internal fun EnvironmentSection(
 ) {
     LemmaSettingsGroup(label = title, modifier = modifier, description = description) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.fillMaxWidth().settingsCard().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             emptyNote?.let {
@@ -104,6 +105,7 @@ internal fun EnvironmentField(
             onValueChange = onValueChange,
             placeholder = placeholder,
             enabled = enabled,
+            isError = error != null,
             keyboardOptions =
                 KeyboardOptions(
                     capitalization = KeyboardCapitalization.None,

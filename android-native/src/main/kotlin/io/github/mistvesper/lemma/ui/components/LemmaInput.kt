@@ -1,8 +1,10 @@
 package io.github.mistvesper.lemma.ui.components
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -14,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.Icon
@@ -22,6 +23,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -37,13 +39,12 @@ import io.github.mistvesper.lemma.theme.DISABLED_ALPHA
 import io.github.mistvesper.lemma.theme.LemmaTheme
 
 private const val MAX_LINES = 6
-private val INPUT_SHAPE = RoundedCornerShape(20.dp)
 
 /**
  * A box of [header] sections above a message field and a footer row of [footer] controls with a
- * round button that shows [actionIcon] and calls [onAction] while [actionEnabled]; [focusRequester]
- * moves the keyboard focus into the field. An [overlay] covers the field and the footer, which are
- * dimmed and read-only below it.
+ * round button, squarer while pressed, that shows [actionIcon] and calls [onAction] while
+ * [actionEnabled]; [focusRequester] moves the keyboard focus into the field. An [overlay] covers
+ * the field and the footer, which are dimmed and read-only below it.
  */
 @Composable
 fun LemmaInput(
@@ -61,13 +62,16 @@ fun LemmaInput(
     footer: @Composable RowScope.() -> Unit,
 ) {
     val state = rememberSyncedTextFieldState(value = value, onValueChange = onValueChange)
+    val interactionSource = remember { MutableInteractionSource() }
+    val border =
+        highContrastFocusBorder(interactionSource) ?: BorderStroke(1.dp, LemmaTheme.colors.border)
     Column(
         modifier =
             modifier
                 .fillMaxWidth()
-                .clip(INPUT_SHAPE)
+                .clip(LemmaTheme.shapes.xl)
                 .background(LemmaTheme.colors.surface)
-                .border(1.dp, LemmaTheme.colors.outline, INPUT_SHAPE)
+                .border(border, LemmaTheme.shapes.xl)
     ) {
         header()
         Box {
@@ -88,7 +92,8 @@ fun LemmaInput(
                         enabled = overlay == null,
                         textStyle =
                             LemmaTheme.typography.reading.copy(color = LemmaTheme.colors.text),
-                        cursorBrush = SolidColor(LemmaTheme.colors.brand),
+                        cursorBrush = SolidColor(LemmaTheme.colors.text),
+                        interactionSource = interactionSource,
                         lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = MAX_LINES),
                         modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
                     )
@@ -126,16 +131,16 @@ private fun ActionButton(
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onClick()
         },
+        shapes =
+            IconButtonDefaults.shapes(shape = CircleShape, pressedShape = LemmaTheme.shapes.lg),
         enabled = enabled,
-        modifier = Modifier.alpha(if (enabled) 1f else DISABLED_ALPHA),
         colors =
             IconButtonDefaults.iconButtonColors(
                 containerColor = LemmaTheme.colors.primary,
                 contentColor = LemmaTheme.colors.onPrimary,
-                disabledContainerColor = LemmaTheme.colors.primary,
-                disabledContentColor = LemmaTheme.colors.onPrimary,
+                disabledContainerColor = LemmaTheme.colors.fill,
+                disabledContentColor = LemmaTheme.colors.textTertiary,
             ),
-        shape = CircleShape,
     ) {
         Icon(
             painter = painterResource(icon),

@@ -53,6 +53,7 @@ internal fun ProviderConnectionFields(
                 value = baseUrl,
                 onValueChange = onBaseUrlChange,
                 placeholder = placeholders.baseUrl,
+                isError = baseUrlError != null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             )
         }

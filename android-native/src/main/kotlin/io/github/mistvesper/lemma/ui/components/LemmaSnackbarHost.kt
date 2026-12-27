@@ -24,6 +24,7 @@ internal fun LemmaSnackbarHost(
             shape = LemmaTheme.shapes.md,
             containerColor = LemmaTheme.colors.surfaceHigh,
             contentColor = contentColor,
+            actionColor = LemmaTheme.colors.text,
         )
     }
 }

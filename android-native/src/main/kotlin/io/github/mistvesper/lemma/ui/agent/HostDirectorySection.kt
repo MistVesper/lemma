@@ -64,7 +64,7 @@ private fun Subdirectory(name: String, onClick: () -> Unit) {
     Row(
         modifier =
             Modifier.fillMaxWidth()
-                .heightIn(min = 44.dp)
+                .heightIn(min = 48.dp)
                 .clip(LemmaTheme.shapes.md)
                 .clickable(role = Role.Button, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,

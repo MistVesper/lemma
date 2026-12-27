@@ -10,11 +10,11 @@ enum class LemmaButtonVariant {
     Secondary,
     Destructive;
 
-    /** The fill of a button of this variant in [colors]. */
-    fun background(colors: LemmaColorScheme): Color =
+    /** The fill of a button of this variant in [colors], [controlFill] for a secondary one. */
+    fun background(colors: LemmaColorScheme, controlFill: Color): Color =
         when (this) {
             Primary -> colors.primary
-            Secondary -> colors.surfaceHigh
+            Secondary -> controlFill
             Destructive -> colors.danger.copy(alpha = DESTRUCTIVE_SUBTLE_ALPHA)
         }
 

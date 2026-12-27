@@ -26,15 +26,17 @@ internal fun PredefinedProviderDetailScreen(
         onBack = onBack,
         modifier = modifier,
     ) {
-        LemmaField(
-            label = stringResource(R.string.provider_api_key),
-            description = stringResource(R.string.provider_api_key_desc),
-        ) {
-            LemmaPasswordField(
-                value = viewModel.apiKey,
-                onValueChange = { viewModel.apiKey = it },
-                placeholder = stringResource(R.string.provider_api_key_placeholder),
-            )
+        ProviderFormCard {
+            LemmaField(
+                label = stringResource(R.string.provider_api_key),
+                description = stringResource(R.string.provider_api_key_desc),
+            ) {
+                LemmaPasswordField(
+                    value = viewModel.apiKey,
+                    onValueChange = { viewModel.apiKey = it },
+                    placeholder = stringResource(R.string.provider_api_key_placeholder),
+                )
+            }
         }
         ProviderEnabledRow(
             enabled = provider.enabled,
@@ -45,15 +47,17 @@ internal fun PredefinedProviderDetailScreen(
                 if (viewModel.canEnable) null
                 else stringResource(R.string.provider_enable_needs_key),
         )
-        ProviderFormatField(provider = provider, onSwitch = viewModel::switchFormat)
-        ConnectionCheck(
-            models = provider.models.map { it.id },
-            model = viewModel.checkModel,
-            result = viewModel.checkResult,
-            enabled = !viewModel.dirty && provider.apiKey.isNotBlank(),
-            onPickModel = { viewModel.pickedCheckModel = it },
-            onCheck = viewModel::check,
-        )
+        ProviderFormCard {
+            ProviderFormatField(provider = provider, onSwitch = viewModel::switchFormat)
+            ConnectionCheck(
+                models = provider.models.map { it.id },
+                model = viewModel.checkModel,
+                result = viewModel.checkResult,
+                enabled = !viewModel.dirty && provider.apiKey.isNotBlank(),
+                onPickModel = { viewModel.pickedCheckModel = it },
+                onCheck = viewModel::check,
+            )
+        }
         PredefinedModelList(models = provider.models)
     }
 }

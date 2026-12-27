@@ -1,6 +1,7 @@
 package io.github.mistvesper.lemma.ui.components
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -28,10 +29,13 @@ fun LemmaPasswordField(
 ) {
     val state = rememberSyncedTextFieldState(value = value, onValueChange = onValueChange)
     var visible by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
     LemmaFieldFrame(
+        interactionSource = interactionSource,
         isEmpty = state.text.isEmpty(),
         placeholder = placeholder,
         enabled = enabled,
+        isError = false,
         leadingIcon = leadingIcon,
         trailingContent = {
             LemmaIconButton(
@@ -58,7 +62,8 @@ fun LemmaPasswordField(
             keyboardOptions =
                 KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
             textStyle = LemmaTheme.typography.body.copy(color = LemmaTheme.colors.text),
-            cursorBrush = SolidColor(LemmaTheme.colors.brand),
+            cursorBrush = SolidColor(LemmaTheme.colors.text),
+            interactionSource = interactionSource,
             modifier = Modifier.fillMaxWidth(),
         )
     }

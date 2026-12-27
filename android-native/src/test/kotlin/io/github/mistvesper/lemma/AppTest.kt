@@ -5,13 +5,17 @@ import android.view.WindowManager
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import io.github.mistvesper.lemma.client.FakeEngineOpener
@@ -37,6 +41,7 @@ class AppTest {
 
     private val settings = SettingsRepository(inMemoryPreferences())
     private val client = FakeLemmaApi()
+    private val backGesture = BackGesture(compose)
 
     @Test
     fun opensIntoSessionAndNavigatesSettings() {
@@ -102,6 +107,46 @@ class AppTest {
         Espresso.pressBack()
         compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
         assertEquals(1, backsAtRoot)
+    }
+
+    private fun openSettings() {
+        compose.setContent {
+            backGesture.Source()
+            App(settings, FakeEngineOpener(client))
+        }
+        compose.onNodeWithContentDescription("Show sessions").performClick()
+        compose.onNodeWithText("App settings").performClick()
+        compose.onNodeWithText("Appearance").assertIsDisplayed()
+    }
+
+    @Test
+    fun aPageFollowsTheBackGestureInProportionAndLeavesOnceItCompletes() {
+        openSettings()
+        val title = compose.onNodeWithText("Settings")
+        val rest = title.getUnclippedBoundsInRoot().left
+        val pageWidth = compose.onRoot().getBoundsInRoot().width
+
+        backGesture.swipeTo(0.5f)
+        val moved = title.getUnclippedBoundsInRoot().left - rest
+        assertEquals((pageWidth / 5 * 0.5f).value, moved.value, absoluteTolerance = 1f)
+        compose.onNodeWithText("How can I help you today?").assertExists()
+
+        backGesture.complete()
+        title.assertDoesNotExist()
+        compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
+    }
+
+    @Test
+    fun aCancelledBackGestureReturnsThePageToItsPlace() {
+        openSettings()
+        val title = compose.onNodeWithText("Settings")
+        val rest = title.getUnclippedBoundsInRoot().left
+
+        backGesture.swipeTo(0.5f)
+        backGesture.cancel()
+
+        assertEquals(rest, title.assertIsDisplayed().getUnclippedBoundsInRoot().left)
+        compose.onNodeWithText("How can I help you today?").assertDoesNotExist()
     }
 
     @Test

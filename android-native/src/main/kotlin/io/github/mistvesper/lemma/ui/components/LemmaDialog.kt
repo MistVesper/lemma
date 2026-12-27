@@ -1,6 +1,5 @@
 package io.github.mistvesper.lemma.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -8,10 +7,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import io.github.mistvesper.lemma.theme.LemmaTheme
@@ -32,33 +31,34 @@ fun LemmaDialog(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Dialog(onDismissRequest = onDismiss) {
-        Column(
-            modifier =
-                Modifier.clip(LemmaTheme.shapes.lg)
-                    .background(LemmaTheme.colors.surfaceHigh)
-                    .padding(20.dp)
+        Surface(
+            shape = LemmaTheme.shapes.xl,
+            color = LemmaTheme.colors.surface,
+            contentColor = LemmaTheme.colors.text,
         ) {
-            Text(
-                text = title,
-                style = LemmaTheme.typography.title,
-                color = LemmaTheme.colors.text,
-            )
-            content()
-            Spacer(modifier = Modifier.height(20.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LemmaButton(
-                    text = dismissLabel,
-                    onClick = onDismiss,
-                    modifier = Modifier.weight(1f),
-                    variant = LemmaButtonVariant.Secondary,
+            Column(modifier = Modifier.padding(20.dp)) {
+                Text(
+                    text = title,
+                    style = LemmaTheme.typography.title,
+                    color = LemmaTheme.colors.text,
                 )
-                LemmaButton(
-                    text = confirmLabel,
-                    onClick = onConfirm,
-                    modifier = Modifier.weight(1f),
-                    variant = confirmVariant,
-                    enabled = confirmEnabled,
-                )
+                content()
+                Spacer(modifier = Modifier.height(20.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LemmaButton(
+                        text = dismissLabel,
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f),
+                        variant = LemmaButtonVariant.Secondary,
+                    )
+                    LemmaButton(
+                        text = confirmLabel,
+                        onClick = onConfirm,
+                        modifier = Modifier.weight(1f),
+                        variant = confirmVariant,
+                        enabled = confirmEnabled,
+                    )
+                }
             }
         }
     }

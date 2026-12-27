@@ -1,8 +1,10 @@
 package io.github.mistvesper.lemma.ui.components
 
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,7 +31,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
@@ -40,8 +41,9 @@ import io.github.mistvesper.lemma.theme.DISABLED_ALPHA
 import io.github.mistvesper.lemma.theme.LemmaTheme
 
 /**
- * An input on the elevated surface; [focusRequester] moves the keyboard focus into it, and
- * [trailingContent] takes the place of the end and vertical padding.
+ * An input for a `canvas` or `surface` container, outlined in the `danger` color when [isError];
+ * [focusRequester] moves the keyboard focus into it, and [trailingContent] takes the place of the
+ * end and vertical padding.
  */
 @Composable
 fun LemmaTextField(
@@ -51,6 +53,7 @@ fun LemmaTextField(
     placeholder: String = "",
     enabled: Boolean = true,
     singleLine: Boolean = true,
+    isError: Boolean = false,
     @DrawableRes leadingIcon: Int? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     textStyle: TextStyle = LemmaTheme.typography.body,
@@ -58,10 +61,13 @@ fun LemmaTextField(
     trailingContent: (@Composable () -> Unit)? = null,
 ) {
     val state = rememberSyncedTextFieldState(value = value, onValueChange = onValueChange)
+    val interactionSource = remember { MutableInteractionSource() }
     LemmaFieldFrame(
+        interactionSource = interactionSource,
         isEmpty = state.text.isEmpty(),
         placeholder = placeholder,
         enabled = enabled,
+        isError = isError,
         leadingIcon = leadingIcon,
         trailingContent = trailingContent,
         modifier = modifier,
@@ -73,7 +79,8 @@ fun LemmaTextField(
                 if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.Default,
             keyboardOptions = keyboardOptions,
             textStyle = textStyle.copy(color = LemmaTheme.colors.text),
-            cursorBrush = SolidColor(LemmaTheme.colors.brand),
+            cursorBrush = SolidColor(LemmaTheme.colors.text),
+            interactionSource = interactionSource,
             modifier =
                 Modifier.fillMaxWidth()
                     .then(focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier),
@@ -105,25 +112,34 @@ internal fun rememberSyncedTextFieldState(
     return state
 }
 
+/**
+ * The box of a field, which shows [placeholder] while [isEmpty] and reports to [interactionSource].
+ */
 @Composable
 internal fun LemmaFieldFrame(
+    interactionSource: InteractionSource,
     isEmpty: Boolean,
     placeholder: String,
     enabled: Boolean,
+    isError: Boolean,
     @DrawableRes leadingIcon: Int?,
     trailingContent: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
     field: @Composable () -> Unit,
 ) {
+    val focused by interactionSource.collectIsFocusedAsState()
+    val shape = LemmaTheme.shapes.lg
     Row(
         modifier =
             modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .alpha(if (enabled) 1f else DISABLED_ALPHA)
-                .clip(LemmaTheme.shapes.md)
-                .background(LemmaTheme.colors.surfaceHigh)
-                .border(1.dp, LemmaTheme.colors.outline, LemmaTheme.shapes.md)
+                .controlSurface(interactionSource, shape)
+                .then(
+                    if (isError) Modifier.border(1.dp, LemmaTheme.colors.danger, shape)
+                    else Modifier
+                )
                 .padding(start = 16.dp, end = if (trailingContent == null) 16.dp else 4.dp)
                 .padding(vertical = if (trailingContent == null) 14.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -141,7 +157,9 @@ internal fun LemmaFieldFrame(
             if (isEmpty) {
                 Text(
                     text = placeholder,
-                    color = LemmaTheme.colors.textTertiary,
+                    color =
+                        if (focused) LemmaTheme.colors.textSecondary
+                        else LemmaTheme.colors.textTertiary,
                     style = LemmaTheme.typography.body,
                     maxLines = 1,
                 )

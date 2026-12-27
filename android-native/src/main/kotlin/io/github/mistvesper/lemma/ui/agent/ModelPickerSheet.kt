@@ -99,7 +99,7 @@ private fun ModelRow(
     Row(
         modifier =
             Modifier.fillMaxWidth()
-                .heightIn(min = 44.dp)
+                .heightIn(min = 48.dp)
                 .clip(LemmaTheme.shapes.md)
                 .background(if (selected) LemmaTheme.colors.selected else Color.Transparent)
                 .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)

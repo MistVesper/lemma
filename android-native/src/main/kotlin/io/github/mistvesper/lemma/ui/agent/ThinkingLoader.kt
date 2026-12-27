@@ -5,11 +5,9 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,11 +34,7 @@ internal fun ThinkingLoader() {
                 animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
             )
     Row(
-        modifier =
-            Modifier.heightIn(min = 32.dp)
-                .border(1.dp, LemmaTheme.colors.border, LemmaTheme.shapes.md)
-                .padding(horizontal = 12.dp)
-                .semantics { liveRegion = LiveRegionMode.Polite },
+        modifier = Modifier.heightIn(min = 32.dp).semantics { liveRegion = LiveRegionMode.Polite },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

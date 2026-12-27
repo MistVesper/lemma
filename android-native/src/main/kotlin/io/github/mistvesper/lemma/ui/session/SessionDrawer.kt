@@ -1,8 +1,8 @@
 package io.github.mistvesper.lemma.ui.session
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DrawerState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalDrawerSheet
@@ -46,12 +48,12 @@ import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.UiText
-import io.github.mistvesper.lemma.theme.DarkLemmaColorScheme
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.FailureNoticeText
 import io.github.mistvesper.lemma.ui.components.LemmaButton
 import io.github.mistvesper.lemma.ui.components.LemmaButtonVariant
 import io.github.mistvesper.lemma.ui.components.LemmaConfirmDialog
+import io.github.mistvesper.lemma.ui.components.controlSurface
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -60,11 +62,13 @@ internal val SESSION_DRAWER_WIDTH = 280.dp
 
 /**
  * The drawer listing sessions by recency under explicit [state], each with its time or its marker,
- * and the new session and settings buttons; deleting a session asks for confirmation first, and the
- * rename dialog of [renaming] stays open while the engine rejects the title.
+ * and the new session and settings buttons; a back gesture closes the open [drawerState]. Deleting
+ * a session asks for confirmation first, and the rename dialog of [renaming] stays open while the
+ * engine rejects the title.
  */
 @Composable
 internal fun SessionDrawer(
+    drawerState: DrawerState,
     state: SessionListState,
     currentSessionId: String?,
     renaming: Session?,
@@ -82,7 +86,14 @@ internal fun SessionDrawer(
     var deleting by remember { mutableStateOf<Session?>(null) }
     val timeZone = remember { ZoneId.systemDefault() }
     ModalDrawerSheet(
-        drawerContainerColor = LemmaTheme.colors.surfaceLow,
+        drawerState = drawerState,
+        drawerShape =
+            LemmaTheme.shapes.lg.copy(
+                topStart = CornerSize(0.dp),
+                bottomStart = CornerSize(0.dp),
+            ),
+        drawerContainerColor = LemmaTheme.colors.surface,
+        drawerContentColor = LemmaTheme.colors.text,
         windowInsets = WindowInsets(0, 0, 0, 0),
         modifier = Modifier.width(SESSION_DRAWER_WIDTH),
     ) {
@@ -212,21 +223,18 @@ internal fun SessionDrawer(
 
 @Composable
 private fun NewSessionRow(onClick: () -> Unit) {
-    val dark = LemmaTheme.colors == DarkLemmaColorScheme
+    val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier =
             Modifier.fillMaxWidth()
-                .heightIn(min = 44.dp)
-                .clip(LemmaTheme.shapes.lg)
-                .background(if (dark) LemmaTheme.colors.fill else LemmaTheme.colors.hover)
-                .then(
-                    if (dark) {
-                        Modifier.border(1.dp, LemmaTheme.colors.border, LemmaTheme.shapes.lg)
-                    } else {
-                        Modifier
-                    }
+                .heightIn(min = 48.dp)
+                .controlSurface(interactionSource, LemmaTheme.shapes.lg)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
+                    role = Role.Button,
+                    onClick = onClick,
                 )
-                .clickable(role = Role.Button, onClick = onClick)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -264,7 +272,7 @@ private fun AppSettingsRow(onClick: () -> Unit) {
     Row(
         modifier =
             Modifier.fillMaxWidth()
-                .heightIn(min = 44.dp)
+                .heightIn(min = 48.dp)
                 .clip(LemmaTheme.shapes.md)
                 .clickable(role = Role.Button, onClick = onClick)
                 .padding(horizontal = 12.dp, vertical = 10.dp),

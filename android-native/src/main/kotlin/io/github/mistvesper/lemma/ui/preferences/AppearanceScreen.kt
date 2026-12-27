@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -54,20 +53,24 @@ internal fun AppearanceScreen(
                     title = stringResource(ThemePreference.Light.label),
                     icon = R.drawable.icon_sun,
                     selected = theme == ThemePreference.Light,
+                    index = 0,
+                    count = 3,
                     onClick = { settings.setTheme(ThemePreference.Light) },
                 )
-                OptionDivider()
                 LemmaOptionRow(
                     title = stringResource(ThemePreference.Dark.label),
                     icon = R.drawable.icon_moon,
                     selected = theme == ThemePreference.Dark,
+                    index = 1,
+                    count = 3,
                     onClick = { settings.setTheme(ThemePreference.Dark) },
                 )
-                OptionDivider()
                 LemmaOptionRow(
                     title = stringResource(ThemePreference.System.label),
                     icon = R.drawable.icon_sun_moon,
                     selected = theme == ThemePreference.System,
+                    index = 2,
+                    count = 3,
                     onClick = { settings.setTheme(ThemePreference.System) },
                 )
             }
@@ -79,30 +82,25 @@ internal fun AppearanceScreen(
                 LemmaOptionRow(
                     title = stringResource(R.string.language_system),
                     selected = language == LanguagePreference.System,
+                    index = 0,
+                    count = 3,
                     onClick = { settings.setLanguage(LanguagePreference.System) },
                 )
-                OptionDivider()
                 LemmaOptionRow(
                     title = stringResource(R.string.language_chinese),
                     selected = language == LanguagePreference.Chinese,
+                    index = 1,
+                    count = 3,
                     onClick = { settings.setLanguage(LanguagePreference.Chinese) },
                 )
-                OptionDivider()
                 LemmaOptionRow(
                     title = stringResource(R.string.language_english),
                     selected = language == LanguagePreference.English,
+                    index = 2,
+                    count = 3,
                     onClick = { settings.setLanguage(LanguagePreference.English) },
                 )
             }
         }
     }
-}
-
-@Composable
-private fun OptionDivider() {
-    HorizontalDivider(
-        color = LemmaTheme.colors.border,
-        thickness = 1.dp,
-        modifier = Modifier.padding(start = 16.dp),
-    )
 }

@@ -23,6 +23,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.espresso.Espresso
+import io.github.mistvesper.lemma.BackGesture
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
 import io.github.mistvesper.lemma.client.ServiceException
@@ -70,6 +71,7 @@ class SessionScreenTest {
         FakeLemmaApi().apply {
             onListProviders = { listOf(sampleProvider("openai", "gpt-4o")) }
         }
+    private val backGesture = BackGesture(compose)
     private val trip = sampleSession("trip", "Trip", updatedAt = System.currentTimeMillis())
 
     /** Shows the screen once the engine lists [listed]. */
@@ -87,6 +89,7 @@ class SessionScreenTest {
             )
         val sessions = SessionListViewModel(api, agent)
         compose.setContent {
+            backGesture.Source()
             LemmaTheme {
                 SessionScreen(
                     sessions = sessions,
@@ -221,6 +224,43 @@ class SessionScreenTest {
         Espresso.pressBack()
         compose.onNodeWithText("Today").assertIsNotDisplayed()
         compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
+        assertEquals(0, backsAtRoot)
+    }
+
+    @Test
+    fun aCompletedBackGestureClosesTheDrawer() {
+        var backsAtRoot = 0
+        showSession(onBackAtRoot = { backsAtRoot++ })
+        val title = compose.onNodeWithText("Lemma")
+        val closed = title.getBoundsInRoot().left
+        compose.onNodeWithContentDescription("Show sessions").performClick()
+
+        backGesture.swipeTo(0.6f)
+        compose.onNodeWithText("Today").assertIsDisplayed()
+        backGesture.complete()
+
+        compose.onNodeWithText("Today").assertIsNotDisplayed()
+        assertEquals(closed, title.getBoundsInRoot().left)
+        assertEquals(0, backsAtRoot)
+    }
+
+    @Test
+    fun aCancelledBackGestureLeavesTheDrawerOpenForTheNextBack() {
+        var backsAtRoot = 0
+        showSession(onBackAtRoot = { backsAtRoot++ })
+        val title = compose.onNodeWithText("Lemma")
+        compose.onNodeWithContentDescription("Show sessions").performClick()
+        val open = title.getUnclippedBoundsInRoot().left
+
+        backGesture.swipeTo(0.6f)
+        backGesture.cancel()
+
+        compose.onNodeWithText("Today").assertIsDisplayed()
+        assertEquals(open, title.getUnclippedBoundsInRoot().left)
+        assertEquals(0, backsAtRoot)
+
+        Espresso.pressBack()
+        compose.onNodeWithText("Today").assertIsNotDisplayed()
         assertEquals(0, backsAtRoot)
     }
 

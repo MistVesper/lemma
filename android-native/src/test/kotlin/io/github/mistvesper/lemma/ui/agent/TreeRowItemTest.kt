@@ -82,7 +82,7 @@ class TreeRowItemTest {
         compose.setContent {
             CompositionLocalProvider(LocalHapticFeedback provides feedback) {
                 LemmaTheme(darkTheme = false) {
-                    Column(Modifier.width(300.dp).background(colors.surfaceHigh)) {
+                    Column(Modifier.width(300.dp).background(colors.surface)) {
                         for ((title, row) in rows) TreeRowItem(row, title, {}, {}, showLines)
                     }
                 }
@@ -117,7 +117,7 @@ class TreeRowItemTest {
 
         val pixels = pixelsOf("row")
         assertTrue(pixels.shows(colors.textTertiary, x = 14, y = 24))
-        for (x in listOf(14, 30, 46)) assertTrue(pixels.shows(colors.surfaceHigh, x = x, y = 2))
+        for (x in listOf(14, 30, 46)) assertTrue(pixels.shows(colors.surface, x = x, y = 2))
         assertEquals(28.dp, titleStart("row"))
     }
 
@@ -170,10 +170,12 @@ class TreeRowItemTest {
         show(
             "question" to row(onPath = true),
             "answer" to row(kind = TreeRowKind.ANSWER, onPath = true),
+            "end" to row(isLeaf = true),
         )
 
         assertTrue(pixelsOf("question").shows(colors.brand, x = 14, y = 24))
-        assertTrue(pixelsOf("answer").shows(colors.surfaceHigh, x = 14, y = 24))
+        assertTrue(pixelsOf("answer").shows(colors.surface, x = 14, y = 24))
+        assertTrue(pixelsOf("end").shows(colors.textTertiary, x = 14, y = 24))
     }
 
     @Test

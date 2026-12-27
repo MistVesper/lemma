@@ -21,12 +21,12 @@ class StepDetailSheetTest {
 
     @get:Rule val compose = createComposeRule()
 
-    private fun show(output: String) {
+    private fun show(detail: StepDetail?) {
         compose.setContent {
             LemmaTheme {
                 StepDetailSheet(
                     step = stepViewOf(StepLabel.Shell, "ls"),
-                    detail = StepDetail.Output(output),
+                    detail = detail,
                     onDismiss = {},
                 )
             }
@@ -36,7 +36,7 @@ class StepDetailSheetTest {
     @Test
     fun commandOutputCopiesWhole() {
         val output = (1..400).joinToString("\n") { "line $it" }
-        show(output)
+        show(StepDetail.Output(output))
 
         compose.onNodeWithContentDescription("Copy").performClick()
 
@@ -48,9 +48,17 @@ class StepDetailSheetTest {
 
     @Test
     fun emptyOutputOffersNoCopy() {
-        show("")
+        show(StepDetail.Output(""))
 
         compose.onNodeWithText("Step details").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Copy").assertDoesNotExist()
+    }
+
+    @Test
+    fun aStepWithoutItsDetailYetShowsWhatItRuns() {
+        show(null)
+
+        compose.onNodeWithText("ls").assertIsDisplayed()
         compose.onNodeWithContentDescription("Copy").assertDoesNotExist()
     }
 }

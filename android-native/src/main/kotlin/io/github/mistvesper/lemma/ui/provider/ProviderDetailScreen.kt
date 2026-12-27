@@ -71,25 +71,27 @@ internal fun ProviderDetailScreen(
             onChange = viewModel::setEnabled,
             modifier = Modifier.settingsCard(),
         )
-        ProviderFormatField(provider = provider, onSwitch = viewModel::switchFormat)
-        ProviderConnectionFields(
-            apiFormat = provider.apiFormat,
-            apiKey = viewModel.apiKey,
-            onApiKeyChange = { viewModel.apiKey = it },
-            baseUrl = viewModel.baseUrl,
-            onBaseUrlChange = { viewModel.baseUrl = it },
-            baseUrlError = viewModel.baseUrlError?.text(),
-            apiPath = viewModel.apiPath,
-            onApiPathChange = { viewModel.apiPath = it },
-        )
-        ConnectionCheck(
-            models = provider.models.map { it.id },
-            model = viewModel.checkModel,
-            result = viewModel.checkResult,
-            enabled = !viewModel.dirty,
-            onPickModel = { viewModel.pickedCheckModel = it },
-            onCheck = viewModel::check,
-        )
+        ProviderFormCard {
+            ProviderFormatField(provider = provider, onSwitch = viewModel::switchFormat)
+            ProviderConnectionFields(
+                apiFormat = provider.apiFormat,
+                apiKey = viewModel.apiKey,
+                onApiKeyChange = { viewModel.apiKey = it },
+                baseUrl = viewModel.baseUrl,
+                onBaseUrlChange = { viewModel.baseUrl = it },
+                baseUrlError = viewModel.baseUrlError?.text(),
+                apiPath = viewModel.apiPath,
+                onApiPathChange = { viewModel.apiPath = it },
+            )
+            ConnectionCheck(
+                models = provider.models.map { it.id },
+                model = viewModel.checkModel,
+                result = viewModel.checkResult,
+                enabled = !viewModel.dirty,
+                onPickModel = { viewModel.pickedCheckModel = it },
+                onCheck = viewModel::check,
+            )
+        }
         ModelList(
             models = provider.models,
             fetching = viewModel.fetching,

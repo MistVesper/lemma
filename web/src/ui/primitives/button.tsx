@@ -1,9 +1,9 @@
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cva } from "class-variance-authority";
 import type { VariantProps } from "class-variance-authority";
-import { LoaderCircleIcon } from "lucide-react";
 
 import { cn } from "@/ui/lib/cn";
+import { Spinner } from "@/ui/primitives/spinner";
 
 const buttonVariants = cva(
     "group/button inline-flex shrink-0 items-center justify-center border border-transparent bg-clip-padding font-medium whitespace-nowrap transition-[background-color,color,border-color,scale] duration-fast ease-enter select-none focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 aria-invalid:border-danger motion-safe:not-aria-[haspopup]:active:scale-98 contrast-more:focus-visible:outline-2 contrast-more:focus-visible:outline-offset-2 contrast-more:focus-visible:outline-text contrast-more:focus-visible:outline-solid [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
@@ -86,12 +86,7 @@ function Button({
             aria-busy={loading || undefined}
             {...props}
         >
-            {loading && (
-                <LoaderCircleIcon
-                    aria-hidden="true"
-                    className="animate-spin"
-                />
-            )}
+            {loading && <Spinner />}
             {children}
         </ButtonPrimitive>
     );

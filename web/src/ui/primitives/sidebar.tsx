@@ -212,14 +212,21 @@ function SidebarHeader({ className, ...props }: React.ComponentProps<"div">) {
     );
 }
 
-function SidebarFooter({ className, ...props }: React.ComponentProps<"div">) {
+/** The end of the sidebar, set off by a hairline. */
+function SidebarFooter({
+    className,
+    children,
+    ...props
+}: React.ComponentProps<"div">) {
     return (
         <div
             data-slot="sidebar-footer"
             data-sidebar="footer"
-            className={cn("flex flex-col gap-1.5 px-2.5 py-2", className)}
+            className={cn("px-2.5 py-2", className)}
             {...props}
-        />
+        >
+            <div className="border-t border-border pt-2">{children}</div>
+        </div>
     );
 }
 

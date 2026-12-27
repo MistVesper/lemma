@@ -2,30 +2,38 @@ import type { ComponentProps, ReactNode } from "react";
 
 import { ListRowContent } from "@/ui/primitives/list-row";
 
-interface ListRowProps {
+type ListRowControl =
+    | {
+          /** Makes the row a button. */
+          onClick: () => void;
+          render?: undefined;
+      }
+    | {
+          onClick?: undefined;
+          /** Element of the row's own control, such as a label. */
+          render?: ComponentProps<typeof ListRowContent>["render"];
+      };
+
+type ListRowProps = ListRowControl & {
     leading?: ReactNode;
     title: ReactNode;
-    description?: ReactNode;
     meta?: ReactNode;
     /** Buttons outside the row's own control, shown on hover or focus. */
     actions?: ReactNode;
     active?: boolean | undefined;
-    /** Element of the row's own control, such as a button or a label. */
-    render?: ComponentProps<typeof ListRowContent>["render"];
-}
+};
 
 /**
- * Borderless list row: `leading`, `title` over `description`, and `meta` inside
- * the element `render` picks, then `actions` beside it. `active` marks the
- * current row.
+ * Borderless list row: `leading`, `title`, and `meta` inside the row's own
+ * control, then `actions` beside it. `active` marks the current row.
  */
 export function ListRow({
     leading,
     title,
-    description,
     meta,
     actions,
     active,
+    onClick,
     render,
 }: ListRowProps) {
     return (
@@ -35,20 +43,25 @@ export function ListRow({
         >
             <ListRowContent
                 active={active}
-                render={render}
+                render={
+                    onClick === undefined
+                        ? render
+                        : (props) => (
+                              <button
+                                  type="button"
+                                  {...props}
+                                  onClick={onClick}
+                              />
+                          )
+                }
             >
                 {leading !== undefined && (
                     <span className="flex shrink-0 items-center">
                         {leading}
                     </span>
                 )}
-                <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate text-text">{title}</span>
-                    {description !== undefined && (
-                        <span className="truncate text-caption text-text-tertiary">
-                            {description}
-                        </span>
-                    )}
+                <span className="min-w-0 flex-1 truncate text-text">
+                    {title}
                 </span>
                 {meta !== undefined && (
                     <span className="flex shrink-0 items-center gap-2 text-caption text-text-tertiary tabular-nums">

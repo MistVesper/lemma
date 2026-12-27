@@ -146,29 +146,6 @@
     }
 }
 
-@utility grid-collapse {
-    display: grid;
-    grid-template-rows: 0fr;
-    opacity: 0;
-
-    @media (prefers-reduced-motion: no-preference) {
-        transition:
-            grid-template-rows var(--motion-duration-slow)
-                var(--motion-easing-enter),
-            opacity var(--motion-duration-slow) var(--motion-easing-enter);
-    }
-
-    & > * {
-        min-height: 0;
-        overflow: hidden;
-    }
-
-    &[data-open="true"] {
-        grid-template-rows: 1fr;
-        opacity: 1;
-    }
-}
-
 @utility swap-layer {
     display: grid;
     grid-area: 1 / 1;

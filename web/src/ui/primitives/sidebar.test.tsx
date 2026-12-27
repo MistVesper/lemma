@@ -105,9 +105,14 @@ it("lays out its sections with the active entry marked", () => {
     expect(
         screen.getByRole("button", { name: "Trip plans" }).dataset.active,
     ).toBe("");
-    expect(screen.getByRole("link", { name: "Budget" }).dataset.active).toBe(
-        undefined,
-    );
+    expect(
+        screen
+            .getByRole("button", { name: "Trip plans" })
+            .getAttribute("aria-current"),
+    ).toBe("page");
+    const budget = screen.getByRole("link", { name: "Budget" });
+    expect(budget.dataset.active).toBe(undefined);
+    expect(budget.getAttribute("aria-current")).toBeNull();
     expect(screen.getByRole("button", { name: "More actions" })).toBeDefined();
     expect(screen.getByRole("button", { name: "Pin" })).toBeDefined();
     expect(screen.getByRole("main").textContent).toBe("");

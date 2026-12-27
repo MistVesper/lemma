@@ -75,19 +75,22 @@ export function SettingsField({
 
 /**
  * One compact row of a section: `label` with its compact controls or actions at
- * the end.
+ * the end. `highlighted` fills the row, such as a drop target.
  */
 export function SettingsRow({
     label,
+    highlighted = false,
     children,
 }: {
     label: ReactNode;
+    highlighted?: boolean | undefined;
     children: ReactNode;
 }) {
     return (
         <div
             data-slot="settings-row"
-            className="group/settings-row flex items-center gap-4 py-3"
+            data-highlighted={highlighted ? "" : undefined}
+            className="flex items-center gap-4 rounded-md py-3 data-highlighted:bg-hover"
         >
             <div className="min-w-0 flex-1 text-body font-medium wrap-anywhere">
                 {label}

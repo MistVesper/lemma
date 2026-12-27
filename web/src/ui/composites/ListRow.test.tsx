@@ -13,15 +13,8 @@ it("keeps row actions outside the control of the row", async () => {
             active
             leading={<span>shell</span>}
             title="npm test"
-            description="Runs the unit tests"
             meta="1.2s"
-            render={(props) => (
-                <button
-                    type="button"
-                    {...props}
-                    onClick={onOpen}
-                />
-            )}
+            onClick={onOpen}
             actions={
                 <button
                     type="button"
@@ -35,7 +28,7 @@ it("keeps row actions outside the control of the row", async () => {
     const row = screen.getByRole("button", { name: /npm test/u });
 
     expect(row.getAttribute("aria-current")).toBe("true");
-    for (const text of ["shell", "Runs the unit tests", "1.2s"]) {
+    for (const text of ["shell", "1.2s"]) {
         expect(row.contains(screen.getByText(text))).toBe(true);
     }
     await user.click(screen.getByRole("button", { name: "Delete" }));

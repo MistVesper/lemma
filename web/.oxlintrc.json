@@ -21,7 +21,8 @@
     },
     "settings": {
         "tailwindcss": {
-            "entryPoint": "src/index.css"
+            "entryPoint": "src/index.css",
+            "lookupTablePatterns": ["_TONES$"]
         },
         "shadcn": {
             "componentImports": ["^@/ui$"],
@@ -31,7 +32,9 @@
     "rules": {
         "import/no-unassigned-import": [
             "error",
-            { "allow": ["**/*.css", "./i18n"] }
+            {
+                "allow": ["**/*.css", "./i18n"]
+            }
         ],
         "no-console": "error",
         "react/react-in-jsx-scope": "off",
@@ -39,7 +42,9 @@
         "react/exhaustive-deps": "error",
         "react/only-export-components": [
             "error",
-            { "allowConstantExport": true }
+            {
+                "allowConstantExport": true
+            }
         ],
         "tailwindcss/no-conflicting-classes": "error",
         "tailwindcss/no-contradicting-variants": "error",
@@ -107,7 +112,12 @@
                 ]
             }
         ],
-        "shadcn/no-restyle": ["error", { "allow": ["layout"] }],
+        "shadcn/no-restyle": [
+            "error",
+            {
+                "allow": ["layout"]
+            }
+        ],
         "shadcn/no-raw-colors": "error",
         "shadcn/no-arbitrary-values": "error",
         "shadcn/no-inline-styles": "error",
@@ -465,6 +475,122 @@
             "files": ["**/*.d.ts"],
             "rules": {
                 "import/no-unassigned-import": "off"
+            }
+        },
+        {
+            "files": ["src/features/**", "src/app/**"],
+            "excludeFiles": [
+                "**/*.test.tsx",
+                "src/app/shell/AppLayout.tsx",
+                "src/features/agent/components/TreeRowRail.tsx",
+                "src/features/preferences/components/ThemePreviewTiles.tsx"
+            ],
+            "rules": {
+                "tailwindcss/no-restricted-classes": [
+                    "error",
+                    {
+                        "patterns": [
+                            {
+                                "pattern": "(^|:)dark:",
+                                "message": "semantic tokens already switch with the theme"
+                            },
+                            {
+                                "pattern": "(^|:)duration-\\d+$",
+                                "message": "use a motion duration: duration-quick, duration-fast, duration-base, or duration-slow"
+                            },
+                            {
+                                "pattern": "(^|:)ease-(in|out|in-out|linear)$",
+                                "message": "use a motion easing: ease-enter or ease-exit"
+                            },
+                            {
+                                "pattern": "(^|:)text-(xs|sm|base|lg|xl|[2-9]xl)(/|$)",
+                                "message": "use a type role: text-caption, text-small, text-body, text-reading, text-title, or text-display"
+                            },
+                            {
+                                "pattern": "(^|:)font-(thin|extralight|light|bold|extrabold|black)$",
+                                "message": "use font-normal, font-medium, or font-semibold weight only"
+                            },
+                            {
+                                "pattern": "(^|:)rounded(-(t|r|b|l|s|e|tl|tr|br|bl|ss|se|es|ee))?-(xs|2xl|3xl|4xl|\\[(?!inherit\\]).*\\])$",
+                                "message": "use a corner radius: rounded-sm, rounded-md, rounded-lg, rounded-xl, or rounded-full"
+                            },
+                            {
+                                "pattern": "(^|:)shadow-(2xs|xs|sm|md|lg|xl|2xl)(/|$)",
+                                "message": "use an elevation shadow: shadow-raised, shadow-overlay, or shadow-modal"
+                            },
+                            {
+                                "pattern": "(^|:)!?transition-all$",
+                                "message": "list transitioned properties explicitly, such as transition-colors or transition-[opacity,scale]"
+                            },
+                            {
+                                "pattern": "(^|:)data-(open|closed):animate-(in|out)$",
+                                "message": "animate Base UI popups with data-starting-style and data-ending-style CSS transitions"
+                            },
+                            {
+                                "pattern": "(^|:)[a-z-]+-(black|white)(/|$)",
+                                "message": "use a semantic color role"
+                            },
+                            {
+                                "pattern": "(^|:)!?[a-z-]+-(background|foreground|muted|muted-foreground|subtle-foreground|primary-foreground|sidebar|accent|input|thumb|destructive)(/.+)?!?$",
+                                "message": "use a color role from design/tokens.json, such as bg-canvas, bg-fill, hover:bg-hover, text-text-secondary, border-outline, or text-danger"
+                            },
+                            {
+                                "pattern": "(^|:)!?bg-",
+                                "message": "compose a fill from @/ui: Surface, Badge, ListRow, or StatusDot"
+                            },
+                            {
+                                "pattern": "(^|:)!?(border|divide)(-|$)",
+                                "message": "compose Surface or PaneSection from @/ui"
+                            },
+                            {
+                                "pattern": "(^|:)!?rounded(-|$)",
+                                "message": "corner radii belong to @/ui"
+                            },
+                            {
+                                "pattern": "(^|:)!?(inset-|drop-)?shadow(-|$)",
+                                "message": "elevation belongs to @/ui"
+                            },
+                            {
+                                "pattern": "(^|:)!?(inset-)?ring(-|$)",
+                                "message": "focus and selection rings belong to @/ui"
+                            },
+                            {
+                                "pattern": "(^|:)!?outline(-|$)",
+                                "message": "focus indicators belong to @/ui"
+                            },
+                            {
+                                "pattern": "(^|:)(group-|peer-|in-|has-)*(hover|focus|focus-visible|focus-within|active)(/[\\w-]+)?:",
+                                "message": "interaction states belong to @/ui"
+                            },
+                            {
+                                "pattern": "(^|:)!?(transition|duration|delay|ease|animate)(-|$)",
+                                "message": "motion belongs to @/ui"
+                            },
+                            {
+                                "pattern": "(^|:)!?(live-dot|completion-mark|qed-mark|grid-collapse|stagger-children|swap-layer|shimmer-text)$",
+                                "message": "this utility belongs to @/ui"
+                            },
+                            {
+                                "pattern": "(^|:)!?gap-(?!([xy]-)?(1|2|4|6)!?$)",
+                                "message": "use gap-1, gap-2, gap-4, or gap-6"
+                            }
+                        ]
+                    }
+                ],
+                "react/forbid-elements": [
+                    "error",
+                    {
+                        "forbid": [
+                            "button",
+                            "input",
+                            "textarea",
+                            "select",
+                            "a",
+                            "code",
+                            "pre"
+                        ]
+                    }
+                ]
             }
         }
     ]

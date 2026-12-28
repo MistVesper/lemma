@@ -101,7 +101,10 @@ export function ModelPickerPopover({
 
     const footerAction = hasEnabledModels
         ? undefined
-        : { label: t("session.noModelAction"), onSelect: onOpenProviders };
+        : {
+              label: t("session.openProviderSettings"),
+              onSelect: onOpenProviders,
+          };
 
     return (
         <AnchoredPicker
@@ -115,10 +118,10 @@ export function ModelPickerPopover({
                     />
                 )
             }
-            searchPlaceholder={t("session.filterModels")}
+            searchPlaceholder={t("provider.modelSearchPlaceholder")}
             emptyText={
                 providers.length === 0
-                    ? t("session.noProvider")
+                    ? t("provider.emptyList")
                     : hasEnabledModels
                       ? t("provider.noModels")
                       : t("session.noEnabledModels")

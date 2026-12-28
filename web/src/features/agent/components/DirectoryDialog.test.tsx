@@ -185,7 +185,7 @@ it("deletes a workspace once confirmed and unselects it", async () => {
     expect(rpc.deleteWorkspace).not.toHaveBeenCalled();
 
     await user.click(await button("Delete workspace notes"));
-    await user.click(await button("Delete permanently"));
+    await user.click(await button("Delete"));
 
     expect(rpc.deleteWorkspace).toHaveBeenCalledExactlyOnceWith({
         name: "notes",
@@ -204,7 +204,7 @@ it("keeps a workspace that the engine refuses to delete", async () => {
     const { user } = renderDialog([NOTES.path]);
 
     await user.click(await button("Delete workspace notes"));
-    await user.click(await button("Delete permanently"));
+    await user.click(await button("Delete"));
 
     expect(
         await screen.findByText(

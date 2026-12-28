@@ -184,7 +184,7 @@ it("asks for control on a click anywhere on the locked composer", async () => {
     renderComposer({ lock: { takingControl: false, onTakeControl } });
 
     const lock = screen.getByRole("button", {
-        name: "Read-only here · click to take over",
+        name: "Read-only here · Take over",
     });
     await user.click(lock);
     expect(onTakeControl).toHaveBeenCalledOnce();

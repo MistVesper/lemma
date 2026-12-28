@@ -85,7 +85,7 @@ export function ConnectionFields({
                     <SettingsField
                         label={t("provider.modelsPath")}
                         htmlFor={modelsPathId}
-                        description={t("provider.modelsPathDesc")}
+                        description={t("provider.apiPathDesc")}
                     >
                         <Input
                             id={modelsPathId}

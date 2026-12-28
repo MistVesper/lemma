@@ -45,10 +45,7 @@ internal fun AppearanceScreen(
                     .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            LemmaSettingsGroup(
-                label = stringResource(R.string.settings_theme_label),
-                description = stringResource(R.string.settings_theme_desc),
-            ) {
+            LemmaSettingsGroup(label = stringResource(R.string.settings_theme_label)) {
                 LemmaOptionRow(
                     title = stringResource(ThemePreference.Light.label),
                     icon = R.drawable.icon_sun,
@@ -75,10 +72,7 @@ internal fun AppearanceScreen(
                 )
             }
             Spacer(modifier = Modifier.height(24.dp))
-            LemmaSettingsGroup(
-                label = stringResource(R.string.settings_language_label),
-                description = stringResource(R.string.settings_language_desc),
-            ) {
+            LemmaSettingsGroup(label = stringResource(R.string.settings_language_label)) {
                 LemmaOptionRow(
                     title = stringResource(R.string.language_system),
                     selected = language == LanguagePreference.System,

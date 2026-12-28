@@ -92,14 +92,14 @@ internal fun NewProviderScreen(
                         isError = viewModel.identifierError != null,
                     )
                 }
-                LemmaField(
-                    label = stringResource(R.string.provider_name),
-                    description = stringResource(R.string.provider_name_desc),
-                ) {
+                LemmaField(label = stringResource(R.string.provider_name)) {
                     LemmaTextField(
                         value = viewModel.name,
                         onValueChange = { viewModel.name = it },
-                        placeholder = stringResource(R.string.provider_name_placeholder),
+                        placeholder =
+                            viewModel.identifier.trim().ifEmpty {
+                                stringResource(R.string.provider_identifier_placeholder)
+                            },
                     )
                 }
                 ProviderConnectionFields(

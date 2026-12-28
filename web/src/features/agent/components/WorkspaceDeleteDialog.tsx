@@ -21,7 +21,7 @@ export function WorkspaceDeleteDialog({
             onOpenChange={onClose}
             title={t("session.deleteWorkspaceTitle", { name })}
             description={t("session.deleteWorkspaceDescription")}
-            confirmLabel={t("session.delete")}
+            confirmLabel={t("common.delete")}
             cancelLabel={t("common.cancel")}
             tone="destructive"
             onConfirm={onConfirm}

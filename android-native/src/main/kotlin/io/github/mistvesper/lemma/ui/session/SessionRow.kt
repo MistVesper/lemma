@@ -97,7 +97,7 @@ internal fun SessionRow(
                     },
                 )
                 LemmaDropdownMenuItem(
-                    title = stringResource(R.string.session_delete),
+                    title = stringResource(R.string.common_delete),
                     icon = R.drawable.icon_trash_2,
                     destructive = true,
                     onClick = {

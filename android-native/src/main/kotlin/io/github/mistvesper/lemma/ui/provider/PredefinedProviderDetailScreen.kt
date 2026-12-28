@@ -26,7 +26,6 @@ internal fun PredefinedProviderDetailScreen(
         ProviderFormCard {
             LemmaField(
                 label = stringResource(R.string.provider_api_key),
-                description = stringResource(R.string.provider_api_key_desc),
                 modifier = Modifier.commitOnFocusLeave(viewModel.autoSave::commit),
             ) {
                 LemmaPasswordField(

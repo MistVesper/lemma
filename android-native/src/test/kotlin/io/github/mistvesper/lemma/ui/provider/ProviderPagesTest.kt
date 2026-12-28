@@ -131,9 +131,6 @@ class ProviderPagesTest {
         compose.onNodeWithText("my-proxy").assertIsDisplayed()
         compose.onNodeWithText("Enable provider").assertIsDisplayed()
         assertEquals("sk-test", stored.single().apiKey)
-        compose
-            .onNodeWithText("Authentication key for requests to the provider.")
-            .assertIsDisplayed()
 
         compose
             .onNode(hasText("https://api.example.com/v1") and hasSetTextAction())

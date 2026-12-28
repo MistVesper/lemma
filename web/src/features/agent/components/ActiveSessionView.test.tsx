@@ -894,7 +894,7 @@ it("mirrors the draft of another client, stops its run, and focuses the composer
 
     const taking = Promise.withResolvers<Session>();
     rpc.takeControl.mockReturnValueOnce(taking.promise);
-    await user.click(button("Read-only here · click to take over"));
+    await user.click(button("Read-only here · Take over"));
     expect(button("Taking over…").getAttribute("aria-busy")).toBe("true");
     expect(isLocked()).toBe(true);
     await act(async () => {

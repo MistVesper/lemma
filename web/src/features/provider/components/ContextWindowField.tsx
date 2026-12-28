@@ -46,7 +46,6 @@ export function ContextWindowField({
         <SettingsField
             label={t("provider.contextWindow")}
             htmlFor={id}
-            description={t("provider.contextWindowDesc")}
         >
             <div className="flex w-full items-start gap-4">
                 <div className="flex min-w-0 flex-1 flex-col gap-2 pt-2.5">

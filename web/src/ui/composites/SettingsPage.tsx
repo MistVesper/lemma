@@ -12,20 +12,17 @@ import { TruncatedText } from "./TruncatedText";
 export function SettingsPage({
     index,
     title,
-    badge,
     actions,
     description,
     children,
 }: {
     index?: ReactNode;
     title?: ReactNode;
-    badge?: ReactNode;
     actions?: ReactNode;
     description?: ReactNode;
     children: ReactNode;
 }) {
-    const hasHeader =
-        title !== undefined || badge !== undefined || actions !== undefined;
+    const hasHeader = title !== undefined || actions !== undefined;
 
     const detail = (
         <>
@@ -40,11 +37,6 @@ export function SettingsPage({
                                     title
                                 )}
                             </h1>
-                        )}
-                        {badge !== undefined && (
-                            <span className="shrink-0 text-small text-text-tertiary">
-                                {badge}
-                            </span>
                         )}
                         {actions !== undefined && (
                             <div className="ml-auto flex shrink-0 items-center gap-2">

@@ -98,9 +98,9 @@ const renderList = ({
 
 const listed = () =>
     screen
-        .queryAllByRole("switch", { name: /Enable model$/u })
+        .queryAllByRole("switch", { name: /^Enable /u })
         .map((toggle) =>
-            toggle.getAttribute("aria-label")?.replace(/ Enable model$/u, ""),
+            toggle.getAttribute("aria-label")?.replace(/^Enable /u, ""),
         );
 
 const addButton = (index: 0 | 1) => {
@@ -144,7 +144,7 @@ it("adds the model the engine builds for a typed ID and ignores blanks and dupli
     expect(listed()).toEqual(["gpt-4o", "o3"]);
     expect(
         screen
-            .getByRole("switch", { name: "o3 Enable model" })
+            .getByRole("switch", { name: "Enable o3" })
             .getAttribute("aria-checked"),
     ).toBe("true");
     expect(contextWindows()).toEqual(["200K", "1M"]);
@@ -234,8 +234,8 @@ it("changes enabled for only the selected model", async () => {
     const user = userEvent.setup();
     renderList({ initial: [model("gpt-4o"), model("o3", false)] });
 
-    const gpt = screen.getByRole("switch", { name: "gpt-4o Enable model" });
-    const o3 = screen.getByRole("switch", { name: "o3 Enable model" });
+    const gpt = screen.getByRole("switch", { name: "Enable gpt-4o" });
+    const o3 = screen.getByRole("switch", { name: "Enable o3" });
     await user.click(gpt);
     await vi.waitFor(() => {
         expect(gpt.getAttribute("aria-checked")).toBe("false");
@@ -366,11 +366,10 @@ it("fetches once at a time", async () => {
 
     expect(onFetch).toHaveBeenCalledOnce();
     expect(
-        within(dialog).getByText(
-            "The provider returned 4 models. Pick the ones to add to the list.",
-        ),
-    ).toBeDefined();
-    expect(within(dialog).getByText("Added")).toBeDefined();
+        within(dialog)
+            .getAllByRole("checkbox")
+            .map((box) => box.closest("label")?.textContent),
+    ).toEqual(["Select all", "gpt-4oAdded", "gpt-4.1", "o3", "o4-mini"]);
 });
 
 it("adds the models the engine builds for the picked upstream IDs", async () => {
@@ -458,7 +457,7 @@ it("locks the row controls while the engine builds the models", async () => {
 
     expect(
         screen
-            .getByRole("switch", { name: "gpt-4o Enable model" })
+            .getByRole("switch", { name: "Enable gpt-4o" })
             .getAttribute("aria-disabled"),
     ).toBe("true");
     expect(screen.getByRole("button", { name: "Edit model" })).toHaveProperty(
@@ -478,7 +477,7 @@ it("locks the row controls while the engine builds the models", async () => {
     const row = screen.getByRole("group", { name: "gpt-4o" });
     expect(
         within(row)
-            .getByRole("switch", { name: "gpt-4o Enable model" })
+            .getByRole("switch", { name: "Enable gpt-4o" })
             .getAttribute("aria-disabled"),
     ).not.toBe("true");
     expect(
@@ -569,9 +568,7 @@ it("shows the violations a failed save names under their row", async () => {
         ),
     });
 
-    await user.click(
-        screen.getByRole("switch", { name: "gpt-4o Enable model" }),
-    );
+    await user.click(screen.getByRole("switch", { name: "Enable gpt-4o" }));
 
     const row = screen.getByRole("group", { name: "o3" });
     const alert = await within(row).findByRole("alert");
@@ -600,9 +597,7 @@ it("shows a violation of a row the list no longer has beside the list", async ()
         ]),
     });
 
-    await user.click(
-        screen.getByRole("switch", { name: "gpt-4o Enable model" }),
-    );
+    await user.click(screen.getByRole("switch", { name: "Enable gpt-4o" }));
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Context window is required");
@@ -626,9 +621,7 @@ it("shows a violation of a row the search filters out beside the list", async ()
         ]),
     });
 
-    await user.click(
-        screen.getByRole("switch", { name: "gpt-4o Enable model" }),
-    );
+    await user.click(screen.getByRole("switch", { name: "Enable gpt-4o" }));
     expect(
         await within(screen.getByRole("group", { name: "o3" })).findByRole(
             "alert",
@@ -680,9 +673,7 @@ it("gives the copy action to the first row a failure names", async () => {
         ),
     });
 
-    await user.click(
-        screen.getByRole("switch", { name: "gpt-4o Enable model" }),
-    );
+    await user.click(screen.getByRole("switch", { name: "Enable gpt-4o" }));
 
     const first = await within(
         screen.getByRole("group", { name: "gpt-4o" }),
@@ -719,9 +710,7 @@ it("keeps one copy action when a row and the list both show lines", async () => 
         ),
     });
 
-    await user.click(
-        screen.getByRole("switch", { name: "gpt-4o Enable model" }),
-    );
+    await user.click(screen.getByRole("switch", { name: "Enable gpt-4o" }));
 
     const row = screen.getByRole("group", { name: "gpt-4o" });
     expect((await within(row).findByRole("alert")).textContent).toContain(

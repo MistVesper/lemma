@@ -55,9 +55,9 @@ const ON_SCREEN_FIELDS = ["provider_api_format", "provider_base_url"] as const;
 
 /**
  * Settings canvas of one predefined or custom provider: API format, connection
- * fields, model list, diagnostics, preset reset while modified, and custom
- * deletion. The name and the connection are saved once the focus leaves them,
- * and before any other change or request that depends on them.
+ * fields, model list, connectivity check, preset reset while modified, and
+ * custom deletion. The name and the connection are saved once the focus leaves
+ * them, and before any other change or request that depends on them.
  */
 export function ProviderDetail({
     renderIndex,
@@ -103,11 +103,6 @@ export function ProviderDetail({
         <ProviderHeader
             index={renderIndex(guardLeave)}
             name={provider.name}
-            badge={
-                predefined
-                    ? t("provider.predefinedBadge")
-                    : t("provider.customBadge")
-            }
             enabled={provider.enabled}
             toggleDisabled={!provider.enabled && missingKey}
             onToggleEnabled={(enabled) => void edits.setEnabled(enabled)}
@@ -136,7 +131,6 @@ export function ProviderDetail({
                     <SettingsField
                         label={t("provider.name")}
                         htmlFor={nameId}
-                        description={t("provider.nameDesc")}
                     >
                         <Input
                             id={nameId}
@@ -190,10 +184,7 @@ export function ProviderDetail({
                     (await edits.storeDrafts()) ? onFetchModels() : null
                 }
             />
-            <SettingsSection
-                layout="stacked"
-                title={t("provider.diagnostics")}
-            >
+            <SettingsSection layout="stacked">
                 <ConnectionCheck
                     key={provider.apiFormat}
                     models={provider.models.map((model) => model.id)}
@@ -218,10 +209,7 @@ export function ProviderDetail({
                     />
                 </div>
             )}
-            <UnsavedChangesGuard
-                {...guard}
-                description={t("provider.discardDesc")}
-            />
+            <UnsavedChangesGuard {...guard} />
         </ProviderHeader>
     );
 }

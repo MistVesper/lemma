@@ -31,10 +31,6 @@ session:
     platforms: [web, android]
     en: "Create workspace"
     zh: "新建工作区"
-  delete:
-    platforms: [web, android]
-    en: "Delete permanently"
-    zh: "彻底删除"
   deleteDescription:
     platforms: [web, android]
     en: "This cannot be undone."
@@ -87,10 +83,6 @@ session:
     platforms: [web]
     en: "Filter directories…"
     zh: "筛选目录…"
-  filterModels:
-    platforms: [web]
-    en: "Search models…"
-    zh: "搜索模型…"
   hostDirectories:
     platforms: [web, android]
     en: "Directories on this device"
@@ -145,18 +137,10 @@ session:
     platforms: [web]
     en: "No matching directories."
     zh: "没有匹配的目录。"
-  noModelAction:
-    platforms: [web]
-    en: "Open settings"
-    zh: "前往设置"
   noModelPlaceholder:
     platforms: [web, android]
     en: "Configure a provider and model to start…"
     zh: "配置服务商与模型后开始会话…"
-  noProvider:
-    platforms: [web]
-    en: "No provider"
-    zh: "暂无服务商"
   noRequestParams:
     platforms: [web]
     en: "No optional advanced parameters for this model."
@@ -186,10 +170,6 @@ session:
     params: { name: string }
     en: "About {name}"
     zh: "{name}说明"
-  paramsVerb:
-    platforms: [web]
-    en: "params"
-    zh: "参数"
   parentDirectory:
     platforms: [web, android]
     en: "Parent directory"
@@ -238,13 +218,9 @@ session:
     en: "Switch model"
     zh: "切换模型"
   observingHint:
-    platforms: [web]
-    en: "Read-only here · click to take over"
-    zh: "当前窗口只读 · 点击接管"
-  observingHintTouch:
-    platforms: [android]
-    en: "Read-only here · tap to take over"
-    zh: "当前窗口只读 · 轻触接管"
+    platforms: [web, android]
+    en: "Read-only here · Take over"
+    zh: "当前窗口只读 · 接管"
   takingControl:
     platforms: [web, android]
     en: "Taking over…"
@@ -360,10 +336,6 @@ session:
     platforms: [web, android]
     en: "Session tree"
     zh: "会话树"
-  treeVerb:
-    platforms: [web]
-    en: "tree"
-    zh: "分支"
   usageCacheRead:
     platforms: [web, android]
     en: "Cache read"

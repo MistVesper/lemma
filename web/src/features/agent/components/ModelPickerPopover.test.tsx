@@ -107,8 +107,10 @@ it("handles ModelPickerPopover groups, disabled providers, and empty states", as
         />,
     );
     await user.click(screen.getByRole("button", { name: "Select model" }));
-    expect(await screen.findByText("No provider")).toBeDefined();
-    await user.click(screen.getByRole("button", { name: "Open settings" }));
+    expect(await screen.findByText("No providers yet.")).toBeDefined();
+    await user.click(
+        screen.getByRole("button", { name: "Open provider settings" }),
+    );
     expect(onOpenProviders).toHaveBeenCalledTimes(2);
 
     rerender(

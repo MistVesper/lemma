@@ -6,7 +6,7 @@ export const MODEL_ID = "journey-model";
 
 /** Adds a custom provider with one model at `baseUrl` through the settings. */
 export async function addProvider(page: Page, baseUrl: string): Promise<void> {
-    await page.getByRole("link", { name: "App settings" }).click();
+    await page.getByRole("link", { name: "Settings" }).click();
     await page.getByRole("link", { name: "AI Providers" }).click();
     await page.getByRole("button", { name: "New provider" }).click();
     await page.getByLabel("Provider ID").fill("journey-vendor");

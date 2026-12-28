@@ -426,7 +426,7 @@ class SessionStageTest {
                 sampleStepStarted(6, "a2", "t1"),
             )
         )
-        compose.onNodeWithText("Thinking").assertIsDisplayed()
+        compose.onNodeWithText("Thinking…").assertIsDisplayed()
         frames.trySend(sampleWatchFrame(sampleTurnAborted(7)))
         compose.onNodeWithText("Generation stopped.").assertIsDisplayed()
     }
@@ -1212,7 +1212,7 @@ class SessionStageTest {
         compose.onNodeWithText("Stop").performClick()
         compose.waitUntil { api.calls.any { it.name == "abortSession" } }
 
-        compose.onNodeWithText("Read-only here · tap to take over").performClick()
+        compose.onNodeWithText("Read-only here · Take over").performClick()
         waitForText("Taking over…")
         taking.complete(sampleSession("trip", "Trip").copy(draft = "typed elsewhere"))
         compose.waitUntil { viewModel.control == ComposerControl.ACTIVE }

@@ -48,23 +48,14 @@ export function AppearancePanel() {
 
     return (
         <SettingsPage title={t("settings.appearance")}>
-            <SettingsSection
-                title={t("settings.appearance")}
-                description={t("settings.appearanceDesc")}
-            >
-                <SettingsField
-                    label={t("settings.themeLabel")}
-                    description={t("settings.themeDesc")}
-                >
+            <SettingsSection title={t("settings.appearance")}>
+                <SettingsField label={t("settings.themeLabel")}>
                     <ThemePreviewTiles
                         value={isThemePreference(theme) ? theme : DEFAULT_THEME}
                         onValueChange={handleThemeChange}
                     />
                 </SettingsField>
-                <SettingsField
-                    label={t("settings.languageLabel")}
-                    description={t("settings.languageDesc")}
-                >
+                <SettingsField label={t("settings.languageLabel")}>
                     <Select
                         items={LANGUAGES}
                         value={currentLang}

@@ -7,7 +7,7 @@ import { expect, it, vi } from "vitest";
 import { useUnsavedGuard } from "../hooks/useUnsavedGuard";
 import { UnsavedChangesGuard } from "./UnsavedChangesGuard";
 
-const DESCRIPTION = "The edits will be lost.";
+const DESCRIPTION = "Unsaved changes on this page will be lost.";
 
 const refuse = () => Promise.resolve(false);
 
@@ -38,10 +38,7 @@ function Form({
             >
                 Leave
             </button>
-            <UnsavedChangesGuard
-                {...guard}
-                description={DESCRIPTION}
-            />
+            <UnsavedChangesGuard {...guard} />
         </>
     );
 }
@@ -121,7 +118,6 @@ it("saves before a route change and asks only when the save is refused", async (
                     <Link to="/other">Leave</Link>
                     <UnsavedChangesGuard
                         edits={{ exist: () => true, save, discard }}
-                        description={DESCRIPTION}
                     />
                 </>
             ),

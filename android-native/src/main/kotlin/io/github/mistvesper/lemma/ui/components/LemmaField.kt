@@ -11,12 +11,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.theme.LemmaTheme
 
-/** A form field: [label] and [description] above the control, [error] below it when set. */
+/** A form field: [label] and any [description] above the control, [error] below it when set. */
 @Composable
 fun LemmaField(
     label: String,
-    description: String,
     modifier: Modifier = Modifier,
+    description: String? = null,
     error: String? = null,
     content: @Composable () -> Unit,
 ) {
@@ -26,12 +26,14 @@ fun LemmaField(
             style = LemmaTheme.typography.body.copy(fontWeight = FontWeight.Medium),
             color = LemmaTheme.colors.text,
         )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = description,
-            style = LemmaTheme.typography.small,
-            color = LemmaTheme.colors.textSecondary,
-        )
+        if (description != null) {
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = description,
+                style = LemmaTheme.typography.small,
+                color = LemmaTheme.colors.textSecondary,
+            )
+        }
         Spacer(modifier = Modifier.height(8.dp))
         content()
         if (error != null) {

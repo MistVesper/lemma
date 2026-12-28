@@ -74,7 +74,6 @@ export function SessionSidebar({ activeId }: { activeId: string | null }) {
                 <SidebarMenu>
                     <SidebarMenuItem>
                         <SidebarMenuButton
-                            aria-label={t("sidebar.appSettings")}
                             render={<Link to={paths.settings} />}
                             onClick={() => {
                                 rememberSessionPath(sessionPath(activeId));

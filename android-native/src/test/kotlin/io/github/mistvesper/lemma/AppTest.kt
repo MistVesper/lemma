@@ -60,7 +60,7 @@ class AppTest {
         compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
 
         compose.onNodeWithContentDescription("Show sessions").performClick()
-        compose.onNodeWithText("App settings").performClick()
+        compose.onNodeWithText("Settings").performClick()
         compose.onNodeWithText("Settings").assertIsDisplayed()
 
         compose.onNodeWithText("Appearance").performClick()
@@ -98,7 +98,7 @@ class AppTest {
         }
 
         compose.onNodeWithContentDescription("Show sessions").performClick()
-        compose.onNodeWithText("App settings").performClick()
+        compose.onNodeWithText("Settings").performClick()
         compose.onNodeWithText("Appearance").assertIsDisplayed()
         Espresso.pressBack()
         compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
@@ -115,7 +115,7 @@ class AppTest {
             App(settings, FakeEngineOpener(client))
         }
         compose.onNodeWithContentDescription("Show sessions").performClick()
-        compose.onNodeWithText("App settings").performClick()
+        compose.onNodeWithText("Settings").performClick()
         compose.onNodeWithText("Appearance").assertIsDisplayed()
     }
 
@@ -180,10 +180,10 @@ class AppTest {
             App(settings, FakeEngineOpener(client), onBackAtRoot = { backsAtRoot++ })
         }
         compose.onNodeWithContentDescription("Show sessions").performClick()
-        compose.onNodeWithText("App settings").assertIsDisplayed()
+        compose.onNodeWithText("Settings").assertIsDisplayed()
 
         compose.mainClock.autoAdvance = false
-        compose.onNodeWithText("App settings").performClick()
+        compose.onNodeWithText("Settings").performClick()
         repeat(2) { compose.mainClock.advanceTimeByFrame() }
         compose.onNodeWithText("Appearance").assertExists()
         Espresso.pressBack()
@@ -206,7 +206,7 @@ class AppTest {
             }
         compose.setContent { App(settings, engineOpener) }
 
-        compose.onNodeWithText("The engine could not start.").assertIsDisplayed()
+        compose.onNodeWithText("Cannot start the engine").assertIsDisplayed()
         fail = false
         compose.onNodeWithText("Retry").performClick()
 

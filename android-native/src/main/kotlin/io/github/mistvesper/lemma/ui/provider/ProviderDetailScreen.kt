@@ -39,7 +39,7 @@ internal fun ProviderDetailScreen(
             Box {
                 LemmaIconButton(
                     icon = R.drawable.icon_ellipsis_vertical,
-                    contentDescription = stringResource(R.string.provider_more_actions),
+                    contentDescription = stringResource(R.string.session_actions),
                     onClick = { menuOpen = true },
                 )
                 LemmaDropdownMenu(expanded = menuOpen, onDismiss = { menuOpen = false }) {

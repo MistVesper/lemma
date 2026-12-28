@@ -85,10 +85,6 @@ agent:
     platforms: [web, android]
     en: "Thinking…"
     zh: "正在思考…"
-  thinkingPending:
-    platforms: [android]
-    en: "Thinking"
-    zh: "正在思考"
   thoughtDuration:
     platforms: [web, android]
     params: { duration: string }

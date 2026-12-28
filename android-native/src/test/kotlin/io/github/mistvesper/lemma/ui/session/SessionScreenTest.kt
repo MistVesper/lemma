@@ -133,9 +133,9 @@ class SessionScreenTest {
         compose.onNodeWithText("Paris").assertIsDisplayed()
 
         compose.onAllNodesWithContentDescription("More actions")[1].performClick()
-        compose.onNodeWithText("Delete permanently").performClick()
+        compose.onNodeWithText("Delete").performClick()
         compose.onNodeWithText("Permanently delete this session?").assertIsDisplayed()
-        compose.onAllNodesWithText("Delete permanently")[0].performClick()
+        compose.onAllNodesWithText("Delete")[0].performClick()
         api.sessionFrames.trySend(sampleSessionListFrame(deleted = listOf("old")))
         compose.onNodeWithText("Old").assertDoesNotExist()
 

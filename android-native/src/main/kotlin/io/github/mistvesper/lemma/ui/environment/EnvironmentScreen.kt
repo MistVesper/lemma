@@ -32,7 +32,6 @@ internal fun EnvironmentScreen(
     AutoSavePage(
         title = stringResource(R.string.settings_environment),
         autoSave = viewModel.autoSave,
-        discardDescription = stringResource(R.string.environment_discard_description),
         onBack = onBack,
         modifier = modifier,
     ) {

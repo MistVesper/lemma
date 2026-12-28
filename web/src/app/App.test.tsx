@@ -363,7 +363,7 @@ it("navigates settings with active counts and returns to the active session", as
     await start("/sessions/c1");
     await sessionRows();
 
-    await user.click(screen.getByRole("link", { name: "App settings" }));
+    await user.click(screen.getByRole("link", { name: "Settings" }));
     await atPath("/settings/appearance");
     expect(
         await screen.findByRole("heading", { level: 2, name: "Appearance" }),
@@ -409,7 +409,7 @@ it("opens provider settings from the empty model picker", async () => {
 
     await user.click(screen.getByRole("button", { name: "Select model" }));
     await user.click(
-        await screen.findByRole("button", { name: "Open settings" }),
+        await screen.findByRole("button", { name: "Open provider settings" }),
     );
     await atPath("/settings/providers");
     expect(
@@ -519,7 +519,7 @@ it("opens and closes the sidebar sheet across mobile routes", async () => {
         name: "Sidebar",
     });
     await user.click(
-        within(settingsSheet).getByRole("link", { name: "App settings" }),
+        within(settingsSheet).getByRole("link", { name: "Settings" }),
     );
     await atPath("/settings/appearance");
     await screen.findByRole("heading", { level: 2, name: "Appearance" });

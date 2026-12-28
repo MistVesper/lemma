@@ -424,19 +424,13 @@ it("deletes a session once, only after confirmation", async () => {
     renderList();
 
     await openActions(user, "Old notes");
-    await user.click(
-        await screen.findByRole("menuitem", { name: "Delete permanently" }),
-    );
+    await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
     await user.click(await screen.findByRole("button", { name: "Cancel" }));
     expect(rpc.deleteSession).not.toHaveBeenCalled();
 
     await openActions(user, "Old notes");
-    await user.click(
-        await screen.findByRole("menuitem", { name: "Delete permanently" }),
-    );
-    const confirm = await screen.findByRole("button", {
-        name: "Delete permanently",
-    });
+    await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    const confirm = await screen.findByRole("button", { name: "Delete" });
     const exit = new Animation(
         new KeyframeEffect(document.body, [{ opacity: 1 }, { opacity: 0 }], {
             duration: 60_000,
@@ -467,12 +461,8 @@ it("reports a failed delete and keeps the session", async () => {
     renderList();
 
     await openActions(user, "Old notes");
-    await user.click(
-        await screen.findByRole("menuitem", { name: "Delete permanently" }),
-    );
-    const confirm = await screen.findByRole("button", {
-        name: "Delete permanently",
-    });
+    await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    const confirm = await screen.findByRole("button", { name: "Delete" });
     const exit = new Animation(
         new KeyframeEffect(document.body, [{ opacity: 1 }, { opacity: 0 }], {
             duration: 60_000,

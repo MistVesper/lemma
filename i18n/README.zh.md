@@ -106,4 +106,4 @@ provider:
 Web 构建/测试脚本与 Android Gradle 构建会自动运行 [`gen-i18n.ts`](../scripts/i18n/gen-i18n.ts)（也可直接运行 `just i18n-gen`），按脚本配置的路径写出 Git 忽略的语言文件：
 
 - **Web**：i18next JSON 语言包，由 [`web/src/i18n/index.ts`](../web/src/i18n/index.ts) 加载，并通过 [`web/src/i18n/i18next.d.ts`](../web/src/i18n/i18next.d.ts) 提供编译期键名校验。
-- **Android**：`strings.xml` 字符串与复数资源，由 Android 构建编译为 `R.string` 与 `R.plurals` 标识符。资源名将键路径各段从 `camelCase` 转为 `snake_case` 并以下划线连接（`provider.apiKeyDesc` → `provider_api_key_desc`），若两条文案映射到同一资源名则生成失败。
+- **Android**：`strings.xml` 字符串与复数资源，由 Android 构建编译为 `R.string` 与 `R.plurals` 标识符。资源名将键路径各段从 `camelCase` 转为 `snake_case` 并以下划线连接（`provider.baseUrlDesc` → `provider_base_url_desc`），若两条文案映射到同一资源名则生成失败。

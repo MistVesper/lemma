@@ -149,7 +149,7 @@ export function SessionItem({
                     onClick={() => onDelete(session.id)}
                 >
                     <Trash2Icon />
-                    {t("session.delete")}
+                    {t("common.delete")}
                 </DropdownMenuItem>
             </SessionActions>
         </SidebarMenuItem>

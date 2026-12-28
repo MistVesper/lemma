@@ -35,10 +35,7 @@ internal fun ProviderConnectionFields(
 ) {
     val placeholders = connectionPlaceholders(apiFormat)
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        LemmaField(
-            label = stringResource(R.string.provider_api_key),
-            description = stringResource(R.string.provider_api_key_desc),
-        ) {
+        LemmaField(label = stringResource(R.string.provider_api_key)) {
             LemmaPasswordField(
                 value = apiKey,
                 onValueChange = onApiKeyChange,

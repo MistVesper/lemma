@@ -142,7 +142,7 @@ class EnvironmentScreenTest {
         api.onUpdateEnvironment = { _, _, _ -> throw ServiceException(engineDisconnectedFailure()) }
         var backs = 0
         showScreen(onBack = { backs++ })
-        val question = "The environment changes on this page will be lost."
+        val question = "Unsaved changes on this page will be lost."
         click("Add directory")
         field(1).performTextInput("/b")
 

@@ -40,15 +40,8 @@ internal fun ProviderSettingsDialog(
             LemmaTextField(value = identifier, onValueChange = {}, enabled = false)
         }
         Spacer(modifier = Modifier.height(16.dp))
-        LemmaField(
-            label = stringResource(R.string.provider_name),
-            description = stringResource(R.string.provider_name_desc),
-        ) {
-            LemmaTextField(
-                value = name,
-                onValueChange = onNameChange,
-                placeholder = stringResource(R.string.provider_name_placeholder),
-            )
+        LemmaField(label = stringResource(R.string.provider_name)) {
+            LemmaTextField(value = name, onValueChange = onNameChange, placeholder = identifier)
         }
         FailureNoticeText(error)
     }

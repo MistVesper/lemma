@@ -40,7 +40,6 @@ internal fun WebProviderScreen(
     AutoSavePage(
         title = stringResource(R.string.settings_web),
         autoSave = viewModel.autoSave,
-        discardDescription = stringResource(R.string.provider_discard_desc),
         onBack = onBack,
         modifier = modifier,
     ) {
@@ -65,10 +64,7 @@ internal fun WebProviderScreen(
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
-                    LemmaSettingsGroup(
-                        label = stringResource(R.string.provider_web_backends),
-                        description = stringResource(R.string.provider_web_backends_desc),
-                    ) {
+                    LemmaSettingsGroup(label = stringResource(R.string.provider_web_backends)) {
                         val backends =
                             state.providers.sortedBy { it.kind == WebProviderKind.NATIVE }
                         Column(modifier = Modifier.fillMaxWidth().settingsCard()) {
@@ -87,7 +83,6 @@ internal fun WebProviderScreen(
                     }
                     WebProviderOrder(
                         title = stringResource(R.string.provider_web_search_order),
-                        description = stringResource(R.string.provider_web_search_order_desc),
                         providers = viewModel.searchProviders,
                         onMove = { id, direction ->
                             viewModel.move(
@@ -99,7 +94,6 @@ internal fun WebProviderScreen(
                     )
                     WebProviderOrder(
                         title = stringResource(R.string.provider_web_fetch_order),
-                        description = stringResource(R.string.provider_web_fetch_order_desc),
                         providers = viewModel.fetchProviders,
                         onMove = { id, direction ->
                             viewModel.move(
@@ -136,7 +130,7 @@ private fun WebProviderBackend(
             onChange = onEnabledChange,
             interactionEnabled = provider.enabled || canEnable,
             hint = if (canEnable) null else stringResource(R.string.provider_enable_needs_key),
-            label = stringResource(R.string.provider_enable_web_provider, provider.name),
+            label = stringResource(R.string.provider_enable_named, provider.name),
         )
         if (isNative) {
             Text(
@@ -148,7 +142,6 @@ private fun WebProviderBackend(
         } else {
             LemmaField(
                 label = stringResource(R.string.provider_api_key),
-                description = stringResource(R.string.provider_api_key_desc),
                 modifier =
                     Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
                         .commitOnFocusLeave(onCommitApiKey),

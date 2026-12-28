@@ -133,7 +133,6 @@ export function SessionTreePane({
     return (
         <div className="flex min-h-0 flex-1 flex-col">
             <DrawerHeader
-                verb={t("session.treeVerb")}
                 title={t("session.treeTitle")}
                 closeLabel={t("common.close")}
                 meta={

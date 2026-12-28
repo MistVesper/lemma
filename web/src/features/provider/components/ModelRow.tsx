@@ -43,11 +43,11 @@ const CAPABILITY_ICONS: Record<
 };
 
 const CAPABILITY_LABELS: Record<ModelCapability, ParseKeys> = {
-    image: "provider.capabilityImage",
-    audio: "provider.capabilityAudio",
-    video: "provider.capabilityVideo",
-    file: "provider.capabilityFile",
-    tools: "provider.capabilityTools",
+    image: "modelFeature.image_input.label",
+    audio: "modelFeature.audio_input.label",
+    video: "modelFeature.video_input.label",
+    file: "modelFeature.file_input.label",
+    tools: "modelFeature.tools.label",
     reasoning: "provider.capabilityReasoning",
     web: "provider.capabilityWeb",
 };
@@ -147,7 +147,7 @@ export function ModelRow({
                     checked={model.enabled}
                     disabled={disabled}
                     onCheckedChange={onEnabledChange}
-                    aria-label={`${model.id} ${t("provider.enableModel")}`}
+                    aria-label={t("provider.enableNamed", { name: model.id })}
                 />
             </SettingsRow>
             {lines.length > 0 && (

@@ -117,7 +117,7 @@ beforeEach(() => {
     });
 });
 
-it("loads backends with plaintext key prefill, reveal, captions, live chains, and ranks", async () => {
+it("loads backends with plaintext key prefill, reveal, captions, and ranks", async () => {
     const user = userEvent.setup();
     renderPanel();
 
@@ -131,7 +131,7 @@ it("loads backends with plaintext key prefill, reveal, captions, live chains, an
 
     const native = backend("Native");
     expect(native.getByText("Fetch only · Local HTTP")).toBeDefined();
-    expect(native.getByText("Runs locally · no key needed")).toBeDefined();
+    expect(native.getByText(/No API key required\./u)).toBeDefined();
     expect(native.queryByLabelText("API key")).toBeNull();
 
     const exa = backend("Exa");
@@ -151,25 +151,13 @@ it("loads backends with plaintext key prefill, reveal, captions, live chains, an
             .disabled,
     ).toBeDefined();
 
-    expect(
-        order("Search backend order").getByText("Active: web_search (Exa)"),
-    ).toBeDefined();
-    expect(
-        order("Fetch backend order").getByText(
-            "Active: web_fetch (Native → Exa)",
-        ),
-    ).toBeDefined();
-
+    expect(screen.queryByText(/^No enabled backend/u)).toBeNull();
     expect(
         orderRows("Search backend order").map((el) => el.textContent),
-    ).toEqual(["1ExaPrimary", "–DeepSeekDisabled · skipped"]);
+    ).toEqual(["1Exa", "–DeepSeekDisabled"]);
     expect(
         orderRows("Fetch backend order").map((el) => el.textContent),
-    ).toEqual([
-        "1NativePrimary",
-        "2ExaFallback #2",
-        "–DeepSeekDisabled · skipped",
-    ]);
+    ).toEqual(["1Native", "2Exa", "–DeepSeekDisabled"]);
     expect(
         order("Search backend order").getByRole("button", {
             name: "Move Exa up",
@@ -209,11 +197,11 @@ it("saves a key once its field is left and turns a backend without one off", asy
         id: "deepSeek-id",
         enabled: true,
     });
-    expect(
-        await order("Search backend order").findByText(
-            "Active: web_search (Exa → DeepSeek)",
-        ),
-    ).toBeDefined();
+    await vi.waitFor(() => {
+        expect(
+            orderRows("Search backend order").map((el) => el.textContent),
+        ).toEqual(["1Exa", "2DeepSeek"]);
+    });
 
     const exa = backend("Exa");
     await user.clear(exa.getByLabelText("API key"));
@@ -477,9 +465,7 @@ it("saves keys on the way out and asks only when one is refused", async () => {
     await user.type(exaKey, "-2");
     await leave();
     expect(
-        await screen.findByText(
-            "The connection changes on this page will be lost.",
-        ),
+        await screen.findByText("Unsaved changes on this page will be lost."),
     ).toBeDefined();
     await user.click(screen.getByRole("button", { name: "Keep editing" }));
     await vi.waitFor(() => {

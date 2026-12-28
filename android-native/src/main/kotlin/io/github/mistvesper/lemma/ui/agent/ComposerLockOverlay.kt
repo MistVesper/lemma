@@ -57,7 +57,7 @@ internal fun ComposerLockOverlay(
                         if (takingControl) {
                             R.string.session_taking_control
                         } else {
-                            R.string.session_observing_hint_touch
+                            R.string.session_observing_hint
                         }
                     ),
                 style = LemmaTheme.typography.caption,

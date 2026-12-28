@@ -119,7 +119,7 @@ it("drops a deleted workspace from the selection and the recent directories with
     await user.click(await button("notes"));
     await user.click(await button("Choose directory…"));
     await user.click(await button("Delete workspace notes"));
-    await user.click(await button("Delete permanently"));
+    await user.click(await button("Delete"));
     expect(await screen.findByText("No workspaces yet.")).toBeDefined();
     await user.click(await button("Cancel"));
 

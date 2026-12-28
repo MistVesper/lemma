@@ -40,7 +40,7 @@ common:
     en: "Copy link"
     zh: "复制链接"
   discardChangesDesc:
-    platforms: [web]
+    platforms: [web, android]
     en: "Unsaved changes on this page will be lost."
     zh: "本页未保存的更改将会丢失。"
   downloadImage:
@@ -52,7 +52,7 @@ common:
     en: "Restart Lemma to try again. If this keeps happening, check the logs."
     zh: "请重新启动 Lemma。若问题反复出现，请查看日志。"
   engineStartFailed:
-    platforms: [web]
+    platforms: [web, android]
     en: "Cannot start the engine"
     zh: "无法启动引擎"
   engineStopped:
@@ -68,7 +68,7 @@ common:
     en: "Hide details"
     zh: "收起详情"
   delete:
-    platforms: [android]
+    platforms: [web, android]
     en: "Delete"
     zh: "删除"
   imageNotAvailable:

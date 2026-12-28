@@ -51,6 +51,29 @@ it("titles the page by name, then by ID, then as a new provider", async () => {
     expect(heading()).toBe("Corp AI");
 });
 
+it("asks for the ID before the name and offers the ID as the fallback name", async () => {
+    const user = userEvent.setup();
+    renderForm();
+    const identifier = screen.getByLabelText("Provider ID");
+    const name = screen.getByLabelText("Provider name");
+
+    expect(
+        identifier.compareDocumentPosition(name) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(name).toHaveProperty(
+        "placeholder",
+        identifier.getAttribute("placeholder"),
+    );
+    await user.type(identifier, " corp ");
+    expect(name).toHaveProperty("placeholder", "corp");
+    await user.clear(identifier);
+    expect(name).toHaveProperty(
+        "placeholder",
+        identifier.getAttribute("placeholder"),
+    );
+});
+
 it("creates an OpenAI Chat Completions provider named after its ID by default", async () => {
     const user = userEvent.setup();
     const { onSave } = renderForm();

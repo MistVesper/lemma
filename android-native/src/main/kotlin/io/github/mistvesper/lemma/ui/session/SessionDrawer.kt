@@ -209,7 +209,7 @@ internal fun SessionDrawer(
         LemmaConfirmDialog(
             title = stringResource(R.string.session_delete_title),
             description = stringResource(R.string.session_delete_description),
-            confirmLabel = stringResource(R.string.session_delete),
+            confirmLabel = stringResource(R.string.common_delete),
             dismissLabel = stringResource(R.string.common_cancel),
             onConfirm = {
                 deleting = null
@@ -286,7 +286,7 @@ private fun AppSettingsRow(onClick: () -> Unit) {
             modifier = Modifier.size(18.dp),
         )
         Text(
-            text = stringResource(R.string.sidebar_app_settings),
+            text = stringResource(R.string.common_settings),
             style = LemmaTheme.typography.body,
             color = LemmaTheme.colors.textSecondary,
             maxLines = 1,

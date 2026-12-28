@@ -7,12 +7,11 @@ import { SettingsRow } from "./SettingsField";
 import { SettingsPage } from "./SettingsPage";
 import { SettingsSection } from "./SettingsSection";
 
-it("heads a page with its index slot, title, badge, actions, and description", () => {
+it("heads a page with its index slot, title, actions, and description", () => {
     const { rerender } = render(
         <SettingsPage
             index={<aside aria-label="Providers index">Index</aside>}
             title="Acme"
-            badge="Custom provider"
             actions={<Button>Delete</Button>}
             description="Used by every session."
         >
@@ -32,7 +31,6 @@ it("heads a page with its index slot, title, badge, actions, and description", (
     ).toBeDefined();
     const header = within(screen.getByRole("banner"));
     expect(header.getByRole("heading", { level: 1 }).textContent).toBe("Acme");
-    expect(header.getByText("Custom provider")).toBeDefined();
     expect(header.getByRole("button", { name: "Delete" })).toBeDefined();
     expect(header.getByText("Used by every session.")).toBeDefined();
     expect(screen.queryByRole("alert")).toBeNull();
@@ -51,7 +49,7 @@ it("heads a page with its index slot, title, badge, actions, and description", (
     );
 });
 
-it("omits the page header when no title, badge, or actions are passed", () => {
+it("omits the page header when no title or actions are passed", () => {
     render(
         <SettingsPage>
             <SettingsSection

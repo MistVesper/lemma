@@ -402,9 +402,7 @@ it("saves on the way out and asks only when the save is refused", async () => {
 
     await user.click(screen.getByRole("link", { name: "Leave" }));
     expect(
-        await screen.findByText(
-            "The environment changes on this page will be lost.",
-        ),
+        await screen.findByText("Unsaved changes on this page will be lost."),
     ).toBeDefined();
     await user.click(await button("Keep editing"));
     await waitFor(() => {

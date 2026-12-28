@@ -235,8 +235,9 @@ it("loads the providers and opens the first one", async () => {
 
     expect(screen.getByRole("status", { name: "Loading…" })).toBeDefined();
     expect(await screen.findByRole("heading", { name: "Acme" })).toBeDefined();
-    expect(screen.getByText("Custom provider")).toBeDefined();
-    expect(screen.getByText("Enabled")).toBeDefined();
+    expect(
+        screen.getByRole("switch", { name: "Enable provider", checked: true }),
+    ).toBeDefined();
     expect(screen.getByText("OpenAI Chat Completions")).toBeDefined();
     expect(screen.getByText("acme")).toBeDefined();
     const apiKeyInput = screen.getByLabelText("API key");
@@ -246,9 +247,6 @@ it("loads the providers and opens the first one", async () => {
     expect(apiKeyInput).toHaveProperty("type", "text");
     await user.click(screen.getByRole("button", { name: "Hide" }));
     expect(apiKeyInput).toHaveProperty("type", "password");
-    expect(
-        screen.getByText("Authentication key for requests to the provider."),
-    ).toBeDefined();
     expect(
         screen
             .getByRole("button", { name: /^Acme/u })
@@ -277,9 +275,6 @@ it("shows an empty page without providers and creates from it", async () => {
     renderPanel();
 
     expect(await screen.findByText("No providers yet.")).toBeDefined();
-    expect(
-        screen.getByText("Add a custom provider to start chatting."),
-    ).toBeDefined();
     const createButtons = screen.getAllByRole("button", {
         name: "New provider",
     });
@@ -338,7 +333,6 @@ it("leaves the new provider page by cancelling or picking a provider", async () 
     await user.click(screen.getByRole("button", { name: /^Beta/u }));
 
     expect(await screen.findByRole("heading", { name: "Beta" })).toBeDefined();
-    expect(screen.getByText("Disabled")).toBeDefined();
     expect(
         screen
             .getByRole("switch", { name: "Enable provider" })
@@ -390,7 +384,7 @@ it("saves model list changes for the open provider", async () => {
         baseUrl: "https://api.example.com",
         ids: ["m2"],
     });
-    await user.click(screen.getByRole("switch", { name: "m1 Enable model" }));
+    await user.click(screen.getByRole("switch", { name: "Enable m1" }));
 
     await vi.waitFor(() => {
         expect(rpc.updateProvider.mock.lastCall?.[0]).toMatchObject({
@@ -429,10 +423,8 @@ it("keeps both of two model changes made before the first is stored", async () =
     rpc.updateProvider.mockReturnValueOnce(first.promise);
     renderPanel();
 
-    await user.click(
-        await screen.findByRole("switch", { name: "m1 Enable model" }),
-    );
-    await user.click(screen.getByRole("switch", { name: "m2 Enable model" }));
+    await user.click(await screen.findByRole("switch", { name: "Enable m1" }));
+    await user.click(screen.getByRole("switch", { name: "Enable m2" }));
     expect(rpc.updateProvider).toHaveBeenCalledOnce();
     first.resolve(
         provider("acme", "Acme", {
@@ -460,9 +452,7 @@ it("marks the model a save refuses until the changes are reverted", async () => 
         }),
     );
     renderPanel();
-    await user.click(
-        await screen.findByRole("switch", { name: "m1 Enable model" }),
-    );
+    await user.click(await screen.findByRole("switch", { name: "Enable m1" }));
     const row = within(screen.getByRole("group", { name: "m1" }));
     expect(await row.findByRole("alert")).toBeDefined();
 
@@ -749,7 +739,6 @@ it("shows a predefined provider with editable models and no deletion, and requir
     expect(
         await screen.findByRole("heading", { name: "DeepSeek" }),
     ).toBeDefined();
-    expect(screen.getByText("Predefined provider")).toBeDefined();
     expect(screen.getByText("Predefined")).toBeDefined();
     expect(screen.getByText("Custom")).toBeDefined();
     expect(screen.getByText("Anthropic Messages")).toBeDefined();
@@ -766,7 +755,7 @@ it("shows a predefined provider with editable models and no deletion, and requir
         "https://api.deepseek.com/anthropic",
     );
     expect(
-        screen.getByRole("switch", { name: "deepseek-flash Enable model" }),
+        screen.getByRole("switch", { name: "Enable deepseek-flash" }),
     ).toBeDefined();
     expect(screen.getByRole("button", { name: "Add model" })).toBeDefined();
     expect(
@@ -815,9 +804,7 @@ it("switches a predefined provider to another format with its own endpoint and m
     await pickFormat("OpenAI Chat Completions");
 
     expect(
-        await screen.findByRole("switch", {
-            name: "deepseek-chat Enable model",
-        }),
+        await screen.findByRole("switch", { name: "Enable deepseek-chat" }),
     ).toBeDefined();
     expect(rpc.updateProvider).toHaveBeenCalledExactlyOnceWith({
         id: "deepseek-id",
@@ -838,7 +825,7 @@ it("switches a predefined provider to another format with its own endpoint and m
     expect(screen.queryByText("The provider answered.")).toBeNull();
 
     await user.click(
-        screen.getByRole("switch", { name: "deepseek-chat Enable model" }),
+        screen.getByRole("switch", { name: "Enable deepseek-chat" }),
     );
     expect(rpc.updateProvider.mock.lastCall?.[0]).toMatchObject({
         apiFormat: "openai-chat-completions",
@@ -907,10 +894,10 @@ it("shows the format of a single-format provider as text", async () => {
 
     expect(screen.getByText("OpenAI Chat Completions")).toBeDefined();
     expect(
-        screen.getByText(
+        screen.queryByText(
             "API format the provider speaks; cannot be changed after creation.",
         ),
-    ).toBeDefined();
+    ).toBeNull();
     expect(screen.queryByRole("combobox", { name: "API format" })).toBeNull();
 });
 
@@ -997,8 +984,8 @@ it("saves a typed predefined key before enabling, and turns off without one", as
         [{ id: "deepseek-id", enabled: true }],
     ]);
     expect(
-        screen.getByText("Authentication key for requests to the provider."),
-    ).toBeDefined();
+        screen.queryByText("Save an API key before enabling this provider."),
+    ).toBeNull();
 
     await user.clear(screen.getByLabelText("API key"));
     await leaveField();
@@ -1078,9 +1065,7 @@ it("asks before another provider replaces edits that cannot be saved", async () 
 
     await user.click(screen.getByRole("button", { name: /^Beta/u }));
     expect(
-        await screen.findByText(
-            "The connection changes on this page will be lost.",
-        ),
+        await screen.findByText("Unsaved changes on this page will be lost."),
     ).toBeDefined();
     await answerDiscard("Keep editing");
     expect(screen.getByLabelText("Provider name")).toHaveProperty(

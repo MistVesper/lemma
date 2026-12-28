@@ -167,7 +167,6 @@ export function ModelList({
             <SettingsSection
                 layout="stacked"
                 title={t("provider.modelList")}
-                description={t("provider.modelListHint")}
                 error={
                     failure !== undefined && lines.length > 0 ? (
                         <FailureLines

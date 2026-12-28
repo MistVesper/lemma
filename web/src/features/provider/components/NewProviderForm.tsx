@@ -112,7 +112,6 @@ export function NewProviderForm({
         <SettingsPage
             index={renderIndex(guardLeave)}
             title={title === "" ? t("provider.newProvider") : title}
-            badge={t("provider.newProviderHint")}
         >
             <SettingsSection
                 layout="stacked"
@@ -138,18 +137,6 @@ export function NewProviderForm({
                 }
             >
                 <SettingsField
-                    label={t("provider.name")}
-                    htmlFor={nameId}
-                    description={t("provider.nameDesc")}
-                >
-                    <Input
-                        id={nameId}
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        placeholder={t("provider.namePlaceholder")}
-                    />
-                </SettingsField>
-                <SettingsField
                     label={t("provider.identifier")}
                     htmlFor={identifierId}
                     description={t("provider.identifierHint")}
@@ -169,6 +156,21 @@ export function NewProviderForm({
                         }}
                         placeholder={t("provider.identifierPlaceholder")}
                         aria-invalid={identifierLines.length > 0}
+                    />
+                </SettingsField>
+                <SettingsField
+                    label={t("provider.name")}
+                    htmlFor={nameId}
+                >
+                    <Input
+                        id={nameId}
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        placeholder={
+                            identifier.trim() === ""
+                                ? t("provider.identifierPlaceholder")
+                                : identifier.trim()
+                        }
                     />
                 </SettingsField>
                 <SettingsField
@@ -201,10 +203,7 @@ export function NewProviderForm({
                     }}
                 />
             </SettingsSection>
-            <UnsavedChangesGuard
-                {...guard}
-                description={t("provider.discardDesc")}
-            />
+            <UnsavedChangesGuard {...guard} />
         </SettingsPage>
     );
 }

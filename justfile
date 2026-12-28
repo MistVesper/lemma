@@ -215,6 +215,12 @@ e2e-type-check:
 e2e-test *args:
     npm test -- {{ args }}
 
+# Run and step through the journeys in the Playwright UI; args go to Playwright
+[group('e2e')]
+[working-directory('e2e')]
+e2e-ui *args:
+    npx --no-install playwright test --ui {{ args }}
+
 # Run Android Lint, then Detekt on the main and test sources
 [group('android')]
 android-lint-check:
@@ -305,6 +311,18 @@ features-gen:
 features-check:
     node scripts/features/verify-features.ts
     node scripts/features/gen-features.ts --check
+
+# Write the recorded client journeys to tmp/reports/journeys-atlas.html and print their summary as Markdown
+[group('docs')]
+journeys-atlas:
+    node scripts/features/gen-journeys-atlas.ts
+
+# Run the journeys of all three clients, then write the atlas
+[group('docs')]
+journeys-verify:
+    just e2e-test
+    ./gradlew :android-native:testDebugUnitTest --tests "*.AndroidJourneysTest" --rerun
+    just journeys-atlas
 
 # Lint Markdown (markdownlint + autocorrect)
 [group('docs')]

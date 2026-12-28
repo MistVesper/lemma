@@ -13,7 +13,9 @@ on:
       - "desktop/**"
       - "design/**"
       - "i18n/**"
+      - "docs/features/features.yaml"
       - "scripts/design-token/**"
+      - "scripts/features/**"
       - "scripts/i18n/**"
       - "scripts/shared/**"
       - "scripts/wire/**"
@@ -36,7 +38,9 @@ on:
       - "desktop/**"
       - "design/**"
       - "i18n/**"
+      - "docs/features/features.yaml"
       - "scripts/design-token/**"
+      - "scripts/features/**"
       - "scripts/i18n/**"
       - "scripts/shared/**"
       - "scripts/wire/**"
@@ -124,9 +128,15 @@ jobs:
       - name: Run the journeys
         run: xvfb-run --auto-servernum just e2e-test
 
-      - name: Upload failed journeys
-        if: failure()
+      - name: Write the journey atlas
+        if: always()
+        run: just journeys-atlas >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the journey atlas and failed journeys
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: e2e-test-results
-          path: e2e/test-results/
+          name: e2e-journeys
+          path: |
+            tmp/reports/journeys-atlas.html
+            e2e/test-results/

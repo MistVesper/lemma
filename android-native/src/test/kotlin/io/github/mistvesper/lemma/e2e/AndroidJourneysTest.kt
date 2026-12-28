@@ -38,9 +38,20 @@ import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
-/** Journeys through the whole app over the real engine and a scripted loopback vendor. */
+/**
+ * Journeys through the whole app over the real engine and a scripted loopback vendor. Instrumenting
+ * this package gives them a Robolectric sandbox of their own, so their windows do not make the
+ * captures of other test classes empty.
+ */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(
+    qualifiers = "w411dp-h891dp-xhdpi",
+    instrumentedPackages = ["io.github.mistvesper.lemma.e2e"],
+)
 class AndroidJourneysTest {
 
     @get:Rule(order = 0) val dataDir = TemporaryFolder()
@@ -50,6 +61,7 @@ class AndroidJourneysTest {
     private val stopped = replyScript("stopped-reply")
     private val plain = replyScript("plain-reply")
     private val vendor = ScriptedVendor(listOf(gated, stopped, plain))
+    @get:Rule(order = 2) val recorder = JourneyRecorder(compose, vendor)
     private var launch by mutableStateOf<AppLaunch?>(null)
 
     @BeforeTest
@@ -79,20 +91,26 @@ class AndroidJourneysTest {
     /** @feature:turn.send */
     @Test
     fun aReplyStreamsAndIsTheSameOnceTheSessionIsReopened() {
-        send(gated.prompt)
-        waitForGate("mid-reply")
-        waitFor(hasText(gated.textBeforeGate))
-        compose.onNodeWithText(gated.textBeforeGate).assertIsDisplayed()
+        recorder.step("stream-at-gate", "Stream the first half of the reply") {
+            send(gated.prompt)
+            waitForGate("mid-reply")
+            waitFor(hasText(gated.textBeforeGate))
+            compose.onNodeWithText(gated.textBeforeGate).assertIsDisplayed()
+        }
 
-        vendor.release("mid-reply")
-        waitFor(hasText(gated.fullText))
-        waitForTurnEnd()
+        recorder.step("complete-reply", "Complete the reply") {
+            vendor.release("mid-reply")
+            waitFor(hasText(gated.fullText))
+            waitForTurnEnd()
+        }
 
-        openNewSession()
-        compose.onNodeWithText(gated.fullText).assertDoesNotExist()
-        openSession(gated.prompt)
-        waitFor(hasText(gated.fullText))
-        compose.onNodeWithText(gated.fullText).assertIsDisplayed()
+        recorder.step("complete-and-reopen", "Reopen the session from the list") {
+            openNewSession()
+            compose.onNodeWithText(gated.fullText).assertDoesNotExist()
+            openSession(gated.prompt)
+            waitFor(hasText(gated.fullText))
+            compose.onNodeWithText(gated.fullText).assertIsDisplayed()
+        }
 
         val request = vendor.requests.single()
         assertEquals(MODEL_ID, request.getString("model"))
@@ -104,58 +122,79 @@ class AndroidJourneysTest {
     @Test
     fun aStoppedReplyStaysCutAndTheSessionTakesTheNextMessage() {
         val lateText = hasText(stopped.textAfterGate.trim(), substring = true)
-        send(stopped.prompt)
-        waitForGate("before-stop")
-        waitFor(hasText(stopped.textBeforeGate))
+        recorder.step("stream-at-gate", "Stream the first half of the reply") {
+            send(stopped.prompt)
+            waitForGate("before-stop")
+            waitFor(hasText(stopped.textBeforeGate))
+        }
 
-        compose.onNodeWithContentDescription("Stop").performClick()
-        waitFor(hasText("Generation stopped"))
-        waitForTurnEnd()
-        vendor.release("before-stop")
+        recorder.step("stop-mid-stream", "Stop the running turn") {
+            compose.onNodeWithContentDescription("Stop").performClick()
+            waitFor(hasText("Generation stopped"))
+            waitForTurnEnd()
+            vendor.release("before-stop")
+        }
 
-        send(plain.prompt)
-        waitFor(hasText(plain.fullText))
-        waitForTurnEnd()
-        compose.onNodeWithText(plain.fullText).assertIsDisplayed()
-        compose.onNodeWithText("Generation stopped").assertExists()
-        compose.onNode(lateText).assertDoesNotExist()
+        recorder.step("send-after-stop", "Send the next message") {
+            send(plain.prompt)
+            waitFor(hasText(plain.fullText))
+            waitForTurnEnd()
+            compose.onNodeWithText(plain.fullText).assertIsDisplayed()
+            compose.onNodeWithText("Generation stopped").assertExists()
+            compose.onNode(lateText).assertDoesNotExist()
+        }
     }
 
     /** @feature:session.list */
     @Test
     fun aTurnKeepsStreamingWhileANewSessionIsOpen() {
-        send(gated.prompt)
-        waitForGate("mid-reply")
-        waitFor(hasText(gated.textBeforeGate))
+        recorder.step("stream-at-gate", "Stream the first half of the reply") {
+            send(gated.prompt)
+            waitForGate("mid-reply")
+            waitFor(hasText(gated.textBeforeGate))
+        }
 
-        openNewSession()
-        compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
-        compose.onNodeWithText(gated.textBeforeGate).assertDoesNotExist()
+        recorder.step("stream-in-background-session", "Open a new session meanwhile") {
+            openNewSession()
+            compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
+            compose.onNodeWithText(gated.textBeforeGate).assertDoesNotExist()
+        }
 
-        vendor.release("mid-reply")
-        openSession(gated.prompt)
-        waitFor(hasText(gated.fullText))
-        waitForTurnEnd()
-        compose.onNodeWithText(gated.fullText).assertIsDisplayed()
+        recorder.step(
+            "return-to-streamed-session",
+            "Return to the first session and its complete reply",
+        ) {
+            vendor.release("mid-reply")
+            openSession(gated.prompt)
+            waitFor(hasText(gated.fullText))
+            waitForTurnEnd()
+            compose.onNodeWithText(gated.fullText).assertIsDisplayed()
+        }
     }
 
     /** @feature:session.draft */
     @Test
     fun theReplyAndTheUnsentDraftAreRestoredAfterARelaunch() {
-        send(plain.prompt)
-        waitFor(hasText(plain.fullText))
-        waitForTurnEnd()
+        recorder.step("complete-reply", "Complete the reply") {
+            send(plain.prompt)
+            waitFor(hasText(plain.fullText))
+            waitForTurnEnd()
+        }
 
-        compose.onNode(hasSetTextAction()).performTextInput(DRAFT)
-        waitForStoredDraft()
-        relaunch()
+        recorder.step("save-draft", "Type a draft until it is stored") {
+            compose.onNode(hasSetTextAction()).performTextInput(DRAFT)
+            waitForStoredDraft()
+        }
 
-        openSession(plain.prompt)
-        waitFor(hasText(plain.fullText))
-        compose.onNodeWithText(plain.fullText).assertIsDisplayed()
-        val restoredDraft = hasSetTextAction() and hasText(DRAFT)
-        waitFor(restoredDraft)
-        compose.onNode(restoredDraft).assertIsDisplayed()
+        recorder.step("restore-draft", "Relaunch and find the reply and the draft") {
+            relaunch()
+            openSession(plain.prompt)
+            waitFor(hasText(plain.fullText))
+            compose.onNodeWithText(plain.fullText).assertIsDisplayed()
+            val restoredDraft = hasSetTextAction() and hasText(DRAFT)
+            waitFor(restoredDraft)
+            compose.onNode(restoredDraft).assertIsDisplayed()
+        }
     }
 
     private fun send(text: String) {

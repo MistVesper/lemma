@@ -11,6 +11,8 @@ import { launchDesktop } from "./desktop-fixture.ts";
 import type { DesktopClient } from "./desktop-fixture.ts";
 import { startFakeVendor } from "./fake-vendor.ts";
 import type { FakeVendor } from "./fake-vendor.ts";
+import { startJourneyRecorder } from "./journey-recorder.ts";
+import type { JourneyRecorder } from "./journey-recorder.ts";
 import { startRejectingProxy } from "./rejecting-proxy.ts";
 import type { RejectingProxy } from "./rejecting-proxy.ts";
 import { blockExternalRequests } from "./renderer-guard.ts";
@@ -33,6 +35,7 @@ interface JourneyFixtures {
     rejectingProxy: RejectingProxy;
     daemon: Daemon;
     desktop: Desktop;
+    recorder: Pick<JourneyRecorder, "step">;
 }
 
 /** The host adding a model asks for its metadata. */
@@ -41,7 +44,8 @@ const EXPECTED_HOST = "models.dev:443";
 /**
  * Playwright's `test` with a fresh fake vendor, rejecting proxy, and data
  * directory per journey; a journey fails when its client contacts a host other
- * than loopback and models.dev.
+ * than loopback and models.dev. `recorder` records the steps of every journey
+ * for the atlas `just journeys-atlas` renders.
  */
 export const test = base.extend<JourneyFixtures>({
     runDirectory: async ({}, use, testInfo) => {
@@ -65,6 +69,16 @@ export const test = base.extend<JourneyFixtures>({
             JSON.stringify(vendor.requests, null, 4),
         );
     },
+    recorder: [
+        async ({ vendor }, use, testInfo) => {
+            const recorder = await startJourneyRecorder(testInfo, vendor);
+            await use(recorder);
+            if (testInfo.status === testInfo.expectedStatus) {
+                await recorder.save();
+            }
+        },
+        { auto: true },
+    ],
     rejectingProxy: async ({}, use) => {
         const proxy = await startRejectingProxy();
         await use(proxy);

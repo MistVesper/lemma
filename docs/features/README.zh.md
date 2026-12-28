@@ -69,3 +69,4 @@ id 中的 `<domain>` 决定功能所属的分组。分组共六个，文件按�
 
 - `just features-gen` 根据功能目录、旅程标签与[界面文案](../../i18n/README.zh.md#单平台条目)的 `gap` 字段生成中英文[能力矩阵](matrix.zh.md)。更改其中任何一项后运行该命令。
 - `just features-check` 在以下情况失败：条目无效；`uses` 的某一项在代码中不存在；某个调用或工具没有对应功能；状态为 `yes` 而客户端缺少 `uses` 中的某个调用；状态为 `gap` 而客户端已具备 `uses` 中的全部调用；旅程标签缺失或无效；某个客户端没有旅程；两个界面都提供某项功能，而仅有一个界面具备其旅程；能力矩阵未随来源更新。
+- `just journeys-atlas` 生成 `tmp/reports/journeys-atlas.html`，按客户端并排展示每项功能已记录的[旅程画面](../testing.zh.md#旅程图集)，并列出没有旅程或存在 `gap` 的功能。

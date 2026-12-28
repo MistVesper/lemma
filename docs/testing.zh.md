@@ -31,7 +31,19 @@ just desktop-build
 just e2e-test
 ```
 
-参数会传给 Playwright，例如 `just e2e-test -g turn.stop`。在没有显示器的 Linux 上，通过 `xvfb-run --auto-servernum` 运行该 recipe。失败的旅程会在 `e2e/test-results/` 中保留 Playwright trace、引擎日志、会话日志与捕获的厂商请求。
+参数会传给 Playwright，例如 `just e2e-test -g turn.stop`。在没有显示器的 Linux 上，通过 `xvfb-run --auto-servernum` 运行该 recipe。失败的旅程会在 `e2e/test-results/` 中保留 Playwright trace、引擎日志、会话日志与捕获的厂商请求。`just e2e-ui` 在 Playwright UI 中打开旅程，可逐步查看每条旅程及其 DOM 快照。
+
+#### 旅程图集
+
+通过的旅程将每个步骤的画面与厂商请求记录在 `tmp/reports/journeys/` 下。`just journeys-atlas` 将现有记录渲染为 `tmp/reports/journeys-atlas.html`，该页面自包含，并排展示每项功能在网页端、桌面端与 Android 上的画面。`just journeys-verify` 依次运行以下命令：
+
+```sh
+just e2e-test
+./gradlew :android-native:testDebugUnitTest --tests "*.AndroidJourneysTest" --rerun
+just journeys-atlas
+```
+
+同一步骤在各客户端使用相同的 key，由 `recorder.step` 传入；图集按该 key 对齐画面。E2E CI 每次运行都在 `e2e-journeys` 产物中上传网页端与桌面端的图集。
 
 ## 覆盖率
 

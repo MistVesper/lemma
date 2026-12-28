@@ -15,6 +15,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
+import io.github.mistvesper.lemma.NativeGraphicsRule
 import io.github.mistvesper.lemma.theme.DarkLemmaColorScheme
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import kotlin.test.Test
@@ -28,7 +29,8 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ControlSurfaceTest {
 
-    @get:Rule val compose = createComposeRule()
+    @get:Rule(order = 0) val nativeGraphics = NativeGraphicsRule()
+    @get:Rule(order = 1) val compose = createComposeRule()
 
     private val colors = DarkLemmaColorScheme
     private val source = MutableInteractionSource()

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import io.github.mistvesper.lemma.NativeGraphicsRule
 import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.theme.DarkLemmaColorScheme
 import io.github.mistvesper.lemma.theme.LemmaTheme
@@ -29,7 +30,8 @@ private const val HINT = "Name"
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LemmaTextFieldTest {
 
-    @get:Rule val compose = createComposeRule()
+    @get:Rule(order = 0) val nativeGraphics = NativeGraphicsRule()
+    @get:Rule(order = 1) val compose = createComposeRule()
 
     private val colors = DarkLemmaColorScheme
 

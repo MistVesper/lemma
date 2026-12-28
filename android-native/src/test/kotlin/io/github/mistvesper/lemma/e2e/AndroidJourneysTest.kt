@@ -19,6 +19,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import io.github.mistvesper.lemma.App
+import io.github.mistvesper.lemma.NativeGraphicsRule
 import io.github.mistvesper.lemma.client.sampleModel
 import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.CreateProviderRequest
@@ -54,14 +55,15 @@ import org.robolectric.annotation.GraphicsMode
 )
 class AndroidJourneysTest {
 
-    @get:Rule(order = 0) val dataDir = TemporaryFolder()
-    @get:Rule(order = 1) val compose = createComposeRule()
+    @get:Rule(order = 0) val nativeGraphics = NativeGraphicsRule()
+    @get:Rule(order = 1) val dataDir = TemporaryFolder()
+    @get:Rule(order = 2) val compose = createComposeRule()
 
     private val gated = replyScript("gated-reply")
     private val stopped = replyScript("stopped-reply")
     private val plain = replyScript("plain-reply")
     private val vendor = ScriptedVendor(listOf(gated, stopped, plain))
-    @get:Rule(order = 2) val recorder = JourneyRecorder(compose, vendor)
+    @get:Rule(order = 3) val recorder = JourneyRecorder(compose, vendor)
     private var launch by mutableStateOf<AppLaunch?>(null)
 
     @BeforeTest

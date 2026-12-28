@@ -9,9 +9,21 @@ import { UnsavedChangesGuard } from "./UnsavedChangesGuard";
 
 const DESCRIPTION = "The edits will be lost.";
 
-function Form({ onLeave }: { onLeave: () => void }) {
+const refuse = () => Promise.resolve(false);
+
+function Form({
+    onLeave,
+    save = refuse,
+}: {
+    onLeave: () => void;
+    save?: () => Promise<boolean>;
+}) {
     const [text, setText] = useState("");
-    const { guardLeave, guard } = useUnsavedGuard(text !== "");
+    const { guardLeave, guard } = useUnsavedGuard({
+        exist: () => text !== "",
+        save,
+        discard: () => setText(""),
+    });
 
     return (
         <>
@@ -71,8 +83,36 @@ it("holds a leave back until the edits are discarded", async () => {
     expect(onLeave).toHaveBeenCalledTimes(2);
 });
 
-it("holds a route change back without a pending leave", async () => {
+it("leaves without asking once the edits are saved", async () => {
     const user = userEvent.setup();
+    const onLeave = vi.fn<() => void>();
+    const saving = Promise.withResolvers<boolean>();
+    render(
+        <Form
+            onLeave={onLeave}
+            save={() => saving.promise}
+        />,
+    );
+
+    await user.type(screen.getByLabelText("Text"), "a");
+    await user.click(screen.getByRole("button", { name: "Leave" }));
+    expect(onLeave).not.toHaveBeenCalled();
+    saving.resolve(true);
+
+    await waitFor(() => {
+        expect(onLeave).toHaveBeenCalledOnce();
+    });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+});
+
+it("saves before a route change and asks only when the save is refused", async () => {
+    const user = userEvent.setup();
+    const save = vi
+        .fn<() => Promise<boolean>>()
+        .mockResolvedValue(true)
+        .mockResolvedValueOnce(false)
+        .mockResolvedValueOnce(false);
+    const discard = vi.fn<() => void>();
     const router = createMemoryRouter([
         {
             path: "/",
@@ -80,7 +120,7 @@ it("holds a route change back without a pending leave", async () => {
                 <>
                     <Link to="/other">Leave</Link>
                     <UnsavedChangesGuard
-                        unsaved
+                        edits={{ exist: () => true, save, discard }}
                         description={DESCRIPTION}
                     />
                 </>
@@ -97,16 +137,31 @@ it("holds a route change back without a pending leave", async () => {
     await user.click(screen.getByRole("link", { name: "Leave" }));
     await answer("Discard");
     expect(await screen.findByText("Other page")).toBeDefined();
+    expect(discard).toHaveBeenCalledOnce();
     expect(unloadPrevented()).toBe(false);
+
+    await router.navigate("/");
+    await user.click(await screen.findByRole("link", { name: "Leave" }));
+    expect(await screen.findByText("Other page")).toBeDefined();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(save).toHaveBeenCalledTimes(3);
 });
 
-it("prevents closing the page only while edits are unsaved", async () => {
+it("saves and holds the page while it closes with unsaved edits", async () => {
     const user = userEvent.setup();
-    render(<Form onLeave={() => {}} />);
+    const save = vi.fn<() => Promise<boolean>>().mockResolvedValue(true);
+    render(
+        <Form
+            onLeave={() => {}}
+            save={save}
+        />,
+    );
     expect(unloadPrevented()).toBe(false);
 
     await user.type(screen.getByLabelText("Text"), "a");
+    expect(save).not.toHaveBeenCalled();
     expect(unloadPrevented()).toBe(true);
+    expect(save).toHaveBeenCalledOnce();
 
     await user.clear(screen.getByLabelText("Text"));
     expect(unloadPrevented()).toBe(false);

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import {
     Button,
+    CommitUnit,
     FieldError,
     IconButton,
     Input,
@@ -18,21 +19,22 @@ import type { EnvVar } from "../store";
 
 interface VariablesSectionProps {
     rows: readonly VariableRow[];
-    disabled: boolean;
     /** What the engine refused in `field` of `row`, if anything. */
     errorOf: (
         field: "environment_variable_key" | "environment_variable_value",
         row: VariableRow,
     ) => ReactNode | undefined;
     onChange: (rows: VariableRow[]) => void;
+    /** Saves the rows, once the focus leaves one or one is removed. */
+    onCommit: () => void;
 }
 
 /** The variables set for every command, with their values in plaintext. */
 export function VariablesSection({
     rows,
-    disabled,
     errorOf,
     onChange,
+    onCommit,
 }: VariablesSectionProps) {
     const { t } = useTranslation();
     const [addedId, setAddedId] = useState<number | undefined>(undefined);
@@ -43,7 +45,7 @@ export function VariablesSection({
         );
 
     const add = () => {
-        const row = newVariableRow({ key: "", value: "" });
+        const row = newVariableRow({ key: "", value: "" }, false);
         setAddedId(row.id);
         onChange([...rows, row]);
     };
@@ -58,7 +60,6 @@ export function VariablesSection({
                     variant="outline"
                     size="sm"
                     className="self-start"
-                    disabled={disabled}
                     onClick={add}
                 >
                     {t("environment.addVariable")}
@@ -74,67 +75,77 @@ export function VariablesSection({
                 const keyError = errorOf("environment_variable_key", row);
                 const valueError = errorOf("environment_variable_value", row);
                 return (
-                    <div
+                    <CommitUnit
                         key={row.id}
-                        className="flex flex-col gap-2 py-2"
+                        onCommit={onCommit}
                     >
-                        <div className="flex items-center gap-2 font-mono">
-                            <div className="w-2/5 shrink-0">
+                        <div className="flex flex-col gap-2 py-2">
+                            <div className="flex items-center gap-2 font-mono">
+                                <div className="w-2/5 shrink-0">
+                                    <Input
+                                        ref={
+                                            row.id === addedId
+                                                ? focusOnMount
+                                                : undefined
+                                        }
+                                        value={row.key}
+                                        onChange={(event) =>
+                                            edit(row.id, {
+                                                key: event.target.value,
+                                            })
+                                        }
+                                        aria-label={t(
+                                            "environment.keyPlaceholder",
+                                        )}
+                                        placeholder={t(
+                                            "environment.keyPlaceholder",
+                                        )}
+                                        aria-invalid={keyError !== undefined}
+                                        autoComplete="off"
+                                        spellCheck={false}
+                                    />
+                                </div>
                                 <Input
-                                    ref={
-                                        row.id === addedId
-                                            ? focusOnMount
-                                            : undefined
-                                    }
-                                    value={row.key}
+                                    value={row.value}
                                     onChange={(event) =>
                                         edit(row.id, {
-                                            key: event.target.value,
+                                            value: event.target.value,
                                         })
                                     }
-                                    aria-label={t("environment.keyPlaceholder")}
-                                    placeholder={t(
-                                        "environment.keyPlaceholder",
+                                    aria-label={t(
+                                        "environment.valuePlaceholder",
                                     )}
-                                    aria-invalid={keyError !== undefined}
-                                    disabled={disabled}
+                                    placeholder={t(
+                                        "environment.valuePlaceholder",
+                                    )}
+                                    aria-invalid={valueError !== undefined}
                                     autoComplete="off"
                                     spellCheck={false}
                                 />
+                                <IconButton
+                                    label={t("environment.removeVariable", {
+                                        name: row.key,
+                                    })}
+                                    onClick={() => {
+                                        onChange(
+                                            rows.filter(
+                                                ({ id }) => id !== row.id,
+                                            ),
+                                        );
+                                        onCommit();
+                                    }}
+                                >
+                                    <XIcon />
+                                </IconButton>
                             </div>
-                            <Input
-                                value={row.value}
-                                onChange={(event) =>
-                                    edit(row.id, { value: event.target.value })
-                                }
-                                aria-label={t("environment.valuePlaceholder")}
-                                placeholder={t("environment.valuePlaceholder")}
-                                aria-invalid={valueError !== undefined}
-                                disabled={disabled}
-                                autoComplete="off"
-                                spellCheck={false}
-                            />
-                            <IconButton
-                                label={t("environment.removeVariable", {
-                                    name: row.key,
-                                })}
-                                disabled={disabled}
-                                onClick={() =>
-                                    onChange(
-                                        rows.filter(({ id }) => id !== row.id),
-                                    )
-                                }
-                            >
-                                <XIcon />
-                            </IconButton>
+                            {keyError !== undefined && (
+                                <FieldError>{keyError}</FieldError>
+                            )}
+                            {valueError !== undefined && (
+                                <FieldError>{valueError}</FieldError>
+                            )}
                         </div>
-                        {keyError !== undefined && (
-                            <FieldError>{keyError}</FieldError>
-                        )}
-                        {valueError !== undefined && (
-                            <FieldError>{valueError}</FieldError>
-                        )}
-                    </div>
+                    </CommitUnit>
                 );
             })}
         </SettingsSection>

@@ -23,7 +23,6 @@ export { ModelBrandIcon, type ModelBrand } from "./composites/ModelBrandIcon";
 export { PaneSection } from "./composites/PaneSection";
 export { PasswordInput } from "./composites/PasswordInput";
 export { PickerTrigger } from "./composites/PickerTrigger";
-export { SaveBar } from "./composites/SaveBar";
 export { SaveStatusHost } from "./composites/SaveStatusHost";
 export { SaveStatusPill } from "./composites/SaveStatusPill";
 export { ScrollOutline } from "./composites/ScrollOutline";
@@ -156,7 +155,7 @@ export { useSidebar } from "./hooks/useSidebar";
 export {
     useUnsavedGuard,
     type GuardLeave,
-    type UnsavedGuard,
+    type UnsavedEdits,
 } from "./hooks/useUnsavedGuard";
 export { cn } from "./lib/cn";
 export { formatClockTime, formatDuration } from "./lib/format-duration";

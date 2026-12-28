@@ -152,6 +152,34 @@ const fetchModels = () =>
     screen.getByRole("button", { name: "Fetch model list" });
 const OFFLINE_TEXT = "Connection failed, try again";
 
+/** Moves the focus out of every field, which saves what was typed. */
+const leaveField = () => {
+    const user = userEvent.setup();
+    return user.click(screen.getByRole("heading", { level: 1 }));
+};
+
+const failedSave = () => screen.findByRole("button", { name: "Save failed" });
+
+const saved = () =>
+    vi.waitFor(() => {
+        expect(
+            screen
+                .getAllByRole("status")
+                .some(({ textContent }) => textContent === "Saved"),
+        ).toBe(true);
+    });
+
+/** Opens the reasons of the failed save and picks `action`. */
+const answerFailure = async (action: "Retry" | "Revert changes") => {
+    const user = userEvent.setup();
+    await user.click(await failedSave());
+    const reasons = within(
+        await screen.findByRole("dialog", { name: "Save failed" }),
+    );
+    expect(reasons.getByText(OFFLINE_TEXT)).toBeDefined();
+    await user.click(reasons.getByRole("button", { name: action }));
+};
+
 beforeEach(() => {
     vi.resetAllMocks();
     useProviderStore.setState(useProviderStore.getInitialState());
@@ -331,7 +359,16 @@ it("enables a provider and reports a failed toggle", async () => {
     rpc.updateProvider.mockRejectedValueOnce(offline());
     await user.click(screen.getByRole("switch", { name: "Enable provider" }));
 
-    expect(await screen.findByText(OFFLINE_TEXT)).toBeDefined();
+    await answerFailure("Retry");
+    await vi.waitFor(() => {
+        expect(rpc.updateProvider).toHaveBeenCalledTimes(3);
+    });
+    expect(
+        await screen.findByRole("switch", {
+            name: "Enable provider",
+            checked: false,
+        }),
+    ).toBeDefined();
 });
 
 it("saves model list changes for the open provider", async () => {
@@ -377,109 +414,197 @@ it("fetches upstream models for the open provider", async () => {
     expect(rpc.fetchModels.mock.lastCall?.[0]).toMatchObject({ id: "acme" });
 });
 
-it("checks the saved connection and disables Check and Fetch while dirty", async () => {
+it("keeps both of two model changes made before the first is stored", async () => {
+    const user = userEvent.setup();
+    const first = Promise.withResolvers<Provider>();
+    rpc.listProviders.mockResolvedValue({
+        providers: [
+            provider("acme", "Acme", {
+                models: [chatModel("m1"), chatModel("m2")],
+            }),
+        ],
+        capabilityCatalog: [],
+        paramCatalog: [],
+    });
+    rpc.updateProvider.mockReturnValueOnce(first.promise);
+    renderPanel();
+
+    await user.click(
+        await screen.findByRole("switch", { name: "m1 Enable model" }),
+    );
+    await user.click(screen.getByRole("switch", { name: "m2 Enable model" }));
+    expect(rpc.updateProvider).toHaveBeenCalledOnce();
+    first.resolve(
+        provider("acme", "Acme", {
+            models: [chatModel("m1", false), chatModel("m2")],
+        }),
+    );
+
+    await vi.waitFor(() => {
+        expect(rpc.updateProvider.mock.lastCall?.[0]).toMatchObject({
+            models: [chatModel("m1", false), chatModel("m2", false)],
+        });
+    });
+});
+
+it("marks the model a save refuses until the changes are reverted", async () => {
+    const user = userEvent.setup();
+    rpc.updateProvider.mockRejectedValueOnce(
+        rpcFailure({
+            invalid_fields: [
+                {
+                    field: { model_context_window: { model_index: 0 } },
+                    rule: "out_of_range",
+                },
+            ],
+        }),
+    );
+    renderPanel();
+    await user.click(
+        await screen.findByRole("switch", { name: "m1 Enable model" }),
+    );
+    const row = within(screen.getByRole("group", { name: "m1" }));
+    expect(await row.findByRole("alert")).toBeDefined();
+
+    await user.click(await failedSave());
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    await user.click(
+        await screen.findByRole("button", { name: "Revert changes" }),
+    );
+
+    expect(row.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save failed" })).toBeNull();
+});
+
+it("saves pending edits before it checks or fetches", async () => {
     const user = userEvent.setup();
     rpc.checkProvider.mockResolvedValue();
+    rpc.fetchModels.mockResolvedValue(["m1", "m9"]);
     renderPanel();
     await screen.findByRole("heading", { name: "Acme" });
+    const apiKey = screen.getByLabelText("API key");
 
+    await user.clear(apiKey);
+    await user.type(apiKey, " sk-replaced ");
+    expect(rpc.updateProvider).not.toHaveBeenCalled();
     await user.click(check());
-    expect(rpc.checkProvider).toHaveBeenLastCalledWith({
+
+    expect(await screen.findByText("The provider answered.")).toBeDefined();
+    expect(rpc.updateProvider).toHaveBeenCalledExactlyOnceWith({
+        id: "acme",
+        apiKey: "sk-replaced",
+    });
+    expect(rpc.checkProvider).toHaveBeenCalledExactlyOnceWith({
         id: "acme",
         model: "m1",
     });
-    expect(await screen.findByText("The provider answered.")).toBeDefined();
+    expect(apiKey).toHaveProperty("value", "sk-replaced");
 
-    await user.clear(screen.getByLabelText("API key"));
-    await user.type(screen.getByLabelText("API key"), "sk-new");
-    expect(check()).toHaveProperty("disabled", true);
-    expect(fetchModels()).toHaveProperty("disabled", true);
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.getByLabelText("API key")).toHaveProperty("value", "sk-acme");
-    expect(check()).toHaveProperty("disabled", false);
-    expect(fetchModels()).toHaveProperty("disabled", false);
-
-    await user.clear(screen.getByLabelText("API key"));
-    await user.type(screen.getByLabelText("API key"), " sk-replaced ");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    await vi.waitFor(() => {
-        expect(screen.queryByText("You have unsaved changes.")).toBeNull();
-    });
+    await user.type(screen.getByLabelText("Base URL"), "/v1");
+    expect(screen.queryByText("The provider answered.")).toBeNull();
+    await user.click(fetchModels());
+    expect(
+        await screen.findByRole("dialog", { name: "Pick models" }),
+    ).toBeDefined();
     expect(rpc.updateProvider.mock.lastCall?.[0]).toEqual({
         id: "acme",
-        apiKey: "sk-replaced",
-        apiPath: undefined,
-        baseUrl: undefined,
-        enabled: undefined,
-        models: undefined,
-        modelsPath: undefined,
-        name: undefined,
+        baseUrl: "https://api.example.com/v1",
     });
-    expect(screen.getByLabelText("API key")).toHaveProperty(
-        "value",
-        "sk-replaced",
-    );
-    expect(screen.queryByText("The provider answered.")).toBeNull();
-    expect(check()).toHaveProperty("disabled", false);
-    expect(fetchModels()).toHaveProperty("disabled", false);
-
-    await user.clear(screen.getByLabelText("API key"));
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    await vi.waitFor(() => {
-        expect(screen.queryByText("You have unsaved changes.")).toBeNull();
-    });
-    expect(rpc.updateProvider.mock.lastCall?.[0]).toMatchObject({
-        id: "acme",
-        apiKey: "",
-    });
-    expect(screen.getByLabelText("API key")).toHaveProperty("value", "");
 });
 
-it("saves edited connection settings, or discards them", async () => {
+it("neither checks, fetches, nor switches on while an edit is refused", async () => {
+    const user = userEvent.setup();
+    rpc.updateProvider.mockRejectedValue(offline());
+    renderPanel();
+    await screen.findByRole("heading", { name: "Acme" });
+    await user.type(screen.getByLabelText("API key"), "-2");
+
+    await user.click(check());
+    await user.click(fetchModels());
+    await user.click(screen.getByRole("switch", { name: "Enable provider" }));
+    await failedSave();
+
+    expect(rpc.checkProvider).not.toHaveBeenCalled();
+    expect(rpc.fetchModels).not.toHaveBeenCalled();
+    expect(
+        rpc.updateProvider.mock.calls.every(
+            ([{ enabled }]) => enabled === undefined,
+        ),
+    ).toBe(true);
+});
+
+it("saves the connection in one request once the focus leaves its fields", async () => {
     const user = userEvent.setup();
     renderPanel();
     await screen.findByRole("heading", { name: "Acme" });
-    const baseUrl = screen.getByLabelText("Base URL");
-
-    await user.clear(baseUrl);
-    await user.type(baseUrl, "api.example.com");
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(baseUrl.getAttribute("aria-invalid")).toBe("false");
-    expect(screen.getByRole("button", { name: "Save" })).toHaveProperty(
-        "disabled",
-        false,
-    );
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(baseUrl).toHaveProperty("value", "https://api.example.com");
-    expect(screen.queryByText("You have unsaved changes.")).toBeNull();
 
     await user.click(
         screen.getByRole("button", { name: "Custom endpoint paths" }),
     );
+    await user.clear(screen.getByLabelText("API key"));
+    await user.click(screen.getByRole("button", { name: "Show" }));
     await user.type(screen.getByLabelText("Request path"), " /v2/chat ");
     await user.type(screen.getByLabelText("Model list path"), " /v2/models ");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(rpc.updateProvider).not.toHaveBeenCalled();
+    await leaveField();
 
-    await vi.waitFor(() => {
-        expect(screen.queryByText("You have unsaved changes.")).toBeNull();
-    });
-    expect(rpc.updateProvider.mock.lastCall?.[0]).toMatchObject({
+    await saved();
+    expect(rpc.updateProvider).toHaveBeenCalledExactlyOnceWith({
         id: "acme",
+        apiKey: "",
         apiPath: "/v2/chat",
         modelsPath: "/v2/models",
     });
-    expect(rpc.updateProvider.mock.lastCall?.[0]?.apiKey).toBeUndefined();
+    expect(screen.getByLabelText("API key")).toHaveProperty("value", "");
     expect(screen.getByLabelText("Request path")).toHaveProperty(
         "value",
         "/v2/chat",
     );
-    expect(screen.getByLabelText("Model list path")).toHaveProperty(
+    expect(
+        screen
+            .getByRole("switch", { name: "Enable provider" })
+            .getAttribute("aria-checked"),
+    ).toBe("true");
+});
+
+it("sends nothing for an edit that was taken back or only adds spaces", async () => {
+    const user = userEvent.setup();
+    renderPanel();
+    await screen.findByRole("heading", { name: "Acme" });
+
+    await user.type(screen.getByLabelText("Base URL"), "x{Backspace}");
+    await user.type(screen.getByLabelText("API key"), "  ");
+    await user.type(screen.getByLabelText("Provider name"), "  ");
+    await leaveField();
+
+    expect(rpc.updateProvider).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("API key")).toHaveProperty("value", "sk-acme");
+    expect(screen.getByLabelText("Provider name")).toHaveProperty(
         "value",
-        "/v2/models",
+        "Acme",
     );
 });
 
-it("shows a base URL violation under the field when saving fails", async () => {
+it("keeps what is typed while the save before it runs", async () => {
+    const user = userEvent.setup();
+    const first = Promise.withResolvers<Provider>();
+    rpc.updateProvider.mockReturnValueOnce(first.promise);
+    renderPanel();
+    const apiKey = await screen.findByLabelText("API key");
+
+    await user.type(apiKey, "-2{Enter}3");
+    first.resolve(provider("acme", "Acme", { apiKey: "sk-acme-2" }));
+    await saved();
+    expect(apiKey).toHaveProperty("value", "sk-acme-23");
+
+    await leaveField();
+    expect(rpc.updateProvider.mock.lastCall?.[0]).toEqual({
+        id: "acme",
+        apiKey: "sk-acme-23",
+    });
+});
+
+it("shows a refused base URL under the field until it is edited", async () => {
     const user = userEvent.setup();
     rpc.updateProvider.mockRejectedValueOnce(
         rpcFailure(
@@ -496,75 +621,72 @@ it("shows a base URL violation under the field when saving fails", async () => {
 
     const baseUrl = screen.getByLabelText("Base URL");
     await user.clear(baseUrl);
-    await user.type(baseUrl, "api.example.com");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.type(baseUrl, "api.example.com{Enter}");
 
     expect(
         await screen.findByText("Base URL is not in a valid format"),
     ).toBeDefined();
     expect(baseUrl.getAttribute("aria-invalid")).toBe("true");
-    expect(screen.getByText("You have unsaved changes.")).toBeDefined();
+    expect(await failedSave()).toBeDefined();
 
-    await user.type(screen.getByLabelText("API key"), "x");
-    expect(screen.getByText("Base URL is not in a valid format")).toBeDefined();
     await user.type(baseUrl, "/v1");
     expect(screen.queryByRole("alert")).toBeNull();
+
+    await user.clear(baseUrl);
+    await user.type(baseUrl, "https://api.example.com");
+    await leaveField();
+    expect(screen.queryByRole("button", { name: "Save failed" })).toBeNull();
+    expect(rpc.updateProvider).toHaveBeenCalledOnce();
 });
 
-it("shows nothing when saving the connection was canceled", async () => {
-    const user = userEvent.setup();
-    rpc.updateProvider.mockRejectedValueOnce(
-        new DOMException("canceled", "AbortError"),
-    );
-    renderPanel();
-    await screen.findByRole("heading", { name: "Acme" });
-
-    await user.type(screen.getByLabelText("API key"), "sk-new");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-
-    await vi.waitFor(() => {
-        expect(rpc.updateProvider).toHaveBeenCalled();
-    });
-    const tick = Promise.withResolvers<number>();
-    setTimeout(() => tick.resolve(0), 0);
-    await tick.promise;
-
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getByText("You have unsaved changes.")).toBeDefined();
-});
-
-it("keeps edits and shows the error when saving fails", async () => {
+it("keeps edits that could not be saved until they are reverted", async () => {
     const user = userEvent.setup();
     rpc.updateProvider.mockRejectedValue(offline());
     renderPanel();
     await screen.findByRole("heading", { name: "Acme" });
 
-    await user.type(screen.getByLabelText("API key"), "sk-new");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-
-    expect(
-        within(await screen.findByRole("alert")).getByText(OFFLINE_TEXT),
-    ).toBeDefined();
-    expect(screen.getByText("You have unsaved changes.")).toBeDefined();
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.type(screen.getByLabelText("API key"), "-new");
+    await leaveField();
+    await failedSave();
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByLabelText("API key")).toHaveProperty(
+        "value",
+        "sk-acme-new",
+    );
+
+    await answerFailure("Revert changes");
+    expect(screen.getByLabelText("API key")).toHaveProperty("value", "sk-acme");
+    expect(screen.queryByRole("button", { name: "Save failed" })).toBeNull();
 });
 
-it("renames the provider inline, falling back to its ID for a blank name", async () => {
+it("keeps the reasons open without sending a refused edit again", async () => {
+    const user = userEvent.setup();
+    rpc.updateProvider.mockRejectedValue(offline());
+    renderPanel();
+    await user.type(await screen.findByLabelText("API key"), "-new{Enter}");
+
+    await user.click(await failedSave());
+    expect(
+        await screen.findByRole("dialog", { name: "Save failed" }),
+    ).toBeDefined();
+    await leaveField();
+
+    expect(rpc.updateProvider).toHaveBeenCalledOnce();
+});
+
+it("renames the provider, falling back to its ID for a blank name", async () => {
     const user = userEvent.setup();
     renderPanel();
     await screen.findByRole("heading", { name: "Acme" });
 
-    const nameInput = screen.getByLabelText("Provider name");
-    await user.clear(nameInput);
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.clear(screen.getByLabelText("Provider name"));
+    await user.keyboard("{Enter}");
 
     await vi.waitFor(() => {
-        expect(screen.queryByText("You have unsaved changes.")).toBeNull();
-    });
-    expect(rpc.updateProvider.mock.lastCall?.[0]).toMatchObject({
-        id: "acme",
-        name: "acme",
+        expect(rpc.updateProvider.mock.lastCall?.[0]).toEqual({
+            id: "acme",
+            name: "acme",
+        });
     });
 });
 
@@ -599,7 +721,7 @@ it("deletes the provider once the dialog is confirmed", async () => {
     expect(rpc.deleteProvider).toHaveBeenCalledExactlyOnceWith({ id: "acme" });
 });
 
-it("shows a failed delete on the provider page", async () => {
+it("shows a failed delete in the save status", async () => {
     const user = userEvent.setup();
     rpc.deleteProvider.mockRejectedValue(offline());
     renderPanel();
@@ -612,9 +734,7 @@ it("shows a failed delete on the provider page", async () => {
         }),
     );
 
-    expect(
-        within(await screen.findByRole("alert")).getByText(OFFLINE_TEXT),
-    ).toBeDefined();
+    await answerFailure("Revert changes");
     expect(screen.getByRole("heading", { name: "Acme" })).toBeDefined();
 });
 
@@ -670,14 +790,14 @@ const pickFormat = async (name: string) => {
 
 it("switches a predefined provider to another format with its own endpoint and models", async () => {
     const user = userEvent.setup();
-    const saved = multiFormatProvider();
+    const stored = multiFormatProvider();
     rpc.listProviders.mockResolvedValue({
-        providers: [saved],
+        providers: [stored],
         capabilityCatalog: [],
         paramCatalog: [],
     });
     rpc.updateProvider.mockResolvedValue({
-        ...saved,
+        ...stored,
         apiFormat: "openai-chat-completions",
         baseUrl: "https://api.deepseek.com",
         apiPath: "/beta/chat",
@@ -692,7 +812,6 @@ it("switches a predefined provider to another format with its own endpoint and m
     await user.click(check());
     await screen.findByText("The provider answered.");
 
-    await user.type(screen.getByLabelText("Base URL"), "/unsaved");
     await pickFormat("OpenAI Chat Completions");
 
     expect(
@@ -716,7 +835,6 @@ it("switches a predefined provider to another format with its own endpoint and m
         "/beta/chat",
     );
     expect(screen.getByLabelText("API key")).toHaveProperty("value", "sk-ds");
-    expect(screen.queryByText("You have unsaved changes.")).toBeNull();
     expect(screen.queryByText("The provider answered.")).toBeNull();
 
     await user.click(
@@ -728,47 +846,36 @@ it("switches a predefined provider to another format with its own endpoint and m
     });
 });
 
-it("keeps an unsaved API key and name when a predefined provider switches format", async () => {
+it("saves pending edits for the old format before switching", async () => {
     const user = userEvent.setup();
-    const saved = multiFormatProvider();
+    const stored = multiFormatProvider();
     rpc.listProviders.mockResolvedValue({
-        providers: [saved],
+        providers: [stored],
         capabilityCatalog: [],
         paramCatalog: [],
     });
-    rpc.updateProvider.mockResolvedValue({
-        ...saved,
-        apiFormat: "openai-chat-completions",
-        baseUrl: "https://api.deepseek.com",
-    });
+    const withKey = { ...stored, apiKey: "sk-ds-new" };
+    rpc.updateProvider
+        .mockResolvedValueOnce(withKey)
+        .mockResolvedValueOnce({
+            ...withKey,
+            apiFormat: "openai-chat-completions",
+        });
     renderPanel();
     await screen.findByRole("heading", { name: "DeepSeek" });
 
     await user.type(screen.getByLabelText("API key"), "-new");
-    await user.type(screen.getByLabelText("Provider name"), " work");
-    await user.type(screen.getByLabelText("Base URL"), "/unsaved");
     await pickFormat("OpenAI Chat Completions");
 
     await vi.waitFor(() => {
-        expect(screen.getByLabelText("Base URL")).toHaveProperty(
-            "value",
-            "https://api.deepseek.com",
-        );
-    });
-    expect(screen.getByLabelText("API key")).toHaveProperty(
-        "value",
-        "sk-ds-new",
-    );
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(rpc.updateProvider.mock.lastCall?.[0]).toEqual({
-        id: "deepseek-id",
-        apiKey: "sk-ds-new",
-        name: "DeepSeek work",
+        expect(rpc.updateProvider.mock.calls).toEqual([
+            [{ id: "deepseek-id", apiKey: "sk-ds-new" }],
+            [{ id: "deepseek-id", apiFormat: "openai-chat-completions" }],
+        ]);
     });
 });
 
-it("keeps the format and unsaved edits when switching is refused", async () => {
-    const user = userEvent.setup();
+it("keeps the format when switching is refused", async () => {
     rpc.listProviders.mockResolvedValue({
         providers: [multiFormatProvider()],
         capabilityCatalog: [],
@@ -784,7 +891,6 @@ it("keeps the format and unsaved edits when switching is refused", async () => {
     renderPanel();
     await screen.findByRole("heading", { name: "DeepSeek" });
 
-    await user.type(screen.getByLabelText("Base URL"), "/v2");
     await pickFormat("OpenAI Chat Completions");
 
     expect(
@@ -793,11 +899,6 @@ it("keeps the format and unsaved edits when switching is refused", async () => {
     expect(
         screen.getByRole("combobox", { name: "API format" }).textContent,
     ).toBe("Anthropic Messages");
-    expect(screen.getByLabelText("Base URL")).toHaveProperty(
-        "value",
-        "https://api.deepseek.com/anthropic/v2",
-    );
-    expect(screen.getByText("You have unsaved changes.")).toBeDefined();
 });
 
 it("shows the format of a single-format provider as text", async () => {
@@ -826,6 +927,7 @@ it("resets a modified predefined provider after confirming, discarding unsaved e
         capabilityCatalog: [],
         paramCatalog: [],
     });
+    rpc.updateProvider.mockRejectedValue(offline());
     rpc.resetProvider
         .mockRejectedValueOnce(offline())
         .mockResolvedValue(predefinedProvider({ apiKey: "sk-ds" }));
@@ -842,19 +944,11 @@ it("resets a modified predefined provider after confirming, discarding unsaved e
             name: "Reset to preset defaults",
         }),
     );
-    expect(
-        within(await screen.findByRole("alert")).getByText(OFFLINE_TEXT),
-    ).toBeDefined();
-    expect(screen.getByText("You have unsaved changes.")).toBeDefined();
-
-    await user.click(
-        screen.getByRole("button", { name: "Reset to preset defaults" }),
+    expect(screen.getByLabelText("Base URL")).toHaveProperty(
+        "value",
+        "https://api.deepseek.com/anthropic",
     );
-    await user.click(
-        (await confirmation("Reset this provider?")).getByRole("button", {
-            name: "Reset to preset defaults",
-        }),
-    );
+    await answerFailure("Retry");
 
     expect(
         await screen.findByRole("heading", { name: "DeepSeek" }),
@@ -868,95 +962,57 @@ it("resets a modified predefined provider after confirming, discarding unsaved e
         "value",
         "https://api.deepseek.com/anthropic",
     );
-    expect(screen.queryByText("You have unsaved changes.")).toBeNull();
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save failed" })).toBeNull();
     expect(
         screen.queryByRole("button", { name: "Reset to preset defaults" }),
     ).toBeNull();
 });
 
-it("saves a predefined key, enables the provider, and checks its models", async () => {
+it("saves a typed predefined key before enabling, and turns off without one", async () => {
     const user = userEvent.setup();
     rpc.listProviders.mockResolvedValue({
         providers: [predefinedProvider()],
         capabilityCatalog: [],
         paramCatalog: [],
     });
-    rpc.checkProvider.mockResolvedValue();
+    rpc.updateProvider
+        .mockResolvedValueOnce(predefinedProvider({ apiKey: "sk-new" }))
+        .mockResolvedValueOnce(
+            predefinedProvider({ apiKey: "sk-new", enabled: true }),
+        )
+        .mockResolvedValueOnce(predefinedProvider());
     renderPanel();
     await screen.findByRole("heading", { name: "DeepSeek" });
+    const enabled = screen.getByRole("switch", { name: "Enable provider" });
     expect(check()).toHaveProperty("disabled", true);
-
-    await user.type(screen.getByLabelText("API key"), "sk-discarded");
-    expect(check()).toHaveProperty("disabled", true);
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.getByLabelText("API key")).toHaveProperty("value", "");
-    expect(rpc.updateProvider).not.toHaveBeenCalled();
 
     await user.type(screen.getByLabelText("API key"), " sk-new ");
-    rpc.updateProvider.mockRejectedValueOnce(offline());
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(
-        within(await screen.findByRole("alert")).getByText(OFFLINE_TEXT),
-    ).toBeDefined();
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    await vi.waitFor(() => {
-        expect(screen.queryByText("You have unsaved changes.")).toBeNull();
-    });
     expect(check()).toHaveProperty("disabled", false);
-    expect(screen.getByLabelText("API key")).toHaveProperty("value", "sk-new");
-    expect(rpc.updateProvider.mock.lastCall?.[0]).toMatchObject({
-        id: "deepseek-id",
-        apiKey: "sk-new",
+    await user.click(enabled);
+    await vi.waitFor(() => {
+        expect(enabled.getAttribute("aria-checked")).toBe("true");
     });
-    expect(
-        screen.queryByText("Save an API key before enabling this provider."),
-    ).toBeNull();
+    expect(rpc.updateProvider.mock.calls).toEqual([
+        [{ id: "deepseek-id", apiKey: "sk-new" }],
+        [{ id: "deepseek-id", enabled: true }],
+    ]);
     expect(
         screen.getByText("Authentication key for requests to the provider."),
     ).toBeDefined();
 
-    const enabled = screen.getByRole("switch", { name: "Enable provider" });
-    expect(enabled.getAttribute("aria-disabled")).not.toBe("true");
-    await user.type(screen.getByLabelText("API key"), "x");
-    expect(enabled.getAttribute("aria-disabled")).toBe("true");
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(enabled.getAttribute("aria-disabled")).not.toBe("true");
-    await user.click(enabled);
-    expect(rpc.updateProvider.mock.lastCall?.[0]).toMatchObject({
-        id: "deepseek-id",
-        enabled: true,
-    });
-    await user.click(check());
-    expect(rpc.checkProvider).toHaveBeenLastCalledWith({
-        id: "deepseek-id",
-        model: "deepseek-flash",
-    });
-    expect(await screen.findByText("The provider answered.")).toBeDefined();
-
     await user.clear(screen.getByLabelText("API key"));
-    await user.type(screen.getByLabelText("API key"), "sk-next");
-    expect(check()).toHaveProperty("disabled", true);
-    expect(enabled.getAttribute("aria-disabled")).not.toBe("true");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await leaveField();
     await vi.waitFor(() => {
-        expect(screen.queryByText("You have unsaved changes.")).toBeNull();
+        expect(enabled.getAttribute("aria-checked")).toBe("false");
     });
-    expect(screen.queryByText("The provider answered.")).toBeNull();
-    expect(screen.getByLabelText("API key")).toHaveProperty("value", "sk-next");
-    expect(check()).toHaveProperty("disabled", false);
-
-    await user.clear(screen.getByLabelText("API key"));
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    await vi.waitFor(() => {
-        expect(screen.queryByText("You have unsaved changes.")).toBeNull();
-    });
-    expect(rpc.updateProvider.mock.lastCall?.[0]).toMatchObject({
+    expect(rpc.updateProvider.mock.lastCall?.[0]).toEqual({
         id: "deepseek-id",
         apiKey: "",
     });
-    expect(screen.getByLabelText("API key")).toHaveProperty("value", "");
     expect(check()).toHaveProperty("disabled", true);
+    expect(
+        screen.getByText("Save an API key before enabling this provider."),
+    ).toBeDefined();
 });
 
 it("renders load failure with retry action that recovers the provider panel", async () => {
@@ -997,13 +1053,28 @@ const renderTwoProviders = () => {
     );
 };
 
-it("asks before another provider replaces unsaved edits", async () => {
+it("saves edits on the way to another provider without asking", async () => {
     const user = userEvent.setup();
+    const saving = Promise.withResolvers<Provider>();
+    rpc.updateProvider.mockReturnValueOnce(saving.promise);
     renderTwoProviders();
     await editName(" 2");
 
-    await user.click(screen.getByRole("button", { name: /^Acme/u }));
+    await user.click(screen.getByRole("button", { name: /^Beta/u }));
+    expect(screen.getByRole("heading", { name: "Acme" })).toBeDefined();
+    saving.resolve(provider("acme", "Acme 2"));
+
+    expect(await screen.findByRole("heading", { name: "Beta" })).toBeDefined();
     expect(discardDialog()).toBeNull();
+    await saved();
+    expect(screen.getByRole("button", { name: /^Acme 2/u })).toBeDefined();
+});
+
+it("asks before another provider replaces edits that cannot be saved", async () => {
+    const user = userEvent.setup();
+    rpc.updateProvider.mockRejectedValue(offline());
+    renderTwoProviders();
+    await editName(" 2");
 
     await user.click(screen.getByRole("button", { name: /^Beta/u }));
     expect(
@@ -1020,6 +1091,7 @@ it("asks before another provider replaces unsaved edits", async () => {
     await user.click(screen.getByRole("button", { name: /^Beta/u }));
     await answerDiscard("Discard");
     expect(screen.getByRole("heading", { name: "Beta" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Save failed" })).toBeNull();
 
     await user.click(screen.getByRole("button", { name: /^Acme/u }));
     expect(discardDialog()).toBeNull();
@@ -1029,15 +1101,12 @@ it("asks before another provider replaces unsaved edits", async () => {
     );
 });
 
-it("asks on the way to and from the new provider page", async () => {
+it("asks on the way from the new provider page", async () => {
     const user = userEvent.setup();
     renderTwoProviders();
-    await editName(" 2");
+    await screen.findByRole("heading", { name: "Acme" });
 
     await user.click(screen.getByRole("button", { name: "New provider" }));
-    await answerDiscard("Discard");
-    expect(screen.getByRole("heading", { name: "New provider" })).toBeDefined();
-
     await editName("Corp");
     await user.click(screen.getByRole("button", { name: "New provider" }));
     expect(discardDialog()).toBeNull();
@@ -1048,30 +1117,6 @@ it("asks on the way to and from the new provider page", async () => {
     await user.click(screen.getByRole("button", { name: /^Beta/u }));
     await answerDiscard("Discard");
     expect(screen.getByRole("heading", { name: "Beta" })).toBeDefined();
-});
-
-it("asks before leaving while a save can still fail", async () => {
-    const user = userEvent.setup();
-    const saving = Promise.withResolvers<Provider>();
-    rpc.updateProvider.mockReturnValue(saving.promise);
-    renderTwoProviders();
-    await editName(" 2");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-
-    await user.click(screen.getByRole("button", { name: /^Beta/u }));
-    await answerDiscard("Keep editing");
-    saving.reject(new RpcError(ENGINE_DISCONNECTED));
-
-    await vi.waitFor(() => {
-        expect(screen.getByRole("button", { name: "Save" })).toHaveProperty(
-            "disabled",
-            false,
-        );
-    });
-    expect(screen.getByLabelText("Provider name")).toHaveProperty(
-        "value",
-        "Acme 2",
-    );
 });
 
 it("asks before leaving a provider being created, but not once it is", async () => {

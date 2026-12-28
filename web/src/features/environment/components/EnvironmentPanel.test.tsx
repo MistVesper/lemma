@@ -7,7 +7,7 @@ import type { Environment } from "@/gen/wire/Environment";
 import type { UpdateEnvironmentRequest } from "@/gen/wire/UpdateEnvironmentRequest";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
 import { rpcFailure } from "@/testing/engine";
-import { toast, Toaster, TooltipProvider } from "@/ui";
+import { TooltipProvider } from "@/ui";
 
 import { useEnvironmentStore } from "../store";
 import { EnvironmentPanel } from "./EnvironmentPanel";
@@ -43,7 +43,6 @@ const EMPTY: Environment = {
 const renderPanel = () => {
     render(
         <TooltipProvider>
-            <Toaster />
             <EnvironmentPanel />
         </TooltipProvider>,
     );
@@ -65,13 +64,43 @@ const errorBeside = (input: HTMLInputElement) => {
         .map(({ textContent }) => textContent);
 };
 const shell = () => screen.getByRole("combobox", { name: "Shell" });
-const unsaved = () => screen.queryByText("You have unsaved changes.");
+const failedSave = () => screen.findByRole("button", { name: "Save failed" });
+const saved = () =>
+    waitFor(() => {
+        expect(
+            screen
+                .getAllByRole("status")
+                .some(({ textContent }) => textContent === "Saved"),
+        ).toBe(true);
+    });
+
+/** Moves the focus out of every row, which saves what was typed. */
+const leaveRow = () => {
+    const user = userEvent.setup();
+    return user.click(screen.getByRole("heading", { level: 1 }));
+};
+
+/** Stores what is sent, trimming paths and names as the engine does. */
+const storeSent = ({
+    shell: chosen,
+    extraPath,
+    variables,
+}: UpdateEnvironmentRequest): Promise<Environment> =>
+    Promise.resolve({
+        ...EMPTY,
+        ...(chosen !== undefined && { shell: chosen, resolvedShell: chosen }),
+        extraPath: extraPath.map((path) => path.trim()),
+        variables: variables.map(({ key, value }) => ({
+            key: key.trim(),
+            value,
+        })),
+    });
 
 beforeEach(() => {
     vi.resetAllMocks();
-    toast.dismiss();
     useEnvironmentStore.setState(useEnvironmentStore.getInitialState());
     rpc.getEnvironment.mockResolvedValue(STORED);
+    rpc.updateEnvironment.mockImplementation(storeSent);
 });
 
 it("loads the stored directories and variables", async () => {
@@ -86,7 +115,6 @@ it("loads the stored directories and variables", async () => {
     expect(values("Name")).toEqual(["HTTP_PROXY", "TOKEN"]);
     expect(values("Value")).toEqual(["http://proxy:8080", "secret"]);
     expect(valueInput(1).type).not.toBe("password");
-    expect(unsaved()).toBeNull();
 });
 
 it("loads again after a failure and notes empty lists", async () => {
@@ -104,49 +132,102 @@ it("loads again after a failure and notes empty lists", async () => {
     expect(screen.getByText("No variables added.")).toBeDefined();
 });
 
-it("saves added, edited, and removed rows and shows them as stored", async () => {
-    const normalized: Environment = {
-        ...EMPTY,
-        extraPath: ["/opt/node/current", "/opt/go/bin"],
-        variables: [
-            { key: "TOKEN", value: " new " },
-            { key: "LANG", value: "C" },
-        ],
-    };
-    const answer = Promise.withResolvers<Environment>();
-    rpc.updateEnvironment.mockReturnValue(answer.promise);
+it("saves a removed row at once and an edited row once it is left", async () => {
     const user = renderPanel();
 
     await user.click(await button("Remove /opt/tools"));
-    await user.clear(pathInput(0));
-    await user.type(pathInput(0), "/opt/node/current");
-    await user.click(await button("Add directory"));
-    await user.type(pathInput(1), " /opt/go/bin ");
-    await user.click(await button("Remove HTTP_PROXY"));
-    await user.clear(valueInput(0));
-    await user.type(valueInput(0), " new ");
-    await user.click(await button("Add variable"));
-    await user.type(keyInput(1), " LANG ");
-    await user.type(valueInput(1), "C");
-    await user.click(await button("Save"));
-
     expect(rpc.updateEnvironment).toHaveBeenCalledExactlyOnceWith({
-        extraPath: ["/opt/node/current", " /opt/go/bin "],
-        variables: [
-            { key: "TOKEN", value: " new " },
-            { key: " LANG ", value: "C" },
-        ],
+        extraPath: ["/opt/node/bin"],
+        variables: STORED.variables,
     });
-    expect(pathInput(0).disabled).toBe(true);
-    expect(valueInput(0).disabled).toBe(true);
-    answer.resolve(normalized);
 
-    expect(await screen.findByText("Environment saved")).toBeDefined();
-    expect(paths()).toEqual(normalized.extraPath);
-    expect(values("Name")).toEqual(["TOKEN", "LANG"]);
-    expect(values("Value")).toEqual([" new ", "C"]);
-    expect(pathInput(0).disabled).toBe(false);
-    expect(unsaved()).toBeNull();
+    await user.click(await button("Add variable"));
+    await user.type(keyInput(2), " LANG ");
+    await user.click(valueInput(2));
+    await user.type(valueInput(2), "C");
+    expect(rpc.updateEnvironment).toHaveBeenCalledOnce();
+    await leaveRow();
+    expect(rpc.updateEnvironment).toHaveBeenLastCalledWith({
+        extraPath: ["/opt/node/bin"],
+        variables: [...STORED.variables, { key: " LANG ", value: "C" }],
+    });
+
+    await user.type(pathInput(0), "/ {Enter}");
+    expect(rpc.updateEnvironment).toHaveBeenLastCalledWith(
+        expect.objectContaining({ extraPath: ["/opt/node/bin/ "] }),
+    );
+    await saved();
+    expect(paths()).toEqual(["/opt/node/bin/"]);
+    expect(values("Name")).toEqual(["HTTP_PROXY", "TOKEN", "LANG"]);
+});
+
+it("keeps the focus and the typed text while a save runs", async () => {
+    const answer = Promise.withResolvers<Environment>();
+    rpc.updateEnvironment.mockReturnValueOnce(answer.promise);
+    const user = renderPanel();
+    await button("Add directory");
+
+    await user.type(pathInput(0), "/a{Enter}");
+    const field = pathInput(0);
+    expect(field.disabled).toBe(false);
+    await user.keyboard("/b");
+    answer.resolve({ ...STORED, extraPath: ["/opt/tools/a", "/opt/node/bin"] });
+    await saved();
+
+    expect(pathInput(0)).toBe(field);
+    expect(document.activeElement).toBe(field);
+    expect(field.value).toBe("/opt/tools/a/b");
+    await leaveRow();
+    expect(rpc.updateEnvironment.mock.lastCall?.[0].extraPath).toEqual([
+        "/opt/tools/a/b",
+        "/opt/node/bin",
+    ]);
+});
+
+it("leaves out added rows that are still blank and sends emptied ones", async () => {
+    rpc.updateEnvironment.mockRejectedValueOnce(
+        rpcFailure({
+            invalid_fields: [
+                { field: { environment_path: { index: 1 } }, rule: "required" },
+            ],
+        }),
+    );
+    const user = renderPanel();
+    await user.click(await button("Add directory"));
+    await user.click(await button("Add directory"));
+    await user.click(await button("Add variable"));
+    await leaveRow();
+    expect(rpc.updateEnvironment).not.toHaveBeenCalled();
+
+    await user.type(pathInput(3), "/new");
+    await user.clear(pathInput(1));
+    await leaveRow();
+
+    expect(rpc.updateEnvironment.mock.calls.at(-1)?.[0]).toEqual({
+        extraPath: ["/opt/tools", "", "/new"],
+        variables: STORED.variables,
+    });
+});
+
+it("marks the row the engine names behind a blank one", async () => {
+    const user = renderPanel();
+    await user.click(await button("Add directory"));
+    await user.click(await button("Add directory"));
+    rpc.updateEnvironment.mockRejectedValueOnce(
+        rpcFailure({
+            invalid_fields: [
+                { field: { environment_path: { index: 2 } }, rule: "taken" },
+            ],
+        }),
+    );
+
+    await user.type(pathInput(3), "/opt/tools{Enter}");
+
+    await failedSave();
+    expect(errorBeside(pathInput(2))).toEqual([]);
+    expect(errorBeside(pathInput(3))).toEqual([
+        "PATH directory is already taken",
+    ]);
 });
 
 it("focuses the row that was added", async () => {
@@ -160,58 +241,38 @@ it("focuses the row that was added", async () => {
     expect(document.activeElement).toBe(keyInput(2));
 });
 
-it("offers to save only while the draft differs, and cancels it", async () => {
+it("sends nothing for an edit that was taken back", async () => {
     const user = renderPanel();
     await button("Add directory");
 
-    await user.type(valueInput(1), "s");
-    expect(unsaved()).not.toBeNull();
-    await user.type(valueInput(1), "{Backspace}");
-    expect(unsaved()).toBeNull();
+    await user.type(valueInput(1), "s{Backspace}");
+    await leaveRow();
 
-    await user.type(keyInput(0), "S");
-    await user.type(pathInput(0), "/bin");
-    await user.click(await button("Cancel"));
-
-    expect(paths()).toEqual(STORED.extraPath);
-    expect(values("Name")).toEqual(["HTTP_PROXY", "TOKEN"]);
-    expect(unsaved()).toBeNull();
     expect(rpc.updateEnvironment).not.toHaveBeenCalled();
 });
 
 it("marks the refused rows until they are edited, also after another row is removed", async () => {
-    rpc.updateEnvironment
-        .mockRejectedValueOnce(
-            rpcFailure({
-                invalid_fields: [
-                    {
-                        field: { environment_path: { index: 2 } },
-                        rule: "required",
-                    },
-                    {
-                        field: { environment_variable_key: { index: 1 } },
-                        rule: "taken",
-                    },
-                    {
-                        field: { environment_variable_value: { index: 0 } },
-                        rule: "malformed",
-                    },
-                    { field: "model", rule: "required" },
-                ],
-            }),
-        )
-        .mockResolvedValueOnce(EMPTY);
+    const refused = rpcFailure({
+        invalid_fields: [
+            {
+                field: { environment_variable_key: { index: 1 } },
+                rule: "taken",
+            },
+            {
+                field: { environment_variable_value: { index: 0 } },
+                rule: "malformed",
+            },
+            { field: "model", rule: "required" },
+        ],
+    });
+    rpc.updateEnvironment.mockRejectedValueOnce(refused);
     const user = renderPanel();
-    await user.click(await button("Add directory"));
+    await button("Add directory");
     await user.clear(keyInput(1));
     await user.type(keyInput(1), "HTTP_PROXY");
-    await user.click(await button("Save"));
+    await leaveRow();
 
     expect(await screen.findByText("Model is required")).toBeDefined();
-    expect(paths()).toEqual([...STORED.extraPath, ""]);
-    expect(errorBeside(pathInput(0))).toEqual([]);
-    expect(errorBeside(pathInput(2))).toEqual(["PATH directory is required"]);
-    expect(pathInput(2).getAttribute("aria-invalid")).toBe("true");
     expect(errorBeside(keyInput(1))).toEqual([
         "Variable name is already taken",
     ]);
@@ -219,59 +280,50 @@ it("marks the refused rows until they are edited, also after another row is remo
         "Variable value is not in a valid format",
     ]);
 
+    const answer = Promise.withResolvers<Environment>();
+    rpc.updateEnvironment.mockReturnValueOnce(answer.promise);
     await user.click(await button("Remove /opt/tools"));
-    expect(errorBeside(pathInput(0))).toEqual([]);
-    expect(errorBeside(pathInput(1))).toEqual(["PATH directory is required"]);
-
-    await user.type(pathInput(1), "/");
-    expect(errorBeside(pathInput(1))).toEqual([]);
-    expect(pathInput(1).getAttribute("aria-invalid")).toBe("false");
+    expect(errorBeside(keyInput(1))).toEqual([
+        "Variable name is already taken",
+    ]);
     await user.type(valueInput(0), "/");
     expect(errorBeside(valueInput(0))).toEqual([]);
     expect(errorBeside(keyInput(1))).toEqual([
         "Variable name is already taken",
     ]);
 
-    await user.click(await button("Save"));
+    answer.resolve({ ...STORED, extraPath: ["/opt/node/bin"] });
     await waitFor(() => {
         expect(screen.queryAllByRole("alert")).toEqual([]);
     });
-    expect(screen.getByText("No directories added.")).toBeDefined();
 });
 
-it("keeps the draft and names the failure when saving fails", async () => {
+it("keeps the draft and names the failure until it is reverted", async () => {
     rpc.updateEnvironment.mockRejectedValueOnce(
         new RpcError(ENGINE_DISCONNECTED),
     );
     const user = renderPanel();
     await user.click(await button("Remove TOKEN"));
-    await user.click(await button("Save"));
 
-    expect((await screen.findByRole("alert")).textContent).toBe(
-        "Connection failed, try again",
-    );
+    await user.click(await failedSave());
+    expect(
+        await screen.findByText("Connection failed, try again"),
+    ).toBeDefined();
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(values("Name")).toEqual(["HTTP_PROXY"]);
 
-    await user.click(await button("Cancel"));
-    expect(screen.queryByRole("alert")).toBeNull();
+    await user.click(await button("Revert changes"));
     expect(values("Name")).toEqual(["HTTP_PROXY", "TOKEN"]);
+    expect(screen.queryByRole("button", { name: "Save failed" })).toBeNull();
 });
 
 it("offers the installed shells and saves the chosen one", async () => {
-    rpc.updateEnvironment
-        .mockResolvedValueOnce({
-            ...STORED,
-            shell: "git-bash",
-            resolvedShell: "git-bash",
-        })
-        .mockResolvedValueOnce(STORED);
     const user = renderPanel();
     await button("Add directory");
     expect(shell().textContent).toBe("Auto (PowerShell 7 (pwsh))");
 
     await user.click(shell());
     await user.click(await screen.findByRole("option", { name: "Git Bash" }));
-    await user.click(await button("Save"));
 
     const settings = {
         extraPath: STORED.extraPath,
@@ -281,9 +333,7 @@ it("offers the installed shells and saves the chosen one", async () => {
         shell: "git-bash",
         ...settings,
     });
-    await waitFor(() => {
-        expect(unsaved()).toBeNull();
-    });
+    await saved();
     expect(shell().textContent).toBe("Git Bash");
 
     await user.click(shell());
@@ -292,7 +342,6 @@ it("offers the installed shells and saves the chosen one", async () => {
             name: "Auto (PowerShell 7 (pwsh))",
         }),
     );
-    await user.click(await button("Save"));
     expect(rpc.updateEnvironment.mock.lastCall).toStrictEqual([settings]);
 });
 
@@ -319,7 +368,6 @@ it("marks a refused shell until another one is chosen", async () => {
     await button("Add directory");
     await user.click(shell());
     await user.click(await screen.findByRole("option", { name: "Git Bash" }));
-    await user.click(await button("Save"));
 
     expect(
         await screen.findAllByText("Shell is not in a valid format"),
@@ -331,13 +379,12 @@ it("marks a refused shell until another one is chosen", async () => {
     expect(screen.queryByText("Shell is not in a valid format")).toBeNull();
 });
 
-it("asks before leaving with unsaved changes until they are saved", async () => {
+it("saves on the way out and asks only when the save is refused", async () => {
     const router = createMemoryRouter([
         {
             path: "/",
             element: (
                 <TooltipProvider>
-                    <Toaster />
                     <Link to="/other">Leave</Link>
                     <EnvironmentPanel />
                 </TooltipProvider>
@@ -347,7 +394,11 @@ it("asks before leaving with unsaved changes until they are saved", async () => 
     ]);
     render(<RouterProvider router={router} />);
     const user = userEvent.setup();
-    await user.click(await button("Remove /opt/tools"));
+    rpc.updateEnvironment
+        .mockRejectedValueOnce(new RpcError(ENGINE_DISCONNECTED))
+        .mockRejectedValueOnce(new RpcError(ENGINE_DISCONNECTED));
+    await button("Add directory");
+    await user.type(pathInput(0), "/a");
 
     await user.click(screen.getByRole("link", { name: "Leave" }));
     expect(
@@ -359,25 +410,9 @@ it("asks before leaving with unsaved changes until they are saved", async () => 
     await waitFor(() => {
         expect(screen.queryByRole("alertdialog")).toBeNull();
     });
-    expect(paths()).toEqual(["/opt/node/bin"]);
+    expect(paths()).toEqual(["/opt/tools/a", "/opt/node/bin"]);
 
-    const saving = Promise.withResolvers<Environment>();
-    rpc.updateEnvironment.mockReturnValueOnce(saving.promise);
-    await user.click(await button("Save"));
-    await user.click(screen.getByRole("link", { name: "Leave" }));
-    await user.click(await button("Keep editing"));
-    saving.reject(new RpcError(ENGINE_DISCONNECTED));
-    await waitFor(async () => {
-        expect(await button("Save")).toHaveProperty("disabled", false);
-    });
-    expect(paths()).toEqual(["/opt/node/bin"]);
-
-    rpc.updateEnvironment.mockResolvedValue({
-        ...STORED,
-        extraPath: ["/opt/node/bin"],
-    });
-    await user.click(await button("Save"));
-    await screen.findByText("Environment saved");
     await user.click(screen.getByRole("link", { name: "Leave" }));
     expect(await screen.findByText("Another page")).toBeDefined();
+    expect(rpc.updateEnvironment).toHaveBeenCalledTimes(3);
 });

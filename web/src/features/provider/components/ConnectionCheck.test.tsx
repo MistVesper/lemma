@@ -12,6 +12,8 @@ const props = (patch: Partial<Props> = {}): Props => ({
     models: ["m1", "m2"],
     target: { apiKey: "key", baseUrl: "url", apiPath: "path" },
     disabled: false,
+    onPrepare: () =>
+        Promise.resolve({ apiKey: "key", baseUrl: "url", apiPath: "path" }),
     onCheck: () => Promise.resolve(),
     ...patch,
 });
@@ -118,6 +120,26 @@ it("drops a result once the connection settings change", async () => {
             "Sends a short request with the selected model to confirm the provider answers.",
         ),
     ).toBeDefined();
+});
+
+it("checks the connection that saving the pending edits left", async () => {
+    const user = userEvent.setup();
+    const stored = { apiKey: "trimmed", baseUrl: "url", apiPath: "path" };
+    const onPrepare = vi
+        .fn<Props["onPrepare"]>()
+        .mockResolvedValue(stored)
+        .mockResolvedValueOnce(null);
+    const onCheck = vi.fn<Props["onCheck"]>().mockResolvedValue();
+    render(
+        <ConnectionCheck {...props({ target: stored, onPrepare, onCheck })} />,
+    );
+
+    await user.click(checkButton());
+    expect(checkButton()).toHaveProperty("disabled", false);
+    expect(onCheck).not.toHaveBeenCalled();
+
+    await user.click(checkButton());
+    expect(await screen.findByText("The provider answered.")).toBeDefined();
 });
 
 it("falls back to the first model when the picked one is removed", async () => {

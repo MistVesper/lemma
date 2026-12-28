@@ -61,7 +61,8 @@ class AppTest {
 
         compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertExists()
         opening.complete(Unit)
-        compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Show sessions").assertIsDisplayed()
+        compose.onNodeWithText("Set up a model to start").assertIsDisplayed()
 
         compose.onNodeWithContentDescription("Show sessions").performClick()
         compose.onNodeWithText("Settings").performClick()
@@ -91,7 +92,7 @@ class AppTest {
         compose.onNodeWithText("Extra PATH directories").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithContentDescription("Back").performClick()
-        compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Show sessions").assertIsDisplayed()
     }
 
     @Test
@@ -105,11 +106,11 @@ class AppTest {
         compose.onNodeWithText("Settings").performClick()
         compose.onNodeWithText("Appearance").assertIsDisplayed()
         Espresso.pressBack()
-        compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Show sessions").assertIsDisplayed()
         assertEquals(0, backsAtRoot)
 
         Espresso.pressBack()
-        compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Show sessions").assertIsDisplayed()
         assertEquals(1, backsAtRoot)
     }
 
@@ -133,11 +134,11 @@ class AppTest {
         backGesture.swipeTo(0.5f)
         val moved = title.getUnclippedBoundsInRoot().left - rest
         assertEquals((pageWidth / 5 * 0.5f).value, moved.value, absoluteTolerance = 1f)
-        compose.onNodeWithText("How can I help you today?").assertExists()
+        compose.onNodeWithContentDescription("Show sessions").assertExists()
 
         backGesture.complete()
         title.assertDoesNotExist()
-        compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Show sessions").assertIsDisplayed()
     }
 
     @Test
@@ -150,7 +151,7 @@ class AppTest {
         backGesture.cancel()
 
         assertEquals(rest, title.assertIsDisplayed().getUnclippedBoundsInRoot().left)
-        compose.onNodeWithText("How can I help you today?").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Show sessions").assertDoesNotExist()
     }
 
     @Test
@@ -168,12 +169,12 @@ class AppTest {
         compose.mainClock.advanceTimeByFrame()
         compose.mainClock.advanceTimeByFrame()
         compose.onNodeWithText("AI providers").assertExists()
-        compose.onNodeWithText("How can I help you today?").assertExists()
+        compose.onNodeWithContentDescription("Show sessions").assertExists()
         Espresso.pressBack()
         compose.mainClock.autoAdvance = true
 
         compose.onNodeWithText("AI providers").assertDoesNotExist()
-        compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Show sessions").assertIsDisplayed()
         assertEquals(0, backsAtRoot)
     }
 
@@ -194,7 +195,7 @@ class AppTest {
         compose.mainClock.autoAdvance = true
 
         compose.onNodeWithText("Appearance").assertDoesNotExist()
-        compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Show sessions").assertIsDisplayed()
         assertEquals(0, backsAtRoot)
     }
 
@@ -214,7 +215,7 @@ class AppTest {
         fail = false
         compose.onNodeWithText("Retry").performClick()
 
-        compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Show sessions").assertIsDisplayed()
     }
 
     @Test

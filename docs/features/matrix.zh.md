@@ -18,7 +18,6 @@
 | --- | --- | --- | --- |
 | [#232](https://github.com/MistVesper/lemma/issues/232) | Android | `turn.params`、`turn.web-search-mode`、`provider.endpoint-paths`、`provider.reset`、`model.features` | 172 |
 | [#299](https://github.com/MistVesper/lemma/issues/299) | Android | `turn.duration` | 0 |
-| [#305](https://github.com/MistVesper/lemma/issues/305) | — | — | 1 |
 | [#308](https://github.com/MistVesper/lemma/issues/308) | — | — | 6 |
 
 ## 轮

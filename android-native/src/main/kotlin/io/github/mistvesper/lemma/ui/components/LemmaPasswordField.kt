@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import io.github.mistvesper.lemma.R
@@ -32,6 +33,7 @@ fun LemmaPasswordField(
     val state = rememberSyncedTextFieldState(value = value, onValueChange = onValueChange)
     var visible by remember { mutableStateOf(false) }
     val interactionSource = remember { MutableInteractionSource() }
+    val focusManager = LocalFocusManager.current
     LemmaFieldFrame(
         interactionSource = interactionSource,
         isEmpty = state.text.isEmpty(),
@@ -64,7 +66,7 @@ fun LemmaPasswordField(
             keyboardOptions =
                 KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password)
                     .withDone(onDone),
-            onKeyboardAction = doneHandler(onDone),
+            onKeyboardAction = doneHandler(onDone, focusManager),
             textStyle = LemmaTheme.typography.body.copy(color = LemmaTheme.colors.text),
             cursorBrush = SolidColor(LemmaTheme.colors.text),
             interactionSource = interactionSource,

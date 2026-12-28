@@ -2,8 +2,8 @@ package io.github.mistvesper.lemma
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.test.espresso.Espresso
 import io.github.mistvesper.lemma.data.ThemePreference
 import kotlin.test.assertEquals
@@ -30,7 +30,7 @@ class MainActivityTest {
     private fun waitForTheSession() {
         compose.waitUntil(timeoutMillis = 10_000) {
             compose
-                .onAllNodesWithText("How can I help you today?")
+                .onAllNodesWithContentDescription("Show sessions")
                 .fetchSemanticsNodes()
                 .isNotEmpty()
         }
@@ -39,11 +39,11 @@ class MainActivityTest {
     @Test
     fun theAppOpensASessionAndKeepsItsScreenAcrossThemes() {
         waitForTheSession()
-        compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Show sessions").assertIsDisplayed()
 
         compose.runOnUiThread { application.settings.setTheme(ThemePreference.Dark) }
 
-        compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Show sessions").assertIsDisplayed()
     }
 
     @Test
@@ -53,7 +53,7 @@ class MainActivityTest {
         Espresso.pressBackUnconditionally()
 
         assertFalse(compose.activity.isFinishing)
-        compose.onNodeWithText("How can I help you today?").assertExists()
+        compose.onNodeWithContentDescription("Show sessions").assertExists()
     }
 
     @Test

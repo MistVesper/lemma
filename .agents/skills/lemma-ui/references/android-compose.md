@@ -43,6 +43,7 @@ Provide `MotionScheme.expressive()` in the theme and select a spring by the prop
 ## Automatic saves
 
 - Build a settings page that saves itself on `AutoSavePage`. It floats `SaveStatusPill` below the top bar, commits on `ON_STOP`, and saves before it leaves.
+- `AutoSavePage` clears focus on outside taps and on strict IME hide transitions (preserving closed-keyboard long-press paste), and `ImeAction.Done` clears focus.
 - Wrap fields that are saved together in `commitOnFocusLeave`, and pass the same commit as `onDone` of each field.
 - Save typed edits before a switch, check, or fetch that depends on them: tapping a control leaves the focus in the field.
 

@@ -29,11 +29,13 @@ void test("every gap in the message sources has a known parity issue", () => {
 
 void test("checkGaps accepts gaps of the catalog and copy-only issues", () => {
     assert.deepEqual(checkGaps(entriesWithGap(232), FEATURES), []);
-    assert.deepEqual(checkGaps(entriesWithGap(305), FEATURES), []);
     assert.deepEqual(checkGaps(entriesWithGap(308), FEATURES), []);
 });
 
 void test("checkGaps reports an issue that tracks no gap", () => {
+    assert.deepEqual(checkGaps(entriesWithGap(305), FEATURES), [
+        "session.params: gap 305 is neither a gap in docs/features/features.yaml nor a copy-only parity issue",
+    ]);
     assert.deepEqual(checkGaps(entriesWithGap(999), FEATURES), [
         "session.params: gap 999 is neither a gap in docs/features/features.yaml nor a copy-only parity issue",
     ]);

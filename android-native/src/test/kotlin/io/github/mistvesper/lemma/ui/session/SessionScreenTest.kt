@@ -223,7 +223,7 @@ class SessionScreenTest {
         compose.onNodeWithText("Today").assertIsDisplayed()
         Espresso.pressBack()
         compose.onNodeWithText("Today").assertIsNotDisplayed()
-        compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
+        compose.onNodeWithText("Type a message…").assertIsDisplayed()
         assertEquals(0, backsAtRoot)
     }
 
@@ -391,7 +391,8 @@ class SessionScreenTest {
 
         compose.onNodeWithContentDescription("Show sessions").performClick()
         compose.onNodeWithText("New session").performClick()
-        compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
+        compose.onNodeWithText("plan-q").assertDoesNotExist()
+        compose.onNodeWithText("Type a message…").assertIsDisplayed()
         compose.onNodeWithContentDescription("New session").assertDoesNotExist()
     }
 
@@ -411,7 +412,8 @@ class SessionScreenTest {
         waitForText("trip-q")
 
         compose.onNodeWithContentDescription("New session").assertIsDisplayed().performClick()
-        compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
+        compose.onNodeWithText("trip-q").assertDoesNotExist()
+        compose.onNodeWithText("Type a message…").assertIsDisplayed()
         compose.onNodeWithContentDescription("New session").assertDoesNotExist()
     }
 

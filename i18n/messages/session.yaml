@@ -78,11 +78,6 @@ session:
     surface: session-grouping
     en: "Earlier"
     zh: "更早"
-  emptyTitle:
-    platforms: [android]
-    gap: 305
-    en: "How can I help you today?"
-    zh: "今天想聊点什么？"
   filterDirectories:
     platforms: [web]
     surface: desktop-shell

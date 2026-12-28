@@ -158,7 +158,7 @@ class AndroidJourneysTest {
 
         recorder.step("stream-in-background-session", "Open a new session meanwhile") {
             openNewSession()
-            compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
+            compose.onNodeWithText("Type a message…").assertIsDisplayed()
             compose.onNodeWithText(gated.textBeforeGate).assertDoesNotExist()
         }
 

@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasProgressBarRangeInfo
@@ -110,9 +111,12 @@ class EnvironmentScreenTest {
             sampleEnvironment(extraPath.map { it.trim() }, variables, shell)
         }
         answer.complete(sampleEnvironment(emptyList(), listOf(EnvVar("TOKEN", "secret"))))
+        val beforeDone = api.calls.count { it.name == "updateEnvironment" }
         field(0).performImeAction()
+        field(0).assertIsNotFocused()
         compose.onNodeWithText("Saved").assertIsDisplayed()
         compose.onNodeWithText("/opt/bin").performScrollTo().assertIsDisplayed()
+        assertEquals(beforeDone + 1, api.calls.count { it.name == "updateEnvironment" })
         assertEquals(listOf(" /opt/bin "), api.calls.last().args[1])
     }
 

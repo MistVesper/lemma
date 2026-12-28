@@ -14,15 +14,13 @@ pub enum ProviderSource {
     Custom,
 }
 
-/// One model provider as kept in `providers.json`; `api_key` is plaintext and shared by
-/// every format.
+/// One model provider as kept in `providers.json`; its API key is kept in `auth.db`.
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct StoredProvider {
     pub(crate) id: Uuid,
     pub(crate) source: ProviderSource,
     pub(crate) identifier: String,
     pub(crate) name: String,
-    pub(crate) api_key: String,
     pub(crate) enabled: bool,
     /// The format every request uses.
     pub(crate) active: StoredFormat,

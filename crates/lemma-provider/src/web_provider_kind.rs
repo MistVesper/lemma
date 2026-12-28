@@ -24,6 +24,15 @@ pub enum WebSearchKind {
 }
 
 impl WebProviderKind {
+    /// The name `providers.json` and `auth.db` identify the backend by.
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Native => "native",
+            Self::Exa => "exa",
+            Self::DeepSeek => "deepseek",
+        }
+    }
+
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Native => "Native",

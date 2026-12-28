@@ -462,7 +462,11 @@ async fn a_web_key_is_stored_as_entered_and_resolves_after_reopening() -> Result
         .ok_or("stored exa")?;
     let search = service(&dir)?.web_search_backends().await;
 
-    assert_eq!(stored["api_key"], "sk-exa", "stored key");
+    assert!(
+        stored.get("api_key").is_none(),
+        "providers.json holds no key"
+    );
+    assert!(dir.0.join("auth.db").exists(), "auth.db holds the key");
     assert_eq!(search.len(), 1, "enabled search backends");
     assert_eq!(search[0].api_key, "sk-exa", "resolved key");
     Ok(())
@@ -565,7 +569,6 @@ async fn an_unknown_stored_kind_fails_open_as_store_error() -> Result<(), Box<dy
         "web_providers": [{
             "id": Uuid::new_v4(),
             "kind": "bogus",
-            "api_key": "",
             "enabled": false,
             "search_rank": 0,
             "fetch_rank": 0,

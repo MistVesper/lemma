@@ -1108,7 +1108,11 @@ async fn an_api_key_is_stored_as_entered_and_reaches_the_endpoint_after_reopenin
         .fetch_models(created.id)
         .await?;
 
-    assert_eq!(file["providers"][0]["api_key"], "sk-original", "stored key");
+    assert!(
+        file["providers"][0].get("api_key").is_none(),
+        "providers.json holds no key"
+    );
+    assert!(dir.0.join("auth.db").exists(), "auth.db holds the key");
     let (_, key) = last_endpoint(&network).ok_or("no request")?;
     assert_eq!(key, "Bearer sk-original", "endpoint key");
     Ok(())
@@ -1125,7 +1129,6 @@ async fn a_predefined_provider_dropped_from_the_catalog_is_hidden_and_unusable()
             "source": "predefined",
             "identifier": "retired-preset",
             "name": "Retired",
-            "api_key": "",
             "enabled": true,
             "active": {
                 "api_format": "openai-chat-completions",

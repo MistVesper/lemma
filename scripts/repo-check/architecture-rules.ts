@@ -42,6 +42,7 @@ export const CRATE_DAG: Readonly<Record<string, readonly string[]>> = {
 const EXTERNAL_OWNERS: Readonly<Record<string, readonly string[]>> = {
     libc: ["lemma-workspace"],
     reqwest: ["lemma-http"],
+    rusqlite: ["lemma-provider"],
     scraper: ["lemma-tool"],
     "windows-sys": ["lemma-workspace"],
 };

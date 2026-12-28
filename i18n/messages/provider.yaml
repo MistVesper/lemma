@@ -141,7 +141,7 @@ provider:
     en: "Maximum tokens the model accepts. Drag to a common size or type the exact count."
     zh: "模型可接受的最大词元数。拖动选择常用档位，或输入精确数值。"
   createAction:
-    platforms: [web]
+    platforms: [web, android]
     en: "Save and create"
     zh: "保存并创建"
   customBadge:

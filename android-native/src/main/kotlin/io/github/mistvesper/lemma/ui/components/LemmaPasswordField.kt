@@ -18,6 +18,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.theme.LemmaTheme
 
+/** A secret with a button that shows it; [onDone] is the Done action of the keyboard. */
 @Composable
 fun LemmaPasswordField(
     value: String,
@@ -26,6 +27,7 @@ fun LemmaPasswordField(
     placeholder: String = "",
     enabled: Boolean = true,
     @DrawableRes leadingIcon: Int? = null,
+    onDone: (() -> Unit)? = null,
 ) {
     val state = rememberSyncedTextFieldState(value = value, onValueChange = onValueChange)
     var visible by remember { mutableStateOf(false) }
@@ -60,7 +62,9 @@ fun LemmaPasswordField(
             textObfuscationMode =
                 if (visible) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
             keyboardOptions =
-                KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
+                KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password)
+                    .withDone(onDone),
+            onKeyboardAction = doneHandler(onDone),
             textStyle = LemmaTheme.typography.body.copy(color = LemmaTheme.colors.text),
             cursorBrush = SolidColor(LemmaTheme.colors.text),
             interactionSource = interactionSource,

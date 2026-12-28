@@ -4,8 +4,10 @@ import type { UserEvent } from "@testing-library/user-event";
 import { useState } from "react";
 import { expect, it, vi } from "vitest";
 
+import type { ClientFailure } from "@/gen/surface/ClientFailure";
 import type { FieldViolation } from "@/gen/wire/FieldViolation";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
+import { fieldFailure } from "@/store/save-queue";
 import { rpcFailure } from "@/testing/engine";
 import {
     wireCapabilities,
@@ -35,31 +37,38 @@ const rejectingSave = (invalid_fields: FieldViolation[], detail = "") =>
 
 interface ListOptions {
     initial?: Model[];
-    fetchDisabled?: boolean;
-    onFetch?: () => Promise<string[]>;
+    onFetch?: () => Promise<string[] | null>;
     onNewModels?: (ids: string[]) => Promise<Model[]>;
     onChange?: (models: Model[]) => Promise<void>;
 }
 
 function Harness({
     initial,
-    fetchDisabled,
     onFetch,
     onNewModels,
     onChange,
 }: Required<ListOptions>) {
     const [models, setModels] = useState(initial);
+    const [saveFailure, setSaveFailure] = useState<ClientFailure>();
     return (
         <ModelList
             apiFormat="openai-chat-completions"
             models={models}
             capabilityCatalog={[]}
             paramCatalog={[]}
+            saveFailure={saveFailure}
             onNewModels={onNewModels}
-            fetchDisabled={fetchDisabled}
-            onChange={async (next) => {
-                await onChange(next);
+            onChange={async (_key, change) => {
+                const next = change(models);
+                setSaveFailure(undefined);
+                try {
+                    await onChange(next);
+                } catch (cause) {
+                    setSaveFailure(fieldFailure(cause));
+                    return false;
+                }
                 setModels(next);
+                return true;
             }}
             onFetch={onFetch}
         />
@@ -68,7 +77,6 @@ function Harness({
 
 const renderList = ({
     initial = [],
-    fetchDisabled = false,
     onFetch = vi.fn<() => Promise<string[]>>(() => Promise.resolve([])),
     onNewModels = vi.fn<(ids: string[]) => Promise<Model[]>>((ids) =>
         Promise.resolve(ids.map(engineModel)),
@@ -80,7 +88,6 @@ const renderList = ({
     render(
         <Harness
             initial={initial}
-            fetchDisabled={fetchDisabled}
             onFetch={onFetch}
             onNewModels={onNewModels}
             onChange={onChange}
@@ -103,6 +110,9 @@ const addButton = (index: 0 | 1) => {
     }
     return button;
 };
+
+const fetchButton = () =>
+    screen.getByRole("button", { name: "Fetch model list" });
 
 const addField = () => screen.queryByPlaceholderText("e.g. gpt-4o");
 
@@ -654,98 +664,6 @@ it("saves nothing when the engine returns only models the list already has", asy
     expect(listed()).toEqual(["gpt-4o"]);
 });
 
-it("drops a stale save failure when the list is replaced", async () => {
-    const user = userEvent.setup();
-    const props = {
-        apiFormat: "openai-chat-completions" as const,
-        capabilityCatalog: [],
-        paramCatalog: [],
-        onNewModels: vi.fn<(ids: string[]) => Promise<Model[]>>(() =>
-            Promise.resolve([]),
-        ),
-        fetchDisabled: false,
-        onChange: rejectingSave([
-            {
-                field: { model_context_window: { model_index: 0 } },
-                rule: "required",
-            },
-        ]),
-        onFetch: vi.fn<() => Promise<string[]>>(() => Promise.resolve([])),
-    };
-    const { rerender } = render(
-        <ModelList
-            {...props}
-            models={[model("gpt-4o")]}
-        />,
-    );
-
-    await user.click(
-        screen.getByRole("switch", { name: "gpt-4o Enable model" }),
-    );
-    expect(
-        await within(screen.getByRole("group", { name: "gpt-4o" })).findByRole(
-            "alert",
-        ),
-    ).toBeDefined();
-
-    rerender(
-        <ModelList
-            {...props}
-            models={[model("o3")]}
-        />,
-    );
-
-    expect(screen.queryByRole("alert")).toBeNull();
-});
-
-it("keeps a failure when an update replaces the list with the same models", async () => {
-    const user = userEvent.setup();
-    const props = {
-        apiFormat: "openai-chat-completions" as const,
-        capabilityCatalog: [],
-        paramCatalog: [],
-        onNewModels: vi.fn<(ids: string[]) => Promise<Model[]>>(() =>
-            Promise.resolve([]),
-        ),
-        fetchDisabled: false,
-        onChange: rejectingSave([
-            {
-                field: { model_context_window: { model_index: 0 } },
-                rule: "required",
-            },
-        ]),
-        onFetch: vi.fn<() => Promise<string[]>>(() => Promise.resolve([])),
-    };
-    const { rerender } = render(
-        <ModelList
-            {...props}
-            models={[model("gpt-4o")]}
-        />,
-    );
-
-    await user.click(
-        screen.getByRole("switch", { name: "gpt-4o Enable model" }),
-    );
-    expect(
-        await within(screen.getByRole("group", { name: "gpt-4o" })).findByRole(
-            "alert",
-        ),
-    ).toBeDefined();
-
-    rerender(
-        <ModelList
-            {...props}
-            models={[model("gpt-4o")]}
-        />,
-    );
-
-    expect(
-        within(screen.getByRole("group", { name: "gpt-4o" })).getByRole(
-            "alert",
-        ),
-    ).toBeDefined();
-});
-
 it("gives the copy action to the first row a failure names", async () => {
     const user = userEvent.setup();
     renderList({
@@ -867,12 +785,17 @@ it("selects all matching upstream models and can deselect them", async () => {
     expect(listed()).toEqual(["gpt-4o"]);
 });
 
-it("disables fetching models when fetchDisabled is true", () => {
-    renderList({ initial: [model("gpt-4o")], fetchDisabled: true });
+it("opens no picker when the edits a fetch depends on were refused", async () => {
+    const user = userEvent.setup();
+    renderList({ onFetch: () => Promise.resolve(null) });
 
-    expect(
-        screen.getByRole("button", { name: "Fetch model list" }),
-    ).toHaveProperty("disabled", true);
+    await user.click(screen.getByRole("button", { name: "Fetch model list" }));
+
+    await vi.waitFor(() => {
+        expect(fetchButton().getAttribute("aria-busy")).toBeNull();
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
 });
 
 it("moves focus into the model ID input as the add field opens", async () => {

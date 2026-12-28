@@ -10,12 +10,12 @@ import io.github.mistvesper.lemma.core.WebFunction
 import io.github.mistvesper.lemma.core.WebProvider
 import io.github.mistvesper.lemma.core.WebProviderKind
 import io.github.mistvesper.lemma.i18n.failureNotice
+import io.github.mistvesper.lemma.ui.components.SaveStatus
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -57,7 +57,6 @@ class WebProviderViewModelTest {
         advanceUntilIdle()
 
         assertEquals(WebProviderState.Ready(stored.toList()), viewModel.state)
-        assertNull(viewModel.actionError)
         assertEquals(stored, viewModel.providers)
         assertEquals(listOf("deepseek", "exa"), viewModel.searchProviders.map { it.id })
         assertEquals(listOf("deepseek", "exa", "native"), viewModel.fetchProviders.map { it.id })
@@ -99,12 +98,11 @@ class WebProviderViewModelTest {
         viewModel.setApiKey("exa", "  sk-new  ")
         assertEquals("  sk-new  ", viewModel.apiKey("exa"))
         assertTrue(viewModel.hasUnsavedKey("exa"))
-        viewModel.saveApiKey("exa")
+        viewModel.autoSave.commit()
         advanceUntilIdle()
 
         assertEquals("sk-new", viewModel.apiKey("exa"))
         assertFalse(viewModel.hasUnsavedKey("exa"))
-        assertFalse(viewModel.isSaving("exa"))
         assertEquals(
             Call(
                 "updateWebProvider",
@@ -116,7 +114,7 @@ class WebProviderViewModelTest {
 
         viewModel.setApiKey("exa", "")
         assertTrue(viewModel.hasUnsavedKey("exa"))
-        viewModel.saveApiKey("exa")
+        viewModel.autoSave.commit()
         advanceUntilIdle()
 
         assertEquals("", viewModel.apiKey("exa"))
@@ -131,31 +129,16 @@ class WebProviderViewModelTest {
     }
 
     @Test
-    fun unchangedKeysAndDuplicateSavesDoNotCallTheService() = runTest {
+    fun unchangedKeysDoNotCallTheService() = runTest {
         val viewModel = viewModel()
         advanceUntilIdle()
-        viewModel.saveApiKey("native")
-        viewModel.saveApiKey("missing")
+        viewModel.autoSave.commit()
         viewModel.setApiKey("deepseek", "   ")
-        viewModel.saveApiKey("deepseek")
+        viewModel.autoSave.commit()
         advanceUntilIdle()
         assertEquals(0, api.calls.count { it.name == "updateWebProvider" })
         assertFalse(viewModel.hasUnsavedKey("deepseek"))
         assertFalse(viewModel.hasUnsavedKey("missing"))
-
-        val answer = CompletableDeferred<WebProvider>()
-        api.onUpdateWebProvider = { answer.await() }
-        viewModel.setApiKey("exa", "sk-new")
-        viewModel.saveApiKey("exa")
-        advanceUntilIdle()
-        assertTrue(viewModel.isSaving("exa"))
-        viewModel.saveApiKey("exa")
-        advanceUntilIdle()
-        assertEquals(1, api.calls.count { it.name == "updateWebProvider" })
-
-        answer.complete(exa().copy(apiKey = "sk-new"))
-        advanceUntilIdle()
-        assertFalse(viewModel.isSaving("exa"))
     }
 
     @Test
@@ -164,19 +147,18 @@ class WebProviderViewModelTest {
         val viewModel = viewModel()
         advanceUntilIdle()
         viewModel.setApiKey("deepseek", "sk-new")
-        viewModel.saveApiKey("deepseek")
+        viewModel.autoSave.commit()
         advanceUntilIdle()
 
         assertEquals("sk-new", viewModel.apiKey("deepseek"))
-        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.actionError)
-        assertFalse(viewModel.isSaving("deepseek"))
-        viewModel.discardApiKey("deepseek")
+        assertEquals(listOf(engineDisconnectedFailure()), viewModel.failures())
+        viewModel.autoSave.discard()
         assertFalse(viewModel.hasUnsavedKey("deepseek"))
         assertEquals("", viewModel.apiKey("missing"))
     }
 
     @Test
-    fun enablingRequiresASavedKeyExceptForNative() = runTest {
+    fun enablingRequiresAKeyExceptForNative() = runTest {
         val viewModel = viewModel()
         advanceUntilIdle()
 
@@ -188,6 +170,7 @@ class WebProviderViewModelTest {
 
         viewModel.setEnabled("exa", true)
         viewModel.setEnabled("native", false)
+        advanceUntilIdle()
         viewModel.setEnabled("native", true)
         advanceUntilIdle()
         assertTrue(viewModel.providers.single { it.id == "exa" }.enabled)
@@ -212,6 +195,30 @@ class WebProviderViewModelTest {
     }
 
     @Test
+    fun enablingSavesTheTypedKeyFirstAndStopsWhenItIsRefused() = runTest {
+        val viewModel = viewModel()
+        advanceUntilIdle()
+        val answer = api.onUpdateWebProvider
+        api.onUpdateWebProvider = { throw ServiceException(engineDisconnectedFailure()) }
+        viewModel.setApiKey("deepseek", " sk-ds ")
+        assertTrue(viewModel.canEnable("deepseek"))
+        viewModel.setEnabled("deepseek", true)
+        advanceUntilIdle()
+        val key = UpdateWebProviderRequest(id = "deepseek", apiKey = "sk-ds", enabled = null)
+        assertEquals(1, api.calls.count { it.name == "updateWebProvider" })
+
+        api.onUpdateWebProvider = answer
+        viewModel.setEnabled("deepseek", true)
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(key, key, UpdateWebProviderRequest("deepseek", apiKey = null, enabled = true)),
+            api.calls.filter { it.name == "updateWebProvider" }.map { it.args.single() },
+        )
+        assertTrue(viewModel.providers.single { it.id == "deepseek" }.enabled)
+    }
+
+    @Test
     fun aRejectedEnableRollsBackAndShowsItsReason() = runTest {
         val gate = CompletableDeferred<Unit>()
         api.onUpdateWebProvider = {
@@ -228,7 +235,7 @@ class WebProviderViewModelTest {
         advanceUntilIdle()
 
         assertFalse(viewModel.providers.single { it.id == "exa" }.enabled)
-        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.actionError)
+        assertEquals(listOf(engineDisconnectedFailure()), viewModel.failures())
     }
 
     @Test
@@ -283,19 +290,40 @@ class WebProviderViewModelTest {
     }
 
     @Test
-    fun aFailedMoveShowsItsReasonWithoutChangingTheOrder() = runTest {
+    fun aRefusedMoveStaysUntilItIsDiscarded() = runTest {
         api.onSetWebProviderOrder = { _, _ -> throw ServiceException(engineDisconnectedFailure()) }
         val viewModel = viewModel()
         advanceUntilIdle()
-        val before = viewModel.providers
 
         viewModel.move(WebFunction.SEARCH, "exa", -1)
         advanceUntilIdle()
+        assertEquals(listOf("exa", "deepseek"), viewModel.searchProviders.map { it.id })
+        assertEquals(listOf(engineDisconnectedFailure()), viewModel.failures())
 
-        assertEquals(before, viewModel.providers)
-        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.actionError)
+        viewModel.autoSave.discard()
+        assertEquals(listOf("deepseek", "exa"), viewModel.searchProviders.map { it.id })
+        assertFalse(viewModel.autoSave.hasUnsaved)
+    }
+
+    @Test
+    fun quickMovesBuildOnEachOther() = runTest {
+        val viewModel = viewModel()
+        advanceUntilIdle()
+
+        viewModel.move(WebFunction.FETCH, "native", -1)
+        viewModel.move(WebFunction.FETCH, "native", -1)
+        advanceUntilIdle()
+
+        assertEquals(
+            Call("setWebProviderOrder", WebFunction.FETCH, listOf("native", "deepseek", "exa")),
+            api.calls.last(),
+        )
     }
 }
+
+/** Why the last saves failed. */
+private fun WebProviderViewModel.failures() =
+    (autoSave.queue.status as? SaveStatus.Failed)?.causes?.values.orEmpty().toList()
 
 private fun native() =
     sampleWebProvider("native", WebProviderKind.NATIVE, "Native", enabled = true) {

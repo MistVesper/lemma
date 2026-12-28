@@ -10,7 +10,7 @@ import { EnvironmentForm } from "./EnvironmentForm";
 /** The settings page of the environment that the agent's commands run in. */
 export function EnvironmentPanel() {
     const { t } = useTranslation();
-    const { environment, loadState, refresh, update } = useEnvironment();
+    const { environment, loadState, refresh } = useEnvironment();
 
     return (
         <SettingsPage
@@ -38,10 +38,7 @@ export function EnvironmentPanel() {
                 </LoadFailure>
             )}
             {loadState.status === "ready" && (
-                <EnvironmentForm
-                    environment={environment}
-                    onSave={update}
-                />
+                <EnvironmentForm environment={environment} />
             )}
         </SettingsPage>
     );

@@ -1,9 +1,12 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { StoreApi } from "zustand";
 
+import { AutoSaveStatus } from "@/store/AutoSaveStatus";
 import { FailureNotice } from "@/store/failure-notice";
-import { showFailureToast } from "@/store/failure-toast";
 import { LoadFailure } from "@/store/LoadFailure";
+import type { SaveQueue } from "@/store/save-queue";
+import { useAutoSave } from "@/store/useAutoSave";
 import {
     Button,
     Empty,
@@ -15,6 +18,8 @@ import {
 } from "@/ui";
 import type { GuardLeave } from "@/ui";
 
+import { createProviderDrafts, providerEdits } from "../provider-edits";
+import type { ProviderDrafts } from "../provider-edits";
 import type { NewProvider } from "../store";
 import { useProviders } from "../useProviders";
 import { NewProviderForm } from "./NewProviderForm";
@@ -25,12 +30,43 @@ const leaveNow: GuardLeave = (leave) => leave();
 
 /**
  * Provider settings with `initialSelectedId` open first, or the first provider
- * when absent.
+ * when absent. The save status stays in place while providers are switched.
  */
 export function ProviderPanel({
     initialSelectedId,
 }: {
     initialSelectedId: string | null;
+}) {
+    const autoSave = useAutoSave();
+    const [drafts] = useState(createProviderDrafts);
+    const { queue } = autoSave;
+
+    return (
+        <>
+            <ProviderPage
+                initialSelectedId={initialSelectedId}
+                queue={queue}
+                drafts={drafts}
+            />
+            <AutoSaveStatus
+                autoSave={autoSave}
+                onRevert={() => {
+                    queue.discard();
+                    drafts.setState(drafts.getInitialState());
+                }}
+            />
+        </>
+    );
+}
+
+function ProviderPage({
+    initialSelectedId,
+    queue,
+    drafts,
+}: {
+    initialSelectedId: string | null;
+    queue: SaveQueue;
+    drafts: StoreApi<ProviderDrafts>;
 }) {
     const { t } = useTranslation();
     const store = useProviders();
@@ -47,19 +83,6 @@ export function ProviderPanel({
         const provider = await store.create(data);
         setSelectedId(provider.id);
         setCreating(false);
-    };
-
-    const handleDelete = async (id: string) => {
-        await store.remove(id);
-        setSelectedId(null);
-    };
-
-    const applyPatch = async (update: () => Promise<void>) => {
-        try {
-            await update();
-        } catch (e) {
-            showFailureToast(e, t);
-        }
     };
 
     const renderListPane = (guardLeave: GuardLeave) => (
@@ -149,20 +172,10 @@ export function ProviderPanel({
             onNewModels={(apiFormat, baseUrl, ids) =>
                 store.newModels(apiFormat, baseUrl, ids)
             }
-            onSave={(patch) => store.update(selected.id, patch)}
-            onToggleEnabled={(enabled) =>
-                void applyPatch(() => store.update(selected.id, { enabled }))
-            }
-            onModelsChange={(models) =>
-                store.update(selected.id, {
-                    apiFormat: selected.apiFormat,
-                    models,
-                })
-            }
+            edits={providerEdits(selected.id, queue, drafts)}
+            drafts={drafts}
             onFetchModels={() => store.fetchModels(selected.id)}
             onCheck={(model) => store.checkProvider(selected.id, model)}
-            onReset={() => store.reset(selected.id)}
-            onDelete={() => handleDelete(selected.id)}
         />
     );
 }

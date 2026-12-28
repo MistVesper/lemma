@@ -1,15 +1,15 @@
-import { useId, useState } from "react";
+import { useId } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand";
 
-import type { ClientFailure } from "@/gen/surface/ClientFailure";
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import { fieldViolationTexts, formFailureTexts } from "@/i18n/failure-text";
-import { toFailure } from "@/rpc/errors";
 import { failureLinesNode } from "@/store/failure-lines-node";
 import {
+    CommitUnit,
     Input,
-    SaveBar,
     SettingsField,
     SettingsSection,
     UnsavedChangesGuard,
@@ -18,14 +18,14 @@ import {
 import type { GuardLeave } from "@/ui";
 
 import { clearFieldViolations } from "../clear-field-violations";
-import { connectionPatch } from "../connection";
-import type { ConnectionValues } from "../connection";
+import { changedFields, connectionOf } from "../connection";
+import type { ProviderDrafts, ProviderEdits } from "../provider-edits";
+import { useProviderStore } from "../store";
 import type {
     CapabilityCatalogItem,
     Model,
     ParamCatalogItem,
     Provider,
-    ProviderPatch,
 } from "../store";
 import { ConfirmedAction } from "./ConfirmedAction";
 import { ConnectionCheck } from "./ConnectionCheck";
@@ -40,24 +40,15 @@ interface ProviderDetailProps {
     provider: Provider;
     capabilityCatalog: readonly CapabilityCatalogItem[];
     paramCatalog: readonly ParamCatalogItem[];
+    edits: ProviderEdits;
+    drafts: StoreApi<ProviderDrafts>;
     onNewModels: (
         apiFormat: ApiFormat,
         baseUrl: string,
         ids: string[],
     ) => Promise<Model[]>;
-    onSave: (patch: ProviderPatch) => Promise<void>;
-    onToggleEnabled: (enabled: boolean) => void;
-    onModelsChange: (models: Model[]) => Promise<void>;
     onFetchModels: () => Promise<string[]>;
     onCheck: (model: string) => Promise<void>;
-    onReset: () => Promise<void>;
-    onDelete: () => Promise<void>;
-}
-
-/** Unsaved endpoint settings of the API format they were typed for. */
-interface EndpointDraft {
-    apiFormat: ApiFormat;
-    values: Pick<ConnectionValues, "baseUrl" | "apiPath" | "modelsPath">;
 }
 
 const ON_SCREEN_FIELDS = ["provider_api_format", "provider_base_url"] as const;
@@ -65,82 +56,27 @@ const ON_SCREEN_FIELDS = ["provider_api_format", "provider_base_url"] as const;
 /**
  * Settings canvas of one predefined or custom provider: API format, connection
  * fields, model list, diagnostics, preset reset while modified, and custom
- * deletion. Switching the format applies at once and discards unsaved endpoint
- * edits, because each format has its own endpoint and models; edits of the name
- * and the API key, which the formats share, stay.
+ * deletion. The name and the connection are saved once the focus leaves them,
+ * and before any other change or request that depends on them.
  */
 export function ProviderDetail({
     renderIndex,
     provider,
     capabilityCatalog,
     paramCatalog,
+    edits,
+    drafts,
     onNewModels,
-    onSave,
-    onToggleEnabled,
-    onModelsChange,
     onFetchModels,
     onCheck,
-    onReset,
-    onDelete,
 }: ProviderDetailProps) {
     const { t } = useTranslation();
     const nameId = useId();
+    const { name, connection, failure, modelsFailure } = useStore(drafts);
+    const { guardLeave, guard } = useUnsavedGuard(edits);
     const predefined = provider.source === "predefined";
-    const saved: ConnectionValues = {
-        apiKey: provider.apiKey,
-        baseUrl: provider.baseUrl,
-        apiPath: provider.apiPath,
-        modelsPath: provider.modelsPath,
-    };
-    const [apiKeyDraft, setApiKeyDraft] = useState<string | null>(null);
-    const [endpointDraft, setEndpointDraft] = useState<EndpointDraft | null>(
-        null,
-    );
-    const [nameDraft, setNameDraft] = useState<string | null>(null);
-    const [busy, setBusy] = useState(false);
-    const [failure, setFailure] = useState<ClientFailure | undefined>(
-        undefined,
-    );
-
-    const values: ConnectionValues = {
-        ...saved,
-        ...(endpointDraft?.apiFormat === provider.apiFormat
-            ? endpointDraft.values
-            : {}),
-        apiKey: apiKeyDraft ?? provider.apiKey,
-    };
-    const name = nameDraft ?? provider.name;
-    const nextName = name.trim() === "" ? provider.identifier : name.trim();
-    const connPatch = connectionPatch(values, saved);
-    const patch: ProviderPatch =
-        nextName === provider.name
-            ? connPatch
-            : { ...connPatch, name: nextName };
-    const dirty = Object.keys(patch).length > 0;
-    const missingKey = predefined && provider.apiKey === "";
-    const { guardLeave, guard } = useUnsavedGuard(dirty);
-
-    const discardDrafts = () => {
-        setApiKeyDraft(null);
-        setEndpointDraft(null);
-        setNameDraft(null);
-    };
-
-    const run = async (action: () => Promise<void>, onSuccess: () => void) => {
-        setFailure(undefined);
-        try {
-            await action();
-            onSuccess();
-        } catch (e) {
-            setFailure(toFailure(e));
-        }
-    };
-
-    const save = async (changes: ProviderPatch, onSuccess: () => void) => {
-        setBusy(true);
-        await run(() => onSave(changes), onSuccess);
-        setBusy(false);
-    };
+    const values = { ...connectionOf(provider), ...connection };
+    const missingKey = predefined && values.apiKey.trim() === "";
 
     const fieldError = (field: (typeof ON_SCREEN_FIELDS)[number]) =>
         failure === undefined
@@ -155,6 +91,14 @@ export function ProviderDetail({
             ? []
             : formFailureTexts(failure, ON_SCREEN_FIELDS, t);
 
+    const buildModels = async (ids: string[]) => {
+        if (!(await edits.storeDrafts())) {
+            return null;
+        }
+        const { apiFormat, baseUrl } = storedProvider(provider);
+        return onNewModels(apiFormat, baseUrl, ids);
+    };
+
     return (
         <ProviderHeader
             index={renderIndex(guardLeave)}
@@ -165,10 +109,8 @@ export function ProviderDetail({
                     : t("provider.customBadge")
             }
             enabled={provider.enabled}
-            toggleDisabled={
-                !provider.enabled && (missingKey || (predefined && dirty))
-            }
-            onToggleEnabled={onToggleEnabled}
+            toggleDisabled={!provider.enabled && missingKey}
+            onToggleEnabled={(enabled) => void edits.setEnabled(enabled)}
             resetAction={
                 provider.presetModified && (
                     <ConfirmedAction
@@ -176,7 +118,7 @@ export function ProviderDetail({
                         title={t("provider.resetTitle")}
                         description={t("provider.resetDescription")}
                         tone="default"
-                        onConfirm={() => void run(onReset, discardDrafts)}
+                        onConfirm={edits.reset}
                     />
                 )
             }
@@ -184,65 +126,56 @@ export function ProviderDetail({
             <SettingsSection
                 layout="stacked"
                 error={failureLinesNode(failure, formLines, t)}
-                footer={
-                    dirty && (
-                        <SaveBar
-                            message={t("provider.unsavedChanges")}
-                            saveLabel={t("common.save")}
-                            cancelLabel={t("common.cancel")}
-                            busy={busy}
-                            onSave={() => void save(patch, discardDrafts)}
-                            onCancel={() => {
-                                discardDrafts();
-                                setFailure(undefined);
-                            }}
-                        />
-                    )
-                }
             >
                 <ProviderFormatField
                     provider={provider}
                     error={fieldError("provider_api_format")}
-                    onChange={(apiFormat) =>
-                        void save({ apiFormat }, () => setEndpointDraft(null))
-                    }
+                    onChange={(apiFormat) => void edits.switchFormat(apiFormat)}
                 />
-                <SettingsField
-                    label={t("provider.name")}
-                    htmlFor={nameId}
-                    description={t("provider.nameDesc")}
-                >
-                    <Input
-                        id={nameId}
-                        value={name}
-                        onChange={(e) => setNameDraft(e.target.value)}
-                        placeholder={provider.identifier}
-                    />
-                </SettingsField>
-                <ConnectionFields
-                    key={provider.apiFormat}
-                    apiFormat={provider.apiFormat}
-                    values={values}
-                    apiKeyDescription={
-                        missingKey ? t("provider.enableNeedsKey") : undefined
-                    }
-                    baseUrlError={fieldError("provider_base_url")}
-                    onChange={({ apiKey, ...endpoint }) => {
-                        setApiKeyDraft(apiKey);
-                        setEndpointDraft({
-                            apiFormat: provider.apiFormat,
-                            values: endpoint,
-                        });
-                        if (endpoint.baseUrl !== values.baseUrl) {
-                            setFailure(
-                                clearFieldViolations(
-                                    failure,
-                                    "provider_base_url",
-                                ),
-                            );
+                <CommitUnit onCommit={edits.commitName}>
+                    <SettingsField
+                        label={t("provider.name")}
+                        htmlFor={nameId}
+                        description={t("provider.nameDesc")}
+                    >
+                        <Input
+                            id={nameId}
+                            value={name ?? provider.name}
+                            onChange={(e) =>
+                                drafts.setState({ name: e.target.value })
+                            }
+                            placeholder={provider.identifier}
+                        />
+                    </SettingsField>
+                </CommitUnit>
+                <CommitUnit onCommit={edits.commitConnection}>
+                    <ConnectionFields
+                        key={provider.apiFormat}
+                        apiFormat={provider.apiFormat}
+                        values={values}
+                        apiKeyDescription={
+                            missingKey
+                                ? t("provider.enableNeedsKey")
+                                : undefined
                         }
-                    }}
-                />
+                        baseUrlError={fieldError("provider_base_url")}
+                        onChange={(typed) =>
+                            drafts.setState({
+                                connection: {
+                                    ...connection,
+                                    ...changedFields(typed, values),
+                                },
+                                failure:
+                                    typed.baseUrl === values.baseUrl
+                                        ? failure
+                                        : clearFieldViolations(
+                                              failure,
+                                              "provider_base_url",
+                                          ),
+                            })
+                        }
+                    />
+                </CommitUnit>
             </SettingsSection>
             <ModelList
                 key={provider.apiFormat}
@@ -250,12 +183,12 @@ export function ProviderDetail({
                 models={provider.models}
                 capabilityCatalog={capabilityCatalog}
                 paramCatalog={paramCatalog}
-                onNewModels={(ids) =>
-                    onNewModels(provider.apiFormat, values.baseUrl, ids)
+                saveFailure={modelsFailure}
+                onNewModels={buildModels}
+                onChange={edits.changeModels}
+                onFetch={async () =>
+                    (await edits.storeDrafts()) ? onFetchModels() : null
                 }
-                fetchDisabled={dirty}
-                onChange={onModelsChange}
-                onFetch={onFetchModels}
             />
             <SettingsSection
                 layout="stacked"
@@ -264,12 +197,13 @@ export function ProviderDetail({
                 <ConnectionCheck
                     key={provider.apiFormat}
                     models={provider.models.map((model) => model.id)}
-                    target={{
-                        apiKey: values.apiKey,
-                        baseUrl: values.baseUrl,
-                        apiPath: values.apiPath,
-                    }}
-                    disabled={dirty || missingKey}
+                    target={values}
+                    disabled={missingKey}
+                    onPrepare={async () =>
+                        (await edits.storeDrafts())
+                            ? connectionOf(storedProvider(provider))
+                            : null
+                    }
                     onCheck={onCheck}
                 />
             </SettingsSection>
@@ -280,7 +214,7 @@ export function ProviderDetail({
                         title={t("provider.deleteTitle")}
                         description={t("provider.deleteDescription")}
                         tone="destructive"
-                        onConfirm={() => void run(onDelete, discardDrafts)}
+                        onConfirm={edits.remove}
                     />
                 </div>
             )}
@@ -289,5 +223,14 @@ export function ProviderDetail({
                 description={t("provider.discardDesc")}
             />
         </ProviderHeader>
+    );
+}
+
+/** `provider` as its latest save left it, which a render may not show yet. */
+function storedProvider(provider: Provider): Provider {
+    return (
+        useProviderStore
+            .getState()
+            .list.find((item) => item.id === provider.id) ?? provider
     );
 }

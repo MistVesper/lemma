@@ -47,6 +47,11 @@ interface ConnectionCheckProps {
     target: ConnectionTarget;
     disabled: boolean;
     /**
+     * Saves pending edits; resolves the connection to check, or null when the
+     * engine refused them.
+     */
+    onPrepare: () => Promise<ConnectionTarget | null>;
+    /**
      * Resolves once the model answered; a failed check rejects with its
      * failure.
      */
@@ -80,10 +85,12 @@ export function ConnectionCheck({
     models,
     target,
     disabled,
+    onPrepare,
     onCheck,
 }: ConnectionCheckProps) {
     const { t } = useTranslation();
     const [picked, setPicked] = useState<string | null>(null);
+    const [preparing, setPreparing] = useState(false);
     const [result, setResult] = useState<CheckedResult | null>(null);
     const model =
         picked !== null && models.includes(picked) ? picked : models.at(0);
@@ -95,7 +102,13 @@ export function ConnectionCheck({
     const runnable = model !== undefined && !disabled;
 
     const check = async (checked: string) => {
-        const snapshot = { ...target, model: checked };
+        setPreparing(true);
+        const connection = await onPrepare();
+        setPreparing(false);
+        if (connection === null) {
+            return;
+        }
+        const snapshot = { ...connection, model: checked };
         setResult({ snapshot, status: "checking" });
         let next: CheckResult | null;
         try {
@@ -106,16 +119,10 @@ export function ConnectionCheck({
             next = failure === undefined ? null : { status: "failed", failure };
         }
         setResult((r) => {
-            if (r === null || !matchesSnapshot(r.snapshot, target, checked)) {
+            if (r?.snapshot !== snapshot) {
                 return r;
             }
-            if (next === null) {
-                return null;
-            }
-            if (next.status === "failed") {
-                return { snapshot, ...next };
-            }
-            return { snapshot, status: next.status };
+            return next === null ? null : { snapshot, ...next };
         });
     };
 
@@ -163,7 +170,7 @@ export function ConnectionCheck({
                 type="button"
                 variant="outline"
                 tone={STATUS_TONES[status]}
-                loading={status === "checking"}
+                loading={preparing || status === "checking"}
                 disabled={!runnable}
                 onClick={runnable ? () => void check(model) : undefined}
             >

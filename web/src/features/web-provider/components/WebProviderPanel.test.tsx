@@ -59,6 +59,13 @@ const renderPanel = () =>
     );
 const backend = (name: string) => within(screen.getByRole("group", { name }));
 
+const leaveField = () => {
+    const user = userEvent.setup();
+    return user.click(screen.getByRole("heading", { level: 1 }));
+};
+
+const failedSave = () => screen.findByRole("button", { name: "Save failed" });
+
 const order = (name: string) => within(screen.getByRole("region", { name }));
 
 const orderRows = (name: string) =>
@@ -136,11 +143,6 @@ it("loads backends with plaintext key prefill, reveal, captions, live chains, an
     expect(exaInput).toHaveProperty("type", "text");
     await user.click(exa.getByRole("button", { name: "Hide" }));
     expect(exaInput).toHaveProperty("type", "password");
-    expect(exa.getByRole("button", { name: "Save" })).toHaveProperty(
-        "disabled",
-        true,
-    );
-    expect(exa.getByRole("button", { name: "Clear" })).toBeDefined();
 
     const deepseek = backend("DeepSeek");
     expect(deepseek.getByText("api.deepseek.com")).toBeDefined();
@@ -148,7 +150,6 @@ it("loads backends with plaintext key prefill, reveal, captions, live chains, an
         deepseek.getByRole("switch", { name: "Enable DeepSeek" }).dataset
             .disabled,
     ).toBeDefined();
-    expect(deepseek.queryByRole("button", { name: "Clear" })).toBeNull();
 
     expect(
         order("Search backend order").getByText("Active: web_search (Exa)"),
@@ -181,25 +182,27 @@ it("loads backends with plaintext key prefill, reveal, captions, live chains, an
     ).toHaveProperty("disabled", true);
 });
 
-it("saves, clears, and toggles backends while updating live meta chains", async () => {
+it("saves a key once its field is left and turns a backend without one off", async () => {
     const user = userEvent.setup();
     renderPanel();
     await screen.findByRole("group", { name: "DeepSeek" });
 
     const deepseek = backend("DeepSeek");
     await user.type(deepseek.getByLabelText("API key"), "  sk-ds  ");
-    expect(
-        deepseek.getByRole("switch", { name: "Enable DeepSeek" }).dataset
-            .disabled,
-    ).toBeUndefined();
-    await user.click(deepseek.getByRole("button", { name: "Save" }));
+    await user.click(deepseek.getByRole("button", { name: "Show" }));
+    expect(rpc.updateWebProvider).not.toHaveBeenCalled();
+    await leaveField();
 
-    expect(rpc.updateWebProvider).toHaveBeenCalledWith({
+    expect(rpc.updateWebProvider).toHaveBeenCalledExactlyOnceWith({
         id: "deepSeek-id",
         apiKey: "sk-ds",
     });
-    expect(deepseek.getByLabelText("API key")).toHaveProperty("value", "sk-ds");
-    expect(deepseek.getByRole("button", { name: "Clear" })).toBeDefined();
+    await vi.waitFor(() => {
+        expect(deepseek.getByLabelText("API key")).toHaveProperty(
+            "value",
+            "sk-ds",
+        );
+    });
 
     await user.click(deepseek.getByRole("switch", { name: "Enable DeepSeek" }));
     expect(rpc.updateWebProvider.mock.lastCall?.[0]).toEqual({
@@ -207,33 +210,57 @@ it("saves, clears, and toggles backends while updating live meta chains", async 
         enabled: true,
     });
     expect(
-        order("Search backend order").getByText(
+        await order("Search backend order").findByText(
             "Active: web_search (Exa → DeepSeek)",
         ),
     ).toBeDefined();
 
     const exa = backend("Exa");
-    await user.click(exa.getByRole("button", { name: "Clear" }));
+    await user.clear(exa.getByLabelText("API key"));
+    await user.keyboard("{Enter}");
     expect(rpc.updateWebProvider.mock.lastCall?.[0]).toEqual({
         id: "exa-id",
         apiKey: "",
     });
-    expect(exa.getByLabelText("API key")).toHaveProperty("value", "");
-    expect(exa.queryByRole("button", { name: "Clear" })).toBeNull();
-    expect(
-        exa
-            .getByRole("switch", { name: "Enable Exa" })
-            .getAttribute("aria-checked"),
-    ).toBe("false");
-
-    await user.type(exa.getByLabelText("API key"), "  sk-exa-2  ");
-    await user.click(exa.getByRole("switch", { name: "Enable Exa" }));
-    expect(rpc.updateWebProvider.mock.lastCall?.[0]).toEqual({
-        id: "exa-id",
-        apiKey: "sk-exa-2",
-        enabled: true,
+    await vi.waitFor(() => {
+        expect(
+            exa
+                .getByRole("switch", { name: "Enable Exa" })
+                .getAttribute("aria-checked"),
+        ).toBe("false");
     });
-    expect(exa.getByLabelText("API key")).toHaveProperty("value", "sk-exa-2");
+});
+
+it("saves a typed key before it enables the backend", async () => {
+    const user = userEvent.setup();
+    renderPanel();
+    await screen.findByRole("group", { name: "DeepSeek" });
+    const deepseek = backend("DeepSeek");
+
+    await user.type(deepseek.getByLabelText("API key"), "sk-ds");
+    await user.click(deepseek.getByRole("switch", { name: "Enable DeepSeek" }));
+
+    await vi.waitFor(() => {
+        expect(rpc.updateWebProvider.mock.calls).toEqual([
+            [{ id: "deepSeek-id", apiKey: "sk-ds" }],
+            [{ id: "deepSeek-id", enabled: true }],
+        ]);
+    });
+});
+
+it("sends nothing for a key that only gained spaces", async () => {
+    const user = userEvent.setup();
+    renderPanel();
+    await screen.findByRole("group", { name: "Exa" });
+
+    await user.type(backend("Exa").getByLabelText("API key"), "  ");
+    await leaveField();
+
+    expect(rpc.updateWebProvider).not.toHaveBeenCalled();
+    expect(backend("Exa").getByLabelText("API key")).toHaveProperty(
+        "value",
+        "sk-exa",
+    );
 });
 
 it("shows inactive meta when all backends for a tool are disabled", async () => {
@@ -276,48 +303,69 @@ it("renders load failure with retry action that recovers backends", async () => 
     ).toBeDefined();
 });
 
-it("reports save, clear, toggle, and reorder failures via toast and keeps draft", async () => {
+it("keeps refused keys and orders until they are reverted", async () => {
     const user = userEvent.setup();
     renderPanel();
     await screen.findByRole("group", { name: "DeepSeek" });
-
     rpc.updateWebProvider.mockRejectedValue(new RpcError(ENGINE_DISCONNECTED));
-    const deepseek = backend("DeepSeek");
-    await user.type(deepseek.getByLabelText("API key"), "sk-fail");
-    await user.click(deepseek.getByRole("button", { name: "Save" }));
-
-    expect(await screen.findByText(/Connection failed/u)).toBeDefined();
-    expect(deepseek.getByLabelText("API key")).toHaveProperty(
-        "value",
-        "sk-fail",
-    );
-
-    await user.click(backend("Exa").getByRole("button", { name: "Clear" }));
-    expect(backend("Exa").getByLabelText("API key")).toHaveProperty(
-        "value",
-        "sk-exa",
-    );
-
-    await user.click(
-        backend("Native").getByRole("switch", { name: "Enable Native" }),
-    );
-    expect(
-        backend("Native")
-            .getByRole("switch", { name: "Enable Native" })
-            .getAttribute("aria-checked"),
-    ).toBe("true");
-
-    rpc.setWebProviderOrder.mockRejectedValueOnce(
+    rpc.setWebProviderOrder.mockRejectedValue(
         new RpcError(ENGINE_DISCONNECTED),
     );
+    const key = backend("DeepSeek").getByLabelText("API key");
+    const enabled = backend("DeepSeek").getByRole("switch", {
+        name: "Enable DeepSeek",
+    });
+
+    await user.type(key, "sk-fail");
+    await user.click(enabled);
     await user.click(
         order("Search backend order").getByRole("button", {
             name: "Move DeepSeek up",
         }),
     );
-    expect(rpc.setWebProviderOrder).toHaveBeenCalledWith({
-        function: "search",
-        ids: ["deepSeek-id", "exa-id"],
+    await user.click(await failedSave());
+
+    expect(
+        await screen.findAllByText("Connection failed, try again"),
+    ).toHaveLength(1);
+    expect(rpc.updateWebProvider).not.toHaveBeenCalledWith({
+        id: "deepSeek-id",
+        enabled: true,
+    });
+    expect(key).toHaveProperty("value", "sk-fail");
+    expect(orderRows("Search backend order")[0]?.textContent).toContain(
+        "DeepSeek",
+    );
+
+    await user.click(screen.getByRole("button", { name: "Revert changes" }));
+    expect(key).toHaveProperty("value", "");
+    expect(orderRows("Search backend order")[0]?.textContent).toContain("Exa");
+    expect(screen.queryByRole("button", { name: "Save failed" })).toBeNull();
+});
+
+it("orders from the last move while the one before it is saved", async () => {
+    const user = userEvent.setup();
+    const first = Promise.withResolvers<WebProvider[]>();
+    rpc.setWebProviderOrder.mockReturnValueOnce(first.promise);
+    renderPanel();
+    await screen.findByRole("group", { name: "Exa" });
+    const moveDown = () =>
+        user.click(
+            order("Fetch backend order").getByRole("button", {
+                name: "Move Native down",
+            }),
+        );
+
+    await moveDown();
+    await moveDown();
+    expect(rpc.setWebProviderOrder).toHaveBeenCalledOnce();
+    first.resolve(fixtures());
+
+    await vi.waitFor(() => {
+        expect(rpc.setWebProviderOrder.mock.lastCall?.[0]).toEqual({
+            function: "fetch",
+            ids: ["exa-id", "deepSeek-id", "native-id"],
+        });
     });
 });
 
@@ -401,7 +449,7 @@ it("reorders via up and down buttons and drag-and-drop while ignoring cross-list
     expect(rpc.setWebProviderOrder).toHaveBeenCalledTimes(3);
 });
 
-it("asks before leaving with an unsaved key in any backend", async () => {
+it("saves keys on the way out and asks only when one is refused", async () => {
     const user = userEvent.setup();
     const router = createMemoryRouter([
         {
@@ -418,33 +466,28 @@ it("asks before leaving with an unsaved key in any backend", async () => {
     render(<RouterProvider router={router} />);
     await screen.findByRole("group", { name: "Exa" });
     const leave = () => user.click(screen.getByRole("link", { name: "Leave" }));
-    const keepEditing = async () => {
-        expect(
-            await screen.findByText(
-                "The connection changes on this page will be lost.",
-            ),
-        ).toBeDefined();
-        await user.click(screen.getByRole("button", { name: "Keep editing" }));
-        await vi.waitFor(() => {
-            expect(screen.queryByRole("alertdialog")).toBeNull();
-        });
-    };
+    rpc.updateWebProvider.mockRejectedValueOnce(
+        new RpcError(ENGINE_DISCONNECTED),
+    );
+    rpc.updateWebProvider.mockRejectedValueOnce(
+        new RpcError(ENGINE_DISCONNECTED),
+    );
 
     const exaKey = backend("Exa").getByLabelText("API key");
     await user.type(exaKey, "-2");
-    await user.type(backend("DeepSeek").getByLabelText("API key"), "sk-ds");
     await leave();
-    await keepEditing();
+    expect(
+        await screen.findByText(
+            "The connection changes on this page will be lost.",
+        ),
+    ).toBeDefined();
+    await user.click(screen.getByRole("button", { name: "Keep editing" }));
+    await vi.waitFor(() => {
+        expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
     expect(exaKey).toHaveProperty("value", "sk-exa-2");
 
-    await user.click(backend("DeepSeek").getByRole("button", { name: "Save" }));
-    await leave();
-    await keepEditing();
-
-    await user.click(backend("Exa").getByRole("button", { name: "Save" }));
-    await vi.waitFor(() => {
-        expect(rpc.updateWebProvider).toHaveBeenCalledTimes(2);
-    });
     await leave();
     expect(await screen.findByText("Other page")).toBeDefined();
+    expect(currentProviders[1]).toMatchObject({ apiKey: "sk-exa-2" });
 });

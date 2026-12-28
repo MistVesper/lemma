@@ -13,9 +13,8 @@ import io.github.mistvesper.lemma.core.WebProvider
 import io.github.mistvesper.lemma.core.WebProviderKind
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.failureNotice
+import io.github.mistvesper.lemma.ui.components.AutoSave
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 /** Explicit load state of the web search & fetch backends screen. */
 internal sealed interface WebProviderState {
@@ -26,27 +25,37 @@ internal sealed interface WebProviderState {
     data class Ready(val providers: List<WebProvider>) : WebProviderState
 }
 
-/** Loads web backends and serializes key, enable, and priority order updates. */
+/**
+ * Loads web backends and saves their keys, enabled flags, and priority orders one at a time. Typed
+ * keys and chosen orders stay on the page until the engine stores them.
+ */
 internal class WebProviderViewModel(private val api: LemmaApi) : ViewModel() {
-    private val mutationMutex = Mutex()
-
     var state by mutableStateOf<WebProviderState>(WebProviderState.Loading)
         private set
 
-    var actionError by mutableStateOf<FailureNotice?>(null)
-        private set
-
     private var apiKeys by mutableStateOf<Map<String, String>>(emptyMap())
-    private var saving by mutableStateOf<Set<String>>(emptySet())
+    private var orders by mutableStateOf<Map<WebFunction, List<String>>>(emptyMap())
+
+    val autoSave =
+        AutoSave(
+            viewModelScope,
+            { apiKeys },
+            { apiKeys.keys.any(::hasUnsavedKey) },
+            ::commitKeys,
+            ::dropDrafts,
+        )
 
     val providers: List<WebProvider>
         get() = (state as? WebProviderState.Ready)?.providers.orEmpty()
 
     val searchProviders: List<WebProvider>
-        get() = providers.filter { it.kind != WebProviderKind.NATIVE }.sortedBy { it.searchRank }
+        get() =
+            providers
+                .filter { it.kind != WebProviderKind.NATIVE }
+                .sortedBy { orders[WebFunction.SEARCH]?.indexOf(it.id) ?: it.searchRank }
 
     val fetchProviders: List<WebProvider>
-        get() = providers.sortedBy { it.fetchRank }
+        get() = providers.sortedBy { orders[WebFunction.FETCH]?.indexOf(it.id) ?: it.fetchRank }
 
     init {
         load()
@@ -58,89 +67,99 @@ internal class WebProviderViewModel(private val api: LemmaApi) : ViewModel() {
         load()
     }
 
-    fun apiKey(id: String) = apiKeys[id] ?: providers.find { it.id == id }?.apiKey.orEmpty()
+    fun apiKey(id: String) = apiKeys[id] ?: find(id)?.apiKey.orEmpty()
 
     fun hasUnsavedKey(id: String): Boolean {
-        val provider = providers.find { it.id == id } ?: return false
+        val provider = find(id) ?: return false
         return apiKeys[id]?.let { it.trim() != provider.apiKey } == true
     }
 
-    fun isSaving(id: String) = id in saving
+    /** Whether backend [id] works without a key or has one, which a typed one becomes first. */
+    fun canEnable(id: String): Boolean =
+        find(id)?.kind == WebProviderKind.NATIVE || apiKey(id).isNotBlank()
 
     fun setApiKey(id: String, value: String) {
         apiKeys = apiKeys + (id to value)
     }
 
-    fun discardApiKey(id: String) {
-        apiKeys = apiKeys - id
-    }
-
-    fun saveApiKey(id: String) {
-        if (!hasUnsavedKey(id) || id in saving) return
-        val apiKey = apiKeys.getValue(id).trim()
-        saving = saving + id
-        actionError = null
-        viewModelScope.launch {
-            try {
-                val saved =
-                    api.updateWebProvider(
-                        UpdateWebProviderRequest(id = id, apiKey = apiKey, enabled = null)
-                    )
-                store(saved)
-                apiKeys = apiKeys - id
-            } catch (e: ServiceException) {
-                actionError = failureNotice(e.failure)
-            } finally {
-                saving = saving - id
-            }
+    /** Saves the typed key of [id]; an empty one turns the backend off. */
+    private fun commitApiKey(id: String) {
+        if (hasUnsavedKey(id) || autoSave.queue.isBusy) {
+            autoSave.queue.commit(keyOf(id)) { saveApiKey(id) }
+        } else {
+            autoSave.queue.discard(keyOf(id))
+            apiKeys = apiKeys - id
         }
     }
 
+    /** Turns backend [id] on or off once its typed key is stored. */
     fun setEnabled(id: String, enabled: Boolean) {
-        actionError = null
+        if (enabled && !canEnable(id)) return
+        if (!hasUnsavedKey(id)) {
+            commitEnabled(id, enabled)
+            return
+        }
+        commitApiKey(id)
         viewModelScope.launch {
-            mutationMutex.withLock {
-                val current = providers.find { it.id == id } ?: return@withLock
-                if (enabled && current.kind != WebProviderKind.NATIVE && current.apiKey.isBlank()) {
-                    return@withLock
-                }
-                store(current.copy(enabled = enabled))
-                try {
-                    val saved =
-                        api.updateWebProvider(
-                            UpdateWebProviderRequest(id = id, apiKey = null, enabled = enabled)
-                        )
-                    store(saved)
-                } catch (e: ServiceException) {
-                    store(current)
-                    actionError = failureNotice(e.failure)
-                }
-            }
+            autoSave.queue.flush()
+            if (!autoSave.queue.hasFailed(keyOf(id))) commitEnabled(id, enabled)
         }
     }
 
     fun move(function: WebFunction, id: String, direction: Int) {
-        actionError = null
-        viewModelScope.launch {
-            mutationMutex.withLock {
-                val ordered =
-                    if (function == WebFunction.SEARCH) {
-                        searchProviders
-                    } else {
-                        fetchProviders
-                    }
-                val from = ordered.indexOfFirst { it.id == id }
-                val to = from + direction
-                if (from < 0 || to !in ordered.indices) return@withLock
-                val ids = ordered.map { it.id }.toMutableList()
-                ids.add(to, ids.removeAt(from))
+        val ids =
+            (if (function == WebFunction.SEARCH) searchProviders else fetchProviders)
+                .map { it.id }
+                .toMutableList()
+        val from = ids.indexOf(id)
+        val to = from + direction
+        if (from < 0 || to !in ids.indices) return
+        ids.add(to, ids.removeAt(from))
+        orders = orders + (function to ids)
+        autoSave.queue.commit("order:$function") { saveOrder(function) }
+    }
+
+    private fun commitEnabled(id: String, enabled: Boolean) {
+        autoSave.queue.commit("enabled:$id") {
+            find(id)?.let { current ->
+                store(current.copy(enabled = enabled))
                 try {
-                    state = WebProviderState.Ready(api.setWebProviderOrder(function, ids))
+                    store(
+                        api.updateWebProvider(
+                            UpdateWebProviderRequest(id = id, apiKey = null, enabled = enabled)
+                        )
+                    )
                 } catch (e: ServiceException) {
-                    actionError = failureNotice(e.failure)
+                    store(current)
+                    throw e
                 }
             }
         }
+    }
+
+    private suspend fun saveApiKey(id: String) {
+        val sent = apiKeys[id]
+        if (sent != null && hasUnsavedKey(id)) {
+            store(
+                api.updateWebProvider(
+                    UpdateWebProviderRequest(id = id, apiKey = sent.trim(), enabled = null)
+                )
+            )
+        }
+        if (apiKeys[id] == sent) apiKeys = apiKeys - id
+    }
+
+    private suspend fun saveOrder(function: WebFunction) {
+        val sent = orders[function] ?: return
+        state = WebProviderState.Ready(api.setWebProviderOrder(function, sent))
+        if (orders[function] == sent) orders = orders - function
+    }
+
+    private fun commitKeys() = apiKeys.keys.forEach(::commitApiKey)
+
+    private fun dropDrafts() {
+        apiKeys = emptyMap()
+        orders = emptyMap()
     }
 
     private fun load() {
@@ -154,6 +173,10 @@ internal class WebProviderViewModel(private val api: LemmaApi) : ViewModel() {
                 }
         }
     }
+
+    private fun find(id: String): WebProvider? = providers.find { it.id == id }
+
+    private fun keyOf(id: String) = "key:$id"
 
     private fun store(changed: WebProvider) {
         state = WebProviderState.Ready(providers.map { if (it.id == changed.id) changed else it })

@@ -1,24 +1,21 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useStore } from "zustand";
 
-import type { ClientFailure } from "@/gen/surface/ClientFailure";
 import {
     environmentRowViolationTexts,
     fieldViolationTexts,
     formFailureTexts,
 } from "@/i18n/failure-text";
 import type { EnvironmentRowField, FieldName } from "@/i18n/failure-text";
-import { toFailure } from "@/rpc/errors";
+import { AutoSaveStatus } from "@/store/AutoSaveStatus";
 import { failureLinesNode } from "@/store/failure-lines-node";
-import { FieldError, SaveBar, toast, UnsavedChangesGuard } from "@/ui";
+import { useAutoSave } from "@/store/useAutoSave";
+import { FieldError, UnsavedChangesGuard } from "@/ui";
 
-import { draftOf, isChanged, settingsOf } from "../environment-draft";
-import type {
-    EnvironmentDraft,
-    PathRow,
-    VariableRow,
-} from "../environment-draft";
-import type { Environment, EnvironmentSettings } from "../store";
+import type { PathRow, VariableRow } from "../environment-draft";
+import { createEnvironmentForm, environmentEdits } from "../environment-edits";
+import type { Environment } from "../store";
 import { ExtraPathSection } from "./ExtraPathSection";
 import { ShellSection } from "./ShellSection";
 import { VariablesSection } from "./VariablesSection";
@@ -30,48 +27,23 @@ const ON_SCREEN_FIELDS: readonly FieldName[] = [
     "environment_variable_value",
 ];
 
-/**
- * A draft the engine did not store; the rows of `failure` index this draft. An
- * edit replaces the row object, so an edited row is no longer in it.
- */
-interface RefusedDraft {
-    failure: ClientFailure;
-    draft: EnvironmentDraft;
-}
-
 interface EnvironmentFormProps {
+    /** What the engine stores. */
     environment: Environment;
-    /** Stores all settings and returns the environment as it was stored. */
-    onSave: (next: EnvironmentSettings) => Promise<Environment>;
 }
 
 /**
- * Edits a copy of `environment` until it is saved. A refused save keeps the
- * copy and marks the rows the engine names until they are edited, also after
- * other rows are removed.
+ * Edits a copy of the stored environment. Choosing a shell and removing a row
+ * save at once, a row once the focus leaves it. A refused save keeps the copy
+ * and marks the rows the engine names until they are edited, also after other
+ * rows are removed.
  */
-export function EnvironmentForm({ environment, onSave }: EnvironmentFormProps) {
+export function EnvironmentForm({ environment }: EnvironmentFormProps) {
     const { t } = useTranslation();
-    const [draft, setDraft] = useState(() => draftOf(environment));
-    const [saving, setSaving] = useState(false);
-    const [refused, setRefused] = useState<RefusedDraft | undefined>(undefined);
-
-    const reset = (stored: Environment) => {
-        setDraft(draftOf(stored));
-        setRefused(undefined);
-    };
-
-    const save = async () => {
-        setSaving(true);
-        try {
-            reset(await onSave(settingsOf(draft)));
-            toast.success(t("environment.saved"));
-        } catch (cause) {
-            const failure = toFailure(cause);
-            setRefused(failure === undefined ? undefined : { failure, draft });
-        }
-        setSaving(false);
-    };
+    const autoSave = useAutoSave();
+    const [form] = useState(createEnvironmentForm);
+    const { draft, refused } = useStore(form);
+    const edits = environmentEdits(autoSave.queue, form);
 
     const rowError = (field: EnvironmentRowField, index: number) => {
         const lines =
@@ -86,11 +58,11 @@ export function EnvironmentForm({ environment, onSave }: EnvironmentFormProps) {
         return failureLinesNode(refused?.failure, lines, t);
     };
     const refusedPathIndex = (row: PathRow) =>
-        refused?.draft.paths.indexOf(row) ?? -1;
+        refused?.sent.paths.indexOf(row) ?? -1;
     const refusedVariableIndex = (row: VariableRow) =>
-        refused?.draft.variables.indexOf(row) ?? -1;
+        refused?.sent.variables.indexOf(row) ?? -1;
     const shellError =
-        refused === undefined || refused.draft.shell !== draft.shell
+        refused === undefined || refused.sent.shell !== draft.shell
             ? undefined
             : failureLinesNode(
                   refused.failure,
@@ -106,52 +78,42 @@ export function EnvironmentForm({ environment, onSave }: EnvironmentFormProps) {
                   t,
               );
 
-    const dirty = isChanged(draft, environment);
-
     return (
         <>
             <UnsavedChangesGuard
-                unsaved={dirty}
+                edits={edits}
                 description={t("environment.discardDescription")}
             />
             <ShellSection
                 available={environment.availableShells}
                 value={draft.shell}
-                disabled={saving}
                 error={shellError}
-                onChange={(shell) => setDraft({ ...draft, shell })}
+                onChange={(shell) => {
+                    edits.edit({ shell });
+                    edits.commit();
+                }}
             />
             <ExtraPathSection
                 rows={draft.paths}
-                disabled={saving}
                 errorOf={(row) =>
                     rowError("environment_path", refusedPathIndex(row))
                 }
-                onChange={(paths) => setDraft({ ...draft, paths })}
+                onChange={(paths) => edits.edit({ paths })}
+                onCommit={edits.commit}
             />
             <VariablesSection
                 rows={draft.variables}
-                disabled={saving}
                 errorOf={(field, row) =>
                     rowError(field, refusedVariableIndex(row))
                 }
-                onChange={(variables) => setDraft({ ...draft, variables })}
+                onChange={(variables) => edits.edit({ variables })}
+                onCommit={edits.commit}
             />
-            {dirty && (
-                <div className="flex flex-col gap-4">
-                    {formError !== undefined && (
-                        <FieldError>{formError}</FieldError>
-                    )}
-                    <SaveBar
-                        message={t("provider.unsavedChanges")}
-                        saveLabel={t("common.save")}
-                        cancelLabel={t("common.cancel")}
-                        busy={saving}
-                        onSave={() => void save()}
-                        onCancel={() => reset(environment)}
-                    />
-                </div>
-            )}
+            {formError !== undefined && <FieldError>{formError}</FieldError>}
+            <AutoSaveStatus
+                autoSave={autoSave}
+                onRevert={edits.discard}
+            />
         </>
     );
 }

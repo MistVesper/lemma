@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import {
     Button,
+    CommitUnit,
     FieldError,
     IconButton,
     Input,
@@ -17,23 +18,24 @@ import { focusOnMount } from "../focus-on-mount";
 
 interface ExtraPathSectionProps {
     rows: readonly PathRow[];
-    disabled: boolean;
     /** What the engine refused in `row`, if anything. */
     errorOf: (row: PathRow) => ReactNode | undefined;
     onChange: (rows: PathRow[]) => void;
+    /** Saves the rows, once the focus leaves one or one is removed. */
+    onCommit: () => void;
 }
 
 /** The directories searched for executables before the system `PATH`. */
 export function ExtraPathSection({
     rows,
-    disabled,
     errorOf,
     onChange,
+    onCommit,
 }: ExtraPathSectionProps) {
     const { t } = useTranslation();
     const [addedId, setAddedId] = useState<number | undefined>(undefined);
     const add = () => {
-        const row = newPathRow("");
+        const row = newPathRow("", false);
         setAddedId(row.id);
         onChange([...rows, row]);
     };
@@ -48,7 +50,6 @@ export function ExtraPathSection({
                     variant="outline"
                     size="sm"
                     className="self-start"
-                    disabled={disabled}
                     onClick={add}
                 >
                     {t("environment.addPath")}
@@ -63,55 +64,63 @@ export function ExtraPathSection({
             {rows.map((row) => {
                 const error = errorOf(row);
                 return (
-                    <div
+                    <CommitUnit
                         key={row.id}
-                        className="flex flex-col gap-2 py-2"
+                        onCommit={onCommit}
                     >
-                        <div className="flex items-center gap-2 font-mono">
-                            <Input
-                                ref={
-                                    row.id === addedId
-                                        ? focusOnMount
-                                        : undefined
-                                }
-                                value={row.path}
-                                onChange={(event) =>
-                                    onChange(
-                                        rows.map((other) =>
-                                            other.id === row.id
-                                                ? {
-                                                      ...other,
-                                                      path: event.target.value,
-                                                  }
-                                                : other,
-                                        ),
-                                    )
-                                }
-                                aria-label={t("environment.pathPlaceholder")}
-                                placeholder={t("environment.pathPlaceholder")}
-                                aria-invalid={error !== undefined}
-                                disabled={disabled}
-                                autoComplete="off"
-                                spellCheck={false}
-                            />
-                            <IconButton
-                                label={t("environment.removePath", {
-                                    path: row.path,
-                                })}
-                                disabled={disabled}
-                                onClick={() =>
-                                    onChange(
-                                        rows.filter(({ id }) => id !== row.id),
-                                    )
-                                }
-                            >
-                                <XIcon />
-                            </IconButton>
+                        <div className="flex flex-col gap-2 py-2">
+                            <div className="flex items-center gap-2 font-mono">
+                                <Input
+                                    ref={
+                                        row.id === addedId
+                                            ? focusOnMount
+                                            : undefined
+                                    }
+                                    value={row.path}
+                                    onChange={(event) =>
+                                        onChange(
+                                            rows.map((other) =>
+                                                other.id === row.id
+                                                    ? {
+                                                          ...other,
+                                                          path: event.target
+                                                              .value,
+                                                      }
+                                                    : other,
+                                            ),
+                                        )
+                                    }
+                                    aria-label={t(
+                                        "environment.pathPlaceholder",
+                                    )}
+                                    placeholder={t(
+                                        "environment.pathPlaceholder",
+                                    )}
+                                    aria-invalid={error !== undefined}
+                                    autoComplete="off"
+                                    spellCheck={false}
+                                />
+                                <IconButton
+                                    label={t("environment.removePath", {
+                                        path: row.path,
+                                    })}
+                                    onClick={() => {
+                                        onChange(
+                                            rows.filter(
+                                                ({ id }) => id !== row.id,
+                                            ),
+                                        );
+                                        onCommit();
+                                    }}
+                                >
+                                    <XIcon />
+                                </IconButton>
+                            </div>
+                            {error !== undefined && (
+                                <FieldError>{error}</FieldError>
+                            )}
                         </div>
-                        {error !== undefined && (
-                            <FieldError>{error}</FieldError>
-                        )}
-                    </div>
+                    </CommitUnit>
                 );
             })}
         </SettingsSection>

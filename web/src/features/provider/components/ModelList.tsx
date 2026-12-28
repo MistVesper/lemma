@@ -17,6 +17,13 @@ import { toFailure } from "@/rpc/errors";
 import { FailureLines } from "@/store/failure-notice";
 import { Button, ConfirmDialog, SearchInput, SettingsSection } from "@/ui";
 
+import {
+    addModels,
+    editModel,
+    removeModel,
+    setModelEnabled,
+} from "../models-change";
+import type { ModelsChange } from "../models-change";
 import { AddModelField } from "./AddModelField";
 import { FetchModelsDialog } from "./FetchModelsDialog";
 import { ModelEditDialog } from "./ModelEditDialog";
@@ -27,10 +34,20 @@ interface ModelListProps {
     models: Model[];
     capabilityCatalog: readonly CapabilityCatalogItem[];
     paramCatalog: readonly ParamCatalogItem[];
-    onNewModels: (ids: string[]) => Promise<Model[]>;
-    fetchDisabled: boolean;
-    onChange: (models: Model[]) => Promise<void>;
-    onFetch: () => Promise<string[]>;
+    /** The model fields the engine refused in the last save. */
+    saveFailure: ClientFailure | undefined;
+    /**
+     * Resolves the models of `ids`, or null when edits they depend on were
+     * refused.
+     */
+    onNewModels: (ids: string[]) => Promise<Model[] | null>;
+    /**
+     * Saves the change named `key` to the stored models; resolves whether it
+     * was stored.
+     */
+    onChange: (key: string, change: ModelsChange) => Promise<boolean>;
+    /** Resolves the upstream models, or null like `onNewModels`. */
+    onFetch: () => Promise<string[] | null>;
 }
 
 /**
@@ -44,30 +61,22 @@ export function ModelList({
     models,
     capabilityCatalog,
     paramCatalog,
+    saveFailure,
     onNewModels,
-    fetchDisabled,
     onChange,
     onFetch,
 }: ModelListProps) {
     const { t } = useTranslation();
     const [fetching, setFetching] = useState(false);
     const [pending, setPending] = useState(false);
-    const [failure, setFailure] = useState<ClientFailure>();
-    const listedIds = models.map((model) => model.id);
-    const [seenIds, setSeenIds] = useState(listedIds);
+    const [requestFailure, setRequestFailure] = useState<ClientFailure>();
+    const failure = requestFailure ?? saveFailure;
     const [remote, setRemote] = useState<string[] | null>(null);
     const [fieldOpen, setFieldOpen] = useState(false);
     const [draftId, setDraftId] = useState("");
     const [query, setQuery] = useState("");
     const [editingId, setEditingId] = useState<string | null>(null);
     const [removal, setRemoval] = useState<{ model: Model; open: boolean }>();
-    if (
-        seenIds.length !== listedIds.length ||
-        !seenIds.every((id, index) => id === listedIds[index])
-    ) {
-        setSeenIds(listedIds);
-        setFailure(undefined);
-    }
     const q = query.trim().toLowerCase();
     const visible =
         q === ""
@@ -78,36 +87,37 @@ export function ModelList({
                       model.name.toLowerCase().includes(q),
               );
 
-    const attempt = async (action: () => Promise<void>): Promise<boolean> => {
-        setFailure(undefined);
+    /** What `request` answers, or null once its failure shows. */
+    const attempt = async <T,>(
+        request: () => Promise<T | null>,
+    ): Promise<T | null> => {
+        setRequestFailure(undefined);
         try {
-            await action();
-            return true;
+            return await request();
         } catch (e) {
-            setFailure(toFailure(e));
-            return false;
+            setRequestFailure(toFailure(e));
+            return null;
         }
+    };
+
+    const change = (key: string, apply: ModelsChange) => {
+        setRequestFailure(undefined);
+        return onChange(key, apply);
     };
 
     const fetchRemote = async () => {
         setFetching(true);
-        await attempt(async () => {
-            setRemote(await onFetch());
-        });
+        setRemote(await attempt(onFetch));
         setFetching(false);
     };
 
     const add = async (ids: string[]) => {
         setPending(true);
-        const added = await attempt(async () => {
-            const created = await onNewModels(ids);
-            const fresh = created.filter(
-                (model) => !models.some((listed) => listed.id === model.id),
-            );
-            if (fresh.length > 0) {
-                await onChange([...models, ...fresh]);
-            }
-        });
+        const created = await attempt(() => onNewModels(ids));
+        const added =
+            created !== null &&
+            (addModels(created)(models) === models ||
+                (await change(`add:${ids.join("\n")}`, addModels(created))));
         setPending(false);
         return added;
     };
@@ -131,20 +141,6 @@ export function ModelList({
     const addPicked = async (picked: string[]) => {
         await add(picked);
         setRemote(null);
-    };
-
-    const remove = (id: string) => {
-        void attempt(() => onChange(models.filter((model) => model.id !== id)));
-    };
-
-    const replace = (edited: Model) => {
-        void attempt(() =>
-            onChange(
-                models.map((model) =>
-                    model.id === edited.id ? edited : model,
-                ),
-            ),
-        );
     };
 
     const underRow = (violation: FieldViolation): boolean => {
@@ -187,7 +183,6 @@ export function ModelList({
                             type="button"
                             variant="ghost"
                             size="xs"
-                            disabled={fetchDisabled}
                             onClick={() => void fetchRemote()}
                             loading={fetching}
                         >
@@ -224,7 +219,10 @@ export function ModelList({
                         detail={model === detailed?.model ? detail : ""}
                         disabled={pending}
                         onEnabledChange={(enabled) =>
-                            replace({ ...model, enabled })
+                            void change(
+                                `enabled:${model.id}`,
+                                setModelEnabled(model.id, enabled),
+                            )
                         }
                         onEdit={() => setEditingId(model.id)}
                         onRemove={() => setRemoval({ model, open: true })}
@@ -268,7 +266,10 @@ export function ModelList({
                     tone="destructive"
                     onConfirm={() => {
                         setRemoval({ ...removal, open: false });
-                        remove(removal.model.id);
+                        void change(
+                            `remove:${removal.model.id}`,
+                            removeModel(removal.model.id),
+                        );
                     }}
                 />
             )}
@@ -286,7 +287,7 @@ export function ModelList({
                 paramCatalog={paramCatalog}
                 onClose={() => setEditingId(null)}
                 onSave={(edited) => {
-                    replace(edited);
+                    void change(`edit:${edited.id}`, editModel(edited));
                     setEditingId(null);
                 }}
             />

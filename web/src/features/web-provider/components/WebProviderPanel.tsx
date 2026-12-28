@@ -1,10 +1,12 @@
 import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useStore } from "zustand";
 
+import { AutoSaveStatus } from "@/store/AutoSaveStatus";
 import { FailureNotice } from "@/store/failure-notice";
-import { showFailureToast } from "@/store/failure-toast";
 import { LoadFailure } from "@/store/LoadFailure";
+import { useAutoSave } from "@/store/useAutoSave";
 import {
     SettingsPage,
     SettingsSection,
@@ -13,9 +15,12 @@ import {
 } from "@/ui";
 
 import { isWebProviderActive } from "../store";
-import type { WebFunction, WebProvider } from "../store";
-import { isUnsavedKey } from "../unsaved-key";
+import type { WebProvider } from "../store";
 import { useWebProviders } from "../useWebProviders";
+import {
+    createWebProviderDrafts,
+    webProviderEdits,
+} from "../web-provider-edits";
 import { WebProviderDetail } from "./WebProviderDetail";
 import { WebProviderOrder } from "./WebProviderOrder";
 
@@ -23,25 +28,20 @@ import { WebProviderOrder } from "./WebProviderOrder";
 export function WebProviderPanel() {
     const { t } = useTranslation();
     const store = useWebProviders();
-    const [draftKeys, setDraftKeys] = useState<
-        Readonly<Record<string, string | null>>
-    >({});
-    const draftKeyOf = (provider: WebProvider) =>
-        draftKeys[provider.id] ?? provider.apiKey;
-    const searchProviders = store.list
-        .filter((provider) => provider.kind !== "native")
-        .toSorted((a, b) => a.searchRank - b.searchRank);
-    const fetchProviders = store.list.toSorted(
-        (a, b) => a.fetchRank - b.fetchRank,
+    const autoSave = useAutoSave();
+    const [drafts] = useState(createWebProviderDrafts);
+    const { keys, orders } = useStore(drafts);
+    const edits = webProviderEdits(autoSave.queue, drafts);
+    const searchProviders = inOrder(
+        store.list.filter((provider) => provider.kind !== "native"),
+        ({ searchRank }) => searchRank,
+        orders.search,
     );
-
-    const reorder = async (fn: WebFunction, ids: string[]) => {
-        try {
-            await store.setOrder(fn, ids);
-        } catch (e) {
-            showFailureToast(e, t);
-        }
-    };
+    const fetchProviders = inOrder(
+        store.list,
+        ({ fetchRank }) => fetchRank,
+        orders.fetch,
+    );
 
     return (
         <SettingsPage title={t("settings.web")}>
@@ -76,15 +76,13 @@ export function WebProviderPanel() {
                             <WebProviderDetail
                                 key={provider.id}
                                 provider={provider}
-                                draftKey={draftKeyOf(provider)}
-                                onDraftChange={(draft) =>
-                                    setDraftKeys((drafts) => ({
-                                        ...drafts,
-                                        [provider.id]: draft,
-                                    }))
+                                draftKey={keys[provider.id] ?? provider.apiKey}
+                                onDraftChange={(key) =>
+                                    edits.typeKey(provider.id, key)
                                 }
-                                onUpdate={(patch) =>
-                                    store.update(provider.id, patch)
+                                onCommitKey={() => edits.commitKey(provider.id)}
+                                onToggle={(enabled) =>
+                                    void edits.setEnabled(provider.id, enabled)
                                 }
                             />
                         ))}
@@ -97,7 +95,7 @@ export function WebProviderPanel() {
                         <WebProviderOrder
                             fn="search"
                             providers={searchProviders}
-                            onReorder={(ids) => void reorder("search", ids)}
+                            onReorder={(ids) => edits.reorder("search", ids)}
                         />
                     </SettingsSection>
                     <SettingsSection
@@ -108,16 +106,18 @@ export function WebProviderPanel() {
                         <WebProviderOrder
                             fn="fetch"
                             providers={fetchProviders}
-                            onReorder={(ids) => void reorder("fetch", ids)}
+                            onReorder={(ids) => edits.reorder("fetch", ids)}
                         />
                     </SettingsSection>
                 </>
             )}
             <UnsavedChangesGuard
-                unsaved={store.list.some((provider) =>
-                    isUnsavedKey(draftKeyOf(provider), provider),
-                )}
+                edits={edits}
                 description={t("provider.discardDesc")}
+            />
+            <AutoSaveStatus
+                autoSave={autoSave}
+                onRevert={edits.discard}
             />
         </SettingsPage>
     );
@@ -135,4 +135,17 @@ function activeChainMeta(
         return t("provider.webInactiveTool", { tool });
     }
     return t("provider.webActiveChain", { tool, chain: names.join(" → ") });
+}
+
+/** `providers` as the user ordered them, or by their stored rank. */
+function inOrder(
+    providers: WebProvider[],
+    rank: (provider: WebProvider) => number,
+    order: readonly string[] | undefined,
+): WebProvider[] {
+    const position =
+        order === undefined
+            ? rank
+            : (provider: WebProvider) => order.indexOf(provider.id);
+    return providers.toSorted((a, b) => position(a) - position(b));
 }

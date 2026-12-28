@@ -1,7 +1,9 @@
 package io.github.mistvesper.lemma.ui.environment
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -11,8 +13,13 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.espresso.Espresso
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
@@ -77,60 +84,62 @@ class EnvironmentScreenTest {
     }
 
     @Test
-    fun addedRowsAreSavedAndShownAsStored() {
+    fun aRowSavesOnceTheFocusLeavesItAndStaysEditable() {
         val answer = CompletableDeferred<Environment>()
         api.onUpdateEnvironment = { _, _, _ -> answer.await() }
         showScreen()
-        compose.onNodeWithText("Save").assertDoesNotExist()
 
+        click("Add variable")
+        field(0).performTextInput("TOKEN")
+        field(1).performTextInput("secret")
+        assertEquals(0, api.calls.count { it.name == "updateEnvironment" })
         click("Add directory")
         field(0).performTextInput(" /opt/bin ")
-        click("Add variable")
-        field(1).performTextInput("TOKEN")
-        field(2).performTextInput("secret")
-        compose.onNodeWithText("No directories added.").assertDoesNotExist()
-        compose.onNodeWithText("Save").performClick()
-
-        compose.onNodeWithText(" /opt/bin ").assertIsNotEnabled()
-        compose.onNodeWithText("Saving…").assertIsNotEnabled()
-        answer.complete(sampleEnvironment(listOf("/opt/bin"), listOf(EnvVar("TOKEN", "secret"))))
-        compose.onNodeWithText("Environment saved").assertIsDisplayed()
-        compose.onNodeWithText("/opt/bin").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("secret").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("You have unsaved changes.").assertDoesNotExist()
         assertEquals(
             Call(
                 "updateEnvironment",
                 null,
-                listOf(" /opt/bin "),
+                emptyList<String>(),
                 listOf(EnvVar("TOKEN", "secret")),
             ),
             api.calls.last(),
         )
+        compose.onNodeWithText("TOKEN").assertIsEnabled()
+
+        api.onUpdateEnvironment = { shell, extraPath, variables ->
+            sampleEnvironment(extraPath.map { it.trim() }, variables, shell)
+        }
+        answer.complete(sampleEnvironment(emptyList(), listOf(EnvVar("TOKEN", "secret"))))
+        field(0).performImeAction()
+        compose.onNodeWithText("Saved").assertIsDisplayed()
+        compose.onNodeWithText("/opt/bin").performScrollTo().assertIsDisplayed()
+        assertEquals(listOf(" /opt/bin "), api.calls.last().args[1])
     }
 
     @Test
-    fun removedRowsLeaveTheOthersInPlaceAndCancelRestoresThem() {
+    fun aRemovedRowThatCannotBeSavedReturnsWithARevert() {
         api.onGetEnvironment = {
             sampleEnvironment(listOf("/a", "/b"), listOf(EnvVar("ONE", "1"), EnvVar("TWO", "2")))
         }
+        api.onUpdateEnvironment = { _, _, _ -> throw ServiceException(engineDisconnectedFailure()) }
         showScreen()
 
         compose.onNodeWithContentDescription("Remove /a").performClick()
-        compose.onNodeWithContentDescription("Remove ONE").performScrollTo().performClick()
         compose.onNodeWithText("/a").assertDoesNotExist()
         compose.onNodeWithText("/b").assertExists()
-        compose.onNodeWithText("2").assertExists()
-        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Save failed").performClick()
+        compose.onNodeWithText("Connection failed, try again").assertIsDisplayed()
+        compose.onNodeWithText("Retry").assertIsDisplayed()
+        compose.onNodeWithText("Revert changes").performClick()
 
         compose.onNodeWithText("/a").assertExists()
-        compose.onNodeWithText("ONE").assertExists()
-        assertEquals(0, api.calls.count { it.name == "updateEnvironment" })
+        compose.onNodeWithText("Save failed").assertDoesNotExist()
     }
 
     @Test
-    fun leavingWithUnsavedEditsAsksToDiscardThem() {
+    fun leavingWithRefusedEditsAsksToDiscardThem() {
         api.onGetEnvironment = { sampleEnvironment(listOf("/a"), emptyList()) }
+        api.onUpdateEnvironment = { _, _, _ -> throw ServiceException(engineDisconnectedFailure()) }
         var backs = 0
         showScreen(onBack = { backs++ })
         val question = "The environment changes on this page will be lost."
@@ -152,7 +161,44 @@ class EnvironmentScreenTest {
         compose.onNodeWithText(question).assertDoesNotExist()
         compose.onNodeWithText("/b").assertDoesNotExist()
         assertEquals(1, backs)
-        assertEquals(0, api.calls.count { it.name == "updateEnvironment" })
+    }
+
+    @Test
+    fun leavingSavesTheRowThatIsBeingTyped() {
+        var backs = 0
+        showScreen(onBack = { backs++ })
+        click("Add directory")
+        field(0).performTextInput("/b")
+        compose.waitForIdle()
+
+        Espresso.pressBack()
+        compose.waitForIdle()
+
+        assertEquals(listOf("/b"), api.calls.last().args[1])
+        assertEquals(1, backs)
+    }
+
+    @Test
+    fun leavingTheAppSavesTheRowThatIsBeingTyped() {
+        val owner =
+            object : LifecycleOwner {
+                override val lifecycle = LifecycleRegistry(this)
+            }
+        val viewModel = EnvironmentViewModel(api)
+        compose.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
+        compose.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                LemmaTheme { EnvironmentScreen(viewModel, onBack = {}) }
+            }
+        }
+        click("Add directory")
+        field(0).performTextInput("/b")
+        compose.waitForIdle()
+
+        compose.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.CREATED }
+        compose.waitForIdle()
+
+        assertEquals(listOf("/b"), api.calls.last().args[1])
     }
 
     @Test
@@ -172,7 +218,8 @@ class EnvironmentScreenTest {
         showScreen()
 
         click("Add directory")
-        compose.onNodeWithText("Save").performClick()
+        field(1).performTextInput("/")
+        field(1).performImeAction()
 
         listOf(
                 "PATH directory is required",
@@ -180,8 +227,9 @@ class EnvironmentScreenTest {
                 "Variable value is not in a valid format",
             )
             .forEach { compose.onNodeWithText(it).performScrollTo().assertIsDisplayed() }
-        compose.onNodeWithText("You have unsaved changes.").assertIsDisplayed()
-        compose.onNodeWithText("Environment saved").assertDoesNotExist()
+        compose.onNodeWithText("Save failed").performClick()
+        compose.onNodeWithText("Retry").assertDoesNotExist()
+        Espresso.pressBack()
 
         field(1).performTextInput("/b")
         compose.onNodeWithText("PATH directory is required").assertDoesNotExist()
@@ -194,7 +242,6 @@ class EnvironmentScreenTest {
         compose.onNodeWithText("Auto (Bash)").assertIsSelected()
 
         click("POSIX sh")
-        compose.onNodeWithText("Save").performClick()
 
         compose.onNodeWithText("POSIX sh").assertIsSelected()
         compose.onNodeWithText("Auto (Bash)").assertIsNotSelected()

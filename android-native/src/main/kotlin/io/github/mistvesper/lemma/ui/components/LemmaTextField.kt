@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -36,6 +37,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.theme.DISABLED_ALPHA
 import io.github.mistvesper.lemma.theme.LemmaTheme
@@ -43,7 +45,8 @@ import io.github.mistvesper.lemma.theme.LemmaTheme
 /**
  * An input for a `canvas` or `surface` container, outlined in the `danger` color when [isError];
  * [focusRequester] moves the keyboard focus into it, and [trailingContent] takes the place of the
- * end and vertical padding.
+ * end and vertical padding. With [onDone] the keyboard offers its Done action, which calls it and
+ * hides the keyboard.
  */
 @Composable
 fun LemmaTextField(
@@ -58,6 +61,7 @@ fun LemmaTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     textStyle: TextStyle = LemmaTheme.typography.body,
     focusRequester: FocusRequester? = null,
+    onDone: (() -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null,
 ) {
     val state = rememberSyncedTextFieldState(value = value, onValueChange = onValueChange)
@@ -77,7 +81,8 @@ fun LemmaTextField(
             enabled = enabled,
             lineLimits =
                 if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.Default,
-            keyboardOptions = keyboardOptions,
+            keyboardOptions = keyboardOptions.withDone(onDone),
+            onKeyboardAction = doneHandler(onDone),
             textStyle = textStyle.copy(color = LemmaTheme.colors.text),
             cursorBrush = SolidColor(LemmaTheme.colors.text),
             interactionSource = interactionSource,
@@ -85,6 +90,18 @@ fun LemmaTextField(
                 Modifier.fillMaxWidth()
                     .then(focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier),
         )
+    }
+}
+
+/** These options with the Done action when [onDone] handles it. */
+internal fun KeyboardOptions.withDone(onDone: (() -> Unit)?): KeyboardOptions =
+    if (onDone == null) this else copy(imeAction = ImeAction.Done)
+
+/** Calls [onDone], then hides the keyboard; null leaves the keyboard its own action. */
+internal fun doneHandler(onDone: (() -> Unit)?): KeyboardActionHandler? = onDone?.let { done ->
+    KeyboardActionHandler { hideKeyboard ->
+        done()
+        hideKeyboard()
     }
 }
 

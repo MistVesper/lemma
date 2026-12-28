@@ -128,10 +128,6 @@ provider:
     platforms: [web, android]
     en: "The provider answered."
     zh: "服务商响应正常。"
-  clearKey:
-    platforms: [web]
-    en: "Clear"
-    zh: "清除"
   contextWindow:
     platforms: [web]
     en: "Context window"
@@ -141,7 +137,7 @@ provider:
     en: "Maximum tokens the model accepts. Drag to a common size or type the exact count."
     zh: "模型可接受的最大词元数。拖动选择常用档位，或输入精确数值。"
   createAction:
-    platforms: [web]
+    platforms: [web, android]
     en: "Save and create"
     zh: "保存并创建"
   customBadge:
@@ -380,7 +376,7 @@ provider:
     en: "New provider"
     zh: "新建服务商"
   newProviderHint:
-    platforms: [web, android]
+    platforms: [web]
     en: "Save to create the provider."
     zh: "保存后即创建服务商"
   modelId:
@@ -519,10 +515,6 @@ provider:
     params: { name: string }
     en: "Remove {name}"
     zh: "移除{name}"
-  unsavedChanges:
-    platforms: [web, android]
-    en: "You have unsaved changes."
-    zh: "有未保存的更改"
   upperLimit:
     platforms: [web]
     en: "Upper limit"

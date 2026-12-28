@@ -1,12 +1,15 @@
-import { useEffect } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useBlocker, useInRouterContext } from "react-router";
+import type { Blocker } from "react-router";
+
+import type { UnsavedEdits } from "@/ui/hooks/useUnsavedGuard";
 
 import { ConfirmDialog } from "./ConfirmDialog";
 
 interface UnsavedChangesGuardProps {
-    /** Whether leaving the form would lose edits. */
-    unsaved: boolean;
+    /** The edits that leaving the form could lose. */
+    edits: UnsavedEdits;
     /** Names the edits that would be lost. */
     description: string;
     /** The leave that waits for the user's answer. */
@@ -16,34 +19,38 @@ interface UnsavedChangesGuardProps {
 }
 
 /**
- * Asks before unsaved edits are lost to a pending leave, to a route change when
- * the form is under a router, or to closing the page or the desktop window.
+ * Saves the edits of a form before a route change when the form is under a
+ * router, and asks before edits that cannot be saved are lost to it or to a
+ * pending leave. Closing the page or the desktop window starts the save and
+ * lets the browser ask.
  */
 export function UnsavedChangesGuard({
-    unsaved,
+    edits,
     description,
     pendingLeave = null,
     onSettle,
 }: UnsavedChangesGuardProps) {
     const inRouter = useInRouterContext();
+    const holdUnload = useEffectEvent((event: BeforeUnloadEvent) => {
+        if (edits.exist()) {
+            void edits.save();
+            event.preventDefault();
+        }
+    });
 
     useEffect(() => {
-        if (!unsaved) {
-            return;
-        }
-        const handleBeforeUnload = (event: BeforeUnloadEvent) => {
-            event.preventDefault();
-        };
+        const handleBeforeUnload = (event: BeforeUnloadEvent) =>
+            holdUnload(event);
         window.addEventListener("beforeunload", handleBeforeUnload);
         return () =>
             window.removeEventListener("beforeunload", handleBeforeUnload);
-    }, [unsaved]);
+    }, []);
 
     return (
         <>
             {inRouter && (
                 <RouteChangeGuard
-                    unsaved={unsaved}
+                    edits={edits}
                     description={description}
                 />
             )}
@@ -53,6 +60,7 @@ export function UnsavedChangesGuard({
                 onKeep={() => onSettle?.()}
                 onDiscard={() => {
                     onSettle?.();
+                    edits.discard();
                     pendingLeave?.();
                 }}
             />
@@ -61,17 +69,44 @@ export function UnsavedChangesGuard({
 }
 
 function RouteChangeGuard({
-    unsaved,
+    edits,
     description,
-}: Pick<UnsavedChangesGuardProps, "unsaved" | "description">) {
-    const blocker = useBlocker(unsaved);
+}: Pick<UnsavedChangesGuardProps, "edits" | "description">) {
+    const blocker = useBlocker(() => edits.exist());
+    const [refused, setRefused] = useState<Blocker | null>(null);
+    const save = useEffectEvent(() => edits.save());
+
+    useEffect(() => {
+        if (blocker.state !== "blocked") {
+            return;
+        }
+        let waiting = true;
+        const saveThenProceed = async () => {
+            const saved = await save();
+            if (!waiting) {
+                return;
+            }
+            if (saved) {
+                blocker.proceed();
+            } else {
+                setRefused(blocker);
+            }
+        };
+        void saveThenProceed();
+        return () => {
+            waiting = false;
+        };
+    }, [blocker]);
 
     return (
         <DiscardChangesDialog
-            open={blocker.state === "blocked"}
+            open={blocker.state === "blocked" && refused === blocker}
             description={description}
             onKeep={() => blocker.reset?.()}
-            onDiscard={() => blocker.proceed?.()}
+            onDiscard={() => {
+                edits.discard();
+                blocker.proceed?.();
+            }}
         />
     );
 }

@@ -41,3 +41,19 @@ it("lets a long message shrink and wrap inside the toast", async () => {
     expect(content?.className).toContain("wrap-break-word");
     expect(content?.className).not.toContain("flex-none");
 });
+
+it("stands in the bottom right corner", async () => {
+    render(<Toaster />);
+
+    act(() => {
+        toast.error("Could not rename");
+    });
+
+    const title = await screen.findByText("Could not rename");
+    const host = title.closest<HTMLElement>("[data-sonner-toaster]");
+
+    expect(host?.dataset).toMatchObject({
+        xPosition: "right",
+        yPosition: "bottom",
+    });
+});

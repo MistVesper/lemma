@@ -1,6 +1,6 @@
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
 
-import type { ProviderPatch } from "./store";
+import type { Provider, ProviderPatch } from "./store";
 
 /** The editable connection settings of a provider. */
 export interface ConnectionValues {
@@ -36,6 +36,38 @@ export const CONNECTION_PLACEHOLDERS: Record<
         modelsPath: "/v1beta/models",
     },
 };
+
+/** The connection settings that `provider` stores. */
+export function connectionOf({
+    apiKey,
+    baseUrl,
+    apiPath,
+    modelsPath,
+}: Provider): ConnectionValues {
+    return { apiKey, baseUrl, apiPath, modelsPath };
+}
+
+const CONNECTION_FIELDS = [
+    "apiKey",
+    "baseUrl",
+    "apiPath",
+    "modelsPath",
+] as const satisfies readonly (keyof ConnectionValues)[];
+
+/** The fields of `values` that differ from those of `others`. */
+export function changedFields(
+    values: Partial<ConnectionValues>,
+    others: Partial<ConnectionValues>,
+): Partial<ConnectionValues> {
+    const changed: Partial<ConnectionValues> = {};
+    for (const field of CONNECTION_FIELDS) {
+        const value = values[field];
+        if (value !== undefined && value !== others[field]) {
+            changed[field] = value;
+        }
+    }
+    return changed;
+}
 
 /** The trimmed fields of `values` that differ from `saved`. */
 export function connectionPatch(

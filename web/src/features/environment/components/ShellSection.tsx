@@ -17,7 +17,6 @@ interface ShellSectionProps {
     available: Environment["availableShells"];
     /** Id of the chosen shell; empty lets the engine pick one. */
     value: string;
-    disabled: boolean;
     /** Why the engine refused the shell, if it did. */
     error: ReactNode | undefined;
     onChange: (shell: string) => void;
@@ -27,7 +26,6 @@ interface ShellSectionProps {
 export function ShellSection({
     available,
     value,
-    disabled,
     error,
     onChange,
 }: ShellSectionProps) {
@@ -50,7 +48,7 @@ export function ShellSection({
             <Select
                 items={items}
                 value={value}
-                disabled={disabled || available.length <= 1}
+                disabled={available.length <= 1}
                 onValueChange={(next) => {
                     if (next !== null) {
                         onChange(next);

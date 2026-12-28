@@ -13,6 +13,7 @@ Applies to `web/src/`, which the desktop renderer also uses. Read [web/AGENTS.md
 - Edit a primitive when every caller needs the change, add a composite when callers repeat an arrangement, and keep one-off layout in the page.
 - `just source-check` rejects `className` and `style` props outside `web/src/ui/primitives/` (`ENCAPSULATED_COMPONENT`).
 - `web/.oxlintrc.json` rejects fills, borders, corners, shadows, focus and interaction styles, motion, raw controls, and gaps outside the four steps in `web/src/features/` and `web/src/app/`. Compose or extend a component of `@/ui` for them.
+- Compose triggers and polymorphic elements with the Base UI `render` prop, such as `render={<Button variant="outline" />}`, and never introduce an `asChild` prop.
 - Export a component from `web/src/ui/index.ts` in the change that adds its first caller; `just deadcode-check` rejects unused exports.
 
 ## Choosing a component
@@ -37,8 +38,12 @@ Applies to `web/src/`, which the desktop renderer also uses. Read [web/AGENTS.md
 | One line of text that can overflow                    | `TruncatedText`; it takes focus and shows a tooltip only while truncated        |
 | Two icons of one button that trade places             | `IconSwap`                                                                      |
 | Confirmation before a deletion or a reset             | `ConfirmDialog`                                                                 |
+| Fields saved together once the focus leaves them      | `CommitUnit`; the page queues their save in `useAutoSave`                       |
+| Status of the automatic saves of a page               | `AutoSaveStatus` from `web/src/store/`, which draws `SaveStatusPill`            |
 | Question, reply, and reply actions                    | `Message`                                                                       |
 | Message input with its notices, status, and controls  | `ComposerFrame` holding a `Textarea`                                            |
+
+Give every `Dialog`, `AlertDialog`, `Sheet`, and detail `Popover` an accessible name through its title part (`DialogTitle`, `AlertDialogTitle`, `SheetTitle`, `PopoverTitle`) or a labelled heading.
 
 Show details that a user reads or copies in a `Popover`, which opens on click and from the keyboard. A tooltip only names or completes its trigger, so a button always performs an action.
 
@@ -54,7 +59,7 @@ Decide between a tonal step and a line by what the edge separates:
 | Composer, code or output block, Markdown table                        | 1px `border`                                                            |
 | Session-tree rail, pane divider, band inside a frame                  | 1px `border`                                                            |
 | Popover, menu, select list, dialog, tooltip, snackbar                 | 1px `outline` with an overlay or modal shadow                           |
-| Bar raised above the page, such as a save bar                         | `surface`, 1px `border`, and `shadow-raised` around `fill` buttons      |
+| Save status pill at the top center of the settings pane               | `surface-high`, 1px `outline`, and `shadow-overlay`                     |
 | Page sections and list rows                                           | Spacing alone                                                           |
 
 In the light theme `surface` equals `canvas`, so a raised container on the page needs its line. In the dark theme `surface` and `surface-low` differ by only three steps of each channel, so a band also carries a `border` line at its edge.
@@ -158,6 +163,13 @@ Use CSS only; the client has no JavaScript animation runtime. `ease-enter` is `c
 4. **Drawn check.** `DrawnCheck` draws its stroke over 260ms after 40ms (`stroke-dasharray: 1`, `stroke-dashoffset` from 1 to 0) each time it mounts. Use it for copy confirmations and selected options.
 5. **Switch press.** While pressed, the thumb widens from 16px to 19px toward the free side over `duration-fast`. Its `translate` runs over `duration-slow` with `ease-enter`.
 6. **Highlight.** Fade the background and text color of interactive rows over `duration-fast`. In a segmented toggle, move one pill between the segments with a `translate` and `width` transition over `duration-base` instead of recoloring each segment.
+
+## Automatic saves
+
+- The pill floats `top-3` in the settings pane, inside the `SaveStatusHost` of `SettingsLayout`, and `AppToaster` shows toasts at `bottom-right`, so the two never meet.
+- A save shorter than 150ms goes straight to `saved`. `saving` stays at least 350ms once it shows, and `saved` stays 3 seconds after the last save. `web/src/store/save-queue.ts` owns these times.
+- Show refused fields beside their controls, and every other failure in the popover of the pill.
+- Keep fields enabled while a save runs, because disabling a field drops its focus.
 
 ## Agent trace
 

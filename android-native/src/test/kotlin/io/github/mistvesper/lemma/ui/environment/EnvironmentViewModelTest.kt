@@ -13,6 +13,7 @@ import io.github.mistvesper.lemma.core.Field
 import io.github.mistvesper.lemma.core.FieldRule
 import io.github.mistvesper.lemma.i18n.failureNotice
 import io.github.mistvesper.lemma.i18n.failureText
+import io.github.mistvesper.lemma.ui.components.SaveStatus
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -70,27 +71,27 @@ class EnvironmentViewModelTest {
         advanceUntilIdle()
 
         assertEquals(EnvironmentState.Ready(stored), viewModel.state)
-        assertEquals(stored.extraPath, viewModel.paths.map { it.path })
-        assertEquals(stored.variables, viewModel.variables.map { EnvVar(it.key, it.value) })
+        assertEquals(stored.extraPath, viewModel.draft.paths.map { it.path })
+        assertEquals(stored.variables, viewModel.draft.variables.map { EnvVar(it.key, it.value) })
         assertEquals(2, api.calls.count { it.name == "getEnvironment" })
     }
 
     @Test
-    fun savingSendsEveryRowInOrderAndShowsTheStoredValues() = runTest {
-        val normalized =
-            sampleEnvironment(listOf("/usr/games", "/new"), listOf(EnvVar("HOST", " b ")))
-        api.onUpdateEnvironment = { _, _, _ -> normalized }
+    fun aSaveSendsEveryFilledRowInOrderAndKeepsTheRowsItNormalizes() = runTest {
+        api.onUpdateEnvironment = { shell, extraPath, variables ->
+            sampleEnvironment(extraPath.map { it.trim() }, variables.trimmed(), shell)
+        }
         val viewModel = loaded()
 
-        viewModel.removePath(viewModel.paths.first().id)
         viewModel.addPath()
-        viewModel.changePath(viewModel.paths.last().id, " /new ")
+        viewModel.addPath()
+        val added = viewModel.draft.paths.last().id
+        viewModel.changePath(added, " /new ")
         viewModel.addVariable()
-        viewModel.changeVariableKey(viewModel.variables.last().id, " HOST ")
-        viewModel.changeVariableValue(viewModel.variables.last().id, " b ")
-        viewModel.removeVariable(viewModel.variables.first().id)
+        viewModel.changeVariableKey(viewModel.draft.variables.last().id, " HOST ")
+        viewModel.changeVariableValue(viewModel.draft.variables.last().id, " b ")
         assertTrue(viewModel.dirty)
-        viewModel.save()
+        viewModel.autoSave.commit()
         advanceUntilIdle()
 
         assertEquals(
@@ -98,104 +99,172 @@ class EnvironmentViewModelTest {
                 Call(
                     "updateEnvironment",
                     null,
-                    listOf("/usr/games", " /new "),
-                    listOf(EnvVar(" HOST ", " b ")),
+                    stored.extraPath + " /new ",
+                    stored.variables + EnvVar(" HOST ", " b "),
                 )
             ),
             updates(),
         )
-        assertEquals(EnvironmentState.Ready(normalized), viewModel.state)
-        assertEquals(normalized.extraPath, viewModel.paths.map { it.path })
-        assertEquals(normalized.variables, viewModel.variables.map { EnvVar(it.key, it.value) })
+        assertEquals(stored.extraPath + "" + "/new", viewModel.draft.paths.map { it.path })
+        assertEquals(added, viewModel.draft.paths.last().id)
+        assertEquals("HOST" to " b ", viewModel.draft.variables.last().let { it.key to it.value })
         assertFalse(viewModel.dirty)
-        assertTrue(viewModel.justSaved)
-        viewModel.dismissSaved()
-        assertFalse(viewModel.justSaved)
     }
 
     @Test
-    fun unchangedRowsAndASaveInProgressSendNothing() = runTest {
+    fun removingARowSavesAtOnce() = runTest {
+        api.onUpdateEnvironment = { shell, extraPath, variables ->
+            sampleEnvironment(extraPath, variables, shell)
+        }
+        val viewModel = loaded()
+
+        viewModel.removePath(viewModel.draft.paths.first().id)
+        viewModel.removeVariable(viewModel.draft.variables.first().id)
+        advanceUntilIdle()
+
+        val expected = Call("updateEnvironment", null, listOf("/usr/games"), emptyList<EnvVar>())
+        assertEquals(expected, updates().last())
+        assertFalse(viewModel.autoSave.hasUnsaved)
+    }
+
+    @Test
+    fun whatIsTypedWhileASaveRunsStays() = runTest {
         val answer = CompletableDeferred<Environment>()
         api.onUpdateEnvironment = { _, _, _ -> answer.await() }
         val viewModel = loaded()
+        val id = viewModel.draft.paths.first().id
+        viewModel.changePath(id, "/a ")
+        viewModel.autoSave.commit()
+        advanceUntilIdle()
+
+        viewModel.changePath(id, "/a/b")
+        answer.complete(sampleEnvironment(listOf("/a", "/usr/games"), stored.variables))
+        advanceUntilIdle()
+
+        assertEquals(listOf("/a/b", "/usr/games"), viewModel.draft.paths.map { it.path })
+        assertTrue(viewModel.dirty)
+    }
+
+    @Test
+    fun aStoredRowThatWasEmptiedIsSent() = runTest {
+        val required = violation(Field.EnvironmentPath(0), FieldRule.REQUIRED)
+        api.onUpdateEnvironment = { _, _, _ ->
+            throw ServiceException(fieldFailure(listOf(required)))
+        }
+        val viewModel = loaded()
+
+        viewModel.changePath(viewModel.draft.paths.first().id, "")
+        viewModel.autoSave.commit()
+        advanceUntilIdle()
+
+        assertEquals(listOf("", "/usr/games"), updates().single().args[1])
+        assertEquals(
+            failureText(fieldFailure(listOf(required))),
+            viewModel.draft.paths.first().error,
+        )
+    }
+
+    @Test
+    fun blankAndUnchangedRowsSendNothing() = runTest {
+        val viewModel = loaded()
 
         viewModel.addPath()
-        viewModel.removePath(viewModel.paths.last().id)
-        viewModel.save()
+        viewModel.addVariable()
+        viewModel.autoSave.commit()
+        viewModel.removePath(viewModel.draft.paths.last().id)
         advanceUntilIdle()
+
         assertEquals(emptyList(), updates())
-
-        viewModel.addPath()
-        viewModel.save()
-        advanceUntilIdle()
-        viewModel.save()
-        advanceUntilIdle()
-        assertTrue(viewModel.saving)
-        assertEquals(1, updates().size)
-        answer.complete(stored)
-        advanceUntilIdle()
-        assertFalse(viewModel.saving)
+        assertFalse(viewModel.autoSave.hasUnsaved)
     }
 
     @Test
     fun violationsStayWithTheirRowsUntilThoseAreEdited() = runTest {
-        val path = violation(Field.EnvironmentPath(1), FieldRule.MALFORMED)
+        val path = violation(Field.EnvironmentPath(2), FieldRule.MALFORMED)
         val key = violation(Field.EnvironmentVariableKey(1), FieldRule.TAKEN)
         val value = violation(Field.EnvironmentVariableValue(1), FieldRule.MALFORMED)
         val unknown = violation(Field.EnvironmentPath(9), FieldRule.REQUIRED)
         val refused = fieldFailure(listOf(path, key, value, unknown), "4 rows")
         api.onUpdateEnvironment = { _, _, _ -> throw ServiceException(refused) }
         val viewModel = loaded()
+        viewModel.addPath()
+        viewModel.addPath()
+        viewModel.changePath(viewModel.draft.paths.last().id, "/bad")
         viewModel.addVariable()
-        viewModel.changeVariableKey(viewModel.variables.last().id, "TOKEN")
+        viewModel.changeVariableKey(viewModel.draft.variables.last().id, "TOKEN")
 
-        viewModel.save()
+        viewModel.autoSave.commit()
         advanceUntilIdle()
 
         assertEquals(
-            listOf(null, failureText(fieldFailure(listOf(path)))),
-            viewModel.paths.map { it.error },
+            listOf(null, null, null, failureText(fieldFailure(listOf(path)))),
+            viewModel.draft.paths.map { it.error },
         )
         assertEquals(
             listOf(null, failureText(fieldFailure(listOf(key)))),
-            viewModel.variables.map { it.keyError },
+            viewModel.draft.variables.map { it.keyError },
         )
         assertEquals(
             listOf(null, failureText(fieldFailure(listOf(value)))),
-            viewModel.variables.map { it.valueError },
+            viewModel.draft.variables.map { it.valueError },
         )
         assertEquals(
-            failureNotice(fieldFailure(listOf(unknown), "4 rows")),
-            viewModel.actionError,
+            SaveStatus.Failed(mapOf("environment" to refused)),
+            viewModel.autoSave.queue.status,
         )
-        assertEquals(listOf("TOKEN", "TOKEN"), viewModel.variables.map { it.key })
+        assertEquals(listOf("TOKEN", "TOKEN"), viewModel.draft.variables.map { it.key })
         assertTrue(viewModel.dirty)
-        assertFalse(viewModel.justSaved)
 
-        viewModel.removePath(viewModel.paths.first().id)
-        assertEquals(failureText(fieldFailure(listOf(path))), viewModel.paths.single().error)
-        viewModel.changePath(viewModel.paths.single().id, "/games")
-        viewModel.changeVariableKey(viewModel.variables.last().id, "HOST")
-        viewModel.changeVariableValue(viewModel.variables.last().id, "b")
-        assertNull(viewModel.paths.single().error)
-        assertNull(viewModel.variables.last().keyError)
-        assertNull(viewModel.variables.last().valueError)
+        viewModel.removePath(viewModel.draft.paths.first().id)
+        assertEquals(failureText(fieldFailure(listOf(path))), viewModel.draft.paths.last().error)
+        viewModel.changePath(viewModel.draft.paths.last().id, "/games")
+        viewModel.changeVariableKey(viewModel.draft.variables.last().id, "HOST")
+        viewModel.changeVariableValue(viewModel.draft.variables.last().id, "b")
+        assertNull(viewModel.draft.paths.last().error)
+        assertNull(viewModel.draft.variables.last().keyError)
+        assertNull(viewModel.draft.variables.last().valueError)
+    }
+
+    @Test
+    fun aRefusedFormIsSentAgainOnlyOnceItIsEditedOrLeft() = runTest {
+        api.onUpdateEnvironment = { _, _, _ -> throw ServiceException(engineDisconnectedFailure()) }
+        val viewModel = loaded()
+        val id = viewModel.draft.paths.first().id
+        viewModel.changePath(id, "/changed")
+        viewModel.autoSave.commit()
+        advanceUntilIdle()
+
+        viewModel.autoSave.commit()
+        advanceUntilIdle()
+        assertEquals(1, updates().size)
+
+        viewModel.changePath(id, "/again")
+        viewModel.autoSave.commit()
+        advanceUntilIdle()
+        assertEquals(2, updates().size)
+
+        assertFalse(viewModel.autoSave.flush())
+        assertEquals(3, updates().size)
     }
 
     @Test
     fun aFailedSaveKeepsTheEditsUntilTheyAreDiscarded() = runTest {
         api.onUpdateEnvironment = { _, _, _ -> throw ServiceException(engineDisconnectedFailure()) }
         val viewModel = loaded()
-        viewModel.changePath(viewModel.paths.first().id, "/changed")
+        viewModel.changePath(viewModel.draft.paths.first().id, "/changed")
 
-        viewModel.save()
+        viewModel.autoSave.commit()
         advanceUntilIdle()
-        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.actionError)
-        assertEquals("/changed", viewModel.paths.first().path)
+        assertEquals(
+            SaveStatus.Failed(mapOf("environment" to engineDisconnectedFailure())),
+            viewModel.autoSave.queue.status,
+        )
+        assertEquals("/changed", viewModel.draft.paths.first().path)
 
-        viewModel.discardEdits()
-        assertNull(viewModel.actionError)
-        assertEquals(stored.extraPath, viewModel.paths.map { it.path })
+        viewModel.autoSave.discard()
+        advanceUntilIdle()
+        assertEquals(SaveStatus.Idle, viewModel.autoSave.queue.status)
+        assertEquals(stored.extraPath, viewModel.draft.paths.map { it.path })
         assertFalse(viewModel.dirty)
     }
 
@@ -207,19 +276,19 @@ class EnvironmentViewModelTest {
         val viewModel = loaded()
 
         viewModel.selectShell("sh")
-        assertTrue(viewModel.dirty)
-        viewModel.save()
         advanceUntilIdle()
 
         assertEquals(
             Call("updateEnvironment", "sh", stored.extraPath, stored.variables),
             updates().single(),
         )
-        assertEquals(failureText(refused), viewModel.shellError)
-        assertNull(viewModel.actionError)
+        assertEquals(failureText(refused), viewModel.draft.shellError)
 
         viewModel.selectShell(null)
-        assertNull(viewModel.shellError)
+        assertNull(viewModel.draft.shellError)
         assertFalse(viewModel.dirty)
     }
 }
+
+/** These variables with trimmed names, as the engine stores them. */
+private fun List<EnvVar>.trimmed() = map { it.copy(key = it.key.trim()) }

@@ -49,10 +49,6 @@ environment:
     params: { name: string }
     en: "Remove {name}"
     zh: "移除 {name}"
-  saved:
-    platforms: [web, android]
-    en: "Environment saved"
-    zh: "执行环境已保存"
   shellAuto:
     platforms: [web, android]
     params: { name: string }

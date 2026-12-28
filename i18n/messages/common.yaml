@@ -103,14 +103,26 @@ common:
     platforms: [web, android]
     en: "Retry"
     zh: "重试"
+  revertChanges:
+    platforms: [web, android]
+    en: "Revert changes"
+    zh: "还原更改"
   save:
     platforms: [web, android]
     en: "Save"
     zh: "保存"
+  saveFailed:
+    platforms: [web, android]
+    en: "Save failed"
+    zh: "保存失败"
+  saved:
+    platforms: [web, android]
+    en: "Saved"
+    zh: "保存成功"
   saving:
-    platforms: [android]
+    platforms: [web, android]
     en: "Saving…"
-    zh: "保存中…"
+    zh: "正在保存…"
   showDetails:
     platforms: [web, android]
     en: "Show details"

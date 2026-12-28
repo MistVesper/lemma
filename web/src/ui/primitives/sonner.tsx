@@ -10,14 +10,15 @@ import type { ToasterProps } from "sonner";
 import { Spinner } from "@/ui/primitives/spinner";
 
 /**
- * Toast host at the top center; the app passes the resolved `theme`. Toasts fit
- * their message up to 32rem and wrap longer ones. At 600px and below the host
- * spans its side offsets, because Sonner's own full width overflows them.
+ * Toast host in the bottom right corner; the app passes the resolved `theme`.
+ * Toasts fit their message up to 32rem and wrap longer ones. At 600px and below
+ * the host spans its side offsets, because Sonner's own full width overflows
+ * them, and centers its toasts.
  */
 function Toaster(props: ToasterProps) {
     return (
         <Sonner
-            position="top-center"
+            position="bottom-right"
             className="max-[601px]:w-auto!"
             icons={{
                 success: <CircleCheckIcon className="size-4" />,
@@ -35,7 +36,7 @@ function Toaster(props: ToasterProps) {
             }}
             toastOptions={{
                 classNames: {
-                    toast: "inset-x-0! mx-auto! w-fit! max-w-full! justify-center gap-2! rounded-lg! border! bg-surface-high! py-1.5! pr-3! pl-3! text-center font-sans text-body! text-text! shadow-overlay! has-[[data-button]]:pr-1.5!",
+                    toast: "right-0! w-fit! max-w-full! justify-center gap-2! rounded-lg! border! bg-surface-high! py-1.5! pr-3! pl-3! text-center font-sans text-body! text-text! shadow-overlay! has-[[data-button]]:pr-1.5! max-[600px]:inset-x-0! max-[600px]:mx-auto!",
                     content: "wrap-break-word!",
                     title: "whitespace-pre-line!",
                     actionButton:

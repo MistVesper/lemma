@@ -98,9 +98,9 @@ const renderList = ({
 
 const listed = () =>
     screen
-        .queryAllByRole("switch", { name: /Enable model$/u })
+        .queryAllByRole("switch", { name: /^Enable /u })
         .map((toggle) =>
-            toggle.getAttribute("aria-label")?.replace(/ Enable model$/u, ""),
+            toggle.getAttribute("aria-label")?.replace(/^Enable /u, ""),
         );
 
 const addButton = (index: 0 | 1) => {
@@ -111,14 +111,13 @@ const addButton = (index: 0 | 1) => {
     return button;
 };
 
-const fetchButton = () =>
-    screen.getByRole("button", { name: "Fetch model list" });
+const fetchButton = () => screen.getByRole("button", { name: "Fetch models" });
 
-const addField = () => screen.queryByPlaceholderText("e.g. gpt-4o");
+const addField = () => screen.queryByPlaceholderText("gpt-5.4");
 
 const typeNewModel = async (user: UserEvent, text: string) => {
     await user.click(screen.getByRole("button", { name: "Add model" }));
-    await user.type(screen.getByPlaceholderText("e.g. gpt-4o"), text);
+    await user.type(screen.getByPlaceholderText("gpt-5.4"), text);
 };
 
 const contextWindows = () =>
@@ -144,7 +143,7 @@ it("adds the model the engine builds for a typed ID and ignores blanks and dupli
     expect(listed()).toEqual(["gpt-4o", "o3"]);
     expect(
         screen
-            .getByRole("switch", { name: "o3 Enable model" })
+            .getByRole("switch", { name: "Enable o3" })
             .getAttribute("aria-checked"),
     ).toBe("true");
     expect(contextWindows()).toEqual(["200K", "1M"]);
@@ -165,7 +164,7 @@ it("keeps the add field open while an input method composes", async () => {
     const { onNewModels } = renderList();
 
     await typeNewModel(user, "gpt");
-    const field = screen.getByPlaceholderText("e.g. gpt-4o");
+    const field = screen.getByPlaceholderText("gpt-5.4");
     fireEvent.keyDown(field, { key: "Enter", isComposing: true });
     fireEvent.keyDown(field, { key: "Enter", keyCode: 229 });
     fireEvent.keyDown(field, { key: "Escape", isComposing: true });
@@ -179,9 +178,7 @@ it("closes the add field with Escape, cancel, or the toggle", async () => {
     const user = userEvent.setup();
     renderList();
 
-    expect(
-        screen.getByText("No models yet. Fetch the list or add one manually."),
-    ).toBeDefined();
+    expect(screen.getByText("No models yet")).toBeDefined();
     await typeNewModel(user, "x{Escape}");
     expect(addField()).toBeNull();
     await typeNewModel(user, "x");
@@ -192,9 +189,7 @@ it("closes the add field with Escape, cancel, or the toggle", async () => {
     await user.click(addButton(0));
 
     expect(addField()).toBeNull();
-    expect(
-        screen.getByText("No models yet. Fetch the list or add one manually."),
-    ).toBeDefined();
+    expect(screen.getByText("No models yet")).toBeDefined();
 });
 
 const confirmation = async () =>
@@ -234,8 +229,8 @@ it("changes enabled for only the selected model", async () => {
     const user = userEvent.setup();
     renderList({ initial: [model("gpt-4o"), model("o3", false)] });
 
-    const gpt = screen.getByRole("switch", { name: "gpt-4o Enable model" });
-    const o3 = screen.getByRole("switch", { name: "o3 Enable model" });
+    const gpt = screen.getByRole("switch", { name: "Enable gpt-4o" });
+    const o3 = screen.getByRole("switch", { name: "Enable o3" });
     await user.click(gpt);
     await vi.waitFor(() => {
         expect(gpt.getAttribute("aria-checked")).toBe("false");
@@ -291,9 +286,7 @@ it("filters listed models by id or name", async () => {
     await user.type(search, "x");
 
     expect(listed()).toEqual([]);
-    expect(
-        screen.getByText("No models match the current filter."),
-    ).toBeDefined();
+    expect(screen.getByText("No matching models")).toBeDefined();
 });
 
 it("edits a model from its row and keeps the list on cancel", async () => {
@@ -325,10 +318,10 @@ it("shows why the model list could not be fetched", async () => {
         ),
     });
 
-    await user.click(screen.getByRole("button", { name: "Fetch model list" }));
+    await user.click(screen.getByRole("button", { name: "Fetch models" }));
 
     expect(
-        await screen.findByText("Connection failed, try again"),
+        await screen.findByText("Connection failed. Try again."),
     ).toBeDefined();
 });
 
@@ -339,7 +332,7 @@ it("shows nothing when fetching the model list was canceled", async () => {
     );
     renderList({ onFetch });
 
-    await user.click(screen.getByRole("button", { name: "Fetch model list" }));
+    await user.click(screen.getByRole("button", { name: "Fetch models" }));
 
     await vi.waitFor(() => {
         expect(onFetch).toHaveBeenCalled();
@@ -359,18 +352,17 @@ it("fetches once at a time", async () => {
         onFetch: vi.fn<() => Promise<string[]>>(() => pending.promise),
     });
 
-    await user.click(screen.getByRole("button", { name: "Fetch model list" }));
-    await user.click(screen.getByRole("button", { name: "Fetch model list" }));
+    await user.click(screen.getByRole("button", { name: "Fetch models" }));
+    await user.click(screen.getByRole("button", { name: "Fetch models" }));
     pending.resolve(["gpt-4o", "gpt-4.1", "o3", "o4-mini"]);
-    const dialog = await screen.findByRole("dialog", { name: "Pick models" });
+    const dialog = await screen.findByRole("dialog", { name: "Add models" });
 
     expect(onFetch).toHaveBeenCalledOnce();
     expect(
-        within(dialog).getByText(
-            "The provider returned 4 models. Pick the ones to add to the list.",
-        ),
-    ).toBeDefined();
-    expect(within(dialog).getByText("Added")).toBeDefined();
+        within(dialog)
+            .getAllByRole("checkbox")
+            .map((box) => box.closest("label")?.textContent),
+    ).toEqual(["Select all", "gpt-4oAdded", "gpt-4.1", "o3", "o4-mini"]);
 });
 
 it("adds the models the engine builds for the picked upstream IDs", async () => {
@@ -385,8 +377,8 @@ it("adds the models the engine builds for the picked upstream IDs", async () => 
             () => created.promise,
         ),
     });
-    await user.click(screen.getByRole("button", { name: "Fetch model list" }));
-    const dialog = await screen.findByRole("dialog", { name: "Pick models" });
+    await user.click(screen.getByRole("button", { name: "Fetch models" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add models" });
 
     await user.click(within(dialog).getByRole("checkbox", { name: "o3" }));
     await user.click(
@@ -424,7 +416,7 @@ it("disables the add controls while the engine builds the models", async () => {
 
     await typeNewModel(user, "o3");
     await user.click(addButton(1));
-    await user.type(screen.getByPlaceholderText("e.g. gpt-4o"), "{Enter}");
+    await user.type(screen.getByPlaceholderText("gpt-5.4"), "{Enter}");
 
     expect(onNewModels).toHaveBeenCalledOnce();
     expect(onNewModels).toHaveBeenCalledWith(["o3"]);
@@ -458,7 +450,7 @@ it("locks the row controls while the engine builds the models", async () => {
 
     expect(
         screen
-            .getByRole("switch", { name: "gpt-4o Enable model" })
+            .getByRole("switch", { name: "Enable gpt-4o" })
             .getAttribute("aria-disabled"),
     ).toBe("true");
     expect(screen.getByRole("button", { name: "Edit model" })).toHaveProperty(
@@ -478,7 +470,7 @@ it("locks the row controls while the engine builds the models", async () => {
     const row = screen.getByRole("group", { name: "gpt-4o" });
     expect(
         within(row)
-            .getByRole("switch", { name: "gpt-4o Enable model" })
+            .getByRole("switch", { name: "Enable gpt-4o" })
             .getAttribute("aria-disabled"),
     ).not.toBe("true");
     expect(
@@ -506,8 +498,8 @@ it("does not resubmit an id a pending add lists while the picker is open", async
 
     await typeNewModel(user, "o3");
     await user.click(addButton(1));
-    await user.click(screen.getByRole("button", { name: "Fetch model list" }));
-    const dialog = await screen.findByRole("dialog", { name: "Pick models" });
+    await user.click(screen.getByRole("button", { name: "Fetch models" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add models" });
     await user.click(within(dialog).getByRole("checkbox", { name: "o3" }));
 
     created.resolve([engineModel("o3")]);
@@ -569,9 +561,7 @@ it("shows the violations a failed save names under their row", async () => {
         ),
     });
 
-    await user.click(
-        screen.getByRole("switch", { name: "gpt-4o Enable model" }),
-    );
+    await user.click(screen.getByRole("switch", { name: "Enable gpt-4o" }));
 
     const row = screen.getByRole("group", { name: "o3" });
     const alert = await within(row).findByRole("alert");
@@ -600,9 +590,7 @@ it("shows a violation of a row the list no longer has beside the list", async ()
         ]),
     });
 
-    await user.click(
-        screen.getByRole("switch", { name: "gpt-4o Enable model" }),
-    );
+    await user.click(screen.getByRole("switch", { name: "Enable gpt-4o" }));
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Context window is required");
@@ -626,9 +614,7 @@ it("shows a violation of a row the search filters out beside the list", async ()
         ]),
     });
 
-    await user.click(
-        screen.getByRole("switch", { name: "gpt-4o Enable model" }),
-    );
+    await user.click(screen.getByRole("switch", { name: "Enable gpt-4o" }));
     expect(
         await within(screen.getByRole("group", { name: "o3" })).findByRole(
             "alert",
@@ -680,9 +666,7 @@ it("gives the copy action to the first row a failure names", async () => {
         ),
     });
 
-    await user.click(
-        screen.getByRole("switch", { name: "gpt-4o Enable model" }),
-    );
+    await user.click(screen.getByRole("switch", { name: "Enable gpt-4o" }));
 
     const first = await within(
         screen.getByRole("group", { name: "gpt-4o" }),
@@ -719,9 +703,7 @@ it("keeps one copy action when a row and the list both show lines", async () => 
         ),
     });
 
-    await user.click(
-        screen.getByRole("switch", { name: "gpt-4o Enable model" }),
-    );
+    await user.click(screen.getByRole("switch", { name: "Enable gpt-4o" }));
 
     const row = screen.getByRole("group", { name: "gpt-4o" });
     expect((await within(row).findByRole("alert")).textContent).toContain(
@@ -752,7 +734,7 @@ it("selects all matching upstream models and can deselect them", async () => {
             Promise.resolve(["gpt-4o", "o3", "o3-mini", "o4-mini"]),
         ),
     });
-    await user.click(screen.getByRole("button", { name: "Fetch model list" }));
+    await user.click(screen.getByRole("button", { name: "Fetch models" }));
     const dialog = await screen.findByRole("dialog");
     const selectAll = within(dialog).getByRole("checkbox", {
         name: "Select all",
@@ -775,9 +757,7 @@ it("selects all matching upstream models and can deselect them", async () => {
     ).toHaveProperty("disabled", true);
 
     await user.type(within(dialog).getByPlaceholderText("Search models…"), "x");
-    expect(
-        within(dialog).getByText("No models match the current filter."),
-    ).toBeDefined();
+    expect(within(dialog).getByText("No matching models")).toBeDefined();
     expect(selectAll.getAttribute("aria-disabled")).toBe("true");
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
 
@@ -789,7 +769,7 @@ it("opens no picker when the edits a fetch depends on were refused", async () =>
     const user = userEvent.setup();
     renderList({ onFetch: () => Promise.resolve(null) });
 
-    await user.click(screen.getByRole("button", { name: "Fetch model list" }));
+    await user.click(screen.getByRole("button", { name: "Fetch models" }));
 
     await vi.waitFor(() => {
         expect(fetchButton().getAttribute("aria-busy")).toBeNull();

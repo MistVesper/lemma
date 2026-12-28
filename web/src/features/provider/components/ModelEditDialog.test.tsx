@@ -119,7 +119,7 @@ it("edits the identity fields and falls back to the ID for a blank name", async 
     });
 
     await user.type(screen.getByLabelText("Display name"), " Fancy ");
-    await pick(user, "Vendor", "Auto");
+    await pick(user, "Vendor", "Auto-detect");
     await user.clear(contextCount());
     await save(user);
 

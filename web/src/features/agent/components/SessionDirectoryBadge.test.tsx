@@ -125,7 +125,7 @@ it("rebinds an idle session and names the directories the engine lists", async (
     await user.click(await button("C:\\"));
     await user.click(await button("work"));
     await user.click(await button("alpha"));
-    await screen.findByText("No subdirectories.");
+    await screen.findByText("No subdirectories");
     await user.click(await button("Add current directory"));
     await user.click(await button("Save"));
 
@@ -151,7 +151,7 @@ it("rebinds an idle session and names the directories the engine lists", async (
 it.each([
     [
         "data_dir_forbidden",
-        "Lemma's internal data outside workspaces can't be added to a session, choose another directory",
+        "This directory holds Lemma's internal data. Choose another one.",
     ],
     ["session_busy", "Wait for the current reply to finish"],
 ] satisfies [FailureReason, string][])(

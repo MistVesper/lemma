@@ -18,7 +18,7 @@ export function ApiKeyField({
         <SettingsField
             label={t("provider.apiKey")}
             htmlFor="provider-api-key"
-            description={description ?? t("provider.apiKeyDesc")}
+            description={description}
         >
             <PasswordInput
                 showLabel={t("passwordInput.show")}

@@ -1,5 +1,0 @@
-errors:
-  engineFailed:
-    platforms: [android]
-    en: "The engine could not start."
-    zh: "引擎无法启动。"

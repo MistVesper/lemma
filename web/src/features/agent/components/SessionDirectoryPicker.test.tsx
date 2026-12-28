@@ -88,7 +88,7 @@ it("notes a filter without matches", async () => {
         "zzz",
     );
 
-    expect(await screen.findByText("No matching directories.")).toBeDefined();
+    expect(await screen.findByText("No matching directories")).toBeDefined();
 });
 
 it("shows the path of a host directory and only the name of a workspace", async () => {
@@ -117,10 +117,10 @@ it("drops a deleted workspace from the selection and the recent directories with
     act(() => selection.current.selectDirectories([NOTES.path]));
 
     await user.click(await button("notes"));
-    await user.click(await button("Choose directory…"));
+    await user.click(await button("Choose directory"));
     await user.click(await button("Delete workspace notes"));
-    await user.click(await button("Delete permanently"));
-    expect(await screen.findByText("No workspaces yet.")).toBeDefined();
+    await user.click(await button("Delete"));
+    expect(await screen.findByText("No workspaces yet")).toBeDefined();
     await user.click(await button("Cancel"));
 
     expect(selection.current.directories).toEqual([]);
@@ -135,12 +135,12 @@ it("binds directories of the host once the dialog is saved", async () => {
     act(() => selection.current.selectDirectories(["/work/alpha"]));
 
     await user.click(await button("alpha"));
-    await user.click(await button("Choose directory…"));
+    await user.click(await button("Choose directory"));
     expect(await screen.findByRole("dialog")).toBeDefined();
     await user.click(await button("C:\\"));
     await user.click(await button("work"));
     await user.click(await button("beta"));
-    await screen.findByText("No subdirectories.");
+    await screen.findByText("No subdirectories");
     await user.click(await button("Add current directory"));
     await user.click(await button("Remove alpha"));
     expect(selection.current.directories).toEqual(["/work/alpha"]);
@@ -150,7 +150,7 @@ it("binds directories of the host once the dialog is saved", async () => {
     expect(screen.queryByRole("dialog")).toBeNull();
 
     await user.click(await button("beta"));
-    await user.click(await button("Choose directory…"));
+    await user.click(await button("Choose directory"));
     await user.click(await button("Use default workspace"));
     await user.click(await button("Cancel"));
     expect(selection.current.directories).toEqual(["C:\\work\\beta"]);

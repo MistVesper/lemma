@@ -33,9 +33,7 @@ export function ProviderFormatField({
             label={t("provider.apiFormat")}
             htmlFor={switchable ? formatId : undefined}
             description={
-                switchable
-                    ? t("provider.apiFormatSwitchDesc")
-                    : t("provider.apiFormatDesc")
+                switchable ? t("provider.apiFormatSwitchDesc") : undefined
             }
             error={error}
         >

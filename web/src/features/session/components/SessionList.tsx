@@ -182,7 +182,7 @@ export function SessionList({
                 onOpenChange={() => setPendingDeleteId(null)}
                 title={t("session.deleteTitle")}
                 description={t("session.deleteDescription")}
-                confirmLabel={t("session.delete")}
+                confirmLabel={t("common.delete")}
                 cancelLabel={t("common.cancel")}
                 tone="destructive"
                 onConfirm={() => {

@@ -13,8 +13,8 @@ interface RequestParamsPaneProps {
 }
 
 /**
- * Drawer of the selected model's advanced request parameters; a switched-on
- * parameter sends its value with every following turn.
+ * Drawer of the selected model's request parameters; a switched-on parameter
+ * sends its value with every following turn.
  */
 export function RequestParamsPane({
     params,

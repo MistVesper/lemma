@@ -123,7 +123,7 @@ class DirectorySheetTest {
         inSheet("Default workspace").assertIsDisplayed()
         compose.onNodeWithContentDescription("Parent directory").assertDoesNotExist()
         inSheet("notes").performClick()
-        inSheet("No subdirectories.").assertIsDisplayed()
+        inSheet("No subdirectories").assertIsDisplayed()
         inSheet("Add current directory").performClick()
         inSheet("Default workspace").assertDoesNotExist()
         inSheet("Add current directory").assertIsNotEnabled()
@@ -161,10 +161,7 @@ class DirectorySheetTest {
 
         inSheet("Add current directory").performClick()
 
-        inSheet(
-                "Lemma's internal data outside workspaces can't be added to a session, " +
-                    "choose another directory"
-            )
+        inSheet("This directory holds Lemma's internal data. Choose another one.")
             .assertIsDisplayed()
         compose.onNodeWithContentDescription("Remove code").assertIsEnabled()
     }
@@ -172,12 +169,12 @@ class DirectorySheetTest {
     @Test
     fun aCreatedWorkspaceIsPutToUseUnderItsNameAlone() {
         openWorkspaces()
-        inSheet("No workspaces yet.").assertIsDisplayed()
+        inSheet("No workspaces yet").assertIsDisplayed()
 
         compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput("lab")
         inSheet("Create workspace").performClick()
 
-        inSheet("Name of the new workspace").assertIsDisplayed()
+        inSheet("Workspace name").assertIsDisplayed()
         workspaceRow("lab").assertIsOn()
         compose.onNodeWithContentDescription("Remove lab").assertDoesNotExist()
         compose.onNodeWithContentDescription("Delete workspace lab").assertIsNotEnabled()
@@ -211,9 +208,8 @@ class DirectorySheetTest {
         val delete = compose.onNodeWithContentDescription("Delete workspace lab")
 
         delete.performClick()
-        inSheet("Permanently delete workspace lab?").assertIsDisplayed()
-        inSheet("Every file in the workspace is deleted. This cannot be undone.")
-            .assertIsDisplayed()
+        inSheet("Delete workspace lab?").assertIsDisplayed()
+        inSheet("All files in it will be deleted.").assertIsDisplayed()
         inSheet("Cancel").performClick()
         assertEquals(0, api.calls.count { it.name == "deleteWorkspace" })
 
@@ -222,15 +218,14 @@ class DirectorySheetTest {
         delete.performClick()
         inSheet("Delete").performClick()
         inSheet(
-                "A session uses this workspace, remove it from the session's directories or " +
-                    "delete the session first"
+                "A session uses this workspace. Remove it from the session or delete the session first."
             )
             .assertIsDisplayed()
 
         api.onDeleteWorkspace = { name -> workspaces.removeAll { it.name == name } }
         delete.performClick()
         inSheet("Delete").performClick()
-        inSheet("No workspaces yet.").assertIsDisplayed()
+        inSheet("No workspaces yet").assertIsDisplayed()
     }
 
     @Test
@@ -259,7 +254,7 @@ class DirectorySheetTest {
     fun hostDirectoriesShowOnlyWhereTheHostListsAny() {
         openWorkspaces()
         inSheet("Directories on this device").assertDoesNotExist()
-        inSheet("No subdirectories.").assertDoesNotExist()
+        inSheet("No subdirectories").assertDoesNotExist()
         inSheet("Add current directory").assertDoesNotExist()
 
         api.onListDirectories = { placeOf("/", parent = null, "sdcard").copy(current = null) }

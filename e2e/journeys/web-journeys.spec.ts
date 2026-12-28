@@ -79,7 +79,7 @@ test("@feature:turn.stop drops the upstream reply and keeps the session usable",
     await stopButton(page).click();
     await vendor.waitForDisconnect("before-stop");
     vendor.releaseGate("before-stop");
-    await expect(page.getByText("Generation stopped.")).toBeVisible();
+    await expect(page.getByText("Generation stopped")).toBeVisible();
     await expect(stopButton(page)).toBeHidden();
 
     await sendMessage(page, plainReply.prompt);
@@ -88,7 +88,7 @@ test("@feature:turn.stop drops the upstream reply and keeps the session usable",
     await expect(lateText).toBeHidden();
     await page.reload();
     await expect(replyParagraph(page, fullText(plainReply))).toBeVisible();
-    await expect(page.getByText("Generation stopped.")).toBeVisible();
+    await expect(page.getByText("Generation stopped")).toBeVisible();
     await expect(lateText).toBeHidden();
 });
 

@@ -11,7 +11,6 @@ import {
     Button,
     Empty,
     EmptyContent,
-    EmptyDescription,
     EmptyHeader,
     EmptyTitle,
     SettingsPage,
@@ -145,9 +144,6 @@ function ProviderPage({
                 <Empty>
                     <EmptyHeader>
                         <EmptyTitle>{t("provider.emptyList")}</EmptyTitle>
-                        <EmptyDescription>
-                            {t("provider.emptyDesc")}
-                        </EmptyDescription>
                     </EmptyHeader>
                     <EmptyContent>
                         <Button

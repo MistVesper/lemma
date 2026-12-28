@@ -10,12 +10,10 @@ import { cn } from "@/ui/lib/cn";
  */
 export function PaneSection({
     title,
-    description,
     divider,
     children,
 }: {
     title?: string | undefined;
-    description?: string | undefined;
     divider: "none" | "top" | "bottom";
     children: ReactNode;
 }) {
@@ -32,19 +30,12 @@ export function PaneSection({
             )}
         >
             {title !== undefined && (
-                <div className="flex flex-col gap-1">
-                    <h3
-                        id={titleId}
-                        className="text-body font-medium text-text"
-                    >
-                        {title}
-                    </h3>
-                    {description !== undefined && (
-                        <p className="text-small text-text-secondary">
-                            {description}
-                        </p>
-                    )}
-                </div>
+                <h3
+                    id={titleId}
+                    className="text-body font-medium text-text"
+                >
+                    {title}
+                </h3>
             )}
             {children}
         </section>

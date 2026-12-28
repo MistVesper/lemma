@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -80,17 +79,6 @@ internal fun FetchModelsDialog(
                 onBack = onDismiss,
             )
             Column(modifier = Modifier.weight(1f).padding(horizontal = 16.dp)) {
-                Text(
-                    text =
-                        pluralStringResource(
-                            R.plurals.provider_pick_models_desc,
-                            remote.size,
-                            remote.size,
-                        ),
-                    style = LemmaTheme.typography.body,
-                    color = LemmaTheme.colors.textSecondary,
-                )
-                Spacer(modifier = Modifier.height(12.dp))
                 LemmaTextField(
                     value = query,
                     onValueChange = { query = it },

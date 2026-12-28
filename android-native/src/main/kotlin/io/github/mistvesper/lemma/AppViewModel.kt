@@ -48,7 +48,7 @@ class AppViewModel(private val engineOpener: EngineOpener) : ViewModel() {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Throwable) {
-                    AppState.Failed(UiText.Resource(R.string.errors_engine_failed))
+                    AppState.Failed(UiText.Resource(R.string.common_engine_start_failed))
                 }
         }
     }

@@ -96,7 +96,7 @@ class AppViewModelTest {
         advanceUntilIdle()
 
         assertEquals(
-            AppState.Failed(UiText.Resource(R.string.errors_engine_failed)),
+            AppState.Failed(UiText.Resource(R.string.common_engine_start_failed)),
             viewModel.state,
         )
         assertNull(viewModel.readyApi())
@@ -116,7 +116,7 @@ class AppViewModelTest {
         advanceUntilIdle()
 
         assertEquals(
-            AppState.Failed(UiText.Resource(R.string.errors_engine_failed)),
+            AppState.Failed(UiText.Resource(R.string.common_engine_start_failed)),
             viewModel.state,
         )
         assertNull(viewModel.readyApi())

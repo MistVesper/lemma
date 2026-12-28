@@ -80,10 +80,7 @@ export function EnvironmentForm({ environment }: EnvironmentFormProps) {
 
     return (
         <>
-            <UnsavedChangesGuard
-                edits={edits}
-                description={t("environment.discardDescription")}
-            />
+            <UnsavedChangesGuard edits={edits} />
             <ShellSection
                 available={environment.availableShells}
                 value={draft.shell}

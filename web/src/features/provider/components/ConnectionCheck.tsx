@@ -131,9 +131,7 @@ export function ConnectionCheck({
             label={t("provider.check")}
             htmlFor="provider-check-model"
             description={
-                status === "passed"
-                    ? t("provider.checkPassed")
-                    : t("provider.checkDesc")
+                status === "passed" ? t("provider.checkPassed") : undefined
             }
             error={
                 current?.status === "failed" ? (

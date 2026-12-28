@@ -64,64 +64,67 @@ const variableValueMalformed = (index: number): FieldViolation => ({
 it.each([
     [
         "context_limit",
-        "The conversation is longer than the model's context window, start a new session or switch models",
+        "The session exceeds the model's context window. Start a new session or switch models.",
     ],
-    ["provider_rejected", "The provider rejected the request, see the details"],
-    ["session_not_found", "This session no longer exists"],
-    ["provider_not_found", "This provider no longer exists"],
-    ["message_not_found", "This message no longer exists"],
-    ["directory_not_found", "This directory doesn't exist, choose another one"],
+    [
+        "provider_rejected",
+        "The provider rejected the request. Check the details.",
+    ],
+    ["session_not_found", "Session not found"],
+    ["provider_not_found", "Provider not found"],
+    ["message_not_found", "Message not found"],
+    ["directory_not_found", "Directory not found. Choose another one."],
     [
         "data_dir_forbidden",
-        "Lemma's internal data outside workspaces can't be added to a session, choose another directory",
+        "This directory holds Lemma's internal data. Choose another one.",
     ],
-    ["workspace_not_found", "This workspace no longer exists"],
+    ["workspace_not_found", "Workspace not found"],
     [
         "workspace_in_use",
-        "A session uses this workspace, remove it from the session's directories or delete the session first",
+        "A session uses this workspace. Remove it from the session or delete the session first.",
     ],
-    ["model_not_found", "This model can't be found, choose another one"],
+    ["model_not_found", "Model not found. Choose another one."],
     ["session_busy", "Wait for the current reply to finish"],
-    ["api_key_required", "Save an API key before enabling this provider"],
+    ["api_key_required", "Add an API key before enabling this provider"],
     [
         "endpoint_mismatch",
-        "The provider's answer doesn't match its API format, check the base URL and model ID",
+        "The response doesn't match the API format. Check the base URL and model ID.",
     ],
     [
         "api_key_invalid",
-        "The API key is invalid, update it in the provider settings",
+        "The API key is invalid. Update it in the provider settings.",
     ],
     [
         "provider_denied",
-        "The provider denied access, check the account's permissions, region, or billing",
+        "The provider denied access. Check the account's permissions, region, or billing.",
     ],
-    ["rate_limited", "The provider is limiting requests, try again later"],
+    ["rate_limited", "The provider is limiting requests. Try again later."],
     [
         "quota_exhausted",
-        "The provider's quota is used up, top up or switch models",
+        "The provider's quota is used up. Top up or switch models.",
     ],
     [
         "rate_or_quota",
-        "The provider is limiting requests or the quota is used up, try again later or switch models",
+        "The rate limit or quota is reached. Try again later or switch models.",
     ],
     [
         "provider_unreachable",
-        "Can't reach the provider, check the network, proxy, and base URL",
+        "Can't reach the provider. Check the network, proxy, and base URL.",
     ],
     [
         "provider_failure",
-        "The provider failed or is overloaded, try again or switch models",
+        "The provider failed or is overloaded. Try again or switch models.",
     ],
-    ["provider_timeout", "The provider didn't answer in time, try again"],
-    ["reply_interrupted", "The reply was interrupted, try again"],
+    ["provider_timeout", "The provider didn't respond in time. Try again."],
+    ["reply_interrupted", "The reply was interrupted. Try again."],
     ["internal", "Internal error"],
 ] as const)("reads %s as its own text", (reason, text) => {
     expect(failureText(answered(reason), t)).toBe(text);
 });
 
 it.each([
-    ["engineDisconnected", "Connection failed, try again"],
-    ["requestTimeout", "The request timed out, try again"],
+    ["engineDisconnected", "Connection failed. Try again."],
+    ["requestTimeout", "The request timed out. Try again."],
 ] as const)("reads %s of the client as its own text", (kind, text) => {
     expect(failureText({ case: kind }, t)).toBe(text);
     expect(failureDetail({ case: kind })).toBe("");
@@ -196,9 +199,7 @@ it("lists the lines a form shows beside its inputs", () => {
     expect(formFailureTexts(invalidFields([]), [], t)).toEqual([
         "Internal error",
     ]);
-    expect(formFailureTexts(sessionGone, [], t)).toEqual([
-        "This session no longer exists",
-    ]);
+    expect(formFailureTexts(sessionGone, [], t)).toEqual(["Session not found"]);
 });
 
 it("lists the violations that name one model row", () => {
@@ -276,7 +277,7 @@ it("lists the lines a surface shows beside the controls it draws", () => {
         "Base URL is not in a valid format",
     ]);
     expect(surfaceFailureTexts(sessionGone, () => true, t)).toEqual([
-        "This session no longer exists",
+        "Session not found",
     ]);
     expect(surfaceFailureTexts(invalidFields([]), () => true, t)).toEqual([
         "Internal error",

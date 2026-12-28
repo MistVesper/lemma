@@ -274,7 +274,7 @@ it("renders loading skeleton and retryable error state when listMessages fails",
 
     expect(screen.getByRole("status", { name: "Loading…" })).toBeDefined();
     expect(
-        await screen.findByText("Connection failed, try again"),
+        await screen.findByText("Connection failed. Try again."),
     ).toBeDefined();
     await user.click(button("Retry"));
     expect(await screen.findByText("Recovered turn")).toBeDefined();
@@ -528,13 +528,13 @@ it("inspects ordered timeline steps and markdown code blocks in the right pane",
         )?.textContent,
     ).toBe("const x = 1;");
 
-    await user.click(button(/^shell\s*npm test/u));
-    expect(screen.getAllByText("Failed · fixed later")).toHaveLength(2);
+    await user.click(button(/^Shell\s*npm test/u));
+    expect(screen.getAllByText("Failed · Fixed later")).toHaveLength(2);
     expect(screen.getByText(/boom/u)).toBeDefined();
 
-    await user.click(button(/^search\s*lemma/u));
+    await user.click(button(/^Search\s*lemma/u));
     expect(screen.getByRole("link", { name: /Lemma Docs/u })).toBeDefined();
-    expect(button(/^search\s*lemma/u).dataset.active).toBe("");
+    expect(button(/^Search\s*lemma/u).dataset.active).toBe("");
 
     await user.click(button("Close"));
     expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
@@ -587,9 +587,9 @@ it("toggles the tree with Ctrl+K, switches branches, rewinds, restores, and repo
     });
 
     rpc.setMessageLabel.mockRejectedValueOnce(rpcFailure("internal"));
-    await user.click(screen.getAllByRole("button", { name: "Label" })[0]!);
+    await user.click(screen.getAllByRole("button", { name: "Add label" })[0]!);
     await user.type(
-        screen.getByRole("textbox", { name: "Label…" }),
+        screen.getByRole("textbox", { name: "Label" }),
         "important{Enter}",
     );
     expect(await screen.findByText("Internal error")).toBeDefined();
@@ -632,7 +632,7 @@ it("retries a failed turn with the selected model and offers no retry without on
 
     const { rerender } = render(viewOf({ providers: [] }));
     await screen.findByText(
-        "The provider failed or is overloaded, try again or switch models",
+        "The provider failed or is overloaded. Try again or switch models.",
     );
     expect(screen.queryByRole("button", { name: /^Retry/u })).toBeNull();
     expect(screen.queryByRole("button", { name: "Regenerate" })).toBeNull();
@@ -685,12 +685,12 @@ it("shows a failure line under every failed reply and offers the actions of the 
 
     expect(
         await screen.findByText(
-            "The conversation is longer than the model's context window, start a new session or switch models",
+            "The session exceeds the model's context window. Start a new session or switch models.",
         ),
     ).toBeDefined();
     expect(
         screen.getByText(
-            "The API key is invalid, update it in the provider settings",
+            "The API key is invalid. Update it in the provider settings.",
         ),
     ).toBeDefined();
     expect(screen.queryByRole("button", { name: "New session" })).toBeNull();
@@ -826,7 +826,7 @@ it("opens the advanced parameter pane from the plus menu and sends switched-on T
     await user.click(button("More options"));
     await user.click(
         await screen.findByRole("menuitemcheckbox", {
-            name: "Advanced parameters",
+            name: "Request parameters",
         }),
     );
 
@@ -865,7 +865,7 @@ it("mirrors the draft of another client, stops its run, and focuses the composer
     expect(isLocked()).toBe(true);
     expect(regenerateButtons()[0]?.disabled).toBe(true);
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
-    expect(screen.queryByRole("button", { name: "Label" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add label" })).toBeNull();
     await user.click(
         within(screen.getByRole("tree")).getByRole("button", {
             name: /First/u,
@@ -894,7 +894,7 @@ it("mirrors the draft of another client, stops its run, and focuses the composer
 
     const taking = Promise.withResolvers<Session>();
     rpc.takeControl.mockReturnValueOnce(taking.promise);
-    await user.click(button("Read-only here · click to take over"));
+    await user.click(button("Read-only here · Take over"));
     expect(button("Taking over…").getAttribute("aria-busy")).toBe("true");
     expect(isLocked()).toBe(true);
     await act(async () => {

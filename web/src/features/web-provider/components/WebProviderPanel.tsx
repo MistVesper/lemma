@@ -68,10 +68,7 @@ export function WebProviderPanel() {
             )}
             {store.loadState.status === "ready" && (
                 <>
-                    <SettingsSection
-                        title={t("provider.webBackends")}
-                        description={t("provider.webBackendsDesc")}
-                    >
+                    <SettingsSection title={t("provider.webBackends")}>
                         {store.list.map((provider) => (
                             <WebProviderDetail
                                 key={provider.id}
@@ -89,8 +86,7 @@ export function WebProviderPanel() {
                     </SettingsSection>
                     <SettingsSection
                         title={t("provider.webSearchOrder")}
-                        description={t("provider.webSearchOrderDesc")}
-                        meta={activeChainMeta("web_search", searchProviders, t)}
+                        meta={inactiveMeta(searchProviders, t)}
                     >
                         <WebProviderOrder
                             fn="search"
@@ -100,8 +96,7 @@ export function WebProviderPanel() {
                     </SettingsSection>
                     <SettingsSection
                         title={t("provider.webFetchOrder")}
-                        description={t("provider.webFetchOrderDesc")}
-                        meta={activeChainMeta("web_fetch", fetchProviders, t)}
+                        meta={inactiveMeta(fetchProviders, t)}
                     >
                         <WebProviderOrder
                             fn="fetch"
@@ -111,10 +106,7 @@ export function WebProviderPanel() {
                     </SettingsSection>
                 </>
             )}
-            <UnsavedChangesGuard
-                edits={edits}
-                description={t("provider.discardDesc")}
-            />
+            <UnsavedChangesGuard edits={edits} />
             <AutoSaveStatus
                 autoSave={autoSave}
                 onRevert={edits.discard}
@@ -123,18 +115,13 @@ export function WebProviderPanel() {
     );
 }
 
-function activeChainMeta(
-    tool: string,
+function inactiveMeta(
     providers: WebProvider[],
     t: TFunction,
-): string {
-    const names = providers
-        .filter(isWebProviderActive)
-        .map((provider) => provider.name);
-    if (names.length === 0) {
-        return t("provider.webInactiveTool", { tool });
-    }
-    return t("provider.webActiveChain", { tool, chain: names.join(" → ") });
+): string | undefined {
+    return providers.some(isWebProviderActive)
+        ? undefined
+        : t("provider.webInactiveTool");
 }
 
 /** `providers` as the user ordered them, or by their stored rank. */

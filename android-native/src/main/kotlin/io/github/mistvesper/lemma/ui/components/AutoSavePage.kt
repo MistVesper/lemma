@@ -34,14 +34,12 @@ private val STATUS_TOP = 2.dp
 /**
  * A settings page titled [title] whose edits save themselves through [autoSave], with their status
  * floating over [content] below the top bar and its [actions]. Leaving the page or the app saves
- * the pending edits; the page asks to discard them, as [discardDescription] explains, only when the
- * engine refused them.
+ * the pending edits; the page asks to discard them only when the engine refused them.
  */
 @Composable
 internal fun AutoSavePage(
     title: String,
     autoSave: AutoSave,
-    discardDescription: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     actions: @Composable RowScope.() -> Unit = {},
@@ -82,7 +80,7 @@ internal fun AutoSavePage(
     if (confirmingDiscard) {
         LemmaConfirmDialog(
             title = stringResource(R.string.provider_discard_title),
-            description = discardDescription,
+            description = stringResource(R.string.common_discard_changes_desc),
             confirmLabel = stringResource(R.string.provider_discard),
             dismissLabel = stringResource(R.string.provider_keep_editing),
             destructive = true,

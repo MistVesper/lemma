@@ -39,7 +39,7 @@ const fill = (
     );
 
 const save = (user: UserEvent) =>
-    user.click(screen.getByRole("button", { name: "Save and create" }));
+    user.click(screen.getByRole("button", { name: "Create" }));
 it("titles the page by name, then by ID, then as a new provider", async () => {
     const user = userEvent.setup();
     renderForm();
@@ -49,6 +49,29 @@ it("titles the page by name, then by ID, then as a new provider", async () => {
     expect(heading()).toBe("corp");
     await fill(user, { "Provider name": "Corp AI" });
     expect(heading()).toBe("Corp AI");
+});
+
+it("asks for the ID before the name and offers the ID as the fallback name", async () => {
+    const user = userEvent.setup();
+    renderForm();
+    const identifier = screen.getByLabelText("Provider ID");
+    const name = screen.getByLabelText("Provider name");
+
+    expect(
+        identifier.compareDocumentPosition(name) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(name).toHaveProperty(
+        "placeholder",
+        identifier.getAttribute("placeholder"),
+    );
+    await user.type(identifier, " corp ");
+    expect(name).toHaveProperty("placeholder", "corp");
+    await user.clear(identifier);
+    expect(name).toHaveProperty(
+        "placeholder",
+        identifier.getAttribute("placeholder"),
+    );
 });
 
 it("creates an OpenAI Chat Completions provider named after its ID by default", async () => {
@@ -87,7 +110,7 @@ it("creates a Google Generative AI provider with its own name and custom paths",
         screen.getByRole("button", { name: "Custom endpoint paths" }),
     );
     expect(
-        screen.getByText(/\{model\} is replaced by the model ID/u),
+        screen.getByText(/\{model\} is replaced with the model ID/u),
     ).toBeDefined();
     await fill(user, {
         "Provider ID": "g",
@@ -193,9 +216,10 @@ it("shows why the provider could not be created", async () => {
     expect(
         within(alert).getByRole("button", { name: "Copy details" }),
     ).toBeDefined();
-    expect(
-        screen.getByRole("button", { name: "Save and create" }),
-    ).toHaveProperty("disabled", false);
+    expect(screen.getByRole("button", { name: "Create" })).toHaveProperty(
+        "disabled",
+        false,
+    );
 });
 
 it("shows nothing when saving was canceled", async () => {
@@ -216,9 +240,10 @@ it("shows nothing when saving was canceled", async () => {
     await tick.promise;
 
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(
-        screen.getByRole("button", { name: "Save and create" }),
-    ).toHaveProperty("disabled", false);
+    expect(screen.getByRole("button", { name: "Create" })).toHaveProperty(
+        "disabled",
+        false,
+    );
 });
 
 it("cancels creating", async () => {

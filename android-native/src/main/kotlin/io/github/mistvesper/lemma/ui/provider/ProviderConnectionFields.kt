@@ -35,10 +35,7 @@ internal fun ProviderConnectionFields(
 ) {
     val placeholders = connectionPlaceholders(apiFormat)
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        LemmaField(
-            label = stringResource(R.string.provider_api_key),
-            description = stringResource(R.string.provider_api_key_desc),
-        ) {
+        LemmaField(label = stringResource(R.string.provider_api_key)) {
             LemmaPasswordField(
                 value = apiKey,
                 onValueChange = onApiKeyChange,
@@ -48,7 +45,6 @@ internal fun ProviderConnectionFields(
         }
         LemmaField(
             label = stringResource(R.string.provider_base_url),
-            description = stringResource(R.string.provider_base_url_desc),
             modifier = baseUrlModifier,
             error = baseUrlError,
         ) {
@@ -64,11 +60,9 @@ internal fun ProviderConnectionFields(
         LemmaField(
             label = stringResource(R.string.provider_api_path),
             description =
-                stringResource(
-                    if (apiFormat == ApiFormat.GOOGLE_GENERATIVE_AI)
-                        R.string.provider_api_path_desc_google_generative_ai
-                    else R.string.provider_api_path_desc
-                ),
+                if (apiFormat == ApiFormat.GOOGLE_GENERATIVE_AI)
+                    stringResource(R.string.provider_google_api_path_desc)
+                else null,
         ) {
             LemmaTextField(
                 value = apiPath,

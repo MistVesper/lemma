@@ -35,17 +35,16 @@ afterEach(async () => {
     await i18n.changeLanguage("en");
 });
 
-it("renders the appearance section, all three theme tiles, and the language select", () => {
+it("renders the appearance heading, all three theme tiles, and the language select", () => {
     renderPanel();
 
     expect(
         screen.getByRole("heading", { level: 1, name: "Appearance" }),
     ).toBeDefined();
-    const section = screen.getByRole("region", { name: "Appearance" });
     expect(
-        within(section).getByRole("heading", { level: 2, name: "Appearance" }),
-    ).toBeDefined();
-    const group = within(section).getByRole("group", { name: "Theme" });
+        screen.queryByRole("heading", { level: 2, name: "Appearance" }),
+    ).toBeNull();
+    const group = screen.getByRole("group", { name: "Theme" });
     expect(
         ["Light", "Dark", "System"].map(
             (name) =>
@@ -53,9 +52,9 @@ it("renders the appearance section, all three theme tiles, and the language sele
                     .checked,
         ),
     ).toEqual([false, false, true]);
-    expect(
-        within(section).getByRole("combobox", { name: "Language" }).textContent,
-    ).toBe("English");
+    expect(screen.getByRole("combobox", { name: "Language" }).textContent).toBe(
+        "English",
+    );
 });
 
 it("falls back to system when the theme preference is unknown or undefined", () => {

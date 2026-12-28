@@ -9,28 +9,24 @@ environment:
     zh: "添加变量"
   description:
     platforms: [web, android]
-    en: "Applies to the commands the agent runs, from the next turn on. Values are not added to the environment information sent to the model."
-    zh: "从下一轮起应用于智能体执行的命令。变量值不会写入发送给模型的环境信息。"
-  discardDescription:
-    platforms: [web, android]
-    en: "The environment changes on this page will be lost."
-    zh: "本页对执行环境的修改将会丢失。"
+    en: "Applies from the next turn. Variable values stay out of the prompt unless a command prints them."
+    zh: "从下一轮开始生效。变量值不会写入提示词，除非命令将其输出。"
   keyPlaceholder:
     platforms: [web, android]
     en: "Name"
     zh: "变量名"
   noPaths:
     platforms: [web, android]
-    en: "No directories added."
-    zh: "暂未添加目录。"
+    en: "No directories added"
+    zh: "暂无目录"
   noVariables:
     platforms: [web, android]
-    en: "No variables added."
-    zh: "暂未添加变量。"
+    en: "No variables added"
+    zh: "暂无变量"
   pathDescription:
     platforms: [web, android]
-    en: "Searched for executables before the system PATH, from top to bottom."
-    zh: "查找可执行文件时，按从上到下的顺序优先于系统 PATH。"
+    en: "Searched before the system PATH, from top to bottom."
+    zh: "按从上到下的顺序查找，优先于系统 PATH。"
   pathPlaceholder:
     platforms: [web, android]
     en: "Absolute directory path"
@@ -54,10 +50,6 @@ environment:
     params: { name: string }
     en: "Auto ({name})"
     zh: "自动（{name}）"
-  shellDescription:
-    platforms: [web, android]
-    en: "Runs the agent's commands. Its name is part of the environment information sent to the model."
-    zh: "用于执行智能体的命令。终端名称会写入发送给模型的环境信息。"
   shellTitle:
     platforms: [web, android]
     en: "Shell"
@@ -68,8 +60,8 @@ environment:
     zh: "变量值"
   variablesDescription:
     platforms: [web, android]
-    en: "Set for every command, replacing system variables of the same name. Values are stored in plaintext on this device."
-    zh: "为每条命令设置，并替换同名的系统变量。变量值以明文存储在本机。"
+    en: "Override system variables of the same name. Stored in plaintext on this device."
+    zh: "覆盖同名的系统变量，以明文存储在本机。"
   variablesTitle:
     platforms: [web, android]
     en: "Environment variables"

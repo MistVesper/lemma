@@ -20,7 +20,9 @@ it("picks the web search mode, with built-in search only for models that mount i
     await user.click(screen.getByRole("button", { name: "More options" }));
     expect(
         (
-            await screen.findByRole("menuitemradio", { name: "Local tools" })
+            await screen.findByRole("menuitemradio", {
+                name: "Configured backends",
+            })
         ).getAttribute("aria-checked"),
     ).toBe("true");
     expect(
@@ -29,7 +31,7 @@ it("picks the web search mode, with built-in search only for models that mount i
             .getAttribute("aria-disabled"),
     ).toBe("true");
     expect(
-        screen.getByText("Built-in web search is unavailable for this model."),
+        screen.getByText("This model doesn't support built-in search"),
     ).toBeDefined();
     expect(screen.queryByRole("menuitemcheckbox")).toBeNull();
     await user.click(screen.getByRole("menuitemradio", { name: "Off" }));
@@ -47,9 +49,7 @@ it("picks the web search mode, with built-in search only for models that mount i
         name: "Model built-in",
     });
     expect(
-        screen.queryByText(
-            "Built-in web search is unavailable for this model.",
-        ),
+        screen.queryByText("This model doesn't support built-in search"),
     ).toBeNull();
     await user.click(builtin);
     expect(onWebSearchModeChange).toHaveBeenLastCalledWith("builtin");
@@ -69,7 +69,7 @@ it("switches the advanced parameter pane when the session has one", async () => 
 
     await user.click(screen.getByRole("button", { name: "More options" }));
     const item = await screen.findByRole("menuitemcheckbox", {
-        name: "Advanced parameters",
+        name: "Request parameters",
     });
     expect(item.getAttribute("aria-checked")).toBe("true");
     await user.click(item);

@@ -1,4 +1,3 @@
-import type { TFunction } from "i18next";
 import { useState } from "react";
 import type { DragEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -134,9 +133,11 @@ export function WebProviderOrder({
                                         {provider.name}
                                     </TruncatedText>
                                 </span>
-                                <span className="shrink-0 text-caption font-normal text-text-tertiary">
-                                    {roleLabel(rank, t)}
-                                </span>
+                                {!active && (
+                                    <span className="shrink-0 text-caption font-normal text-text-tertiary">
+                                        {t("provider.statusDisabled")}
+                                    </span>
+                                )}
                             </span>
                         }
                     >
@@ -172,16 +173,6 @@ function moveItem(ids: string[], fromIndex: number, toIndex: number): string[] {
     const moved = next.splice(fromIndex, 1);
     next.splice(toIndex, 0, ...moved);
     return next;
-}
-
-function roleLabel(rank: number | null, t: TFunction): string {
-    if (rank === null) {
-        return t("provider.webRoleSkipped");
-    }
-    if (rank === 1) {
-        return t("provider.webRolePrimary");
-    }
-    return t("provider.webRoleFallback", { rank });
 }
 
 interface MoveButtonProps {

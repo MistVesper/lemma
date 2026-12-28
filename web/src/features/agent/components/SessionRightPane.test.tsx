@@ -51,7 +51,7 @@ it("shows the verb, title, note, and detail of the inspected step", () => {
         { case: "code", value: { code: "hello" } },
     );
     renderPane({ mode: "step" });
-    expect(screen.getByText("read")).toBeDefined();
+    expect(screen.getByText("Read")).toBeDefined();
     expect(
         screen.getByRole("heading", { level: 2, name: "src/app.ts" }),
     ).toBeDefined();
@@ -115,15 +115,15 @@ it("names a code block without a language", () => {
     expect(screen.getByText("plain")).toBeDefined();
 });
 
-it("shows the advanced parameter pane and its empty state", async () => {
+it("shows the request parameter pane and its empty state", async () => {
     const user = userEvent.setup();
     const { onClose } = renderPane({ mode: "params" });
 
     expect(
-        screen.getByRole("heading", { level: 2, name: "Advanced parameters" }),
+        screen.getByRole("heading", { level: 2, name: "Request parameters" }),
     ).toBeDefined();
     expect(
-        screen.getByText("No optional advanced parameters for this model."),
+        screen.getByText("No request parameters for this model"),
     ).toBeDefined();
     await user.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalledOnce();

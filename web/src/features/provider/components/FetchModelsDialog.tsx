@@ -7,7 +7,6 @@ import {
     Dialog,
     DialogClose,
     DialogContent,
-    DialogDescription,
     DialogFooter,
     DialogHeader,
     DialogTitle,
@@ -51,11 +50,6 @@ export function FetchModelsDialog({
             >
                 <DialogHeader>
                     <DialogTitle>{t("provider.pickModelsTitle")}</DialogTitle>
-                    <DialogDescription>
-                        {t("provider.pickModelsDesc", {
-                            count: remote?.length ?? 0,
-                        })}
-                    </DialogDescription>
                 </DialogHeader>
                 {remote !== null && (
                     <RemoteModelPicker

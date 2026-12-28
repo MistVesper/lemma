@@ -3,11 +3,11 @@ modelFeature:
     label:
       platforms: [web]
       en: "Always replay reasoning"
-      zh: "始终回传思考内容"
+      zh: "始终回传推理内容"
     desc:
       platforms: [web]
       en: "Sends the reasoning field on every past reply, left empty when a reply has none."
-      zh: "每条历史回复都携带思考字段，没有思考内容时发送空值。"
+      zh: "每条历史回复都携带推理字段，没有推理内容时发送空值。"
   audio_input:
     label:
       platforms: [web]
@@ -33,8 +33,8 @@ modelFeature:
       zh: "缓存有效期"
     desc:
       platforms: [web]
-      en: "Sets how long cached prompt content stays reusable before expiring."
-      zh: "设置已缓存提示内容在过期前的可复用时长。"
+      en: "How long cached prompt prefixes stay reusable."
+      zh: "提示前缀缓存可复用的时长。"
   deepseek_web_search:
     label:
       platforms: [web]
@@ -128,7 +128,7 @@ modelFeature:
   google_search:
     label:
       platforms: [web]
-      en: "Google search"
+      en: "Google Search"
       zh: "Google 搜索"
     desc:
       platforms: [web]
@@ -155,12 +155,12 @@ modelFeature:
   include_thoughts:
     label:
       platforms: [web]
-      en: "Show thinking"
-      zh: "返回思考过程"
+      en: "Include thoughts"
+      zh: "返回思考摘要"
     desc:
       platforms: [web]
-      en: "Requests thought summaries alongside the generated answer."
-      zh: "要求模型在生成答案的同时返回思考过程。"
+      en: "Returns thought summaries with the answer."
+      zh: "随答案返回思考摘要。"
   max_completion_tokens:
     label:
       platforms: [web]
@@ -263,12 +263,12 @@ modelFeature:
   prompt_cache_ttl:
     label:
       platforms: [web]
-      en: "Cache TTL"
-      zh: "缓存时长"
+      en: "Cache lifetime"
+      zh: "缓存有效期"
     desc:
       platforms: [web]
-      en: "Time-to-live requested for cached prompt prefixes."
-      zh: "请求服务商保留提示前缀缓存的有效时长。"
+      en: "How long the provider keeps cached prompt prefixes."
+      zh: "服务商保留提示前缀缓存的时长。"
   reasoning_context:
     label:
       platforms: [web]
@@ -277,7 +277,7 @@ modelFeature:
     desc:
       platforms: [web]
       en: "Controls how much prior turn reasoning stays visible to the model."
-      zh: "控制模型在推理时可参考的历史轮范围。"
+      zh: "控制模型可见的历史推理内容范围。"
   reasoning_effort:
     label:
       platforms: [web]

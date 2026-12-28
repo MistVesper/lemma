@@ -104,10 +104,10 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 private const val TALL_SCREEN = "w411dp-h891dp"
-private const val INTERRUPTED_TEXT = "The reply was interrupted, try again"
+private const val INTERRUPTED_TEXT = "The reply was interrupted. Try again."
 private const val PROVIDER_FAILURE_TEXT =
-    "The provider failed or is overloaded, try again or switch models"
-private const val API_KEY_TEXT = "The API key is invalid, update it in the provider settings"
+    "The provider failed or is overloaded. Try again or switch models."
+private const val API_KEY_TEXT = "The API key is invalid. Update it in the provider settings."
 private const val CONTENT_FILTERED_TEXT = "The provider's content policy stopped this reply"
 
 @RunWith(RobolectricTestRunner::class)
@@ -134,7 +134,7 @@ class SessionStageTest {
         }
     private var providerRequests = 0
     private val openedProviders = mutableListOf<String>()
-    private val unreachable = "Connection failed, try again"
+    private val unreachable = "Connection failed. Try again."
     private val interrupted = failure(FailureReason.ReplyInterrupted, "upstream closed")
     private val providerFailure = failure(FailureReason.ProviderFailure, "upstream 500")
     private val keyFailure = failure(FailureReason.ApiKeyInvalid)
@@ -285,7 +285,7 @@ class SessionStageTest {
 
         compose.onAllNodesWithText(INTERRUPTED_TEXT).assertCountEquals(1)
         compose.onNodeWithText("Check the clock").assertDoesNotExist()
-        compose.onNodeWithText("Thought · ran {\"cmd\":\"date\"}").performClick()
+        compose.onNodeWithText("Thought · Ran {\"cmd\":\"date\"}").performClick()
         compose.onNodeWithText("2 steps").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Need the date").performClick()
         compose.onNodeWithText("Step details").assertIsDisplayed()
@@ -418,7 +418,7 @@ class SessionStageTest {
                 sampleToolCallStarted(4, 0, "c1", "shell", "{}"),
             )
         )
-        compose.onNodeWithText("ran {}").assertIsDisplayed()
+        compose.onNodeWithText("Ran {}").assertIsDisplayed()
 
         frames.trySend(
             sampleWatchFrame(
@@ -426,9 +426,9 @@ class SessionStageTest {
                 sampleStepStarted(6, "a2", "t1"),
             )
         )
-        compose.onNodeWithText("Thinking").assertIsDisplayed()
+        compose.onNodeWithText("Thinking…").assertIsDisplayed()
         frames.trySend(sampleWatchFrame(sampleTurnAborted(7)))
-        compose.onNodeWithText("Generation stopped.").assertIsDisplayed()
+        compose.onNodeWithText("Generation stopped").assertIsDisplayed()
     }
 
     @Test
@@ -708,7 +708,7 @@ class SessionStageTest {
             )
         )
         frames.close()
-        compose.onNodeWithText("Generation stopped.").assertIsDisplayed()
+        compose.onNodeWithText("Generation stopped").assertIsDisplayed()
         compose.onNodeWithContentDescription("Stop").assertDoesNotExist()
         compose.onNodeWithContentDescription("Send").assertIsNotEnabled()
         compose.onNodeWithText("2 queued").assertDoesNotExist()
@@ -847,7 +847,7 @@ class SessionStageTest {
         compose.onNodeWithText("Open provider settings").assertDoesNotExist()
 
         listed.complete(Unit)
-        compose.onNodeWithText("Configure a provider and model to start…").assertIsDisplayed()
+        compose.onNodeWithText("Set up a model to start").assertIsDisplayed()
         compose.onNodeWithText("Select model").assertDoesNotExist()
         compose.onNodeWithText("Open provider settings").performClick()
 
@@ -941,7 +941,7 @@ class SessionStageTest {
                 sampleToolCallStarted(5, 1, "c2", "read", arguments).at(start + 1_300),
             )
         )
-        compose.onNodeWithText("ran shell · read").performClick()
+        compose.onNodeWithText("Ran shell · read").performClick()
         compose.onNodeWithText("Failed").performClick()
         compose.onNodeWithText("denied").assertIsDisplayed()
 
@@ -963,7 +963,7 @@ class SessionStageTest {
                 sampleTurnDone(8, at = start + 2_100),
             )
         )
-        compose.onNodeWithText("Failed · fixed later").assertExists()
+        compose.onNodeWithText("Failed · Fixed later").assertExists()
     }
 
     @Test
@@ -991,7 +991,7 @@ class SessionStageTest {
         showStage()
 
         send("Which language?")
-        compose.onNodeWithText("read main.rs · searched the web").performClick()
+        compose.onNodeWithText("Read main.rs · Searched the web").performClick()
         compose.onNodeWithText("exa").assertIsDisplayed()
         compose.onNodeWithText("src/main.rs").performClick()
         compose.onNodeWithText("fn main() {}").assertIsDisplayed()
@@ -1089,7 +1089,7 @@ class SessionStageTest {
         showForkedSession()
 
         openTree()
-        val hint = "Tap a question to branch · tap a reply to switch path · long-press to label"
+        val hint = "Tap a question to branch · Tap a reply to switch paths · Long-press to label"
         compose.onNodeWithText(hint).assertIsDisplayed()
         compose.onNodeWithText("Coast road?").assertIsDisplayed()
         compose.onNodeWithText("Keep").assertIsDisplayed()
@@ -1108,7 +1108,7 @@ class SessionStageTest {
         compose.onNodeWithText("Scenic").assertIsDisplayed()
 
         compose.onNode(hasSetTextAction() and hasText("scenic")).performTextInput("zzz")
-        compose.onNodeWithText("No matching messages.").assertIsDisplayed()
+        compose.onNodeWithText("No matching messages").assertIsDisplayed()
     }
 
     @Test
@@ -1135,7 +1135,7 @@ class SessionStageTest {
         compose.onNodeWithText("Coast road?").performClick()
 
         compose.onNodeWithText("Tree · 2 paths").assertDoesNotExist()
-        val banner = "Rewound before question · sending starts a new branch (original kept)"
+        val banner = "Sending starts a new branch. The original is kept."
         compose.onNodeWithText(banner).assertIsDisplayed()
         compose.onNodeWithText("Mountain pass?").assertDoesNotExist()
         assertEquals("Coast road?", viewModel.input)
@@ -1154,9 +1154,9 @@ class SessionStageTest {
         openTree()
         scrollTreeTo("Coast road?")
         compose.onNodeWithText("Coast road?").performTouchInput { longClick() }
-        compose.onNodeWithText("Label").assertIsDisplayed()
+        compose.onNodeWithText("Add label").assertIsDisplayed()
         compose
-            .onNode(hasSetTextAction() and hasAnySibling(hasText("Label…")))
+            .onNode(hasSetTextAction() and hasAnySibling(hasText("Label")))
             .performTextInput("Plan B")
         compose.onNodeWithText("Save").performClick()
 
@@ -1212,7 +1212,7 @@ class SessionStageTest {
         compose.onNodeWithText("Stop").performClick()
         compose.waitUntil { api.calls.any { it.name == "abortSession" } }
 
-        compose.onNodeWithText("Read-only here · tap to take over").performClick()
+        compose.onNodeWithText("Read-only here · Take over").performClick()
         waitForText("Taking over…")
         taking.complete(sampleSession("trip", "Trip").copy(draft = "typed elsewhere"))
         compose.waitUntil { viewModel.control == ComposerControl.ACTIVE }

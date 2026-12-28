@@ -129,21 +129,21 @@ it("supports WAI-ARIA tree keyboard navigation, search filtering, and inline lab
     expect(screen.getByText("Explain architecture")).toBeDefined();
     await user.clear(search);
     await user.type(search, "missing-node");
-    expect(screen.getByText("No matching messages.")).toBeDefined();
+    expect(screen.getByText("No matching messages")).toBeDefined();
     await user.keyboard("{ArrowDown}{Enter}");
     await user.clear(search);
 
     await user.click(screen.getByRole("button", { name: "Edit label" }));
-    const editInput = screen.getByRole("textbox", { name: "Label…" });
+    const editInput = screen.getByRole("textbox", { name: "Label" });
     expect(document.activeElement).toBe(editInput);
     await user.type(editInput, "{Escape}");
-    expect(screen.queryByRole("textbox", { name: "Label…" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Label" })).toBeNull();
 
     rpc.setMessageLabel.mockResolvedValue({ ...SUMMARY, label: "branch-a" });
     await user.type(search, "crates");
-    await user.click(screen.getByRole("button", { name: "Label" }));
+    await user.click(screen.getByRole("button", { name: "Add label" }));
     await user.type(
-        screen.getByRole("textbox", { name: "Label…" }),
+        screen.getByRole("textbox", { name: "Label" }),
         "branch-a{Enter}",
     );
     expect(rpc.setMessageLabel).toHaveBeenCalledWith({

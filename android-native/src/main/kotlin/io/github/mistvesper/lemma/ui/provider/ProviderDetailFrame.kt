@@ -11,9 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.ui.components.AutoSave
 import io.github.mistvesper.lemma.ui.components.AutoSavePage
@@ -36,7 +34,6 @@ internal fun ProviderDetailFrame(
     AutoSavePage(
         title = title,
         autoSave = autoSave,
-        discardDescription = stringResource(R.string.provider_discard_desc),
         onBack = onBack,
         modifier = modifier,
         actions = actions,

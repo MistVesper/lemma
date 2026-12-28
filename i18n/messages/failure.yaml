@@ -1,83 +1,83 @@
 failure:
   reason:
     contextLimit:
-      en: "The conversation is longer than the model's context window, start a new session or switch models"
-      zh: "会话内容超出模型的上下文上限，请新建会话或切换模型"
+      en: "The session exceeds the model's context window. Start a new session or switch models."
+      zh: "会话超出模型的上下文窗口，请新建会话或切换模型"
     providerRejected:
-      en: "The provider rejected the request, see the details"
+      en: "The provider rejected the request. Check the details."
       zh: "服务商拒绝了请求，请查看详情"
     sessionNotFound:
-      en: "This session no longer exists"
+      en: "Session not found"
       zh: "会话不存在"
     providerNotFound:
-      en: "This provider no longer exists"
+      en: "Provider not found"
       zh: "服务商不存在"
     messageNotFound:
-      en: "This message no longer exists"
+      en: "Message not found"
       zh: "消息不存在"
     directoryNotFound:
-      en: "This directory doesn't exist, choose another one"
-      zh: "该目录不存在，请重新选择"
+      en: "Directory not found. Choose another one."
+      zh: "该目录不存在，请选择其他目录"
     dataDirForbidden:
-      en: "Lemma's internal data outside workspaces can't be added to a session, choose another directory"
-      zh: "工作区以外的 Lemma 内部数据目录不能添加到会话，请选择其他目录"
+      en: "This directory holds Lemma's internal data. Choose another one."
+      zh: "该目录存放 Lemma 内部数据，请选择其他目录"
     workspaceNotFound:
-      en: "This workspace no longer exists"
+      en: "Workspace not found"
       zh: "工作区不存在"
     workspaceInUse:
-      en: "A session uses this workspace, remove it from the session's directories or delete the session first"
-      zh: "有会话正在使用该工作区，请先将其从会话目录中移除或删除该会话"
+      en: "A session uses this workspace. Remove it from the session or delete the session first."
+      zh: "有会话正在使用该工作区，请先将其移出会话或删除该会话"
     modelNotFound:
-      en: "This model can't be found, choose another one"
+      en: "Model not found. Choose another one."
       zh: "找不到该模型，请选择其他模型"
     sessionBusy:
       en: "Wait for the current reply to finish"
-      zh: "请等待当前回复结束后再操作"
+      zh: "请等待当前回复结束"
     sessionControlledElsewhere:
-      en: "Another window controls this session, take control to make changes"
+      en: "Another window controls this session. Take over to make changes."
       zh: "该会话正由其他窗口控制，请先接管再操作"
     apiKeyRequired:
-      en: "Save an API key before enabling this provider"
-      zh: "请先保存 API 密钥再启用该服务商"
+      en: "Add an API key before enabling this provider"
+      zh: "请先添加 API 密钥再启用该服务商"
     endpointMismatch:
-      en: "The provider's answer doesn't match its API format, check the base URL and model ID"
-      zh: "服务商的响应与 API 格式不符，请检查接口地址和模型 ID"
+      en: "The response doesn't match the API format. Check the base URL and model ID."
+      zh: "响应与 API 格式不符，请检查接口地址和模型 ID"
     apiKeyInvalid:
-      en: "The API key is invalid, update it in the provider settings"
+      en: "The API key is invalid. Update it in the provider settings."
       zh: "API 密钥无效，请在服务商设置中更新"
     providerDenied:
-      en: "The provider denied access, check the account's permissions, region, or billing"
+      en: "The provider denied access. Check the account's permissions, region, or billing."
       zh: "服务商拒绝访问，请检查账户权限、地区或计费设置"
     rateLimited:
-      en: "The provider is limiting requests, try again later"
+      en: "The provider is limiting requests. Try again later."
       zh: "服务商限流，请稍后重试"
     quotaExhausted:
-      en: "The provider's quota is used up, top up or switch models"
+      en: "The provider's quota is used up. Top up or switch models."
       zh: "服务商额度已用完，请充值或切换模型"
     rateOrQuota:
-      en: "The provider is limiting requests or the quota is used up, try again later or switch models"
+      en: "The rate limit or quota is reached. Try again later or switch models."
       zh: "服务商限流或额度不足，请稍后重试或切换模型"
     providerUnreachable:
-      en: "Can't reach the provider, check the network, proxy, and base URL"
-      zh: "连不上服务商，请检查网络、代理服务器和接口地址"
+      en: "Can't reach the provider. Check the network, proxy, and base URL."
+      zh: "无法连接服务商，请检查网络、代理服务器和接口地址"
     providerFailure:
-      en: "The provider failed or is overloaded, try again or switch models"
+      en: "The provider failed or is overloaded. Try again or switch models."
       zh: "服务商故障或过载，请重试或切换模型"
     providerTimeout:
-      en: "The provider didn't answer in time, try again"
+      en: "The provider didn't respond in time. Try again."
       zh: "服务商响应超时，请重试"
     replyInterrupted:
-      en: "The reply was interrupted, try again"
+      en: "The reply was interrupted. Try again."
       zh: "回复中断，请重试"
     internal:
       en: "Internal error"
-      zh: "程序内部错误"
+      zh: "内部错误"
   client:
     engineDisconnected:
-      en: "Connection failed, try again"
+      en: "Connection failed. Try again."
       zh: "连接失败，请重试"
     requestTimeout:
-      en: "The request timed out, try again"
+      en: "The request timed out. Try again."
       zh: "请求超时，请重试"
   field:
     providerIdentifier:

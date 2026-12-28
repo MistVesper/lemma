@@ -28,7 +28,7 @@ import io.github.mistvesper.lemma.ui.components.MarkdownChunkView
 
 /**
  * The timeline of the steps [row]'s reply took, whose steps open with [onOpenStep], and the
- * thinking hint while the reply has nothing to show yet.
+ * thinking indicator while the reply has nothing to show yet.
  */
 @Composable
 internal fun ReplySteps(

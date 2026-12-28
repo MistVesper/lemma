@@ -175,9 +175,6 @@ function ModelEditForm({
                     </PaneSection>
                     <PaneSection
                         title={t("provider.extendedFeatures")}
-                        description={t("provider.extendedFeaturesDesc", {
-                            format: t(formatKey),
-                        })}
                         divider="top"
                     >
                         <div className="flex flex-col gap-4">

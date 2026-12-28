@@ -5,6 +5,7 @@ import { parse } from "yaml";
 import { isRecord } from "../shared/type-guards.ts";
 import { fail, readEntry } from "./message-entry.ts";
 import type { MessageEntry } from "./message-entry.ts";
+import { checkStyle } from "./message-style.ts";
 
 export const MESSAGE_DIR = "i18n/messages";
 
@@ -16,7 +17,11 @@ export function readI18nSources(directory: string): MessageEntry[] {
     return files.flatMap((name) => {
         const file = path.join(directory, name);
         const source: unknown = parse(fs.readFileSync(file, "utf8"));
-        return readI18nSource(source, file);
+        const entries = readI18nSource(source, file);
+        for (const entry of entries) {
+            checkStyle(entry, file);
+        }
+        return entries;
     });
 }
 

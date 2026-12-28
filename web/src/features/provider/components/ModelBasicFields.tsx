@@ -46,7 +46,6 @@ export function ModelBasicFields({ model, onChange }: ModelBasicFieldsProps) {
                 <SettingsField
                     label={t("provider.modelName")}
                     htmlFor={nameField}
-                    description={t("provider.modelNameDesc")}
                 >
                     <Input
                         id={nameField}
@@ -58,7 +57,6 @@ export function ModelBasicFields({ model, onChange }: ModelBasicFieldsProps) {
                 <SettingsField
                     label={t("provider.modelVendor")}
                     htmlFor={vendorField}
-                    description={t("provider.modelVendorDesc")}
                 >
                     <ModelVendorSelect
                         id={vendorField}

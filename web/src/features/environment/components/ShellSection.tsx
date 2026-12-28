@@ -42,7 +42,6 @@ export function ShellSection({
     return (
         <SettingsSection
             title={t("environment.shellTitle")}
-            description={t("environment.shellDescription")}
             error={error}
         >
             <Select

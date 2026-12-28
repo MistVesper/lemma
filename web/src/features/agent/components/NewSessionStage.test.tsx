@@ -167,7 +167,7 @@ it("atomically creates a session, adopts request choices, notifies onSessionCrea
     await user.type(failedComposer, "keep on failure");
     await user.click(screen.getByRole("button", { name: "Send" }));
     expect(
-        await screen.findByText("Connection failed, try again"),
+        await screen.findByText("Connection failed. Try again."),
     ).toBeDefined();
     expect(failedComposer).toHaveProperty("value", "keep on failure");
     expect(document.activeElement).toBe(failedComposer);
@@ -183,9 +183,7 @@ it("atomically creates a session, adopts request choices, notifies onSessionCrea
         </TooltipProvider>,
     );
     expect(
-        screen.getByRole("textbox", {
-            name: "Configure a provider and model to start…",
-        }),
+        screen.getByRole("textbox", { name: "Set up a model to start" }),
     ).toHaveProperty("disabled", true);
 });
 

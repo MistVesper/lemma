@@ -10,8 +10,6 @@ import { ConfirmDialog } from "./ConfirmDialog";
 interface UnsavedChangesGuardProps {
     /** The edits that leaving the form could lose. */
     edits: UnsavedEdits;
-    /** Names the edits that would be lost. */
-    description: string;
     /** The leave that waits for the user's answer. */
     pendingLeave?: (() => void) | null;
     /** Called once the user has answered for `pendingLeave`. */
@@ -26,7 +24,6 @@ interface UnsavedChangesGuardProps {
  */
 export function UnsavedChangesGuard({
     edits,
-    description,
     pendingLeave = null,
     onSettle,
 }: UnsavedChangesGuardProps) {
@@ -48,15 +45,9 @@ export function UnsavedChangesGuard({
 
     return (
         <>
-            {inRouter && (
-                <RouteChangeGuard
-                    edits={edits}
-                    description={description}
-                />
-            )}
+            {inRouter && <RouteChangeGuard edits={edits} />}
             <DiscardChangesDialog
                 open={pendingLeave !== null}
-                description={description}
                 onKeep={() => onSettle?.()}
                 onDiscard={() => {
                     onSettle?.();
@@ -68,10 +59,7 @@ export function UnsavedChangesGuard({
     );
 }
 
-function RouteChangeGuard({
-    edits,
-    description,
-}: Pick<UnsavedChangesGuardProps, "edits" | "description">) {
+function RouteChangeGuard({ edits }: Pick<UnsavedChangesGuardProps, "edits">) {
     const blocker = useBlocker(() => edits.exist());
     const [refused, setRefused] = useState<Blocker | null>(null);
     const save = useEffectEvent(() => edits.save());
@@ -101,7 +89,6 @@ function RouteChangeGuard({
     return (
         <DiscardChangesDialog
             open={blocker.state === "blocked" && refused === blocker}
-            description={description}
             onKeep={() => blocker.reset?.()}
             onDiscard={() => {
                 edits.discard();
@@ -113,12 +100,10 @@ function RouteChangeGuard({
 
 function DiscardChangesDialog({
     open,
-    description,
     onKeep,
     onDiscard,
 }: {
     open: boolean;
-    description: string;
     onKeep: () => void;
     onDiscard: () => void;
 }) {
@@ -129,7 +114,7 @@ function DiscardChangesDialog({
             open={open}
             onOpenChange={onKeep}
             title={t("provider.discardTitle")}
-            description={description}
+            description={t("common.discardChangesDesc")}
             confirmLabel={t("provider.discard")}
             cancelLabel={t("provider.keepEditing")}
             tone="destructive"

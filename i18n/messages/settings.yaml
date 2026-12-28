@@ -1,16 +1,12 @@
 settings:
   aiProviders:
     platforms: [web, android]
-    en: "AI Providers"
+    en: "AI providers"
     zh: "AI 服务商"
   appearance:
     platforms: [web, android]
     en: "Appearance"
     zh: "外观"
-  appearanceDesc:
-    platforms: [web]
-    en: "Choose the light or dark appearance and interface language."
-    zh: "选择界面的浅深色与显示语言。"
   environment:
     platforms: [web, android]
     en: "Environment"
@@ -23,23 +19,15 @@ settings:
     platforms: [web, android]
     en: "General"
     zh: "通用"
-  languageDesc:
-    platforms: [web, android]
-    en: "Choose the interface language."
-    zh: "选择界面语言。"
   languageLabel:
     platforms: [web, android]
     en: "Language"
     zh: "语言"
-  themeDesc:
-    platforms: [web, android]
-    en: "Choose light, dark, or follow the system."
-    zh: "选择浅色、深色或跟随系统。"
   themeLabel:
     platforms: [web, android]
     en: "Theme"
     zh: "主题"
   web:
     platforms: [web, android]
-    en: "Web Search & Fetch"
+    en: "Web search & fetch"
     zh: "网页搜索与抓取"

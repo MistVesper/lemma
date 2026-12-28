@@ -124,12 +124,12 @@ it("loads again after a failure and notes empty lists", async () => {
     const user = renderPanel();
 
     expect(
-        await screen.findByText("Connection failed, try again"),
+        await screen.findByText("Connection failed. Try again."),
     ).toBeDefined();
     await user.click(await button("Retry"));
 
-    expect(await screen.findByText("No directories added.")).toBeDefined();
-    expect(screen.getByText("No variables added.")).toBeDefined();
+    expect(await screen.findByText("No directories added")).toBeDefined();
+    expect(screen.getByText("No variables added")).toBeDefined();
 });
 
 it("saves a removed row at once and an edited row once it is left", async () => {
@@ -307,7 +307,7 @@ it("keeps the draft and names the failure until it is reverted", async () => {
 
     await user.click(await failedSave());
     expect(
-        await screen.findByText("Connection failed, try again"),
+        await screen.findByText("Connection failed. Try again."),
     ).toBeDefined();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(values("Name")).toEqual(["HTTP_PROXY"]);
@@ -402,9 +402,7 @@ it("saves on the way out and asks only when the save is refused", async () => {
 
     await user.click(screen.getByRole("link", { name: "Leave" }));
     expect(
-        await screen.findByText(
-            "The environment changes on this page will be lost.",
-        ),
+        await screen.findByText("Unsaved changes on this page will be lost."),
     ).toBeDefined();
     await user.click(await button("Keep editing"));
     await waitFor(() => {

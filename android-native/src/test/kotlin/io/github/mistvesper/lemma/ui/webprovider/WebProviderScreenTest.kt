@@ -56,16 +56,14 @@ class WebProviderScreenTest {
     fun backendsToggleAndSaveKeysThroughTheClient() {
         showScreen()
 
-        compose.onNodeWithText("Web Search & Fetch").assertIsDisplayed()
+        compose.onNodeWithText("Web search & fetch").assertIsDisplayed()
         compose.onAllNodes(hasSetTextAction())[0].assertIsDisplayed()
         compose
-            .onNodeWithText("Save an API key before enabling this provider.")
+            .onNodeWithText("Add an API key to enable this provider")
             .performScrollTo()
             .assertIsDisplayed()
         compose
-            .onNodeWithText(
-                "Fetches pages directly on this device and extracts their text. No API key required."
-            )
+            .onNodeWithText("Fetches pages directly from this device. No API key required.")
             .performScrollTo()
             .assertIsDisplayed()
         compose.onAllNodes(hasSetTextAction()).assertCountEquals(2)
@@ -160,7 +158,7 @@ class WebProviderScreenTest {
         api.onListWebProviders = { throw ServiceException(engineDisconnectedFailure()) }
         val viewModel = WebProviderViewModel(api)
         compose.setContent { LemmaTheme { WebProviderScreen(viewModel, onBack = {}) } }
-        compose.onNodeWithText("Connection failed, try again").assertIsDisplayed()
+        compose.onNodeWithText("Connection failed. Try again.").assertIsDisplayed()
 
         api.onListWebProviders = { stored.toList() }
         compose.onNodeWithText("Retry").performClick()
@@ -173,7 +171,7 @@ class WebProviderScreenTest {
         api.onUpdateWebProvider = { throw ServiceException(engineDisconnectedFailure()) }
         compose.onNodeWithText("Enable Exa").performScrollTo().performClick()
         compose.onNodeWithText("Save failed").performClick()
-        compose.onNodeWithText("Connection failed, try again").assertIsDisplayed()
+        compose.onNodeWithText("Connection failed. Try again.").assertIsDisplayed()
     }
 }
 

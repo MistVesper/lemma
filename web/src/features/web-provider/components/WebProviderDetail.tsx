@@ -63,22 +63,16 @@ export function WebProviderDetail({
                     </span>
                 }
                 description={
-                    provider.kind === "native" ? (
-                        <>
-                            <span>{t("provider.webNativeDesc")}</span>
-                            {" · "}
-                            <span className="text-caption">
-                                {t("provider.webLocalNoKey")}
-                            </span>
-                        </>
-                    ) : undefined
+                    provider.kind === "native"
+                        ? t("provider.webNativeDesc")
+                        : undefined
                 }
             >
                 <Switch
                     checked={provider.enabled}
                     disabled={!provider.enabled && missingKey}
                     onCheckedChange={onToggle}
-                    aria-label={t("provider.enableWebProvider", {
+                    aria-label={t("provider.enableNamed", {
                         name: provider.name,
                     })}
                 />

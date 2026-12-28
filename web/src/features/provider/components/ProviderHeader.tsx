@@ -6,7 +6,6 @@ import { SettingsPage, Switch } from "@/ui";
 interface ProviderHeaderProps {
     index?: ReactNode;
     name: string;
-    badge: string;
     enabled: boolean;
     toggleDisabled: boolean;
     onToggleEnabled: (enabled: boolean) => void;
@@ -17,7 +16,6 @@ interface ProviderHeaderProps {
 export function ProviderHeader({
     index,
     name,
-    badge,
     enabled,
     toggleDisabled,
     onToggleEnabled,
@@ -29,15 +27,9 @@ export function ProviderHeader({
         <SettingsPage
             index={index}
             title={name}
-            badge={badge}
             actions={
                 <>
                     {resetAction}
-                    <span className="text-small text-text-secondary">
-                        {enabled
-                            ? t("provider.statusEnabled")
-                            : t("provider.statusDisabled")}
-                    </span>
                     <Switch
                         checked={enabled}
                         disabled={toggleDisabled}

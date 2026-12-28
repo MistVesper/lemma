@@ -48,7 +48,7 @@ class NewProviderScreenTest {
         repeat(2) {
             field(4).performScrollTo()
             field(0).assertIsNotDisplayed()
-            compose.onNodeWithText("Save and create").performClick()
+            compose.onNodeWithText("Create").performClick()
             compose.onNodeWithText(IDENTIFIER_ERROR).assertIsDisplayed()
         }
 
@@ -64,7 +64,7 @@ class NewProviderScreenTest {
         showScreen(Field.ProviderBaseUrl)
         field(3).assertIsNotDisplayed()
 
-        compose.onNodeWithText("Save and create").performClick()
+        compose.onNodeWithText("Create").performClick()
 
         compose.onNodeWithText(BASE_URL_ERROR).assertIsDisplayed()
     }

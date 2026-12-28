@@ -19,8 +19,8 @@ import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-private const val EMPTY = "No models yet. Fetch the list or add one manually."
-private const val NO_MATCH = "No models match the current filter."
+private const val EMPTY = "No models yet"
+private const val NO_MATCH = "No matching models"
 
 @RunWith(RobolectricTestRunner::class)
 class ModelListTest {

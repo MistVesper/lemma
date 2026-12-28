@@ -1,8 +1,4 @@
 sidebar:
-  appSettings:
-    platforms: [web, android]
-    en: "App settings"
-    zh: "应用设置"
   backToSessions:
     platforms: [web]
     en: "Back to sessions"

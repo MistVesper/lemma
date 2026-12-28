@@ -37,7 +37,7 @@ class ModelListTest {
                     fetching = false,
                     onFetch = {},
                     onAdd = {},
-                    onRemove = {},
+                    onRemove = { id -> models = models.filter { it.id != id } },
                     onToolCallingChange = { _, _ -> },
                 )
             }
@@ -57,6 +57,25 @@ class ModelListTest {
         compose.onNode(hasSetTextAction()).performTextInput("zzz")
         compose.onNodeWithText(NO_MATCH).assertIsDisplayed()
         compose.onNodeWithText(EMPTY).assertDoesNotExist()
+    }
+
+    @Test
+    fun removingAModelAsksFirst() {
+        models = listOf(sampleModel("gpt-4o"))
+        showList()
+
+        compose.onNodeWithContentDescription("Remove model").performClick()
+        compose.onNodeWithText("Remove gpt-4o?").assertIsDisplayed()
+        compose.onNodeWithText("Its custom settings will be lost.").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Remove gpt-4o?").assertDoesNotExist()
+        compose.onNodeWithText("gpt-4o").assertIsDisplayed()
+
+        compose.onNodeWithContentDescription("Remove model").performClick()
+        compose.onNodeWithText("Remove model").performClick()
+        compose.onNodeWithText("Remove gpt-4o?").assertDoesNotExist()
+        compose.onNodeWithText("gpt-4o").assertDoesNotExist()
+        compose.onNodeWithText(EMPTY).assertIsDisplayed()
     }
 
     @Test

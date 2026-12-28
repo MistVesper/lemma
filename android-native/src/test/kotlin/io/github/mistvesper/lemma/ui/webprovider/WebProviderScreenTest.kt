@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -135,6 +136,39 @@ class WebProviderScreenTest {
         compose.onAllNodesWithContentDescription("Move DeepSeek up")[0].assertIsNotEnabled()
         compose.onAllNodesWithContentDescription("Move Exa down")[0].assertIsNotEnabled()
         compose.onNodeWithContentDescription("Move Native down").assertIsNotEnabled()
+    }
+
+    @Test
+    fun eachBackendNamesItsCapabilitiesAndHost() {
+        showScreen()
+
+        listOf(
+                "Search · Fetch · api.exa.ai",
+                "Search · Fetch · api.deepseek.com",
+                "Fetch only",
+            )
+            .forEach { compose.onNodeWithText(it).performScrollTo().assertIsDisplayed() }
+    }
+
+    @Test
+    fun anOrderWithoutAnActiveBackendSaysSo() {
+        showScreen()
+        fun assertNotices(count: Int) =
+            compose.onAllNodesWithText("No enabled backends").assertCountEquals(count)
+
+        assertNotices(1)
+        compose.onNodeWithText("Enable Native").performScrollTo().performClick()
+        assertNotices(2)
+        compose.onNodeWithText("Enable Exa").performScrollTo().performClick()
+        assertNotices(0)
+    }
+
+    @Test
+    fun anEnabledBackendWithoutItsKeyIsInactive() {
+        stored[1] = exa().copy(apiKey = "", enabled = true)
+        showScreen()
+
+        compose.onAllNodesWithText("No enabled backends").assertCountEquals(1)
     }
 
     @Test

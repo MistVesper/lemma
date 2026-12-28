@@ -237,6 +237,11 @@ class ProviderPagesTest {
         assertEquals(listOf("gpt-4o", "o3"), stored.single().models.map { it.id })
 
         compose.onAllNodesWithContentDescription("Remove model")[0].performScrollTo().performClick()
+        inDialog(hasText("Remove gpt-4o?")).assertIsDisplayed()
+        inDialog(hasText("Cancel")).performClick()
+        assertEquals(listOf("gpt-4o", "o3"), stored.single().models.map { it.id })
+        compose.onAllNodesWithContentDescription("Remove model")[0].performScrollTo().performClick()
+        inDialog(hasText("Remove model")).performClick()
         assertEquals(listOf("o3"), stored.single().models.map { it.id })
         compose.onNodeWithContentDescription("Add model").performScrollTo().performClick()
         compose.onAllNodes(hasSetTextAction()).onLast().performTextInput("custom")

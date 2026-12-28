@@ -14,20 +14,29 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.core.WebProvider
+import io.github.mistvesper.lemma.core.WebProviderKind
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.theme.rowTitle
 import io.github.mistvesper.lemma.ui.components.LemmaIconButton
 import io.github.mistvesper.lemma.ui.components.LemmaSettingsGroup
 import io.github.mistvesper.lemma.ui.components.settingsCard
 
-/** The order [providers] are tried in, where those not in use say so. */
+/**
+ * The order [providers] are tried in, where those not in use say so, as does the group when none is
+ * active.
+ */
 @Composable
 internal fun WebProviderOrder(
     title: String,
     providers: List<WebProvider>,
     onMove: (id: String, direction: Int) -> Unit,
 ) {
-    LemmaSettingsGroup(label = title) {
+    LemmaSettingsGroup(
+        label = title,
+        description =
+            if (providers.any { it.isActive }) null
+            else stringResource(R.string.provider_web_inactive_tool),
+    ) {
         Column(modifier = Modifier.fillMaxWidth().settingsCard()) {
             providers.forEachIndexed { index, provider ->
                 if (index > 0) HorizontalDivider(color = LemmaTheme.colors.border)
@@ -70,3 +79,7 @@ internal fun WebProviderOrder(
         }
     }
 }
+
+/** Whether the engine can use the backend: it is on and has the key a hosted one needs. */
+private val WebProvider.isActive: Boolean
+    get() = enabled && (kind == WebProviderKind.NATIVE || apiKey.isNotBlank())

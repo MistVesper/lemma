@@ -176,15 +176,15 @@ provider:
     en: "Search backend order"
     zh: "搜索后端顺序"
   webCapBoth:
-    platforms: [web]
+    platforms: [web, android]
     en: "Search · Fetch"
     zh: "搜索 · 抓取"
   webCapFetchOnly:
-    platforms: [web]
+    platforms: [web, android]
     en: "Fetch only"
     zh: "仅抓取"
   webInactiveTool:
-    platforms: [web]
+    platforms: [web, android]
     en: "No enabled backends"
     zh: "没有已启用的后端"
   enableProvider:
@@ -313,11 +313,11 @@ provider:
     en: "Remove model"
     zh: "移除模型"
   removeModelDesc:
-    platforms: [web]
+    platforms: [web, android]
     en: "Its custom settings will be lost."
     zh: "该模型的自定义设置将丢失。"
   removeModelTitle:
-    platforms: [web]
+    platforms: [web, android]
     params: { name: string }
     en: "Remove {name}?"
     zh: "移除 {name}？"

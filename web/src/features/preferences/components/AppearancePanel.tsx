@@ -1,5 +1,5 @@
 import { useTheme } from "next-themes";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -13,21 +13,23 @@ import {
     SettingsSection,
 } from "@/ui";
 
+import { languagePreference, setLanguagePreference } from "../language";
+import type { LanguagePreference } from "../language";
 import { DEFAULT_THEME, isThemePreference } from "../theme";
 import type { ThemePreference } from "../theme";
 import { ThemePreviewTiles } from "./ThemePreviewTiles";
 
-const LANGUAGES = [
-    { value: "zh", label: "中文" },
-    { value: "en", label: "English" },
-] as const;
-
 /** The appearance settings page: the theme and the interface language. */
 export function AppearancePanel() {
-    const { i18n, t } = useTranslation();
+    const { t } = useTranslation();
     const { theme, setTheme } = useTheme();
     const transitionTimerRef = useRef<number | undefined>(undefined);
-    const currentLang = i18n.language.startsWith("zh") ? "zh" : "en";
+    const [language, setLanguage] = useState(languagePreference);
+    const languages: { value: LanguagePreference; label: string }[] = [
+        { value: "system", label: t("language.system") },
+        { value: "zh", label: t("language.chinese") },
+        { value: "en", label: t("language.english") },
+    ];
 
     useEffect(
         () => () => {
@@ -46,6 +48,14 @@ export function AppearancePanel() {
         }, 220);
     };
 
+    const handleLanguageChange = (next: LanguagePreference | null) => {
+        if (next === null) {
+            return;
+        }
+        setLanguage(next);
+        void setLanguagePreference(next);
+    };
+
     return (
         <SettingsPage title={t("settings.appearance")}>
             <SettingsSection layout="stacked">
@@ -57,21 +67,15 @@ export function AppearancePanel() {
                 </SettingsField>
                 <SettingsField label={t("settings.languageLabel")}>
                     <Select
-                        items={LANGUAGES}
-                        value={currentLang}
-                        onValueChange={(value) => {
-                            for (const option of LANGUAGES.filter(
-                                (lang) => lang.value === value,
-                            )) {
-                                void i18n.changeLanguage(option.value);
-                            }
-                        }}
+                        items={languages}
+                        value={language}
+                        onValueChange={handleLanguageChange}
                     >
                         <SelectTrigger aria-label={t("settings.languageLabel")}>
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                            {LANGUAGES.map(({ value, label }) => (
+                            {languages.map(({ value, label }) => (
                                 <SelectItem
                                     key={value}
                                     value={value}

@@ -2,531 +2,649 @@ modelFeature:
   always_replay_reasoning:
     label:
       platforms: [web]
+      gap: 232
       en: "Always replay reasoning"
       zh: "始终回传推理内容"
     desc:
       platforms: [web]
+      gap: 232
       en: "Sends the reasoning field on every past reply, left empty when a reply has none."
       zh: "每条历史回复都携带推理字段，没有推理内容时发送空值。"
   audio_input:
     label:
       platforms: [web]
+      gap: 232
       en: "Audio input"
       zh: "音频输入"
     desc:
       platforms: [web]
+      gap: 232
       en: "The model accepts audio in user messages."
       zh: "模型支持接收用户消息中的音频。"
   cache_control:
     label:
       platforms: [web]
+      gap: 232
       en: "Prompt cache"
       zh: "提示缓存"
     desc:
       platforms: [web]
+      gap: 232
       en: "Marks eligible prompt prefixes as cacheable across consecutive turns."
       zh: "将符合条件的提示前缀标记为可跨轮复用缓存。"
   cache_control_ttl:
     label:
       platforms: [web]
+      gap: 232
       en: "Cache lifetime"
       zh: "缓存有效期"
     desc:
       platforms: [web]
+      gap: 232
       en: "How long cached prompt prefixes stay reusable."
       zh: "提示前缀缓存可复用的时长。"
   deepseek_web_search:
     label:
       platforms: [web]
+      gap: 232
       en: "DeepSeek web search"
       zh: "DeepSeek 网页搜索"
     desc:
       platforms: [web]
+      gap: 232
       en: "Lets the model search the web with DeepSeek built-in search."
       zh: "允许模型在回复时调用 DeepSeek 内置网页搜索。"
   developer_role:
     label:
       platforms: [web]
+      gap: 232
       en: "Developer role"
       zh: "开发者角色"
     desc:
       platforms: [web]
+      gap: 232
       en: "Sends system instructions in a developer message."
       zh: "使用 developer 角色消息发送系统指令。"
   disable_parallel_tool_use:
     label:
       platforms: [web]
+      gap: 232
       en: "Sequential tool calls"
       zh: "串行工具调用"
     desc:
       platforms: [web]
+      gap: 232
       en: "Restricts the model to at most one tool call per step."
       zh: "限制模型在单步回复中最多发起一次工具调用。"
   effort:
     label:
       platforms: [web]
+      gap: 232
       en: "Effort"
       zh: "推理投入"
     desc:
       platforms: [web]
+      gap: 232
       en: "Controls compute effort spent per response; higher tiers use more tokens."
       zh: "控制单次回复的计算投入，档位越高消耗词元越多。"
   enable_thinking:
     label:
       platforms: [web]
+      gap: 232
       en: "Thinking switch"
       zh: "思考开关"
     desc:
       platforms: [web]
+      gap: 232
       en: "Turns model thinking on or off for the request."
       zh: "开启或关闭本次请求中的模型思考。"
   encrypted_reasoning:
     label:
       platforms: [web]
+      gap: 232
       en: "Encrypted reasoning"
       zh: "加密推理回放"
     desc:
       platforms: [web]
+      gap: 232
       en: "Requests encrypted reasoning items so subsequent steps can replay them."
       zh: "请求返回加密推理项，供后续步骤原样回放。"
   file_input:
     label:
       platforms: [web]
+      gap: 232
       en: "File input"
       zh: "文件输入"
     desc:
       platforms: [web]
+      gap: 232
       en: "The model accepts document attachments in user messages."
       zh: "模型支持接收用户消息中的文档附件。"
   frequency_penalty:
     label:
       platforms: [web]
+      gap: 232
       en: "Frequency penalty"
       zh: "频率惩罚"
     desc:
       platforms: [web]
+      gap: 232
       en: "Penalizes repeated tokens proportionally to how often they appeared."
       zh: "按词元已出现频次施加惩罚，降低重复率。"
   function_calling_mode:
     label:
       platforms: [web]
+      gap: 232
       en: "Tool calling mode"
       zh: "工具调用模式"
     desc:
       platforms: [web]
+      gap: 232
       en: "Controls whether the model may, must, or must not invoke tools."
       zh: "控制模型是否允许、必须或禁止调用工具。"
   glm_web_search:
     label:
       platforms: [web]
+      gap: 232
       en: "GLM web search"
       zh: "GLM 网页搜索"
     desc:
       platforms: [web]
+      gap: 232
       en: "Lets the model search the web with GLM built-in search."
       zh: "允许模型在回复时调用 GLM 内置网页搜索。"
   google_search:
     label:
       platforms: [web]
+      gap: 232
       en: "Google Search"
       zh: "Google 搜索"
     desc:
       platforms: [web]
+      gap: 232
       en: "Grounds model responses in Google web search results."
       zh: "允许模型结合 Google 网页搜索结果生成回复。"
   image_input:
     label:
       platforms: [web]
+      gap: 232
       en: "Image input"
       zh: "图片输入"
     desc:
       platforms: [web]
+      gap: 232
       en: "The model accepts images in user messages."
       zh: "模型支持接收用户消息中的图片。"
   inline_instructions:
     label:
       platforms: [web]
+      gap: 232
       en: "Inline instructions"
       zh: "会话内指令"
     desc:
       platforms: [web]
+      gap: 232
       en: "The model accepts instruction messages between conversation turns."
       zh: "模型支持在会话中途接收指令消息。"
   include_thoughts:
     label:
       platforms: [web]
+      gap: 232
       en: "Include thoughts"
       zh: "返回思考摘要"
     desc:
       platforms: [web]
+      gap: 232
       en: "Returns thought summaries with the answer."
       zh: "随答案返回思考摘要。"
   max_completion_tokens:
     label:
       platforms: [web]
+      gap: 232
       en: "Max completion tokens"
       zh: "最大补全词元数"
     desc:
       platforms: [web]
+      gap: 232
       en: "Upper bound on tokens generated in one completion, including reasoning."
       zh: "单次补全可生成的最大词元数（含推理词元）。"
   max_output_tokens:
     label:
       platforms: [web]
+      gap: 232
       en: "Max output tokens"
       zh: "最大输出词元数"
     desc:
       platforms: [web]
+      gap: 232
       en: "Upper bound on tokens generated in one response."
       zh: "单次回复可生成的最大输出词元数。"
   max_tokens:
     label:
       platforms: [web]
+      gap: 232
       en: "Max tokens"
       zh: "最大词元数"
     desc:
       platforms: [web]
+      gap: 232
       en: "Upper bound on tokens generated in one response."
       zh: "单次回复可生成的最大词元数。"
   max_tool_calls:
     label:
       platforms: [web]
+      gap: 232
       en: "Max tool calls"
       zh: "最大工具调用数"
     desc:
       platforms: [web]
+      gap: 232
       en: "Caps how many built-in or function tool calls one response may make."
       zh: "限制单次回复可发起的工具调用次数上限。"
   media_resolution:
     label:
       platforms: [web]
+      gap: 232
       en: "Media resolution"
       zh: "媒体分辨率"
     desc:
       platforms: [web]
+      gap: 232
       en: "Sets visual token resolution used when encoding images and video."
       zh: "设置编码图片与视频时采用的视觉分辨率档位。"
   parallel_tool_calls:
     label:
       platforms: [web]
+      gap: 232
       en: "Parallel tool calls"
       zh: "并行工具调用"
     desc:
       platforms: [web]
+      gap: 232
       en: "Allows the model to emit multiple tool calls in a single step."
       zh: "允许模型在单步回复中同时发起多个工具调用。"
   presence_penalty:
     label:
       platforms: [web]
+      gap: 232
       en: "Presence penalty"
       zh: "存在惩罚"
     desc:
       platforms: [web]
+      gap: 232
       en: "Penalizes tokens that have appeared at least once, encouraging new topics."
       zh: "对已出现过的词元施加固定惩罚，引导模型拓展新主题。"
   prompt_cache:
     label:
       platforms: [web]
+      gap: 232
       en: "Prompt cache"
       zh: "提示缓存"
     desc:
       platforms: [web]
+      gap: 232
       en: "Enables provider-side prompt prefix caching for requests."
       zh: "启用服务商侧的提示前缀缓存。"
   prompt_cache_key:
     label:
       platforms: [web]
+      gap: 232
       en: "Prompt cache key"
       zh: "提示缓存键"
     desc:
       platforms: [web]
+      gap: 232
       en: "Sends a stable session key to improve cache hit rates across turns."
       zh: "随请求发送稳定会话键，提高跨轮提示缓存命中率。"
   prompt_cache_mode:
     label:
       platforms: [web]
+      gap: 232
       en: "Cache mode"
       zh: "缓存模式"
     desc:
       platforms: [web]
+      gap: 232
       en: "Selects implicit or explicit provider prompt caching behavior."
       zh: "选择隐式或显式的服务商提示缓存策略。"
   prompt_cache_retention:
     label:
       platforms: [web]
+      gap: 232
       en: "Cache retention"
       zh: "缓存保留策略"
     desc:
       platforms: [web]
+      gap: 232
       en: "Selects in-memory or extended retention for cached prompt prefixes."
       zh: "选择内存级或延长周期的提示缓存保留策略。"
   prompt_cache_ttl:
     label:
       platforms: [web]
+      gap: 232
       en: "Cache lifetime"
       zh: "缓存有效期"
     desc:
       platforms: [web]
+      gap: 232
       en: "How long the provider keeps cached prompt prefixes."
       zh: "服务商保留提示前缀缓存的时长。"
   reasoning_context:
     label:
       platforms: [web]
+      gap: 232
       en: "Reasoning context"
       zh: "推理上下文范围"
     desc:
       platforms: [web]
+      gap: 232
       en: "Controls how much prior turn reasoning stays visible to the model."
       zh: "控制模型可见的历史推理内容范围。"
   reasoning_effort:
     label:
       platforms: [web]
+      gap: 232
       en: "Reasoning effort"
       zh: "推理强度"
     desc:
       platforms: [web]
+      gap: 232
       en: "Controls how much reasoning the model performs before answering."
       zh: "控制模型在输出答案前投入的推理深度。"
   reasoning_mode:
     label:
       platforms: [web]
+      gap: 232
       en: "Reasoning mode"
       zh: "推理模式"
     desc:
       platforms: [web]
+      gap: 232
       en: "Selects standard or pro reasoning execution."
       zh: "在标准推理模式与专业推理模式之间选择。"
   reasoning_summary:
     label:
       platforms: [web]
+      gap: 232
       en: "Reasoning summary"
       zh: "推理摘要"
     desc:
       platforms: [web]
+      gap: 232
       en: "Controls detail level of reasoning summaries returned with responses."
       zh: "控制随回复返回的推理摘要详略程度。"
   seed:
     label:
       platforms: [web]
+      gap: 232
       en: "Seed"
       zh: "随机种子"
     desc:
       platforms: [web]
+      gap: 232
       en: "Fixes the sampling seed for reproducible outputs when supported."
       zh: "固定采样随机种子以提高输出可复现性。"
   service_tier:
     label:
       platforms: [web]
+      gap: 232
       en: "Service tier"
       zh: "服务层级"
     desc:
       platforms: [web]
+      gap: 232
       en: "Selects the upstream serving tier controlling latency and pricing."
       zh: "选择决定响应延迟与计费档位的服务层级。"
   speed:
     label:
       platforms: [web]
+      gap: 232
       en: "Response speed"
       zh: "生成速度"
     desc:
       platforms: [web]
+      gap: 232
       en: "Selects standard or fast token generation."
       zh: "在标准与快速词元生成档位之间选择。"
   stop:
     label:
       platforms: [web]
+      gap: 232
       en: "Stop strings"
       zh: "停止词"
     desc:
       platforms: [web]
+      gap: 232
       en: "Halts generation immediately when any listed string is produced."
       zh: "生成内容命中任一指定字符串时立即停止输出。"
   stop_sequences:
     label:
       platforms: [web]
+      gap: 232
       en: "Stop sequences"
       zh: "停止序列"
     desc:
       platforms: [web]
+      gap: 232
       en: "Halts generation immediately when any listed sequence is produced."
       zh: "生成内容命中任一指定序列时立即停止输出。"
   store:
     label:
       platforms: [web]
+      gap: 232
       en: "Store responses"
       zh: "服务端保存回复"
     desc:
       platforms: [web]
+      gap: 232
       en: "Allows the provider to retain generated responses on its servers."
       zh: "允许服务商在其服务端保留本次生成的回复。"
   stream:
     label:
       platforms: [web]
+      gap: 232
       en: "Streaming"
       zh: "流式传输"
     desc:
       platforms: [web]
+      gap: 232
       en: "Streams generated tokens incrementally over Server-Sent Events."
       zh: "通过流式事件增量返回模型生成的词元。"
   stream_include_usage:
     label:
       platforms: [web]
+      gap: 232
       en: "Usage in stream"
       zh: "流式用量统计"
     desc:
       platforms: [web]
+      gap: 232
       en: "Requests token usage metrics on the final streaming chunk."
       zh: "请求在流式响应末尾分块中附带词元用量统计。"
   temperature:
     label:
       platforms: [web]
+      gap: 232
       en: "Temperature"
       zh: "采样温度"
     desc:
       platforms: [web]
+      gap: 232
       en: "Controls sampling randomness; lower values produce more deterministic replies."
       zh: "控制采样随机度，数值越低回复越确定。"
   text_verbosity:
     label:
       platforms: [web]
+      gap: 232
       en: "Text verbosity"
       zh: "文本详略"
     desc:
       platforms: [web]
+      gap: 232
       en: "Controls target length and detail of text output."
       zh: "控制回复文本的篇幅与详略程度。"
   thinking:
     label:
       platforms: [web]
+      gap: 232
       en: "Thinking"
       zh: "思考模式"
     desc:
       platforms: [web]
+      gap: 232
       en: "Selects whether and how the model reasons before responding."
       zh: "选择模型在回复前是否启用思考及其触发方式。"
   thinking_block_binding:
     label:
       platforms: [web]
+      gap: 232
       en: "Drop stale thinking"
       zh: "丢弃失效思考块"
     desc:
       platforms: [web]
+      gap: 232
       en: "Lets the provider drop thinking blocks that no longer match the conversation instead of rejecting the request."
       zh: "允许服务商丢弃与当前会话不再匹配的思考块，避免请求被拒绝。"
   thinking_budget:
     label:
       platforms: [web]
+      gap: 232
       en: "Thinking budget"
       zh: "思考预算"
     desc:
       platforms: [web]
+      gap: 232
       en: "Token budget reserved for thinking (-1 for dynamic allocation)."
       zh: "分配给思考过程的词元预算（-1 表示动态分配）。"
   thinking_budget_tokens:
     label:
       platforms: [web]
+      gap: 232
       en: "Thinking token budget"
       zh: "思考词元预算"
     desc:
       platforms: [web]
+      gap: 232
       en: "Explicit token budget reserved for extended thinking."
       zh: "分配给扩展思考的显式词元预算。"
   thinking_display:
     label:
       platforms: [web]
+      gap: 232
       en: "Thinking display"
       zh: "思考展示方式"
     desc:
       platforms: [web]
+      gap: 232
       en: "Selects whether thinking summaries are returned or omitted."
       zh: "选择返回思考摘要或省略思考文本。"
   thinking_level:
     label:
       platforms: [web]
+      gap: 232
       en: "Thinking level"
       zh: "思考级别"
     desc:
       platforms: [web]
+      gap: 232
       en: "Selects the depth of thinking performed before answering."
       zh: "选择模型在生成回复前的思考深度级别。"
   tool_choice:
     label:
       platforms: [web]
+      gap: 232
       en: "Tool choice"
       zh: "工具选择策略"
     desc:
       platforms: [web]
+      gap: 232
       en: "Controls whether tool invocation is automatic, required, or disabled."
       zh: "控制工具调用为自动、强制或禁用。"
   tools:
     label:
       platforms: [web]
+      gap: 232
       en: "Tool calling"
       zh: "工具调用"
     desc:
       platforms: [web]
+      gap: 232
       en: "Allows the model to invoke workspace and web tools."
       zh: "允许模型调用工作区工具与网页工具。"
   top_k:
     label:
       platforms: [web]
+      gap: 232
       en: "Top K"
       zh: "Top K 采样"
     desc:
       platforms: [web]
+      gap: 232
       en: "Restricts sampling to the K highest-probability candidate tokens."
       zh: "将采样范围限制在概率最高的前 K 个候选词元。"
   top_p:
     label:
       platforms: [web]
+      gap: 232
       en: "Top P"
       zh: "Top P 采样"
     desc:
       platforms: [web]
+      gap: 232
       en: "Samples from the smallest token set whose cumulative probability reaches P."
       zh: "从累计概率达到 P 的最小候选词元集合中采样。"
   url_context:
     label:
       platforms: [web]
+      gap: 232
       en: "URL context"
       zh: "URL 上下文"
     desc:
       platforms: [web]
+      gap: 232
       en: "Lets the model fetch and ground answers on URLs mentioned in prompts."
       zh: "允许模型抓取并引用提示中出现的 URL 页面内容。"
   verbosity:
     label:
       platforms: [web]
+      gap: 232
       en: "Verbosity"
       zh: "详略程度"
     desc:
       platforms: [web]
+      gap: 232
       en: "Controls target length and detail of model responses."
       zh: "控制模型回复的篇幅与详略程度。"
   video_input:
     label:
       platforms: [web]
+      gap: 232
       en: "Video input"
       zh: "视频输入"
     desc:
       platforms: [web]
+      gap: 232
       en: "The model accepts video in user messages."
       zh: "模型支持接收用户消息中的视频。"
   web_search_context_size:
     label:
       platforms: [web]
+      gap: 232
       en: "Search context size"
       zh: "网页搜索上下文量"
     desc:
       platforms: [web]
+      gap: 232
       en: "Controls how much retrieved web content built-in search supplies."
       zh: "控制模型内置网页搜索注入上下文的检索内容规模。"
   web_search_max_uses:
     label:
       platforms: [web]
+      gap: 232
       en: "Max web searches"
       zh: "最大网页搜索次数"
     desc:
       platforms: [web]
+      gap: 232
       en: "Caps how many built-in web searches the model may run in one turn."
       zh: "限制模型在单轮回复中可执行的内置网页搜索次数。"

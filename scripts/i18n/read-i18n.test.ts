@@ -105,6 +105,116 @@ const invalidCases: InvalidCase[] = [
         error: "fixture.yaml: common.save.platforms: has an invalid platform",
     },
     {
+        name: "rejects an empty platform list",
+        source: { common: { save: { en: "Save", zh: "保存", platforms: [] } } },
+        error: "fixture.yaml: common.save.platforms: must name a platform",
+    },
+    {
+        name: "rejects a repeated platform",
+        source: {
+            common: {
+                save: {
+                    en: "Save",
+                    zh: "保存",
+                    platforms: ["web", "web"],
+                    gap: 232,
+                },
+            },
+        },
+        error: "fixture.yaml: common.save.platforms: lists web twice",
+    },
+    {
+        name: "rejects a single platform without an attribution",
+        source: {
+            common: { save: { en: "Save", zh: "保存", platforms: ["web"] } },
+        },
+        error: "fixture.yaml: common.save: covers one platform and needs gap or surface",
+    },
+    {
+        name: "rejects a single platform with two attributions",
+        source: {
+            common: {
+                save: {
+                    en: "Save",
+                    zh: "保存",
+                    platforms: ["web"],
+                    gap: 232,
+                    surface: "desktop-shell",
+                },
+            },
+        },
+        error: "fixture.yaml: common.save: covers one platform and needs gap or surface",
+    },
+    {
+        name: "rejects a gap on both platforms",
+        source: {
+            common: {
+                save: {
+                    en: "Save",
+                    zh: "保存",
+                    platforms: ["web", "android"],
+                    gap: 232,
+                },
+            },
+        },
+        error: "fixture.yaml: common.save: covers both platforms; remove gap and surface",
+    },
+    {
+        name: "rejects a surface on omitted platforms",
+        source: {
+            common: {
+                save: { en: "Save", zh: "保存", surface: "desktop-shell" },
+            },
+        },
+        error: "fixture.yaml: common.save: covers both platforms; remove gap and surface",
+    },
+    {
+        name: "rejects a gap of zero",
+        source: {
+            common: {
+                save: { en: "Save", zh: "保存", platforms: ["web"], gap: 0 },
+            },
+        },
+        error: "fixture.yaml: common.save.gap: must be an issue number",
+    },
+    {
+        name: "rejects a fractional gap",
+        source: {
+            common: {
+                save: { en: "Save", zh: "保存", platforms: ["web"], gap: 1.5 },
+            },
+        },
+        error: "fixture.yaml: common.save.gap: must be an issue number",
+    },
+    {
+        name: "rejects a textual gap",
+        source: {
+            common: {
+                save: {
+                    en: "Save",
+                    zh: "保存",
+                    platforms: ["web"],
+                    gap: "232",
+                },
+            },
+        },
+        error: "fixture.yaml: common.save.gap: must be an issue number",
+    },
+    {
+        name: "rejects an unknown surface",
+        source: {
+            common: {
+                save: {
+                    en: "Save",
+                    zh: "保存",
+                    platforms: ["android"],
+                    surface: "tablet",
+                },
+            },
+        },
+        error: "fixture.yaml: common.save.surface: must be one of desktop-shell, mobile-shell, pointer-keyboard, touch-gesture, session-grouping",
+    },
+    {
         name: "rejects non-string text without a plural selector",
         source: { common: { save: { en: { other: "Save" }, zh: "保存" } } },
         error: "fixture.yaml: common.save.en: must be a string",
@@ -232,5 +342,29 @@ void test("defaults omitted platforms to web and android", () => {
     assert.deepEqual(
         entries.map((entry) => entry.platforms),
         [["web", "android"]],
+    );
+});
+
+void test("reads the gap or surface of a single-platform entry", () => {
+    const text = { en: "Save", zh: "保存" };
+    const entries = readI18nSource(
+        {
+            common: {
+                save: { ...text, platforms: ["web"], gap: 232 },
+                back: {
+                    ...text,
+                    platforms: ["android"],
+                    surface: "mobile-shell",
+                },
+            },
+        },
+        "fixture.yaml",
+    );
+    assert.deepEqual(
+        entries.map((entry) => entry.attribution),
+        [
+            { kind: "gap", issue: 232 },
+            { kind: "surface", surface: "mobile-shell" },
+        ],
     );
 });

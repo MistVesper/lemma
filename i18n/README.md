@@ -22,9 +22,40 @@ agent:
 | `en`, `zh`  | Required    | English and Chinese text, or plural-form maps when `plural` is present.  |
 | `params`    | Optional    | Named parameters (`string` or `number`), referenced in text as `{name}`. |
 | `platforms` | Optional    | List of `web` / `android`; omitted includes both.                        |
+| `gap`       | Conditional | Number of the open issue that tracks the string's missing platform.      |
+| `surface`   | Conditional | The shell or input difference that confines the string to one platform.  |
 | `plural`    | Optional    | Name of a `number` parameter in `params` selecting the plural form.      |
 
 Every placeholder must name a declared parameter, and every declared parameter must appear in the sole form or plural `other` form. English plurals require `one` and `other`; Chinese plurals require `other`.
+
+## Single-platform entries
+
+An entry for one platform carries exactly one of `gap` and `surface`; an entry for both platforms carries neither.
+
+- **`gap`** marks a string whose feature the other client still lacks. The issue must be the `gap` of a feature in [features.yaml](../docs/features/features.yaml) or one of the copy-only issues in [`check-gaps.ts`](../scripts/i18n/check-gaps.ts). When the other client starts using the string, list both platforms and delete `gap`.
+- **`surface`** marks a string that only one client's shell or input method needs:
+
+| Value | Difference |
+| --- | --- |
+| `desktop-shell` | Sidebar, side pane, popover, browser, or desktop window of the web and desktop clients |
+| `mobile-shell` | Full-screen page, top bar, drawer, or bottom sheet of the Android client |
+| `pointer-keyboard` | Text for a control or hint that relies on a pointer or keyboard |
+| `touch-gesture` | Text that names a touch gesture |
+| `session-grouping` | The session list groups by directory on web and desktop, and by recency on Android |
+
+```yaml
+session:
+    webSearchOff:
+        platforms: [web]
+        gap: 232
+        en: "Off"
+        zh: "关闭"
+    showList:
+        platforms: [android]
+        surface: mobile-shell
+        en: "Show sessions"
+        zh: "显示会话列表"
+```
 
 ## Literal braces
 
@@ -33,7 +64,7 @@ Escape literal braces with a backslash (`\{`, `\}`) inside single-quoted YAML so
 ```yaml
 provider:
     googleApiPathDesc:
-        platforms: [web]
+        platforms: [web, android]
         en: 'The path may contain \{model\}.'
         zh: '路径可以包含 \{model\}。'
 ```
@@ -98,7 +129,7 @@ Delete the text when the first answer is yes, or when the second and third are b
 
 ## Adding a string
 
-1. Add the entry with both `en` and `zh` under its namespace file and nested key, declaring any `params`, `platforms`, or `plural` forms. List a platform only when its client uses the key; [`key-usage.test.ts`](../scripts/i18n/key-usage.test.ts) fails otherwise.
+1. Add the entry with both `en` and `zh` under its namespace file and nested key, declaring any `params`, `platforms`, or `plural` forms. List a platform only when its client uses the key; [`key-usage.test.ts`](../scripts/i18n/key-usage.test.ts) fails otherwise. Give a [single-platform entry](#single-platform-entries) its `gap` or `surface`.
 2. Run `just scripts-test` and the affected client tests (`just web-test`, `just android-test`); client builds regenerate outputs automatically, or run `just i18n-gen` directly to validate and refresh them without building.
 
 ## Outputs

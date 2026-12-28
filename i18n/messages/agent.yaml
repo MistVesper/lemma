@@ -48,6 +48,7 @@ agent:
       other: "{count} 步"
   stepDetails:
     platforms: [android]
+    surface: mobile-shell
     en: "Step details"
     zh: "步骤详情"
   stopShort:
@@ -97,10 +98,12 @@ agent:
       zh: "失败"
     waiting:
       platforms: [android]
+      surface: mobile-shell
       en: "Waiting for result…"
       zh: "等待结果…"
   verbCode:
     platforms: [web]
+    surface: desktop-shell
     en: "Code"
     zh: "代码"
   verbFetch:

@@ -22,9 +22,40 @@ agent:
 | `en`、`zh`  | 必填 | 中英文文案；声明 `plural` 时为复数形态映射。               |
 | `params`    | 可选 | 具名参数（`string` 或 `number`），文案中以 `{name}` 引用。 |
 | `platforms` | 可选 | 包含 `web` 或 `android` 的列表；省略则同时面向两端。       |
+| `gap`       | 条件 | 跟踪所缺平台的 issue 编号，该 issue 处于打开状态。         |
+| `surface`   | 条件 | 使该文案仅用于一个平台的外壳或输入方式差异。               |
 | `plural`    | 可选 | `params` 中某个 `number` 参数的名称，用于选择复数形态。    |
 
 每个占位符都必须对应已声明的参数，每个已声明的参数都必须出现在唯一文案或复数 `other` 形态中。英文复数必填 `one` 与 `other`；中文复数必填 `other`。
+
+## 单平台条目
+
+面向一个平台的条目必须且只能声明 `gap` 与 `surface` 之一；面向两个平台的条目两者都不声明。
+
+- **`gap`** 标记另一客户端尚缺对应功能的文案。该 issue 必须是 [features.yaml](../docs/features/features.yaml) 中某项功能的 `gap`，或 [`check-gaps.ts`](../scripts/i18n/check-gaps.ts) 中列出的仅涉及文案的 issue。另一客户端开始使用该文案时，列出两个平台并删除 `gap`。
+- **`surface`** 标记仅由某一客户端的外壳或输入方式所需的文案：
+
+| 取值 | 差异 |
+| --- | --- |
+| `desktop-shell` | 网页端与桌面端的侧边栏、侧面板、弹出层、浏览器或桌面窗口 |
+| `mobile-shell` | Android 客户端的全屏页面、顶栏、抽屉或底部面板 |
+| `pointer-keyboard` | 依赖指针或键盘的控件与提示文案 |
+| `touch-gesture` | 写明触摸手势的文案 |
+| `session-grouping` | 会话列表在网页端与桌面端按目录分组，在 Android 上按时间分组 |
+
+```yaml
+session:
+    webSearchOff:
+        platforms: [web]
+        gap: 232
+        en: "Off"
+        zh: "关闭"
+    showList:
+        platforms: [android]
+        surface: mobile-shell
+        en: "Show sessions"
+        zh: "显示会话列表"
+```
 
 ## 字面花括号
 
@@ -33,7 +64,7 @@ agent:
 ```yaml
 provider:
     googleApiPathDesc:
-        platforms: [web]
+        platforms: [web, android]
         en: 'The path may contain \{model\}.'
         zh: '路径可以包含 \{model\}。'
 ```
@@ -98,7 +129,7 @@ provider:
 
 ## 新增文案
 
-1. 在对应命名空间文件与嵌套键下添加包含 `en` 与 `zh` 的条目，按需声明 `params`、`platforms` 或 `plural`。只列出客户端实际使用该键的平台，否则 [`key-usage.test.ts`](../scripts/i18n/key-usage.test.ts) 会失败。
+1. 在对应命名空间文件与嵌套键下添加包含 `en` 与 `zh` 的条目，按需声明 `params`、`platforms` 或 `plural`。只列出客户端实际使用该键的平台，否则 [`key-usage.test.ts`](../scripts/i18n/key-usage.test.ts) 会失败。为[单平台条目](#单平台条目)声明 `gap` 或 `surface`。
 2. 运行 `just scripts-test` 及受影响的客户端测试（`just web-test`、`just android-test`）；客户端构建会自动重新生成产物，也可以直接运行 `just i18n-gen` 做校验与刷新。
 
 ## 生成产物

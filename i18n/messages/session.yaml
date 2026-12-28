@@ -9,6 +9,7 @@ session:
     zh: "添加当前目录"
   addDirectory:
     platforms: [web]
+    surface: desktop-shell
     en: "Add directory"
     zh: "添加目录"
   chooseOtherDirectory:
@@ -25,6 +26,7 @@ session:
     zh: "代码"
   composerMenu:
     platforms: [web]
+    gap: 232
     en: "More options"
     zh: "更多选项"
   createWorkspace:
@@ -73,14 +75,17 @@ session:
     zh: "草稿未保存：{reason}"
   earlier:
     platforms: [android]
+    surface: session-grouping
     en: "Earlier"
     zh: "更早"
   emptyTitle:
     platforms: [android]
+    gap: 305
     en: "How can I help you today?"
     zh: "今天想聊点什么？"
   filterDirectories:
     platforms: [web]
+    surface: desktop-shell
     en: "Filter directories…"
     zh: "筛选目录…"
   hostDirectories:
@@ -93,35 +98,43 @@ session:
     zh: "输入消息…"
   jumpToTurn:
     platforms: [web]
+    surface: desktop-shell
     params: { index: number }
     en: "Question {index}"
     zh: "第 {index} 条提问"
   last7Days:
     platforms: [android]
+    surface: session-grouping
     en: "Last 7 days"
     zh: "近 7 天"
   listTitle:
     platforms: [android]
+    surface: mobile-shell
     en: "Sessions"
     zh: "会话"
   markerFailed:
     platforms: [android]
+    surface: mobile-shell
     en: "Last reply failed"
     zh: "上一轮回复失败"
   markerFinished:
     platforms: [android]
+    surface: mobile-shell
     en: "Unread reply"
     zh: "有未读回复"
   markerRunning:
     platforms: [android]
+    surface: mobile-shell
     en: "Running"
     zh: "运行中"
   manageProviders:
     platforms: [android]
+    surface: mobile-shell
     en: "Manage providers"
     zh: "管理服务商"
   modelLevel:
     platforms: [web]
+    gap: 232
     params: { model: string, level: string }
     en: "{model} · {level}"
     zh: "{model} · {level}"
@@ -131,10 +144,12 @@ session:
     zh: "工作区名称"
   noEnabledModels:
     platforms: [web]
+    surface: desktop-shell
     en: "No enabled models"
     zh: "暂无已启用的模型"
   noMatchingDirectories:
     platforms: [web]
+    surface: desktop-shell
     en: "No matching directories"
     zh: "没有匹配的目录"
   noModelPlaceholder:
@@ -143,10 +158,12 @@ session:
     zh: "配置模型后即可开始"
   noRequestParams:
     platforms: [web]
+    gap: 232
     en: "No request parameters for this model"
     zh: "当前模型没有请求参数"
   noSessions:
     platforms: [android]
+    surface: session-grouping
     en: "No sessions yet"
     zh: "暂无会话"
   noSubdirectories:
@@ -159,14 +176,17 @@ session:
     zh: "暂无工作区"
   openInPane:
     platforms: [web]
+    surface: desktop-shell
     en: "Open on right"
     zh: "右侧打开"
   outlineLabel:
     platforms: [web]
+    surface: desktop-shell
     en: "Jump to question"
     zh: "跳转到提问"
   paramHelp:
     platforms: [web]
+    gap: 232
     params: { name: string }
     en: "About {name}"
     zh: "{name} 说明"
@@ -176,6 +196,7 @@ session:
     zh: "上级目录"
   providerDisabledGoSettings:
     platforms: [web]
+    surface: desktop-shell
     en: "Enable in settings"
     zh: "前往设置启用"
   regenerate:
@@ -189,6 +210,7 @@ session:
     zh: "移除 {name}"
   removeStop:
     platforms: [web]
+    gap: 232
     params: { value: string }
     en: "Remove {value}"
     zh: "移除 {value}"
@@ -198,6 +220,7 @@ session:
     zh: "重命名"
   requestParams:
     platforms: [web]
+    gap: 232
     en: "Request parameters"
     zh: "请求参数"
   retryWithModel:
@@ -247,14 +270,17 @@ session:
     zh: "发送"
   showList:
     platforms: [android]
+    surface: mobile-shell
     en: "Show sessions"
     zh: "显示会话列表"
   stopPlaceholder:
     platforms: [web]
+    gap: 232
     en: "Press Enter to add"
     zh: "按 Enter 添加"
   stopsFull:
     platforms: [web]
+    gap: 232
     plural: count
     params: { count: number }
     en:
@@ -264,6 +290,7 @@ session:
       other: "最多 {count} 个停止词"
   today:
     platforms: [android]
+    surface: session-grouping
     en: "Today"
     zh: "今天"
   workspaces:
@@ -272,6 +299,7 @@ session:
     zh: "工作区"
   yesterday:
     platforms: [android]
+    surface: session-grouping
     en: "Yesterday"
     zh: "昨天"
   treeAddLabel:
@@ -309,10 +337,12 @@ session:
     zh: "提问"
   treeHint:
     platforms: [web]
+    surface: pointer-keyboard
     en: "Select a question to branch · Select a reply to switch paths"
     zh: "选择提问新建分支 · 选择回复切换路径"
   treeHintTouch:
     platforms: [android]
+    surface: touch-gesture
     en: "Tap a question to branch · Tap a reply to switch paths · Long-press to label"
     zh: "轻触提问新建分支 · 轻触回复切换路径 · 长按添加标签"
   treeLabelPlaceholder:
@@ -321,6 +351,7 @@ session:
     zh: "标签"
   treePaths:
     platforms: [web]
+    surface: desktop-shell
     plural: count
     params: { count: number }
     en:
@@ -372,21 +403,26 @@ session:
     zh: "输入 {input} · 输出 {output}"
   webSearch:
     platforms: [web]
+    gap: 232
     en: "Web search & fetch"
     zh: "网页搜索与抓取"
   webSearchBuiltin:
     platforms: [web]
+    gap: 232
     en: "Model built-in"
     zh: "模型内置"
   webSearchBuiltinUnavailable:
     platforms: [web]
+    gap: 232
     en: "This model doesn't support built-in search"
     zh: "当前模型不支持内置搜索"
   webSearchOff:
     platforms: [web]
+    gap: 232
     en: "Off"
     zh: "关闭"
   webSearchTool:
     platforms: [web]
+    gap: 232
     en: "Configured backends"
     zh: "已配置的后端"

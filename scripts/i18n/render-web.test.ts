@@ -72,8 +72,13 @@ void test("selects web entries and defaults an omitted platform list to all", ()
     const locales = render({
         common: {
             shared: { en: "Shared", zh: "共享" },
-            web: { platforms: ["web"], en: "Web", zh: "网页" },
-            android: { platforms: ["android"], en: "Android", zh: "安卓" },
+            web: { platforms: ["web"], gap: 232, en: "Web", zh: "网页" },
+            android: {
+                platforms: ["android"],
+                gap: 232,
+                en: "Android",
+                zh: "安卓",
+            },
         },
     });
     assert.deepEqual(locales, {

@@ -6,11 +6,11 @@
   en: a41b54e8d4986397
   zh: 480bd5435ce51b02
 /lemma-architecture/crate-layers:
-  en: c8661e6cb8e396f9
-  zh: 666a93a73ae3f2df
+  en: 96848d162f56e6d6
+  zh: ae4bbff6f1770c5b
 /lemma-architecture/runtimes:
-  en: 15d8633f7aba6ceb
-  zh: 841628ad152ce8d1
+  en: 9b5eac6a607296ef
+  zh: a757958ef39aa518
 /lemma-architecture/contracts-across-the-wire:
   en: 5a173b93a14f9d65
   zh: b6796debdbf07d3d
@@ -18,5 +18,5 @@
   en: a291fc1a886616f6
   zh: cef2129c16f7bd8b
 /lemma-architecture/persistence:
-  en: 83ad25f52714674f
-  zh: 124c908bddcd500e
+  en: 4e0113884e9a3e6d
+  zh: 5fa1d0b74d8e6481

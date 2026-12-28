@@ -13,6 +13,17 @@ function PopoverTrigger({ ...props }: PopoverPrimitive.Trigger.Props) {
     );
 }
 
+/** The heading that names an open popover. */
+function PopoverTitle({ className, ...props }: PopoverPrimitive.Title.Props) {
+    return (
+        <PopoverPrimitive.Title
+            data-slot="popover-title"
+            className={cn("text-body font-medium", className)}
+            {...props}
+        />
+    );
+}
+
 function PopoverContent({
     className,
     align = "center",
@@ -42,4 +53,4 @@ function PopoverContent({
     );
 }
 
-export { Popover, PopoverContent, PopoverTrigger };
+export { Popover, PopoverContent, PopoverTitle, PopoverTrigger };

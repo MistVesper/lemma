@@ -5,6 +5,7 @@ export {
 } from "./composites/AnchoredPicker";
 export { CodeBlock } from "./composites/CodeBlock";
 export { CodeOutput } from "./composites/CodeOutput";
+export { CommitUnit } from "./composites/CommitUnit";
 export { ComposerFrame } from "./composites/ComposerFrame";
 export { ComposerOverlay } from "./composites/ComposerOverlay";
 export { ConfirmDialog } from "./composites/ConfirmDialog";
@@ -23,6 +24,8 @@ export { PaneSection } from "./composites/PaneSection";
 export { PasswordInput } from "./composites/PasswordInput";
 export { PickerTrigger } from "./composites/PickerTrigger";
 export { SaveBar } from "./composites/SaveBar";
+export { SaveStatusHost } from "./composites/SaveStatusHost";
+export { SaveStatusPill } from "./composites/SaveStatusPill";
 export { ScrollOutline } from "./composites/ScrollOutline";
 export { SearchInput } from "./composites/SearchInput";
 export { SettingsField, SettingsRow } from "./composites/SettingsField";

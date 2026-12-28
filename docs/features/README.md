@@ -2,7 +2,7 @@
 
 English | [中文](README.zh.md)
 
-[features.yaml](features.yaml) lists the features a user can see and the status of each one in the web, desktop, and Android clients. `just features-check` compares it with the code, and Repo CI runs that check. This page defines the entry format, the update rules, and the journey tags.
+[features.yaml](features.yaml) lists the features a user can see and the status of each one in the web, desktop, and Android clients. `just features-check` compares it with the code, and Repo CI runs that check. The generated [capability matrix](matrix.md) shows the statuses, open gaps, and journey counts of all clients. This page defines the entry format, the update rules, and the journey tags.
 
 ## Entry format
 
@@ -11,6 +11,7 @@ Each key is a feature id, and its value is a mapping:
 ```yaml
 provider.reset:
   title: Restore a predefined provider
+  zh: 重置预置服务商
   uses: [wire.ResetProvider]
   web: yes
   android: { gap: 232 }
@@ -20,10 +21,22 @@ provider.reset:
 | --- | --- | --- |
 | `id` (the key) | Yes | `<domain>.<name>`, each part in lowercase kebab-case |
 | `title` | Yes | The user action or visible result, as a short English phrase |
+| `zh` | Yes | The same phrase in Chinese, with the terms of the [glossary](../glossary/README.md) |
 | `uses` | No | The engine calls and tools the feature depends on, without duplicates |
 | `web` | Yes | The status in the web client |
 | `android` | Yes | The status in the Android client |
 | `desktop` | No | The status in the desktop client, given only when it differs from `web`; the default is the `web` status |
+
+The `<domain>` of the id places the feature in one of six groups, and the file lists the groups in this order:
+
+| Group | Domains |
+| --- | --- |
+| Turns | `turn` |
+| Conversation tree | `tree` |
+| Sessions | `session` |
+| Providers & models | `provider`, `model` |
+| Web, environment & appearance | `web`, `environment`, `app` |
+| Tools | `tool` |
 
 A `uses` item has one of three forms:
 
@@ -54,5 +67,5 @@ Web and desktop share the React interface in `web/`, and Android has its own. A 
 
 ## Commands
 
-- `just features-check` fails on an invalid entry, on a `uses` item missing from the code, on a call or tool without a feature, on a `yes` whose client lacks a call in `uses`, on a `gap` whose client already makes every call in `uses`, on a missing or invalid journey tag, on a client without journeys, and on a feature with a journey in only one of the two interfaces that offer it.
-- `just features-report` prints the totals, the open gaps, and the status and journey count of each feature as Markdown.
+- `just features-gen` writes the English and Chinese [capability matrix](matrix.md) from the catalog, the journey tags, and the `gap` fields of the [interface strings](../../i18n/README.md#single-platform-entries). Run it after changing any of them.
+- `just features-check` fails on an invalid entry, on a `uses` item missing from the code, on a call or tool without a feature, on a `yes` whose client lacks a call in `uses`, on a `gap` whose client already makes every call in `uses`, on a missing or invalid journey tag, on a client without journeys, on a feature with a journey in only one of the two interfaces that offer it, and on an out-of-date capability matrix.

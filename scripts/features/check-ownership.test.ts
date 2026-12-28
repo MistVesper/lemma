@@ -62,7 +62,7 @@ function problemsOf(
     changes: Partial<DefinitionSources> = {},
 ): string[] {
     const features = parseCatalog(
-        `a.b: { title: T, uses: [${uses.join(", ")}], web: yes, android: yes }`,
+        `turn.b: { title: T, zh: 标题, uses: [${uses.join(", ")}], web: yes, android: yes }`,
     );
     return checkOwnership(features, { ...SOURCES, ...changes });
 }
@@ -97,7 +97,7 @@ void test("checkOwnership reports uses that name nothing in the sources", () => 
         "tool.fake",
     ]) {
         assert.deepEqual(problemsOf([...ALL_USES, unknown]), [
-            `a.b: ${unknown} is not a request, user input, or tool in crates/`,
+            `turn.b: ${unknown} is not a request, user input, or tool in crates/`,
         ]);
     }
 });

@@ -6,10 +6,10 @@ import type { Journey } from "./check-journeys.ts";
 import { CLIENTS, parseCatalog } from "./feature-catalog.ts";
 
 const FEATURES = parseCatalog(`
-turn.send: { title: Send, web: yes, android: yes }
-turn.stop: { title: Stop, web: yes, android: yes }
-turn.params: { title: Params, web: yes, android: { gap: 232 } }
-app.engine-failure: { title: Explain, web: { na: Reason }, desktop: yes, android: yes }
+turn.send: { title: Send, zh: 标题, web: yes, android: yes }
+turn.stop: { title: Stop, zh: 标题, web: yes, android: yes }
+turn.params: { title: Params, zh: 标题, web: yes, android: { gap: 232 } }
+app.engine-failure: { title: Explain, zh: 标题, web: { na: Reason }, desktop: yes, android: yes }
 `);
 
 function journey(client: Journey["client"], ...featureIds: string[]): Journey {
@@ -121,8 +121,8 @@ void test("checkJourneys requires an android journey once android has the featur
     assert.deepEqual(
         checkJourneys(
             parseCatalog(`
-turn.send: { title: Send, web: yes, android: yes }
-turn.params: { title: Params, web: yes, android: yes }
+turn.send: { title: Send, zh: 标题, web: yes, android: yes }
+turn.params: { title: Params, zh: 标题, web: yes, android: yes }
 `),
             journeys,
         ),

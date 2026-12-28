@@ -35,10 +35,10 @@ function problemsOf(
     entry: string,
     changes: Partial<ClientSources> = {},
 ): string[] {
-    return checkClientCalls(parseCatalog(`a.b: { title: T, ${entry} }`), {
-        ...SOURCES,
-        ...changes,
-    });
+    return checkClientCalls(
+        parseCatalog(`turn.b: { title: T, zh: 标题, ${entry} }`),
+        { ...SOURCES, ...changes },
+    );
 }
 
 void test("checkClientCalls finds every call form of both clients", () => {
@@ -54,10 +54,10 @@ void test("checkClientCalls reports a yes without a call", () => {
             "uses: [surface.Steer, wire.SetDraft], web: yes, android: yes",
         ),
         [
-            "a.b: web is yes, but web never calls surface.Steer",
-            "a.b: web is yes, but web never calls wire.SetDraft",
-            "a.b: android is yes, but android never calls surface.Steer",
-            "a.b: android is yes, but android never calls wire.SetDraft",
+            "turn.b: web is yes, but web never calls surface.Steer",
+            "turn.b: web is yes, but web never calls wire.SetDraft",
+            "turn.b: android is yes, but android never calls surface.Steer",
+            "turn.b: android is yes, but android never calls wire.SetDraft",
         ],
     );
 });
@@ -90,7 +90,7 @@ api.newModels(ids)`,
 void test("checkClientCalls requires an Android request in both the interface and UniffiLemmaApi", () => {
     const entry = "uses: [wire.GetDraft], web: yes, android: yes";
     const expected = [
-        "a.b: android is yes, but android never calls wire.GetDraft",
+        "turn.b: android is yes, but android never calls wire.GetDraft",
     ];
     assert.deepEqual(problemsOf(entry, { androidUi: [] }), expected);
     assert.deepEqual(problemsOf(entry, { androidApi: [] }), expected);
@@ -102,8 +102,8 @@ void test("checkClientCalls reports a gap once the client makes every call", () 
             "uses: [surface.Stop, wire.GetDraft], web: { gap: 1 }, android: { gap: 2 }",
         ),
         [
-            "a.b: web is a gap, but web calls surface.Stop, wire.GetDraft",
-            "a.b: android is a gap, but android calls surface.Stop, wire.GetDraft",
+            "turn.b: web is a gap, but web calls surface.Stop, wire.GetDraft",
+            "turn.b: android is a gap, but android calls surface.Stop, wire.GetDraft",
         ],
     );
     assert.deepEqual(

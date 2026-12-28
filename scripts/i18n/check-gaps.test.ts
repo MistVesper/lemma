@@ -8,7 +8,7 @@ import { checkGaps } from "./check-gaps.ts";
 import { MESSAGE_DIR, readI18nSource, readI18nSources } from "./read-i18n.ts";
 
 const FEATURES = parseCatalog(
-    "turn.params: { title: Params, web: yes, android: { gap: 232 } }",
+    "turn.params: { title: Params, zh: 参数, web: yes, android: { gap: 232 } }",
 );
 
 function entriesWithGap(gap: number) {

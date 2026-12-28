@@ -31,7 +31,19 @@ just desktop-build
 just e2e-test
 ```
 
-Arguments go to Playwright, such as `just e2e-test -g turn.stop`. On Linux without a display, run the recipe under `xvfb-run --auto-servernum`. A failed journey leaves its Playwright trace, engine logs, session logs, and captured vendor requests in `e2e/test-results/`.
+Arguments go to Playwright, such as `just e2e-test -g turn.stop`. On Linux without a display, run the recipe under `xvfb-run --auto-servernum`. A failed journey leaves its Playwright trace, engine logs, session logs, and captured vendor requests in `e2e/test-results/`. `just e2e-ui` opens the journeys in the Playwright UI, which steps through each one with its DOM snapshots.
+
+#### Journey atlas
+
+A passed journey records a frame and the vendor requests of each step under `tmp/reports/journeys/`. `just journeys-atlas` renders the recordings present to `tmp/reports/journeys-atlas.html`, one self-contained page that places the web, desktop, and Android frames of each feature side by side. `just journeys-verify` runs these commands in order:
+
+```sh
+just e2e-test
+./gradlew :android-native:testDebugUnitTest --tests "*.AndroidJourneysTest" --rerun
+just journeys-atlas
+```
+
+A step has the same key in every client, passed to `recorder.step`; the atlas aligns the frames by that key. E2E CI uploads the web and desktop atlas in the `e2e-journeys` artifact of every run.
 
 ## Coverage
 

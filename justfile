@@ -312,6 +312,18 @@ features-check:
     node scripts/features/verify-features.ts
     node scripts/features/gen-features.ts --check
 
+# Write the recorded client journeys to tmp/reports/journeys-atlas.html and print their summary as Markdown
+[group('docs')]
+journeys-atlas:
+    node scripts/features/gen-journeys-atlas.ts
+
+# Run the journeys of all three clients, then write the atlas
+[group('docs')]
+journeys-verify:
+    just e2e-test
+    ./gradlew :android-native:testDebugUnitTest --tests "*.AndroidJourneysTest" --rerun
+    just journeys-atlas
+
 # Lint Markdown (markdownlint + autocorrect)
 [group('docs')]
 docs-lint-check:

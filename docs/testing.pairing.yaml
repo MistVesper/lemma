@@ -9,8 +9,11 @@
   en: b31e786e1a7cbbeb
   zh: 3b20befcb5e9ca50
 /testing/tiers/end-to-end-journeys:
-  en: 63769b27cb343289
-  zh: ce98e7d49662f126
+  en: d35195bc3439e600
+  zh: ae1b9dc237ffcabb
+/testing/tiers/end-to-end-journeys/journey-atlas:
+  en: ae4fd376ff797043
+  zh: eed58b89474cd542
 /testing/coverage:
   en: 5be4d8f8a8e28878
   zh: 9902f0d1c810c96c

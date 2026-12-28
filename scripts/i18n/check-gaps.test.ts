@@ -30,6 +30,7 @@ void test("every gap in the message sources has a known parity issue", () => {
 void test("checkGaps accepts gaps of the catalog and copy-only issues", () => {
     assert.deepEqual(checkGaps(entriesWithGap(232), FEATURES), []);
     assert.deepEqual(checkGaps(entriesWithGap(305), FEATURES), []);
+    assert.deepEqual(checkGaps(entriesWithGap(308), FEATURES), []);
 });
 
 void test("checkGaps reports an issue that tracks no gap", () => {

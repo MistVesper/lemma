@@ -114,17 +114,17 @@ session:
     zh: "会话"
   markerFailed:
     platforms: [android]
-    surface: mobile-shell
+    gap: 308
     en: "Last reply failed"
     zh: "上一轮回复失败"
   markerFinished:
     platforms: [android]
-    surface: mobile-shell
+    gap: 308
     en: "Unread reply"
     zh: "有未读回复"
   markerRunning:
     platforms: [android]
-    surface: mobile-shell
+    gap: 308
     en: "Running"
     zh: "运行中"
   manageProviders:

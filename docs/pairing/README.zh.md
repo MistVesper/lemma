@@ -47,4 +47,4 @@ Lemma 的文档以英文与简体中文两种语言维护。本页定义配对�
 
 - 全部 `AGENTS.md` 文件（根目录与子目录），它们是纯英文的智能体指令。
 - `.agents/skills/` 下的全部文件（`README.md`、`SKILL.md` 及 `references/`），工具与智能体按英文原样读取。
-- 生成文件，包括 `docs/glossary/README.md` 与 [docs/glossary/README.zh.md](../glossary/README.zh.md)（由 [glossary.yaml](../glossary/glossary.yaml) 生成，经 `just glossary-check` 校验）。
+- 生成文件，包括 `docs/glossary/README.md` 与 [docs/glossary/README.zh.md](../glossary/README.zh.md)（由 [glossary.yaml](../glossary/glossary.yaml) 生成，经 `just glossary-check` 校验），以及 `docs/features/matrix.md` 与 [docs/features/matrix.zh.md](../features/matrix.zh.md)（由 [features.yaml](../features/features.yaml) 生成，经 `just features-check` 校验）。

@@ -35,7 +35,7 @@ common:
     zh: "复制详情"
   copyFailed:
     platforms: [web]
-    surface: desktop-shell
+    gap: 308
     en: "Copy failed"
     zh: "复制失败"
   copyLink:

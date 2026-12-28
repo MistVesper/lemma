@@ -360,7 +360,7 @@ provider:
     zh: "重置服务商？"
   searchPlaceholder:
     platforms: [android]
-    surface: mobile-shell
+    gap: 308
     en: "Search providers…"
     zh: "搜索服务商…"
   selectAll:

@@ -98,7 +98,7 @@ agent:
       zh: "失败"
     waiting:
       platforms: [android]
-      surface: mobile-shell
+      gap: 308
       en: "Waiting for result…"
       zh: "等待结果…"
   verbCode:

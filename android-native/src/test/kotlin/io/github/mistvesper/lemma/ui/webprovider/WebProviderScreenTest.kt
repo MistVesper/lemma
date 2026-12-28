@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -90,7 +91,7 @@ class WebProviderScreenTest {
             .onAllNodes(hasSetTextAction())[0]
             .performScrollTo()
             .performTextReplacement("  sk-screen  ")
-        compose.onNodeWithText("Save").performScrollTo().performClick()
+        compose.onAllNodes(hasSetTextAction())[0].performImeAction()
         assertEquals(
             Call(
                 "updateWebProvider",
@@ -98,16 +99,22 @@ class WebProviderScreenTest {
             ),
             api.calls.last(),
         )
-        compose.onNodeWithText("You have unsaved changes.").assertDoesNotExist()
+        compose.onNodeWithText("Saved").assertIsDisplayed()
     }
 
     @Test
-    fun backendsDiscardDraftsAndReorderThroughTheClient() {
+    fun aKeySavesOnceItsFieldIsLeftAndBackendsReorder() {
         showScreen()
 
-        compose.onAllNodes(hasSetTextAction())[1].performScrollTo().performTextInput("sk-discard")
-        compose.onNodeWithText("Cancel").performScrollTo().performClick()
-        compose.onNodeWithText("You have unsaved changes.").assertDoesNotExist()
+        compose.onAllNodes(hasSetTextAction())[1].performScrollTo().performTextInput("sk-left")
+        compose.onAllNodes(hasSetTextAction())[0].performScrollTo().performClick()
+        assertEquals(
+            Call(
+                "updateWebProvider",
+                UpdateWebProviderRequest(id = "deepseek", apiKey = "sk-left", enabled = null),
+            ),
+            api.calls.last(),
+        )
 
         compose.onAllNodesWithContentDescription("Move Exa up")[0].performScrollTo().performClick()
         assertEquals(
@@ -165,6 +172,7 @@ class WebProviderScreenTest {
         showScreen()
         api.onUpdateWebProvider = { throw ServiceException(engineDisconnectedFailure()) }
         compose.onNodeWithText("Enable Exa").performScrollTo().performClick()
+        compose.onNodeWithText("Save failed").performClick()
         compose.onNodeWithText("Connection failed, try again").assertIsDisplayed()
     }
 }

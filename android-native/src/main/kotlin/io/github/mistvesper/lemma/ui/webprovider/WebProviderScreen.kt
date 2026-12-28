@@ -1,8 +1,6 @@
 package io.github.mistvesper.lemma.ui.webprovider
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,42 +21,45 @@ import io.github.mistvesper.lemma.core.WebFunction
 import io.github.mistvesper.lemma.core.WebProvider
 import io.github.mistvesper.lemma.core.WebProviderKind
 import io.github.mistvesper.lemma.theme.LemmaTheme
-import io.github.mistvesper.lemma.ui.components.FailureNoticeText
+import io.github.mistvesper.lemma.ui.components.AutoSavePage
 import io.github.mistvesper.lemma.ui.components.LemmaField
 import io.github.mistvesper.lemma.ui.components.LemmaPasswordField
 import io.github.mistvesper.lemma.ui.components.LemmaSettingsGroup
-import io.github.mistvesper.lemma.ui.components.LemmaTopBar
 import io.github.mistvesper.lemma.ui.components.LoadFailure
 import io.github.mistvesper.lemma.ui.components.ProviderEnabledRow
-import io.github.mistvesper.lemma.ui.components.SaveBar
-import io.github.mistvesper.lemma.ui.components.pageInsets
+import io.github.mistvesper.lemma.ui.components.commitOnFocusLeave
 import io.github.mistvesper.lemma.ui.components.settingsCard
 
+/** The page of the web search and fetch backends; each key saves once the focus leaves it. */
 @Composable
 internal fun WebProviderScreen(
     viewModel: WebProviderViewModel,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier.fillMaxSize().background(LemmaTheme.colors.surfaceLow).pageInsets()
+    AutoSavePage(
+        title = stringResource(R.string.settings_web),
+        autoSave = viewModel.autoSave,
+        discardDescription = stringResource(R.string.provider_discard_desc),
+        onBack = onBack,
+        modifier = modifier,
     ) {
-        LemmaTopBar(title = stringResource(R.string.settings_web), onBack = onBack)
-        FailureNoticeText(
-            viewModel.actionError,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-        )
         when (val state = viewModel.state) {
+            WebProviderState.Loading ->
+                CircularProgressIndicator(
+                    color = LemmaTheme.colors.brand,
+                    modifier = Modifier.align(Alignment.Center),
+                )
             is WebProviderState.Error ->
                 LoadFailure(
                     notice = state.notice,
                     onRetry = viewModel::retry,
-                    modifier = Modifier.weight(1f).padding(24.dp),
+                    modifier = Modifier.padding(24.dp),
                 )
             is WebProviderState.Ready ->
                 Column(
                     modifier =
-                        Modifier.weight(1f)
+                        Modifier.fillMaxSize()
                             .verticalScroll(rememberScrollState())
                             .navigationBarsPadding()
                             .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -76,12 +77,10 @@ internal fun WebProviderScreen(
                                 WebProviderBackend(
                                     provider = provider,
                                     apiKey = viewModel.apiKey(provider.id),
-                                    hasUnsavedKey = viewModel.hasUnsavedKey(provider.id),
-                                    saving = viewModel.isSaving(provider.id),
+                                    canEnable = viewModel.canEnable(provider.id),
                                     onEnabledChange = { viewModel.setEnabled(provider.id, it) },
                                     onApiKeyChange = { viewModel.setApiKey(provider.id, it) },
-                                    onSaveApiKey = { viewModel.saveApiKey(provider.id) },
-                                    onDiscardApiKey = { viewModel.discardApiKey(provider.id) },
+                                    onCommitApiKey = viewModel.autoSave::commit,
                                 )
                             }
                         }
@@ -111,13 +110,6 @@ internal fun WebProviderScreen(
                         },
                     )
                 }
-            else ->
-                Box(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(color = LemmaTheme.colors.brand)
-                }
         }
     }
 }
@@ -126,12 +118,10 @@ internal fun WebProviderScreen(
 private fun WebProviderBackend(
     provider: WebProvider,
     apiKey: String,
-    hasUnsavedKey: Boolean,
-    saving: Boolean,
+    canEnable: Boolean,
     onEnabledChange: (Boolean) -> Unit,
     onApiKeyChange: (String) -> Unit,
-    onSaveApiKey: () -> Unit,
-    onDiscardApiKey: () -> Unit,
+    onCommitApiKey: () -> Unit,
 ) {
     val isNative = provider.kind == WebProviderKind.NATIVE
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -144,11 +134,8 @@ private fun WebProviderBackend(
         ProviderEnabledRow(
             enabled = provider.enabled,
             onChange = onEnabledChange,
-            interactionEnabled =
-                !saving && (provider.enabled || isNative || provider.apiKey.isNotBlank()),
-            hint =
-                if (isNative || provider.apiKey.isNotBlank()) null
-                else stringResource(R.string.provider_enable_needs_key),
+            interactionEnabled = provider.enabled || canEnable,
+            hint = if (canEnable) null else stringResource(R.string.provider_enable_needs_key),
             label = stringResource(R.string.provider_enable_web_provider, provider.name),
         )
         if (isNative) {
@@ -163,26 +150,14 @@ private fun WebProviderBackend(
                 label = stringResource(R.string.provider_api_key),
                 description = stringResource(R.string.provider_api_key_desc),
                 modifier =
-                    Modifier.padding(
-                        start = 16.dp,
-                        end = 16.dp,
-                        bottom = if (hasUnsavedKey) 0.dp else 16.dp,
-                    ),
+                    Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+                        .commitOnFocusLeave(onCommitApiKey),
             ) {
                 LemmaPasswordField(
                     value = apiKey,
                     onValueChange = onApiKeyChange,
                     placeholder = stringResource(R.string.provider_api_key_placeholder),
-                    enabled = !saving,
-                )
-            }
-            if (hasUnsavedKey) {
-                SaveBar(
-                    message = stringResource(R.string.provider_unsaved_changes),
-                    busy = saving,
-                    onSave = onSaveApiKey,
-                    onCancel = onDiscardApiKey,
-                    modifier = Modifier.padding(top = 12.dp),
+                    onDone = onCommitApiKey,
                 )
             }
         }

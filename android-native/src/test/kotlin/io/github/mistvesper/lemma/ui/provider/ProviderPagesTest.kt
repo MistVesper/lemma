@@ -24,6 +24,7 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -116,7 +117,7 @@ class ProviderPagesTest {
         compose.onNode(matcher and hasAnyAncestor(isDialog()))
 
     @Test
-    fun aCreatedProviderOpensAndUnsavedChangesAskBeforeLeaving() {
+    fun aCreatedProviderOpensAndOnlyRefusedChangesAskBeforeLeaving() {
         showProviders()
 
         compose.onNodeWithText("No providers yet.").assertIsDisplayed()
@@ -125,7 +126,7 @@ class ProviderPagesTest {
         fields[0].performTextInput("my-proxy")
         fields[2].performTextInput("sk-test")
         fields[3].performTextInput("https://api.example.com/v1")
-        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithText("Save and create").performClick()
 
         compose.onNodeWithText("my-proxy").assertIsDisplayed()
         compose.onNodeWithText("Enable provider").assertIsDisplayed()
@@ -138,12 +139,15 @@ class ProviderPagesTest {
             .onNode(hasText("https://api.example.com/v1") and hasSetTextAction())
             .performScrollTo()
             .performTextReplacement("https://proxy.example.com/v1")
-        compose.onNodeWithText("You have unsaved changes.").assertIsDisplayed()
+        val update = api.onUpdateProvider
+        api.onUpdateProvider = { throw ServiceException(engineDisconnectedFailure()) }
+        compose.waitForIdle()
         Espresso.pressBack()
         compose.onNodeWithText("Keep editing").performClick()
-        compose.onNodeWithText("You have unsaved changes.").assertIsDisplayed()
+        compose.onNodeWithText("Save failed").assertIsDisplayed()
         Espresso.pressBack()
         compose.onNodeWithText("Discard").performClick()
+        api.onUpdateProvider = update
 
         compose.onNodeWithText("Custom").assertIsDisplayed()
         assertEquals("https://api.example.com/v1", stored.single().baseUrl)
@@ -154,6 +158,41 @@ class ProviderPagesTest {
 
         compose.onNodeWithText("No providers yet.").assertIsDisplayed()
         assertEquals(emptyList(), stored)
+    }
+
+    @Test
+    fun leavingAPageSavesWhatWasTyped() {
+        openStoredProvider("gpt-4o")
+
+        compose
+            .onNode(hasText("https://api.example.com/v1") and hasSetTextAction())
+            .performScrollTo()
+            .performTextReplacement("https://proxy.example.com/v1")
+        compose.waitForIdle()
+        Espresso.pressBack()
+
+        compose.onNodeWithText("Custom").assertIsDisplayed()
+        assertEquals("https://proxy.example.com/v1", stored.single().baseUrl)
+    }
+
+    @Test
+    fun theConnectionSavesOnDoneAndOnceTheFocusLeavesItsFields() {
+        openStoredProvider("gpt-4o")
+        fun field(text: String) = compose.onNode(hasText(text) and hasSetTextAction())
+
+        field("https://api.example.com/v1")
+            .performScrollTo()
+            .performTextReplacement("https://a.dev")
+        field("https://a.dev").performImeAction()
+        assertEquals("https://a.dev", stored.single().baseUrl)
+        compose.onNodeWithText("Saved").assertIsDisplayed()
+
+        field("https://a.dev").performTextReplacement("https://b.dev")
+        compose.onAllNodes(hasSetTextAction())[0].performScrollTo().performClick()
+        assertEquals("https://a.dev", stored.single().baseUrl)
+        compose.onNodeWithContentDescription("Add model").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals("https://b.dev", stored.single().baseUrl)
     }
 
     @Test
@@ -241,14 +280,19 @@ class ProviderPagesTest {
         assertEquals("o3", api.calls.last().args[1])
 
         api.onUpdateProvider = { throw ServiceException(requestTimeoutFailure()) }
+        api.calls.clear()
         compose
             .onNode(hasText("https://api.example.com/v1") and hasSetTextAction())
             .performScrollTo()
             .performTextReplacement("https://proxy.example.com/v1")
-        compose.onNodeWithText("Check").performScrollTo().assertIsNotEnabled()
-        compose.onNodeWithText("Fetch model list").performScrollTo().assertIsNotEnabled()
-        compose.onNodeWithText("Save").performClick()
-        compose.onNodeWithText("The request timed out, try again").assertExists()
+        compose.onNodeWithText("Check").performScrollTo().performClick()
+        assertEquals(listOf("updateProvider"), api.calls.map { it.name })
+
+        compose.onNodeWithText("Save failed").performClick()
+        compose.onNodeWithText("The request timed out, try again").assertIsDisplayed()
+        compose.onNodeWithText("Revert changes").performClick()
+        compose.onNodeWithText("Save failed").assertDoesNotExist()
+        compose.onNode(hasText("https://api.example.com/v1") and hasSetTextAction()).assertExists()
     }
 
     @Test
@@ -263,21 +307,13 @@ class ProviderPagesTest {
         compose.onNodeWithText("Models and their features ship with Lemma.").performScrollTo()
 
         compose.onAllNodes(hasSetTextAction())[0].performTextInput("sk-draft")
-        compose.onNodeWithContentDescription("Back").performClick()
-        compose.onNodeWithText("Keep editing").performClick()
-        compose.onNodeWithContentDescription("Back").performClick()
-        compose.onNodeWithText("Discard").performClick()
-        compose.onNodeWithText("Predefined").assertIsDisplayed()
-        assertEquals("", stored.single().apiKey)
-
-        compose.onNodeWithText("deepseek").performClick()
-        compose.onAllNodes(hasSetTextAction())[0].performTextInput("sk-deepseek")
-        compose.onNodeWithText("Save").performClick()
-        assertEquals("sk-deepseek", stored.single().apiKey)
+        compose
+            .onNodeWithText("Save an API key before enabling this provider.")
+            .assertDoesNotExist()
         compose
             .onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))[0]
             .performClick()
-        assertEquals(true, stored.single().enabled)
+        assertEquals("sk-draft" to true, stored.single().let { it.apiKey to it.enabled })
     }
 
     @Test
@@ -419,7 +455,7 @@ class ProviderPagesTest {
         val fields = compose.onAllNodes(hasSetTextAction())
         fields[0].performScrollTo().performTextInput("openai")
         fields[3].performScrollTo().performTextInput("api.example.com")
-        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithText("Save and create").performClick()
 
         compose.onNodeWithText("Provider ID is already taken").assertExists()
         compose.onNodeWithText("Base URL is not in a valid format").assertExists()

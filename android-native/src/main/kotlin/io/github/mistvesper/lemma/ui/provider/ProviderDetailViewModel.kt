@@ -15,10 +15,10 @@ import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.failureNotice
 import io.github.mistvesper.lemma.i18n.fieldText
-import io.github.mistvesper.lemma.i18n.otherNotice
+import io.github.mistvesper.lemma.ui.components.AutoSave
 import kotlinx.coroutines.launch
 
-private val INLINE_FIELDS = setOf(Field.ProviderBaseUrl)
+private const val NAME = "name"
 
 /**
  * Edits one custom provider directly over core [Provider] and [Model] messages, building the models
@@ -30,18 +30,28 @@ internal class ProviderDetailViewModel(
     private val onChange: (Provider) -> Unit,
     private val onDelete: (String) -> Unit,
 ) : ViewModel() {
-    private val writes = ProviderWrites(api, viewModelScope, { provider }, ::show) { error = it }
+    val autoSave: AutoSave =
+        AutoSave(
+            viewModelScope,
+            { Triple(apiKey, baseUrl, apiPath) },
+            { dirty },
+            ::commitConnection,
+            ::dropDrafts,
+        )
+
+    private val writes: ProviderWrites =
+        ProviderWrites(api, autoSave.queue, { provider }, ::show, { dirty }, ::saveConnection)
 
     var provider by mutableStateOf(initial)
         private set
 
     var apiKey: String by mutableStateOf(provider.apiKey)
     var baseUrl: String by mutableStateOf(provider.baseUrl)
-    var apiPath: String by mutableStateOf(provider.apiPath)
-
-    var saving by mutableStateOf(false)
         private set
 
+    var apiPath: String by mutableStateOf(provider.apiPath)
+
+    /** Why the last request for models failed. */
     var error by mutableStateOf<FailureNotice?>(null)
         private set
 
@@ -65,6 +75,7 @@ internal class ProviderDetailViewModel(
     var fetched by mutableStateOf<List<String>?>(null)
         private set
 
+    /** Whether the typed connection differs from the stored one. */
     val dirty: Boolean
         get() =
             apiKey.trim() != provider.apiKey ||
@@ -75,7 +86,13 @@ internal class ProviderDetailViewModel(
         get() = draftName()?.let { it != provider.name } ?: false
 
     private val check =
-        ProviderCheck(api, viewModelScope, { provider }, { pickedCheckModel }, { !dirty }) {
+        ProviderCheck(
+            api,
+            viewModelScope,
+            { provider },
+            { pickedCheckModel },
+            writes::storeDrafts,
+        ) {
             listOf(!dirty, provider.apiKey, provider.baseUrl, provider.apiPath).joinToString("\n")
         }
 
@@ -85,54 +102,51 @@ internal class ProviderDetailViewModel(
     val checkResult: CheckResult?
         get() = check.result
 
-    fun save() {
-        if (!dirty || saving) return
-        saving = true
-        clearFailure()
-        val trimmedKey = apiKey.trim()
-        val trimmedUrl = baseUrl.trim()
-        val trimmedPath = apiPath.trim()
-        writes.launch {
+    /** Saves the typed connection, or shows the stored one without the added spaces. */
+    private fun commitConnection(): Unit = writes.commitDrafts(onUnchanged = ::showStored)
+
+    private suspend fun saveConnection() {
+        val sent = Triple(apiKey, baseUrl, apiPath)
+        baseUrlError = null
+        if (dirty) {
+            val request =
+                emptyUpdate(provider.id)
+                    .copy(
+                        baseUrl = baseUrl.trim().takeIf { it != provider.baseUrl },
+                        apiKey = apiKey.trim().takeIf { it != provider.apiKey },
+                        apiPath = apiPath.trim().takeIf { it != provider.apiPath },
+                    )
             try {
-                val request =
-                    emptyUpdate(provider.id)
-                        .copy(
-                            baseUrl = trimmedUrl.takeIf { it != provider.baseUrl },
-                            apiKey = trimmedKey.takeIf { it != provider.apiKey },
-                            apiPath = trimmedPath.takeIf { it != provider.apiPath },
-                        )
                 show(api.updateProvider(request))
-                check.clear()
-                discardEdits()
             } catch (e: ServiceException) {
                 baseUrlError = fieldText(e.failure, Field.ProviderBaseUrl)
-                error = otherNotice(e.failure, INLINE_FIELDS)
-            } finally {
-                saving = false
+                throw e
             }
+            check.clear()
         }
+        if (apiKey == sent.first) apiKey = provider.apiKey
+        if (baseUrl == sent.second) baseUrl = provider.baseUrl
+        if (apiPath == sent.third) apiPath = provider.apiPath
     }
 
-    fun discardEdits() {
-        apiKey = provider.apiKey
-        baseUrl = provider.baseUrl
-        apiPath = provider.apiPath
-        clearFailure()
+    fun changeBaseUrl(value: String) {
+        baseUrl = value
+        baseUrlError = null
     }
 
-    fun setEnabled(enabled: Boolean) {
-        clearFailure()
-        writes.update({ it.copy(enabled = enabled) }) { changed ->
+    fun setEnabled(enabled: Boolean) = afterDrafts {
+        writes.update("enabled", { it.copy(enabled = enabled) }) { changed ->
             emptyUpdate(changed.id).copy(enabled = changed.enabled)
         }
     }
 
-    /** Switches to [apiFormat], whose stored endpoint replaces the unsaved connection edits. */
-    fun switchFormat(apiFormat: ApiFormat) {
-        clearFailure()
+    /**
+     * Switches to [apiFormat], whose stored endpoint and models take the place of the shown ones.
+     */
+    fun switchFormat(apiFormat: ApiFormat) = afterDrafts {
         writes.switchFormat(apiFormat) {
             check.clear()
-            discardEdits()
+            showStored()
         }
     }
 
@@ -141,52 +155,52 @@ internal class ProviderDetailViewModel(
         nameError = null
     }
 
+    /** Closes the settings, giving up a name the engine refused. */
     fun closeSettings() {
         nameDraft = null
+        renaming = false
+        autoSave.queue.discard(NAME)
     }
 
     fun saveName() {
         val name = draftName() ?: return
         renaming = true
         nameError = null
-        writes.launch {
+        autoSave.queue.commit(NAME) {
             try {
                 show(api.updateProvider(emptyUpdate(provider.id).copy(name = name)))
                 nameDraft = null
             } catch (e: ServiceException) {
                 nameError = failureNotice(e.failure)
+                throw e
             } finally {
                 renaming = false
             }
         }
     }
 
+    /** Deletes the provider, giving up every edit that is not stored. */
     fun delete() {
-        clearFailure()
-        writes.launch {
-            try {
-                api.deleteProvider(provider.id)
-                onDelete(provider.id)
-            } catch (e: ServiceException) {
-                error = failureNotice(e.failure)
-            }
+        autoSave.discard()
+        autoSave.queue.commit("delete") {
+            api.deleteProvider(provider.id)
+            onDelete(provider.id)
         }
     }
 
     fun addModel(model: String) {
         val id = model.trim()
         if (id.isNotEmpty() && provider.models.none { it.id == id }) {
-            clearFailure()
             addNewModels(listOf(id)) { current, added -> added + current }
         }
     }
 
     fun removeModel(model: String) {
-        setModels { current -> current.filterNot { it.id == model } }
+        saveModels("remove:$model") { current -> current.filterNot { it.id == model } }
     }
 
     fun setToolCalling(model: String, toolCalling: Boolean) {
-        setModels { current ->
+        saveModels("tools:$model") { current ->
             current.map {
                 if (it.id == model)
                     it.copy(capabilities = it.capabilities.copy(tools = toolCalling))
@@ -195,15 +209,13 @@ internal class ProviderDetailViewModel(
         }
     }
 
+    /** Fetches the models upstream lists for the connection, saving a typed one first. */
     fun fetchModels() {
-        if (dirty || fetching) return
+        if (fetching) return
         fetching = true
-        clearFailure()
-        viewModelScope.launch {
+        requestModels {
             try {
-                fetched = api.fetchModels(provider.id)
-            } catch (e: ServiceException) {
-                error = failureNotice(e.failure)
+                if (writes.storeDrafts()) fetched = api.fetchModels(provider.id)
             } finally {
                 fetching = false
             }
@@ -212,11 +224,9 @@ internal class ProviderDetailViewModel(
 
     fun addFetched(picked: List<String>) {
         fetched = null
-        clearFailure()
+        error = null
         val ids = picked.filterNot { id -> provider.models.any { it.id == id } }
-        if (ids.isNotEmpty()) {
-            addNewModels(ids) { current, added -> current + added }
-        }
+        if (ids.isNotEmpty()) addNewModels(ids) { current, added -> current + added }
     }
 
     fun dismissFetched() {
@@ -230,43 +240,59 @@ internal class ProviderDetailViewModel(
      * still lacks by the time the write runs.
      */
     private fun addNewModels(ids: List<String>, place: (List<Model>, List<Model>) -> List<Model>) {
-        viewModelScope.launch {
-            val created =
-                try {
-                    api.newModels(provider.apiFormat, baseUrl.trim(), ids)
-                } catch (e: ServiceException) {
-                    error = failureNotice(e.failure)
-                    return@launch
+        requestModels {
+            if (writes.storeDrafts()) {
+                val created = api.newModels(provider.apiFormat, provider.baseUrl, ids)
+                saveModels("add:$ids") { current ->
+                    place(current, created.filterNot { model -> current.any { it.id == model.id } })
                 }
-            saveModels { current ->
-                place(current, created.filterNot { model -> current.any { it.id == model.id } })
             }
         }
     }
 
-    private fun setModels(transform: (List<Model>) -> List<Model>) {
-        clearFailure()
-        saveModels(transform)
+    private fun requestModels(request: suspend () -> Unit) {
+        error = null
+        viewModelScope.launch {
+            try {
+                request()
+            } catch (e: ServiceException) {
+                error = failureNotice(e.failure)
+            }
+        }
     }
 
-    private fun saveModels(transform: (List<Model>) -> List<Model>) {
-        writes.update({ previous ->
-            val updated = transform(previous.models)
-            if (updated == previous.models) null else previous.copy(models = updated)
-        }) { changed ->
+    private fun saveModels(key: String, transform: (List<Model>) -> List<Model>) = afterDrafts {
+        writes.update(
+            "models:$key",
+            { previous ->
+                val updated = transform(previous.models)
+                if (updated == previous.models) null else previous.copy(models = updated)
+            },
+        ) { changed ->
             emptyUpdate(changed.id).copy(models = changed.models)
         }
+    }
+
+    /** Runs [action] once the typed connection is stored, and not at all when it is refused. */
+    private fun afterDrafts(action: () -> Unit) {
+        if (dirty) viewModelScope.launch { if (writes.storeDrafts()) action() } else action()
+    }
+
+    private fun dropDrafts() {
+        nameDraft = null
+        showStored()
+    }
+
+    private fun showStored() {
+        apiKey = provider.apiKey
+        baseUrl = provider.baseUrl
+        apiPath = provider.apiPath
+        baseUrlError = null
     }
 
     private fun show(changed: Provider) {
         provider = changed
         onChange(changed)
-    }
-
-    /** Clears what the last failed write reported, inline under the base URL and at the form. */
-    private fun clearFailure() {
-        error = null
-        baseUrlError = null
     }
 
     private fun draftName(): String? = nameDraft?.let { it.trim().ifEmpty { provider.identifier } }

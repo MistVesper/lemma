@@ -25,11 +25,10 @@ internal fun ShellSection(
     available: List<ShellOption>,
     shell: String?,
     error: UiText?,
-    enabled: Boolean,
     onSelect: (String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val selectable = enabled && available.size > 1
+    val selectable = available.size > 1
     val options = if (available.size > 1 || shell != null) available else emptyList()
     val count = options.size + 1
     LemmaSettingsGroup(

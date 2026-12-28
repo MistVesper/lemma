@@ -15,9 +15,10 @@ import io.github.mistvesper.lemma.ui.components.LemmaDropdownMenu
 import io.github.mistvesper.lemma.ui.components.LemmaDropdownMenuItem
 import io.github.mistvesper.lemma.ui.components.LemmaIconButton
 import io.github.mistvesper.lemma.ui.components.ProviderEnabledRow
+import io.github.mistvesper.lemma.ui.components.commitOnFocusLeave
 import io.github.mistvesper.lemma.ui.components.settingsCard
 
-/** The page of one provider; leaving it with unsaved connection changes asks to discard them. */
+/** The page of one custom provider. */
 @Composable
 internal fun ProviderDetailScreen(
     viewModel: ProviderDetailViewModel,
@@ -30,13 +31,10 @@ internal fun ProviderDetailScreen(
 
     ProviderDetailFrame(
         title = provider.name,
-        error = viewModel.error,
-        dirty = viewModel.dirty,
-        saving = viewModel.saving,
-        onSave = viewModel::save,
-        onDiscard = viewModel::discardEdits,
+        autoSave = viewModel.autoSave,
         onBack = onBack,
         modifier = modifier,
+        error = viewModel.error,
         actions = {
             Box {
                 LemmaIconButton(
@@ -78,16 +76,18 @@ internal fun ProviderDetailScreen(
                 apiKey = viewModel.apiKey,
                 onApiKeyChange = { viewModel.apiKey = it },
                 baseUrl = viewModel.baseUrl,
-                onBaseUrlChange = { viewModel.baseUrl = it },
+                onBaseUrlChange = viewModel::changeBaseUrl,
                 baseUrlError = viewModel.baseUrlError?.text(),
                 apiPath = viewModel.apiPath,
                 onApiPathChange = { viewModel.apiPath = it },
+                modifier = Modifier.commitOnFocusLeave(viewModel.autoSave::commit),
+                onDone = viewModel.autoSave::commit,
             )
             ConnectionCheck(
                 models = provider.models.map { it.id },
                 model = viewModel.checkModel,
                 result = viewModel.checkResult,
-                enabled = !viewModel.dirty,
+                enabled = true,
                 onPickModel = { viewModel.pickedCheckModel = it },
                 onCheck = viewModel::check,
             )
@@ -95,7 +95,6 @@ internal fun ProviderDetailScreen(
         ModelList(
             models = provider.models,
             fetching = viewModel.fetching,
-            fetchEnabled = !viewModel.dirty,
             onFetch = viewModel::fetchModels,
             onAdd = viewModel::addModel,
             onRemove = viewModel::removeModel,

@@ -12,16 +12,17 @@ import kotlinx.coroutines.launch
 
 /**
  * Connectivity check state for one provider, discarding stale results when inputs or selection
- * change.
+ * change. [prepare] saves pending edits first and returns whether the engine stored them.
  */
 internal class ProviderCheck(
     private val api: LemmaApi,
     private val scope: CoroutineScope,
     private val provider: () -> Provider,
     private val pickedModel: () -> String?,
-    private val canCheck: () -> Boolean,
+    private val prepare: suspend () -> Boolean,
     private val checkKey: () -> String,
 ) {
+    private var preparing by mutableStateOf(false)
     private var checked by mutableStateOf<Pair<String, CheckResult>?>(null)
 
     val model: String?
@@ -32,24 +33,32 @@ internal class ProviderCheck(
         }
 
     val result: CheckResult?
-        get() = checked?.takeIf { it.first == fullKey(model) }?.second
+        get() =
+            if (preparing) CheckResult.Checking
+            else checked?.takeIf { it.first == fullKey(model) }?.second
 
     fun run() {
-        if (!canCheck()) return
-        val targetModel = model ?: return
+        if (preparing || model == null) return
+        preparing = true
+        scope.launch {
+            val ready = prepare()
+            preparing = false
+            model?.takeIf { ready }?.let { check(it) }
+        }
+    }
+
+    private suspend fun check(targetModel: String) {
         val key = fullKey(targetModel)
         val pending = key to CheckResult.Checking
         checked = pending
-        scope.launch {
-            val outcome =
-                try {
-                    api.checkProvider(provider().id, targetModel)
-                    CheckResult.Passed
-                } catch (e: ServiceException) {
-                    CheckResult.Failed(failureNotice(e.failure))
-                }
-            if (checked == pending) checked = key to outcome
-        }
+        val outcome =
+            try {
+                api.checkProvider(provider().id, targetModel)
+                CheckResult.Passed
+            } catch (e: ServiceException) {
+                CheckResult.Failed(failureNotice(e.failure))
+            }
+        if (checked == pending) checked = key to outcome
     }
 
     fun clear() {

@@ -22,6 +22,7 @@ import io.github.mistvesper.lemma.ui.components.LemmaButtonVariant
 import io.github.mistvesper.lemma.ui.components.LemmaIconButton
 import io.github.mistvesper.lemma.ui.components.LemmaSettingsGroup
 import io.github.mistvesper.lemma.ui.components.LemmaTextField
+import io.github.mistvesper.lemma.ui.components.commitOnFocusLeave
 import io.github.mistvesper.lemma.ui.components.settingsCard
 
 /**
@@ -34,7 +35,6 @@ internal fun EnvironmentSection(
     description: String,
     emptyNote: String?,
     addLabel: String,
-    enabled: Boolean,
     onAdd: () -> Unit,
     modifier: Modifier = Modifier,
     rows: @Composable ColumnScope.() -> Unit,
@@ -57,23 +57,25 @@ internal fun EnvironmentSection(
                 onClick = onAdd,
                 modifier = Modifier.fillMaxWidth(),
                 variant = LemmaButtonVariant.Secondary,
-                enabled = enabled,
                 icon = R.drawable.icon_plus,
             )
         }
     }
 }
 
-/** One row of an [EnvironmentSection]: its [fields] beside a button that removes it. */
+/**
+ * One row of an [EnvironmentSection]: its [fields] beside a button that removes it. [onCommit] runs
+ * once the focus leaves the row.
+ */
 @Composable
 internal fun EnvironmentRow(
     removeLabel: String,
-    enabled: Boolean,
+    onCommit: () -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
     fields: @Composable ColumnScope.() -> Unit,
 ) {
-    Row(modifier = modifier) {
+    Row(modifier = modifier.commitOnFocusLeave(onCommit)) {
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -83,20 +85,22 @@ internal fun EnvironmentRow(
             icon = R.drawable.icon_x,
             contentDescription = removeLabel,
             onClick = onRemove,
-            enabled = enabled,
             tint = LemmaTheme.colors.textSecondary,
         )
     }
 }
 
-/** A field of an [EnvironmentRow] for text a shell reads literally, above its [error]. */
+/**
+ * A field of an [EnvironmentRow] for text a shell reads literally, above its [error]; [onDone] is
+ * the Done action of the keyboard.
+ */
 @Composable
 internal fun EnvironmentField(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
     error: UiText?,
-    enabled: Boolean,
+    onDone: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -104,7 +108,6 @@ internal fun EnvironmentField(
             value = value,
             onValueChange = onValueChange,
             placeholder = placeholder,
-            enabled = enabled,
             isError = error != null,
             keyboardOptions =
                 KeyboardOptions(
@@ -112,6 +115,7 @@ internal fun EnvironmentField(
                     autoCorrectEnabled = false,
                 ),
             textStyle = LemmaTheme.typography.body.copy(fontFamily = LemmaMonoFontFamily),
+            onDone = onDone,
         )
         ErrorLine(error)
     }

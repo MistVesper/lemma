@@ -35,7 +35,6 @@ import io.github.mistvesper.lemma.ui.components.settingsCard
 internal fun ModelList(
     models: List<Model>,
     fetching: Boolean,
-    fetchEnabled: Boolean,
     onFetch: () -> Unit,
     onAdd: (String) -> Unit,
     onRemove: (String) -> Unit,
@@ -65,7 +64,7 @@ internal fun ModelList(
                     text = stringResource(R.string.provider_fetch_model_list),
                     onClick = onFetch,
                     variant = LemmaButtonVariant.Secondary,
-                    enabled = fetchEnabled && !fetching,
+                    enabled = !fetching,
                     icon = R.drawable.icon_refresh_cw,
                 )
                 Spacer(modifier = Modifier.width(4.dp))

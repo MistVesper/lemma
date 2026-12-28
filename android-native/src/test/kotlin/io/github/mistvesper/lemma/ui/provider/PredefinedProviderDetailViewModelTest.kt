@@ -17,6 +17,7 @@ import io.github.mistvesper.lemma.core.FieldRule
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.core.UpdateProviderRequest
 import io.github.mistvesper.lemma.i18n.failureNotice
+import io.github.mistvesper.lemma.ui.components.SaveStatus
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -60,26 +61,32 @@ class PredefinedProviderDetailViewModelTest {
         PredefinedProviderDetailViewModel(api, provider) { changes += it }
 
     @Test
-    fun enablingWaitsForASavedKeyRatherThanADraft() = runTest {
+    fun enablingSavesTheTypedKeyFirst() = runTest {
+        var current = stored
+        api.onUpdateProvider = { req ->
+            current =
+                current.copy(
+                    apiKey = req.apiKey ?: current.apiKey,
+                    enabled = req.enabled ?: current.enabled,
+                )
+            current
+        }
         val viewModel = viewModel()
+        viewModel.setEnabled(true)
+        advanceUntilIdle()
+        assertFalse(viewModel.canEnable)
+        assertEquals(emptyList(), api.calls)
 
-        viewModel.apiKey = "sk-draft"
+        viewModel.apiKey = " sk-draft "
+        assertTrue(viewModel.canEnable)
         viewModel.setEnabled(true)
         advanceUntilIdle()
 
-        assertFalse(viewModel.canEnable)
-        assertFalse(viewModel.provider.enabled)
-        assertEquals(emptyList(), api.calls)
-
-        api.onUpdateProvider = { stored.copy(apiKey = "sk-draft") }
-        viewModel.save()
-        advanceUntilIdle()
-
-        assertTrue(viewModel.canEnable)
-        assertEquals("sk-draft", viewModel.provider.apiKey)
+        assertEquals("sk-draft" to true, viewModel.provider.apiKey to viewModel.provider.enabled)
         assertEquals("sk-draft", viewModel.apiKey)
         assertFalse(viewModel.dirty)
-        assertEquals(listOf(Call("updateProvider", keyRequest("deepseek", "sk-draft"))), api.calls)
+        assertEquals(Call("updateProvider", keyRequest("deepseek", "sk-draft")), api.calls.first())
+        assertEquals(2, api.calls.size)
     }
 
     @Test
@@ -93,7 +100,7 @@ class PredefinedProviderDetailViewModelTest {
 
         viewModel.apiKey = " sk-other "
         assertTrue(viewModel.dirty)
-        viewModel.discardEdits()
+        viewModel.autoSave.discard()
 
         assertEquals("sk-saved", viewModel.apiKey)
         assertFalse(viewModel.dirty)
@@ -101,7 +108,7 @@ class PredefinedProviderDetailViewModelTest {
         api.onUpdateProvider = { stored.copy(apiKey = "", enabled = false) }
         viewModel.apiKey = ""
         assertTrue(viewModel.dirty)
-        viewModel.save()
+        viewModel.autoSave.commit()
         advanceUntilIdle()
 
         assertEquals("", viewModel.apiKey)
@@ -118,7 +125,7 @@ class PredefinedProviderDetailViewModelTest {
         viewModel.setEnabled(false)
         advanceUntilIdle()
         assertTrue(viewModel.provider.enabled)
-        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.error)
+        assertEquals(listOf(engineDisconnectedFailure()), viewModel.failures())
     }
 
     @Test
@@ -142,17 +149,17 @@ class PredefinedProviderDetailViewModelTest {
         val viewModel = viewModel()
 
         viewModel.apiKey = "sk-draft"
-        viewModel.save()
+        viewModel.autoSave.commit()
         advanceUntilIdle()
-        assertEquals(failureNotice(requestTimeoutFailure()), viewModel.error)
+        assertEquals(listOf(requestTimeoutFailure()), viewModel.failures())
         assertTrue(viewModel.dirty)
 
         viewModel.check()
         advanceUntilIdle()
         assertNull(viewModel.checkResult)
-        assertEquals(1, api.calls.size)
+        assertTrue(api.calls.all { it.name == "updateProvider" })
 
-        viewModel.discardEdits()
+        viewModel.autoSave.discard()
         viewModel.check()
         advanceUntilIdle()
         assertEquals(
@@ -180,16 +187,15 @@ class PredefinedProviderDetailViewModelTest {
         api.onUpdateProvider = { reply.await() }
         val viewModel = viewModel()
 
-        viewModel.save()
+        viewModel.autoSave.commit()
         viewModel.apiKey = "sk-draft"
-        viewModel.save()
-        viewModel.save()
+        viewModel.autoSave.commit()
+        viewModel.autoSave.commit()
         advanceUntilIdle()
         reply.complete(stored.copy(apiKey = "sk-draft"))
         advanceUntilIdle()
 
         assertEquals(listOf("updateProvider"), api.calls.map { it.name })
-        assertFalse(viewModel.saving)
         assertFalse(viewModel.dirty)
     }
 
@@ -214,7 +220,7 @@ class PredefinedProviderDetailViewModelTest {
 
         viewModel.apiKey = "sk-rotated"
         assertNull(viewModel.checkResult)
-        viewModel.save()
+        viewModel.autoSave.commit()
         advanceUntilIdle()
         assertNull(viewModel.checkResult)
     }
@@ -249,11 +255,11 @@ class PredefinedProviderDetailViewModelTest {
     }
 
     @Test
-    fun anUnsavedKeyStaysAcrossAFormatSwitchAndIsSavedAfterIt() = runTest {
+    fun aTypedKeyIsSavedBeforeAFormatSwitchAndLaterTypingStays() = runTest {
         var current = switchable.copy(apiKey = "sk-saved")
         val answer = CompletableDeferred<Unit>()
         api.onUpdateProvider = { req ->
-            answer.await()
+            if (req.apiFormat != null) answer.await()
             current =
                 current.copy(
                     apiFormat = req.apiFormat ?: current.apiFormat,
@@ -266,37 +272,33 @@ class PredefinedProviderDetailViewModelTest {
 
         viewModel.switchFormat(ApiFormat.ANTHROPIC_MESSAGES)
         advanceUntilIdle()
+        assertEquals("sk-dra", current.apiKey)
         viewModel.apiKey = "sk-draft"
         answer.complete(Unit)
         advanceUntilIdle()
 
         assertEquals(ApiFormat.ANTHROPIC_MESSAGES, viewModel.provider.apiFormat)
-        assertEquals("sk-saved", viewModel.provider.apiKey)
         assertEquals("sk-draft", viewModel.apiKey)
         assertTrue(viewModel.dirty)
-
-        viewModel.save()
-        advanceUntilIdle()
-        assertEquals("sk-draft", current.apiKey)
-        assertEquals(ApiFormat.ANTHROPIC_MESSAGES, current.apiFormat)
-        assertFalse(viewModel.dirty)
     }
 
     @Test
-    fun aRefusedFormatKeepsTheProviderAndTheUnsavedKey() = runTest {
+    fun aRefusedFormatKeepsTheProvider() = runTest {
         val refused = fieldFailure(listOf(violation(Field.ProviderApiFormat, FieldRule.MALFORMED)))
         api.onUpdateProvider = { throw ServiceException(refused) }
         val viewModel = viewModel(switchable)
-        viewModel.apiKey = "sk-draft"
 
         viewModel.switchFormat(ApiFormat.ANTHROPIC_MESSAGES)
         advanceUntilIdle()
 
         assertEquals(switchable, viewModel.provider)
-        assertEquals("sk-draft", viewModel.apiKey)
-        assertEquals(failureNotice(refused), viewModel.error)
+        assertEquals(listOf(refused), viewModel.failures())
     }
 }
+
+/** Why the last saves failed. */
+private fun PredefinedProviderDetailViewModel.failures() =
+    (autoSave.queue.status as? SaveStatus.Failed)?.causes?.values.orEmpty().toList()
 
 private fun keyRequest(id: String, apiKey: String) = request(id, apiFormat = null, apiKey = apiKey)
 

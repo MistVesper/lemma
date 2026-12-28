@@ -35,7 +35,6 @@ class ModelListTest {
                 ModelList(
                     models = models,
                     fetching = false,
-                    fetchEnabled = true,
                     onFetch = {},
                     onAdd = {},
                     onRemove = {},

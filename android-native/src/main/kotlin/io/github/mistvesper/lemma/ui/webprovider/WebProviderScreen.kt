@@ -13,6 +13,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -171,6 +172,7 @@ private fun WebProviderBackend(
 
 /** What a backend of [kind] offers and the host it calls. */
 @Composable
+@ReadOnlyComposable
 private fun webProviderCapabilities(kind: WebProviderKind): String =
     when (kind) {
         WebProviderKind.NATIVE -> stringResource(R.string.provider_web_cap_fetch_only)

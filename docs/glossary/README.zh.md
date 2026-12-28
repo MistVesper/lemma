@@ -51,7 +51,7 @@
 
 | 术语 | 英文 | 定义 | 代码锚点 |
 | --- | --- | --- | --- |
-| **引擎** | engine | `lemma-engine` 中的 `Engine`：基于单个独占加锁数据目录（`lemma.lock`、`sessions/`、`providers.json`、`environment.json`、`drafts.json`、`workspaces/`、`scratch/`、`logs/`）应答 `wire` 请求与事件流订阅。 | `crates/lemma-engine/src/engine.rs` |
+| **引擎** | engine | `lemma-engine` 中的 `Engine`：基于单个独占加锁数据目录（`lemma.lock`、`sessions/`、`providers.json`、`auth.db`、`environment.json`、`drafts.json`、`workspaces/`、`scratch/`、`logs/`）应答 `wire` 请求与事件流订阅。 | `crates/lemma-engine/src/engine.rs` |
 | **会话视图状态** | session surface | `lemma-surface` 中的 `SessionSurface`：网页端、桌面端与 Android 共用的状态机，保存单个已打开会话的视图状态，以零 I/O 方式将用户操作、引擎应答与事件流批次归约为轮次增量、步骤详情、会话树与副作用；副作用由客户端执行，其结果按票据回报。 | `crates/lemma-surface/src/session_surface.rs` |
 | **会话列表流** | session list stream | `WatchSessions` 订阅推送的帧：首帧为完整会话列表，后续各帧为自上一帧以来变更或删除的会话。引擎由 `SessionTable` 发布这些帧，各客户端以 `SessionList` 归约。 | `crates/lemma-engine/src/agent/session_table.rs`, `crates/lemma-surface/src/session_list.rs` |
 | **会话控制权** | session control | 单个客户端连接变更会话的权利，各连接看到的取值为 `Yours`、`Free` 或 `Elsewhere`。`TakeControl` 可从任何其他连接取得控制权，`ReleaseControl` 或关闭连接会释放控制权。其他客户端在锁定的输入框面板中显示实时草稿，仍可用 `AbortSession` 停止运行。 | `crates/lemma-engine/src/agent/session_table.rs`, `crates/lemma-surface/src/composer_control.rs` |

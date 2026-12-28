@@ -23,8 +23,8 @@ use crate::watch::Watch;
 const SHUTDOWN_WAIT: Duration = Duration::from_secs(3);
 
 /// Handle to the engine over one exclusively locked data directory (`lemma.lock`,
-/// `providers.json`, `environment.json`, `drafts.json`, `sessions/*.jsonl`, `workspaces/`,
-/// and `scratch/`). Clones share one engine.
+/// `providers.json`, `auth.db`, `environment.json`, `drafts.json`, `sessions/*.jsonl`,
+/// `workspaces/`, and `scratch/`). Clones share one engine.
 #[derive(Clone)]
 pub struct Engine {
     inner: Arc<EngineInner>,
@@ -41,8 +41,8 @@ struct EngineInner {
 impl Engine {
     /// Opens the engine over `data_dir`: acquires an exclusive non-blocking OS lock
     /// on `<data_dir>/lemma.lock`, attaches the log file under `<data_dir>/logs`,
-    /// opens `providers.json` and seeds missing built-in providers, opens `environment.json`
-    /// and `drafts.json`, and lists the sessions of `sessions/*.jsonl`.
+    /// opens `providers.json` and `auth.db` and seeds missing built-in providers, opens
+    /// `environment.json` and `drafts.json`, and lists the sessions of `sessions/*.jsonl`.
     ///
     /// # Errors
     ///

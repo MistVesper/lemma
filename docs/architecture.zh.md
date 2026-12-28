@@ -68,6 +68,6 @@
 - **API 密钥更新**：`ProviderService` 以同一把锁覆盖对 `providers.json` 与 `auth.db` 的每次读取与更新。更改密钥的更新先写入 `auth.db`，再写入 `providers.json`，最后更改内存；`providers.json` 无法写入时，在 `auth.db` 中恢复原密钥。`auth.db` 无法打开或读取时，启动失败，错误信息指明该文件，文件内容保持原样。
 - **会话删除**：删除会话时先拒绝新的输入并中止其运行，再依次删除其草稿、`scratch/<session id>` 目录（如有）与日志；某一步失败时会话仍在列表中且可继续使用，再次删除即可完成。绑定目录与 `workspaces/` 中的命名工作区会保留。
 - **解耦的服务商引用**：消息条目只记录 `provider_id`，删除服务商不会破坏历史会话与消息。
-- **预置补齐与 API 密钥**：预置服务商与网页搜索与抓取服务商由内置预置在编译期写入 `lemma-provider`，并在引擎启动时补齐缺少的部分（`seed_defaults`），已有设置保持不变。`providers.json` 不含 API 密钥：模型服务商与网页搜索与抓取服务商的 API 密钥以明文存储在 `auth.db` 中，该文件是本地 SQLite 文件，在 Unix 上仅所有者可访问（权限 `0600`）；服务商相关应答以明文将密钥返回本地客户端。`auth.db` 在首次设置密钥时创建，两次更新之间不保留附属文件。
+- **预置补齐与 API 密钥**：预置服务商与网页搜索与抓取服务商由内置预置在编译期写入 `lemma-provider`，并在引擎启动时补齐缺少的部分（`seed_defaults`），已有设置保持不变。`providers.json` 不含 API 密钥：模型服务商与网页搜索与抓取服务商的 API 密钥以明文存储在 `auth.db` 中，该文件是本地 SQLite 文件，在 Unix 上仅所有者可访问（权限 `0600`）；服务商相关应答以明文将密钥返回本地客户端。`auth.db` 在首次设置密钥时创建，通过 SQLite `secure_delete` 将删除或覆盖的密钥清零，且两次更新之间不保留附属文件。
 - **多格式厂商预置**：一个预置服务商对应一个厂商，其预置中的各 API 格式共用 API 密钥与启用状态。`providers.json` 在 `active` 中保存请求所用的格式及其接口地址与模型，在 `inactive` 中保存用户切换离开的格式；`UpdateProvider` 切换格式，两处均未存储的格式采用其预置设置。
 - **新模型的元数据**：预置在相同 API 格式与主机下收录某个模型 id 时，`NewModels` 直接复制该预置模型；其他模型按 `ModelRegistry` 构建，该注册表由 `lemma-provider` 从 models.dev v2 API 下载；注册表不可用或未收录该 id 时，采用 API 格式的默认值，`context_window` 保持未设置（`None`）。

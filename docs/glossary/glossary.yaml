@@ -220,8 +220,8 @@ sections:
         anchors:
           - crates/lemma-engine/src/engine.rs
         def:
-          en: "`Engine` in `lemma-engine`: answers `wire` requests and event stream subscriptions over one exclusively locked data directory (`lemma.lock`, `sessions/`, `providers.json`, `environment.json`, `drafts.json`, `workspaces/`, `scratch/`, `logs/`)."
-          zh: "`lemma-engine` 中的 `Engine`：基于单个独占加锁数据目录（`lemma.lock`、`sessions/`、`providers.json`、`environment.json`、`drafts.json`、`workspaces/`、`scratch/`、`logs/`）应答 `wire` 请求与事件流订阅。"
+          en: "`Engine` in `lemma-engine`: answers `wire` requests and event stream subscriptions over one exclusively locked data directory (`lemma.lock`, `sessions/`, `providers.json`, `auth.db`, `environment.json`, `drafts.json`, `workspaces/`, `scratch/`, `logs/`)."
+          zh: "`lemma-engine` 中的 `Engine`：基于单个独占加锁数据目录（`lemma.lock`、`sessions/`、`providers.json`、`auth.db`、`environment.json`、`drafts.json`、`workspaces/`、`scratch/`、`logs/`）应答 `wire` 请求与事件流订阅。"
       - en: session surface
         zh: 会话视图状态
         anchors:

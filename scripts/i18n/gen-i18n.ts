@@ -1,7 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { readCatalog } from "../features/feature-catalog.ts";
 import { ROOT_DIR } from "../shared/repository.ts";
+import { checkGaps } from "./check-gaps.ts";
 import { MESSAGE_DIR, readI18nSources } from "./read-i18n.ts";
 import { renderAndroid } from "./render-android.ts";
 import { renderWeb } from "./render-web.ts";
@@ -13,6 +15,10 @@ const ANDROID_VALUE_DIRS = { en: "values", zh: "values-zh" } as const;
 
 function main(): void {
     const entries = readI18nSources(SOURCE_DIR);
+    const problems = checkGaps(entries, readCatalog());
+    if (problems.length > 0) {
+        throw new Error(`Untracked gaps:\n  ${problems.join("\n  ")}`);
+    }
     const locales = renderWeb(entries);
     const android = renderAndroid(entries);
     for (const language of ["en", "zh"] as const) {

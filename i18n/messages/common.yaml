@@ -5,6 +5,7 @@ common:
     zh: "Lemma"
   back:
     platforms: [android]
+    surface: mobile-shell
     en: "Back"
     zh: "返回"
   cancel:
@@ -13,6 +14,7 @@ common:
     zh: "取消"
   close:
     platforms: [web]
+    surface: pointer-keyboard
     en: "Close"
     zh: "关闭"
   copied:
@@ -33,10 +35,12 @@ common:
     zh: "复制详情"
   copyFailed:
     platforms: [web]
+    gap: 308
     en: "Copy failed"
     zh: "复制失败"
   copyLink:
     platforms: [web]
+    surface: desktop-shell
     en: "Copy link"
     zh: "复制链接"
   discardChangesDesc:
@@ -45,10 +49,12 @@ common:
     zh: "本页未保存的更改将会丢失。"
   downloadImage:
     platforms: [web]
+    surface: desktop-shell
     en: "Download image"
     zh: "下载图片"
   engineFailureHint:
     platforms: [web]
+    surface: desktop-shell
     en: "Restart Lemma. If this keeps happening, check the logs."
     zh: "重新启动 Lemma。若问题仍然出现，请查看日志。"
   engineStartFailed:
@@ -57,10 +63,12 @@ common:
     zh: "无法启动引擎"
   engineStopped:
     platforms: [web]
+    surface: desktop-shell
     en: "The engine stopped unexpectedly"
     zh: "引擎意外停止"
   externalLinkWarning:
     platforms: [web]
+    surface: desktop-shell
     en: "You're about to visit an external website."
     zh: "即将访问外部网站。"
   hideDetails:
@@ -73,30 +81,37 @@ common:
     zh: "删除"
   imageNotAvailable:
     platforms: [web]
+    surface: desktop-shell
     en: "Image not available"
     zh: "图片无法显示"
   loading:
     platforms: [web]
+    surface: desktop-shell
     en: "Loading…"
     zh: "正在加载…"
   logDirectory:
     platforms: [web]
+    surface: desktop-shell
     en: "Log directory"
     zh: "日志目录"
   open:
     platforms: [android]
+    surface: mobile-shell
     en: "Open"
     zh: "打开"
   openExternalLink:
     platforms: [web]
+    surface: desktop-shell
     en: "Open external link?"
     zh: "打开外部链接？"
   openLink:
     platforms: [web]
+    surface: desktop-shell
     en: "Open link"
     zh: "打开链接"
   restart:
     platforms: [web]
+    surface: desktop-shell
     en: "Restart"
     zh: "重新启动"
   retry:
@@ -133,5 +148,6 @@ common:
     zh: "设置"
   wrapLines:
     platforms: [web]
+    surface: desktop-shell
     en: "Wrap lines"
     zh: "自动换行"

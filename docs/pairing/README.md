@@ -47,4 +47,4 @@ The check compares hashes and heading structure only. A recorded pair can still 
 
 - All `AGENTS.md` files (root and subtree), which are English-only agent instructions.
 - Everything under `.agents/skills/` (`README.md`, `SKILL.md`, and `references/`), which tools and agents consume verbatim in English.
-- Generated files, including [docs/glossary/README.md](../glossary/README.md) and `docs/glossary/README.zh.md` (generated from [glossary.yaml](../glossary/glossary.yaml) and verified by `just glossary-check`).
+- Generated files, including [docs/glossary/README.md](../glossary/README.md) and `docs/glossary/README.zh.md` (generated from [glossary.yaml](../glossary/glossary.yaml) and verified by `just glossary-check`), and [docs/features/matrix.md](../features/matrix.md) and `docs/features/matrix.zh.md` (generated from [features.yaml](../features/features.yaml) and verified by `just features-check`).

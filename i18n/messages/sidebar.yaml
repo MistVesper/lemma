@@ -1,6 +1,7 @@
 sidebar:
   backToSessions:
     platforms: [web]
+    surface: desktop-shell
     en: "Back to sessions"
     zh: "返回会话"
   defaultWorkspace:
@@ -9,6 +10,7 @@ sidebar:
     zh: "默认工作区"
   moreSessions:
     platforms: [web]
+    surface: session-grouping
     plural: count
     params: { count: number }
     en:
@@ -18,15 +20,18 @@ sidebar:
       other: "还有 {count} 个"
   newInDirectory:
     platforms: [web]
+    surface: session-grouping
     params: { directory: string }
     en: "New session in {directory}"
     zh: "在 {directory} 中新建会话"
   collapse:
     platforms: [web]
+    surface: desktop-shell
     en: "Collapse sidebar"
     zh: "收起侧边栏"
   expand:
     platforms: [web]
+    surface: desktop-shell
     en: "Expand sidebar"
     zh: "展开侧边栏"
   newSession:
@@ -35,5 +40,6 @@ sidebar:
     zh: "新建会话"
   title:
     platforms: [web]
+    surface: desktop-shell
     en: "Sidebar"
     zh: "侧边栏"

@@ -3,11 +3,11 @@
 # After bringing both sides to the same meaning, re-record with:
 #   just docs-pairing docs/features/README.md
 /feature-catalog:
-  en: 90edd3c943a38388
-  zh: 01b97294836bf606
+  en: 47901250c0156104
+  zh: cf61de6a3122ef47
 /feature-catalog/entry-format:
-  en: 613d5d6eae49a621
-  zh: 1b3ed3bdc9472d10
+  en: d1b36d948e984c35
+  zh: 04834062f8c300a4
 /feature-catalog/granularity-and-updates:
   en: 90867effadc5afec
   zh: 897a0115b5c85090
@@ -15,5 +15,5 @@
   en: 3c46c3958d48ef72
   zh: a5865e3067064915
 /feature-catalog/commands:
-  en: d9765d44bd931377
-  zh: 07b6c7f2c661fddd
+  en: 350750d62fdc3273
+  zh: 17a96f4bd893e0a7

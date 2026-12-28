@@ -1,13 +1,13 @@
 language:
   chinese:
-    platforms: [android]
+    platforms: [web, android]
     en: "中文"
     zh: "中文"
   english:
-    platforms: [android]
+    platforms: [web, android]
     en: "English"
     zh: "English"
   system:
-    platforms: [android]
+    platforms: [web, android]
     en: "System"
     zh: "跟随系统"

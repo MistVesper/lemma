@@ -2,6 +2,7 @@ package io.github.mistvesper.lemma.ui.webprovider
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -119,12 +120,23 @@ private fun WebProviderBackend(
 ) {
     val isNative = provider.kind == WebProviderKind.NATIVE
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = provider.name,
-            style = LemmaTheme.typography.title,
-            color = LemmaTheme.colors.text,
+        FlowRow(
             modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp),
-        )
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = provider.name,
+                style = LemmaTheme.typography.title,
+                color = LemmaTheme.colors.text,
+                modifier = Modifier.alignByBaseline(),
+            )
+            Text(
+                text = webProviderCapabilities(provider.kind),
+                style = LemmaTheme.typography.caption,
+                color = LemmaTheme.colors.textSecondary,
+                modifier = Modifier.alignByBaseline(),
+            )
+        }
         ProviderEnabledRow(
             enabled = provider.enabled,
             onChange = onEnabledChange,
@@ -156,3 +168,13 @@ private fun WebProviderBackend(
         }
     }
 }
+
+/** What a backend of [kind] offers and the host it calls. */
+@Composable
+private fun webProviderCapabilities(kind: WebProviderKind): String =
+    when (kind) {
+        WebProviderKind.NATIVE -> stringResource(R.string.provider_web_cap_fetch_only)
+        WebProviderKind.EXA -> "${stringResource(R.string.provider_web_cap_both)} · api.exa.ai"
+        WebProviderKind.DEEP_SEEK ->
+            "${stringResource(R.string.provider_web_cap_both)} · api.deepseek.com"
+    }

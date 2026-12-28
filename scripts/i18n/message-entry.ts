@@ -2,11 +2,20 @@ import { isRecord } from "../shared/type-guards.ts";
 import { placeholders } from "./message-text.ts";
 
 const ALL_PLATFORMS = ["web", "android"] as const;
+const SURFACE_SCOPES = [
+    "desktop-shell",
+    "mobile-shell",
+    "pointer-keyboard",
+    "touch-gesture",
+    "session-grouping",
+] as const;
 const ENTRY_KEYS: Record<string, true> = {
     en: true,
     zh: true,
     params: true,
     platforms: true,
+    gap: true,
+    surface: true,
     plural: true,
 };
 const PLURAL_FORMS: Record<Language, readonly string[]> = {
@@ -15,6 +24,13 @@ const PLURAL_FORMS: Record<Language, readonly string[]> = {
 };
 
 export type Platform = (typeof ALL_PLATFORMS)[number];
+
+export type SurfaceScope = (typeof SURFACE_SCOPES)[number];
+
+/** Why an entry covers one platform: an open parity issue or a shell difference. */
+export type Attribution =
+    | { kind: "gap"; issue: number }
+    | { kind: "surface"; surface: SurfaceScope };
 
 export type Language = "en" | "zh";
 
@@ -25,6 +41,8 @@ export type MessageText = string | Record<string, string>;
 export interface MessageEntry {
     keyPath: string[];
     platforms: Platform[];
+    /** Present exactly when `platforms` holds one platform. */
+    attribution?: Attribution;
     params: Record<string, ParameterType>;
     plural?: string;
     en: MessageText;
@@ -44,11 +62,15 @@ export function readEntry(
     const params = readParams(entry.params, file, keyPath);
     const plural = readPlural(entry.plural, params, file, keyPath);
     const platforms = readPlatforms(entry.platforms, file, keyPath);
+    const attribution = readAttribution(entry, platforms, file, keyPath);
     const en = readLanguage(entry.en, "en", plural, file, keyPath);
     const zh = readLanguage(entry.zh, "zh", plural, file, keyPath);
     const message: MessageEntry = { keyPath, platforms, params, en, zh };
     if (plural !== undefined) {
         message.plural = plural;
+    }
+    if (attribution !== undefined) {
+        message.attribution = attribution;
     }
     validateParams(message, file);
     return message;
@@ -108,12 +130,55 @@ function readPlatforms(
     if (!Array.isArray(value)) {
         fail(file, [...keyPath, "platforms"], "must be a list");
     }
-    return value.map((platform) => {
+    if (value.length === 0) {
+        fail(file, [...keyPath, "platforms"], "must name a platform");
+    }
+    const platforms: Platform[] = [];
+    for (const platform of value as unknown[]) {
         if (!isPlatform(platform)) {
             fail(file, [...keyPath, "platforms"], "has an invalid platform");
         }
-        return platform;
-    });
+        if (platforms.includes(platform)) {
+            fail(file, [...keyPath, "platforms"], `lists ${platform} twice`);
+        }
+        platforms.push(platform);
+    }
+    return platforms;
+}
+
+function readAttribution(
+    { gap, surface }: Record<string, unknown>,
+    platforms: Platform[],
+    file: string,
+    keyPath: string[],
+): Attribution | undefined {
+    if (platforms.length === ALL_PLATFORMS.length) {
+        if (gap !== undefined || surface !== undefined) {
+            fail(
+                file,
+                keyPath,
+                "covers both platforms; remove gap and surface",
+            );
+        }
+        return undefined;
+    }
+    if ((gap === undefined) === (surface === undefined)) {
+        fail(file, keyPath, "covers one platform and needs gap or surface");
+    }
+    if (surface === undefined) {
+        if (typeof gap !== "number" || !Number.isSafeInteger(gap) || gap <= 0) {
+            fail(file, [...keyPath, "gap"], "must be an issue number");
+        }
+        return { kind: "gap", issue: gap };
+    }
+    if (!isSurfaceScope(surface)) {
+        fail(
+            file,
+            [...keyPath, "surface"],
+            `must be one of ${SURFACE_SCOPES.join(", ")}`,
+        );
+    }
+    return { kind: "surface", surface };
 }
 
 function readLanguage(
@@ -182,6 +247,10 @@ function validateParams(entry: MessageEntry, file: string): void {
 
 function isPlatform(value: unknown): value is Platform {
     return ALL_PLATFORMS.some((platform) => platform === value);
+}
+
+function isSurfaceScope(value: unknown): value is SurfaceScope {
+    return SURFACE_SCOPES.some((scope) => scope === value);
 }
 
 export function fail(file: string, keyPath: string[], message: string): never {

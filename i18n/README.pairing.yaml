@@ -6,11 +6,14 @@
   en: 28a312799eaed497
   zh: 0cb30b998020b865
 /interface-strings/source-files:
-  en: fc888cc34029964a
-  zh: 6167d923074ecf06
+  en: e5927898a56be216
+  zh: d1155ba08a249951
+/interface-strings/single-platform-entries:
+  en: a49d90a45916b1a7
+  zh: 62949e497882eecf
 /interface-strings/literal-braces:
-  en: ea5343a5e238e0a8
-  zh: 3ae8df7128fcfafa
+  en: a3ef227a86a9eebf
+  zh: 9ab7f071a0533735
 /interface-strings/failure-keys:
   en: 161afd42fc094bd3
   zh: bd6826b48c0c59fa
@@ -33,8 +36,8 @@
   en: 1b7ef09a5ee8a088
   zh: 481c19ff72d318a3
 /interface-strings/adding-a-string:
-  en: 0eb5251ab4fd7eb0
-  zh: 687d9740e0a26d32
+  en: df29869cb568efdc
+  zh: d555ae1b27eda456
 /interface-strings/outputs:
   en: 1f886f6820849f6b
   zh: 252f9e148ad4c6f6

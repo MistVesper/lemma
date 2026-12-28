@@ -25,6 +25,7 @@ void test("names resources by key path and numbers parameters by declaration ord
             toolCall: {
                 failed: {
                     platforms: ["android"],
+                    gap: 232,
                     params: { name: "string", count: "number" },
                     en: "{name} failed {count} times",
                     zh: "{name} 失败了 {count} 次",
@@ -47,6 +48,7 @@ void test("renders plural entries with the forms each language defines", () => {
         provider: {
             addPicked: {
                 platforms: ["android"],
+                gap: 232,
                 plural: "count",
                 params: { count: "number" },
                 en: { one: "Add {count} model", other: "Add {count} models" },
@@ -74,6 +76,7 @@ void test("keeps literal braces and escapes backslashes and XML markup", () => {
         provider: {
             apiPath: {
                 platforms: ["android"],
+                gap: 232,
                 en: "Use \\{model\\} & <path> in C:\\dir",
                 zh: "使用 \\{model\\}",
             },
@@ -142,8 +145,13 @@ void test("selects Android entries and defaults an omitted platform list to all"
     const android = render({
         common: {
             shared: { en: "Shared", zh: "共享" },
-            web: { platforms: ["web"], en: "Web", zh: "网页" },
-            android: { platforms: ["android"], en: "Android", zh: "安卓" },
+            web: { platforms: ["web"], gap: 232, en: "Web", zh: "网页" },
+            android: {
+                platforms: ["android"],
+                gap: 232,
+                en: "Android",
+                zh: "安卓",
+            },
         },
     });
     assert.equal(
@@ -160,8 +168,18 @@ void test("rejects two keys that map to one resource name", () => {
         () =>
             render({
                 session: {
-                    listTitle: { platforms: ["android"], en: "A", zh: "甲" },
-                    list_title: { platforms: ["android"], en: "B", zh: "乙" },
+                    listTitle: {
+                        platforms: ["android"],
+                        gap: 232,
+                        en: "A",
+                        zh: "甲",
+                    },
+                    list_title: {
+                        platforms: ["android"],
+                        gap: 232,
+                        en: "B",
+                        zh: "乙",
+                    },
                 },
             }),
         /session\.list_title: Android resource name session_list_title is also used by session\.listTitle/u,

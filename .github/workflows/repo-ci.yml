@@ -83,7 +83,9 @@ jobs:
 
       - name: Check feature catalog
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
-        run: just features-check
+        run: |
+          just features-check
+          cat docs/features/matrix.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Lint docs formatting
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}

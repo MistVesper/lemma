@@ -24,6 +24,9 @@ const tile = (name: string) =>
 
 const checked = (name: string) => tile(name).checked;
 
+const shown = (selectName: string) =>
+    screen.getByRole("combobox", { name: selectName }).textContent;
+
 beforeEach(() => {
     localStorage.clear();
     document.documentElement.className = "";
@@ -52,9 +55,7 @@ it("renders the appearance heading, all three theme tiles, and the language sele
                     .checked,
         ),
     ).toEqual([false, false, true]);
-    expect(screen.getByRole("combobox", { name: "Language" }).textContent).toBe(
-        "English",
-    );
+    expect(shown("Language")).toBe("System");
 });
 
 it("falls back to system when the theme preference is unknown or undefined", () => {
@@ -140,26 +141,37 @@ it("removes the theme-transition class when unmounted mid-transition", () => {
     ).toBe(false);
 });
 
-it("switches the interface language between Chinese and English", async () => {
+it("switches the interface language and returns to the system language", async () => {
     const user = userEvent.setup();
     renderPanel();
+    const pick = async (selectName: string, option: string) => {
+        await user.click(screen.getByRole("combobox", { name: selectName }));
+        await user.click(await screen.findByRole("option", { name: option }));
+    };
 
-    const trigger = screen.getByRole("combobox", { name: "Language" });
-    expect(trigger.textContent).toBe("English");
+    expect(shown("Language")).toBe("System");
+    expect(localStorage.getItem("lemma.lang")).toBeNull();
 
-    await user.click(trigger);
-    await user.click(await screen.findByRole("option", { name: "中文" }));
-
+    await pick("Language", "中文");
     expect(i18n.language).toBe("zh");
-    expect(screen.getByRole("combobox", { name: "语言" }).textContent).toBe(
-        "中文",
-    );
+    expect(localStorage.getItem("lemma.lang")).toBe("zh");
+    expect(shown("语言")).toBe("中文");
 
-    await user.click(screen.getByRole("combobox", { name: "语言" }));
-    await user.click(await screen.findByRole("option", { name: "English" }));
-
+    await pick("语言", "English");
     expect(i18n.language).toBe("en");
-    expect(screen.getByRole("combobox", { name: "Language" }).textContent).toBe(
-        "English",
-    );
+    expect(localStorage.getItem("lemma.lang")).toBe("en");
+    expect(shown("Language")).toBe("English");
+
+    await pick("Language", "中文");
+    await pick("语言", "跟随系统");
+    expect(i18n.language).toBe("en");
+    expect(localStorage.getItem("lemma.lang")).toBeNull();
+    expect(shown("Language")).toBe("System");
+});
+
+it("opens with the stored language selected", () => {
+    localStorage.setItem("lemma.lang", "en");
+    renderPanel();
+
+    expect(shown("Language")).toBe("English");
 });

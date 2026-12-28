@@ -98,7 +98,7 @@ export function selectChecks(
     );
     const glossary = docs || source;
     const features = touches(
-        /^(?:docs\/features|scripts\/features|crates\/lemma-core\/src\/wire|crates\/lemma-(?:surface|tool)\/src|web\/src|android-native\/src|e2e\/journeys)\//u,
+        /^(?:docs\/features|scripts\/features|i18n\/messages|crates\/lemma-core\/src\/wire|crates\/lemma-(?:surface|tool)\/src|web\/src|android-native\/src|e2e\/journeys)\//u,
     );
 
     if (design) {

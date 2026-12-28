@@ -26,11 +26,14 @@ import io.github.mistvesper.lemma.core.Model
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.LemmaButton
 import io.github.mistvesper.lemma.ui.components.LemmaButtonVariant
+import io.github.mistvesper.lemma.ui.components.LemmaConfirmDialog
 import io.github.mistvesper.lemma.ui.components.LemmaIconButton
 import io.github.mistvesper.lemma.ui.components.LemmaTextField
 import io.github.mistvesper.lemma.ui.components.settingsCard
 
-/** The editable models of a custom provider and their tool-calling feature. */
+/**
+ * The editable models of a custom provider and their tool-calling feature; removing one asks first.
+ */
 @Composable
 internal fun ModelList(
     models: List<Model>,
@@ -44,6 +47,7 @@ internal fun ModelList(
     var query by rememberSaveable { mutableStateOf("") }
     var adding by rememberSaveable { mutableStateOf(false) }
     var newModel by rememberSaveable { mutableStateOf("") }
+    var removingId by rememberSaveable { mutableStateOf<String?>(null) }
     val newModelFocus = remember { FocusRequester() }
     val visible = models.filter { it.id.contains(query.trim(), ignoreCase = true) }
     val closeAdding = {
@@ -132,8 +136,24 @@ internal fun ModelList(
             ModelFeatureList(
                 models = visible,
                 onToolCallingChange = onToolCallingChange,
-                onRemove = onRemove,
+                onRemove = { removingId = it },
             )
         }
     }
+    models
+        .find { it.id == removingId }
+        ?.let { model ->
+            LemmaConfirmDialog(
+                title = stringResource(R.string.provider_remove_model_title, model.id),
+                description = stringResource(R.string.provider_remove_model_desc),
+                confirmLabel = stringResource(R.string.provider_remove_model),
+                dismissLabel = stringResource(R.string.common_cancel),
+                destructive = true,
+                onConfirm = {
+                    removingId = null
+                    onRemove(model.id)
+                },
+                onDismiss = { removingId = null },
+            )
+        }
 }

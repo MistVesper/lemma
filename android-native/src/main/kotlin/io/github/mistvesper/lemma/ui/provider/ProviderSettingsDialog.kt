@@ -35,7 +35,7 @@ internal fun ProviderSettingsDialog(
         Spacer(modifier = Modifier.height(16.dp))
         LemmaField(
             label = stringResource(R.string.provider_identifier),
-            description = stringResource(R.string.provider_identifier_hint),
+            description = stringResource(R.string.provider_identifier_desc),
         ) {
             LemmaTextField(value = identifier, onValueChange = {}, enabled = false)
         }

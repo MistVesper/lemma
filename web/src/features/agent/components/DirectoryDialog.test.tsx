@@ -60,7 +60,7 @@ const renderDialog = (directories: string[] = [], editable = true) => {
 const button = (name: string) => screen.findByRole("button", { name });
 const checkbox = (name: string) => screen.findByRole("checkbox", { name });
 const nameInput = () =>
-    screen.findByRole("textbox", { name: "Name of the new workspace" });
+    screen.findByRole("textbox", { name: "Workspace name" });
 const listedNames = () =>
     screen
         .queryAllByRole("checkbox")
@@ -108,7 +108,7 @@ it("creates workspaces, lists them by name, and selects them", async () => {
         Promise.resolve(workspace(name.trim())),
     );
     const { user, onSave } = renderDialog();
-    expect(await screen.findByText("No workspaces yet.")).toBeDefined();
+    expect(await screen.findByText("No workspaces yet")).toBeDefined();
 
     await user.type(await nameInput(), " notes {Enter}");
     await checkbox("notes");
@@ -166,7 +166,7 @@ it("explains a refused name beside the input and other failures in a toast", asy
 
     await user.click(await button("Create workspace"));
     expect(
-        await screen.findByText("Connection failed, try again"),
+        await screen.findByText("Connection failed. Try again."),
     ).toBeDefined();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(await nameInput()).toHaveProperty("value", "notes");
@@ -179,7 +179,7 @@ it("deletes a workspace once confirmed and unselects it", async () => {
 
     await user.click(await button("Delete workspace notes"));
     const asked = await screen.findByRole("alertdialog", {
-        name: "Permanently delete workspace notes?",
+        name: "Delete workspace notes?",
     });
     await user.click(within(asked).getByRole("button", { name: "Cancel" }));
     expect(rpc.deleteWorkspace).not.toHaveBeenCalled();
@@ -208,7 +208,7 @@ it("keeps a workspace that the engine refuses to delete", async () => {
 
     expect(
         await screen.findByText(
-            "A session uses this workspace, remove it from the session's directories or delete the session first",
+            "A session uses this workspace. Remove it from the session or delete the session first.",
         ),
     ).toBeDefined();
     expect((await checkbox("notes")).getAttribute("aria-checked")).toBe("true");
@@ -223,7 +223,7 @@ it("lists the workspaces again after a failure", async () => {
         await screen.findByRole("region", { name: "Workspaces" }),
     );
     expect(
-        await section.findByText("Connection failed, try again"),
+        await section.findByText("Connection failed. Try again."),
     ).toBeDefined();
     await user.click(section.getByRole("button", { name: "Retry" }));
 

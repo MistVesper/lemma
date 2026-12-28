@@ -83,12 +83,10 @@ it("handles ModelPickerPopover groups, disabled providers, and empty states", as
     });
     expect(screen.queryByRole("option", { name: "m-off" })).toBeNull();
     await user.type(searchWithModels, "zzz");
-    expect(
-        await screen.findByText("No models match the current filter."),
-    ).toBeDefined();
+    expect(await screen.findByText("No matching models")).toBeDefined();
     await user.clear(searchWithModels);
     await user.click(
-        screen.getByRole("button", { name: "Disabled · Settings" }),
+        screen.getByRole("button", { name: "Enable in settings" }),
     );
     expect(onOpenProviders).toHaveBeenCalledTimes(1);
 
@@ -107,7 +105,7 @@ it("handles ModelPickerPopover groups, disabled providers, and empty states", as
         />,
     );
     await user.click(screen.getByRole("button", { name: "Select model" }));
-    expect(await screen.findByText("No providers yet.")).toBeDefined();
+    expect(await screen.findByText("No providers yet")).toBeDefined();
     await user.click(
         screen.getByRole("button", { name: "Open provider settings" }),
     );
@@ -135,9 +133,7 @@ it("handles ModelPickerPopover groups, disabled providers, and empty states", as
         name: "Search models…",
     });
     await user.type(search, "zzz");
-    expect(
-        await screen.findByText("No enabled models. Enable one in settings."),
-    ).toBeDefined();
+    expect(await screen.findByText("No enabled models")).toBeDefined();
 });
 
 it("switches the selected model's levels above the search and names the first one on the trigger", async () => {

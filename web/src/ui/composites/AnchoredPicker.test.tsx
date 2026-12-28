@@ -146,7 +146,7 @@ it("clicks an option directly and closes on outside click", async () => {
         {
             id: "g3",
             label: "Anthropic",
-            actionLabel: "Disabled · Settings",
+            actionLabel: "Enable in settings",
             onAction: onSelect,
             items: [],
         },
@@ -160,7 +160,7 @@ it("clicks an option directly and closes on outside click", async () => {
     );
     await user.click(screen.getByRole("button", { name: "Open Picker" }));
     expect(
-        await screen.findByRole("button", { name: "Disabled · Settings" }),
+        await screen.findByRole("button", { name: "Enable in settings" }),
     ).toBeDefined();
     await user.click(await screen.findByRole("option", { name: "gpt-4o" }));
     expect(onSelect).toHaveBeenCalledTimes(1);

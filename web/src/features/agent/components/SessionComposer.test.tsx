@@ -169,7 +169,7 @@ it("disables the input without a model", () => {
     renderComposer({ disabled: true });
 
     const textarea = screen.getByRole("textbox", {
-        name: "Configure a provider and model to start…",
+        name: "Set up a model to start",
     });
     expect(textarea).toHaveProperty("disabled", true);
     expect(screen.getByRole("button", { name: "Send" })).toHaveProperty(
@@ -225,14 +225,14 @@ it("reports a failed draft load and a failed draft save with their reasons", asy
     const { rerender } = renderComposer({ sessionKey: "unreachable" });
 
     expect(
-        await screen.findByText("Connection failed, try again"),
+        await screen.findByText("Connection failed. Try again."),
     ).toBeDefined();
     await user.type(screen.getByRole("textbox"), "lost");
     rerender({ sessionKey: "next" });
 
     expect(
         await screen.findByText(
-            "Draft not saved: Connection failed, try again",
+            "Draft not saved: Connection failed. Try again.",
         ),
     ).toBeDefined();
 });

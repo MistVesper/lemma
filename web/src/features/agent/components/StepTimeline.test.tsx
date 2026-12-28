@@ -62,7 +62,7 @@ it("expands into its steps, marks the inspected one, and selects a step", async 
     );
 
     const toggle = screen.getByRole("button", {
-        name: "Thought 1.2s · read index.ts · grep · searched the web Failed 5 steps",
+        name: "Thought 1.2s · Read index.ts · grep · Searched the web Failed 5 steps",
     });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     await user.click(toggle);
@@ -74,11 +74,11 @@ it("expands into its steps, marks the inspected one, and selects a step", async 
     expect(read.dataset.active).toBe("");
     const grep = screen.getByRole("button", { name: /^grep\s*foo\s*Failed$/u });
     expect(grep.dataset.active).toBeUndefined();
-    expect(screen.getByText("Failed · fixed later")).toBeDefined();
+    expect(screen.getByText("Failed · Fixed later")).toBeDefined();
     expect(screen.queryByText("2.0s")).toBeNull();
     expect(
         screen.getByRole("button", {
-            name: /^search\s*lemma\s*tavily\s*800ms$/u,
+            name: /^Search\s*lemma\s*tavily\s*800ms$/u,
         }),
     ).toBeDefined();
 
@@ -101,7 +101,7 @@ it("names no failure while collapsed once a later call fixed it", () => {
     );
 
     expect(
-        screen.getByRole("button", { name: "searched the web 2 steps" }),
+        screen.getByRole("button", { name: "Searched the web 2 steps" }),
     ).toBeDefined();
 });
 
@@ -123,7 +123,7 @@ it.each([
         );
 
         expect(
-            screen.getByText("ran ls").classList.contains("shimmer-text"),
+            screen.getByText("Ran ls").classList.contains("shimmer-text"),
         ).toBe(shimmers);
     },
 );

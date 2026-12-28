@@ -37,7 +37,7 @@ export function SettingsField({
                 "group/settings-field gap-x-4 gap-y-2 py-3",
                 align === "top"
                     ? "flex flex-wrap items-start justify-between"
-                    : "grid @xl/settings-section:grid-cols-[minmax(17.5rem,1fr)_minmax(0,min(22rem,50%))] @xl/settings-section:items-center",
+                    : "grid content-between @xl/settings-section:grid-cols-[minmax(17.5rem,1fr)_minmax(0,min(22rem,50%))] @xl/settings-section:items-center",
             )}
         >
             <div

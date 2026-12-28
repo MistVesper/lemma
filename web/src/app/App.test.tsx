@@ -190,9 +190,7 @@ it("shows the splash, then opens the new-session home without a top shell header
     expect(window.location.pathname).toBe("/");
     expect(document.querySelector("main header")).toBeNull();
     expect(
-        await screen.findByRole("textbox", {
-            name: "Configure a provider and model to start…",
-        }),
+        await screen.findByRole("textbox", { name: "Set up a model to start" }),
     ).toBeDefined();
 });
 
@@ -369,15 +367,15 @@ it("navigates settings with active counts and returns to the active session", as
         await screen.findByRole("heading", { level: 2, name: "Appearance" }),
     ).toBeDefined();
 
-    const providersLink = screen.getByRole("link", { name: /AI Providers/u });
+    const providersLink = screen.getByRole("link", { name: /AI providers/u });
     expect(within(providersLink).getByText("1")).toBeDefined();
-    const webLink = screen.getByRole("link", { name: /Web Search & Fetch/u });
+    const webLink = screen.getByRole("link", { name: /Web search & fetch/u });
     expect(within(webLink).getByText("1")).toBeDefined();
 
     await user.click(providersLink);
     await atPath("/settings/providers");
     expect(
-        await screen.findByRole("region", { name: "AI Providers" }),
+        await screen.findByRole("region", { name: "AI providers" }),
     ).toBeDefined();
 
     await user.click(webLink);
@@ -413,7 +411,7 @@ it("opens provider settings from the empty model picker", async () => {
     );
     await atPath("/settings/providers");
     expect(
-        await screen.findByRole("region", { name: "AI Providers" }),
+        await screen.findByRole("region", { name: "AI providers" }),
     ).toBeDefined();
     await user.click(screen.getByRole("link", { name: "Back to sessions" }));
     await atPath("/");
@@ -530,7 +528,7 @@ it("opens and closes the sidebar sheet across mobile routes", async () => {
     await user.click(screen.getByRole("button", { name: "Expand sidebar" }));
     const navSheet = await screen.findByRole("dialog", { name: "Sidebar" });
     await user.click(
-        within(navSheet).getByRole("link", { name: /AI Providers/u }),
+        within(navSheet).getByRole("link", { name: /AI providers/u }),
     );
     await atPath("/settings/providers");
     await waitFor(() => {

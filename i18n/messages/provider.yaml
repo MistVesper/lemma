@@ -22,12 +22,12 @@ provider:
     zh: "API 格式"
   apiFormatDesc:
     platforms: [web, android]
-    en: "API format the provider speaks; cannot be changed after creation."
-    zh: "服务商使用的 API 格式，创建后无法修改。"
+    en: "Can't be changed after creation."
+    zh: "创建后不可修改。"
   apiFormatSwitchDesc:
     platforms: [web, android]
-    en: "API format requests use; each format keeps its own base URL, paths, and models while sharing the API key."
-    zh: "请求使用的 API 格式；各格式保留各自的接口地址、请求路径与模型，共用同一个 API 密钥。"
+    en: "Each format keeps its own base URL, paths, and models. The API key is shared."
+    zh: "各格式分别保存接口地址、请求路径与模型，共用 API 密钥。"
   apiFormatAnthropicMessages:
     platforms: [web, android]
     en: "Anthropic Messages"
@@ -58,20 +58,20 @@ provider:
     zh: "请求路径"
   apiPathDesc:
     platforms: [web, android]
-    en: "Path appended to the base URL; leave blank for the default."
-    zh: "接在接口地址后面的请求路径，留空时使用默认路径。"
-  apiPathDescGoogleGenerativeAi:
+    en: "Appended to the base URL."
+    zh: "拼接在接口地址之后。"
+  googleApiPathDesc:
     platforms: [web, android]
-    en: 'Path appended to the base URL; leave blank for the default. \{model\} is replaced by the model ID.'
-    zh: '接在接口地址后面的请求路径，留空时使用默认路径。\{model\} 会替换为模型 ID。'
+    en: 'Appended to the base URL. \{model\} is replaced with the model ID.'
+    zh: '拼接在接口地址之后。\{model\} 会替换为模型 ID。'
   baseUrl:
     platforms: [web, android]
     en: "Base URL"
     zh: "接口地址"
   baseUrlDesc:
     platforms: [web, android]
-    en: "API endpoint in the form the vendor's official SDK takes."
-    zh: "API 接口地址，按厂商官方 SDK 的写法填写。"
+    en: "Same value the vendor's official SDK takes."
+    zh: "与厂商官方 SDK 使用的地址相同。"
   basicFeatures:
     platforms: [web]
     en: "Basic features"
@@ -94,24 +94,24 @@ provider:
     zh: "检查"
   checkDesc:
     platforms: [web, android]
-    en: "Sends a short request with the selected model to confirm the provider answers."
-    zh: "用所选模型发送一条简短请求，确认服务商能正常响应。"
+    en: "Sends a short request to the selected model."
+    zh: "向所选模型发送一条简短请求。"
   checkNoModels:
     platforms: [web, android]
-    en: "Add a model first"
-    zh: "请先添加模型"
+    en: "No models"
+    zh: "暂无模型"
   checkPassed:
     platforms: [web, android]
-    en: "The provider answered."
-    zh: "服务商响应正常。"
+    en: "Provider responded"
+    zh: "服务商响应正常"
   contextWindow:
     platforms: [web]
     en: "Context window"
     zh: "上下文窗口"
   createAction:
     platforms: [web, android]
-    en: "Save and create"
-    zh: "保存并创建"
+    en: "Create"
+    zh: "创建"
   customGroup:
     platforms: [web, android]
     en: "Custom"
@@ -122,16 +122,16 @@ provider:
     zh: "自定义接口路径"
   deleteDescription:
     platforms: [web, android]
-    en: "Its API key and model list are removed. This cannot be undone."
-    zh: "API 密钥和模型列表会一并删除，此操作不可恢复。"
+    en: "The API key and models will be deleted."
+    zh: "API 密钥和模型会一并删除。"
   deleteProvider:
     platforms: [web, android]
     en: "Delete provider"
     zh: "删除服务商"
   deleteTitle:
     platforms: [web, android]
-    en: "Delete this provider?"
-    zh: "删除该服务商？"
+    en: "Delete provider?"
+    zh: "删除服务商？"
   discard:
     platforms: [web, android]
     en: "Discard"
@@ -146,16 +146,16 @@ provider:
     zh: "编辑模型"
   emptyList:
     platforms: [web, android]
-    en: "No providers yet."
-    zh: "还没有服务商。"
+    en: "No providers yet"
+    zh: "暂无服务商"
   emptyModels:
     platforms: [web, android]
-    en: "No models yet. Fetch the list or add one manually."
-    zh: "还没有模型，可拉取列表或手动添加。"
+    en: "No models yet"
+    zh: "暂无模型"
   enableNeedsKey:
     platforms: [web, android]
-    en: "Save an API key before enabling this provider."
-    zh: "保存 API 密钥后才能启用该服务商。"
+    en: "Add an API key to enable this provider"
+    zh: "添加 API 密钥后才能启用"
   enableNamed:
     platforms: [web, android]
     params: { name: string }
@@ -181,8 +181,8 @@ provider:
     zh: "上移 {name}"
   webNativeDesc:
     platforms: [web, android]
-    en: "Fetches pages directly on this device and extracts their text. No API key required."
-    zh: "直接在此设备上抓取网页并提取文本，无需 API 密钥。"
+    en: "Fetches pages directly from this device. No API key required."
+    zh: "直接从本机抓取网页，无需 API 密钥。"
   webSearchOrder:
     platforms: [web, android]
     en: "Search backend order"
@@ -197,13 +197,12 @@ provider:
     zh: "搜索 · 抓取"
   webCapFetchOnly:
     platforms: [web]
-    en: "Fetch only · Local HTTP"
-    zh: "仅抓取 · 本机直连"
+    en: "Fetch only"
+    zh: "仅抓取"
   webInactiveTool:
     platforms: [web]
-    params: { tool: string }
-    en: "No enabled backend; {tool} is unavailable"
-    zh: "无已启用后端，{tool} 暂不可用"
+    en: "No enabled backends"
+    zh: "没有已启用的后端"
   enableProvider:
     platforms: [web, android]
     en: "Enable provider"
@@ -214,20 +213,20 @@ provider:
     zh: "请求参数"
   fetchModelList:
     platforms: [web, android]
-    en: "Fetch model list"
-    zh: "拉取模型列表"
+    en: "Fetch models"
+    zh: "获取模型"
   identifier:
     platforms: [web, android]
     en: "Provider ID"
     zh: "服务商 ID"
-  identifierHint:
+  identifierDesc:
     platforms: [web, android]
-    en: "Serves as the unique identifier of this provider; cannot be changed after creation."
-    zh: "作为服务商唯一标识符，创建后将无法修改。"
+    en: "Can't be changed after creation."
+    zh: "创建后不可修改。"
   identifierPlaceholder:
     platforms: [web, android]
-    en: "e.g. open-ai"
-    zh: "例如 open-ai"
+    en: "open-ai"
+    zh: "open-ai"
   keepEditing:
     platforms: [web, android]
     en: "Keep editing"
@@ -246,20 +245,20 @@ provider:
     zh: "已添加"
   modelList:
     platforms: [web, android]
-    en: "Model list"
-    zh: "模型列表"
+    en: "Models"
+    zh: "模型"
   modelPlaceholder:
     platforms: [web, android]
-    en: "e.g. gpt-4o"
-    zh: "例如 gpt-4o"
+    en: "gpt-5.4"
+    zh: "gpt-5.4"
   modelSearchPlaceholder:
     platforms: [web, android]
     en: "Search models…"
     zh: "搜索模型…"
   modelsReadOnly:
     platforms: [android]
-    en: "Models and their features ship with Lemma."
-    zh: "模型及其特性随 Lemma 预置，不可修改。"
+    en: "Built into Lemma and can't be edited"
+    zh: "随 Lemma 预置，不可修改"
   modelsPath:
     platforms: [web]
     en: "Model list path"
@@ -278,8 +277,8 @@ provider:
     zh: "模型 ID"
   modelIdDesc:
     platforms: [web]
-    en: "Sent as the model field of each request. Fixed once added."
-    zh: "作为每次请求的 model 字段发送，添加后不可修改。"
+    en: "Can't be changed."
+    zh: "不可修改。"
   modelName:
     platforms: [web]
     en: "Display name"
@@ -290,29 +289,29 @@ provider:
     zh: "厂商"
   modelVendorDesc:
     platforms: [web]
-    en: "Sets the brand icon. Auto detects it from the model ID."
-    zh: "决定显示的厂商图标；自动识别会根据模型 ID 推断。"
+    en: "Only changes the model icon."
+    zh: "仅影响模型图标。"
   mountFeature:
     platforms: [web]
     params: { name: string }
     en: "Add {name}"
-    zh: "添加{name}"
+    zh: "添加 {name}"
   noLimit:
     platforms: [web]
     en: "No limit"
     zh: "不限"
   noModels:
     platforms: [web, android]
-    en: "No models match the current filter."
-    zh: "没有符合当前筛选的模型。"
+    en: "No matching models"
+    zh: "没有匹配的模型"
   notSent:
     platforms: [web]
     en: "Not sent"
     zh: "不发送"
   pickModelsTitle:
     platforms: [web, android]
-    en: "Pick models"
-    zh: "选择模型"
+    en: "Add models"
+    zh: "添加模型"
   predefinedGroup:
     platforms: [web, android]
     en: "Predefined"
@@ -335,8 +334,8 @@ provider:
     zh: "移除模型"
   removeModelDesc:
     platforms: [web]
-    en: "Requests can no longer use this model unless you add it again."
-    zh: "移除后请求将无法使用该模型，除非重新添加。"
+    en: "Its custom settings will be lost."
+    zh: "该模型的自定义设置将丢失。"
   removeModelTitle:
     platforms: [web]
     params: { name: string }
@@ -344,16 +343,16 @@ provider:
     zh: "移除 {name}？"
   resetDescription:
     platforms: [web]
-    en: "Its name, connection settings, and models return to the preset. The API key stays."
-    zh: "名称、连接设置和模型列表会恢复为预置内容，API 密钥保留。"
+    en: "The name, connection settings, and models return to their defaults. The API key is kept."
+    zh: "名称、连接设置和模型会恢复为预置内容，API 密钥保留。"
   resetPreset:
     platforms: [web]
-    en: "Reset to preset defaults"
-    zh: "重置为预置默认"
+    en: "Reset"
+    zh: "重置"
   resetTitle:
     platforms: [web]
-    en: "Reset this provider?"
-    zh: "重置该服务商？"
+    en: "Reset provider?"
+    zh: "重置服务商？"
   searchPlaceholder:
     platforms: [android]
     en: "Search providers…"
@@ -384,13 +383,13 @@ provider:
     zh: "工具调用"
   toolCallingDesc:
     platforms: [android]
-    en: "When off, requests to this model carry no tools and leave out earlier tool calls."
-    zh: "关闭后，发给该模型的请求不带工具，也不包含之前的工具调用。"
+    en: "When off, requests carry no tools and omit earlier tool calls."
+    zh: "关闭后，请求不带工具，也不包含之前的工具调用。"
   unmountFeature:
     platforms: [web]
     params: { name: string }
     en: "Remove {name}"
-    zh: "移除{name}"
+    zh: "移除 {name}"
   upperLimit:
     platforms: [web]
     en: "Upper limit"
@@ -401,7 +400,7 @@ provider:
     zh: "Anthropic"
   vendorAuto:
     platforms: [web]
-    en: "Auto"
+    en: "Auto-detect"
     zh: "自动识别"
   vendorDeepseek:
     platforms: [web]

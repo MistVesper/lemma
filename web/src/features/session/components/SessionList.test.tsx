@@ -197,7 +197,7 @@ it("renders error state when initial load fails and recovers on Retry", async ()
     renderList();
 
     expect(
-        await screen.findByText("Connection failed, try again"),
+        await screen.findByText("Connection failed. Try again."),
     ).toBeDefined();
     expect(screen.queryByRole("button", { name: "Copy details" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Retry" }));
@@ -400,7 +400,7 @@ it("reports a failed rename and keeps the dialog open", async () => {
     await user.type(input, "!{Enter}");
 
     expect(
-        await screen.findByText("Connection failed, try again"),
+        await screen.findByText("Connection failed. Try again."),
     ).toBeDefined();
     expect(screen.getByRole("textbox", { name: "Rename" })).toBeDefined();
 });
@@ -447,9 +447,7 @@ it("deletes a session once, only after confirmation", async () => {
     await push([], ["c4"]);
     await vi.waitFor(() => {
         expect(screen.queryByText("Old notes")).toBeNull();
-        expect(
-            screen.queryByText("Permanently delete this session?"),
-        ).toBeNull();
+        expect(screen.queryByText("Delete session?")).toBeNull();
     });
     expect(rpc.deleteSession).toHaveBeenCalledOnce();
     expect(rpc.deleteSession).toHaveBeenCalledWith({ id: "c4" });
@@ -477,7 +475,7 @@ it("reports a failed delete and keeps the session", async () => {
     animations.mockRestore();
 
     expect(
-        (await screen.findAllByText("Connection failed, try again")).length,
+        (await screen.findAllByText("Connection failed. Try again.")).length,
     ).toBeGreaterThan(0);
     expect(rpc.deleteSession).toHaveBeenCalledOnce();
     expect(rpc.deleteSession).toHaveBeenCalledWith({ id: "c4" });

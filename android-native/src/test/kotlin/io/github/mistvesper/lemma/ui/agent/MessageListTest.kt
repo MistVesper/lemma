@@ -61,7 +61,7 @@ class MessageListTest {
         show(turnViewOf("q1", TurnState.Failed(ClientFailure.EngineDisconnected)))
 
         compose.onNodeWithText("q1").assertIsDisplayed()
-        compose.onNodeWithText("Connection failed, try again").assertIsDisplayed()
+        compose.onNodeWithText("Connection failed. Try again.").assertIsDisplayed()
         compose.onNodeWithText("Internal error").assertDoesNotExist()
         compose.onNodeWithContentDescription("Show details").assertDoesNotExist()
     }
@@ -95,7 +95,7 @@ class MessageListTest {
     fun aStoppedReplyCopiesItsPartialTextAndCanBeAskedAgain() {
         show(turnViewOf("q1", TurnState.Aborted, replyViewOf("a1", "Partial")))
 
-        compose.onNodeWithText("Generation stopped.").assertIsDisplayed()
+        compose.onNodeWithText("Generation stopped").assertIsDisplayed()
         compose.onNodeWithContentDescription("Copy").performClick()
         val clipboard =
             RuntimeEnvironment.getApplication().getSystemService(ClipboardManager::class.java)
@@ -108,7 +108,7 @@ class MessageListTest {
     fun aTurnStoppedBeforeItsReplyHasNothingToCopy() {
         show(turnViewOf("q1", TurnState.Aborted))
 
-        compose.onNodeWithText("Generation stopped.").assertIsDisplayed()
+        compose.onNodeWithText("Generation stopped").assertIsDisplayed()
         compose.onNodeWithContentDescription("Copy").assertDoesNotExist()
         compose.onNodeWithContentDescription("Regenerate").assertIsDisplayed()
     }

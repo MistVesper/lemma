@@ -69,7 +69,7 @@ export function ConnectionFields({
                         htmlFor={apiPathId}
                         description={
                             apiFormat === "google-generative-ai"
-                                ? t("provider.apiPathDescGoogleGenerativeAi")
+                                ? t("provider.googleApiPathDesc")
                                 : t("provider.apiPathDesc")
                         }
                     >

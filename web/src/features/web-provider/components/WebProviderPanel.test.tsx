@@ -126,11 +126,11 @@ it("loads backends with plaintext key prefill, reveal, captions, and ranks", asy
         await screen.findByRole("region", { name: "Backends" }),
     ).toBeDefined();
     expect(
-        screen.getByRole("heading", { level: 1, name: "Web Search & Fetch" }),
+        screen.getByRole("heading", { level: 1, name: "Web search & fetch" }),
     ).toBeDefined();
 
     const native = backend("Native");
-    expect(native.getByText("Fetch only · Local HTTP")).toBeDefined();
+    expect(native.getByText("Fetch only")).toBeDefined();
     expect(native.getByText(/No API key required\./u)).toBeDefined();
     expect(native.queryByLabelText("API key")).toBeNull();
 
@@ -151,7 +151,7 @@ it("loads backends with plaintext key prefill, reveal, captions, and ranks", asy
             .disabled,
     ).toBeDefined();
 
-    expect(screen.queryByText(/^No enabled backend/u)).toBeNull();
+    expect(screen.queryByText("No enabled backends")).toBeNull();
     expect(
         orderRows("Search backend order").map((el) => el.textContent),
     ).toEqual(["1Exa", "–DeepSeekDisabled"]);
@@ -264,14 +264,10 @@ it("shows inactive meta when all backends for a tool are disabled", async () => 
     );
 
     expect(
-        order("Search backend order").getByText(
-            "No enabled backend; web_search is unavailable",
-        ),
+        order("Search backend order").getByText("No enabled backends"),
     ).toBeDefined();
     expect(
-        order("Fetch backend order").getByText(
-            "No enabled backend; web_fetch is unavailable",
-        ),
+        order("Fetch backend order").getByText("No enabled backends"),
     ).toBeDefined();
 });
 
@@ -283,7 +279,7 @@ it("renders load failure with retry action that recovers backends", async () => 
     renderPanel();
 
     expect(
-        await screen.findByText("Connection failed, try again"),
+        await screen.findByText("Connection failed. Try again."),
     ).toBeDefined();
     await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(
@@ -314,7 +310,7 @@ it("keeps refused keys and orders until they are reverted", async () => {
     await user.click(await failedSave());
 
     expect(
-        await screen.findAllByText("Connection failed, try again"),
+        await screen.findAllByText("Connection failed. Try again."),
     ).toHaveLength(1);
     expect(rpc.updateWebProvider).not.toHaveBeenCalledWith({
         id: "deepSeek-id",

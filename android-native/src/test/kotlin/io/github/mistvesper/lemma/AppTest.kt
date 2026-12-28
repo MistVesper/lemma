@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -43,6 +44,9 @@ class AppTest {
     private val client = FakeLemmaApi()
     private val backGesture = BackGesture(compose)
 
+    /** The title of the settings page, which the drawer item of the same name leads to. */
+    private val settingsTitle = hasText("Settings") and !hasClickAction()
+
     @Test
     fun opensIntoSessionAndNavigatesSettings() {
         val opening = CompletableDeferred<Unit>()
@@ -61,7 +65,7 @@ class AppTest {
 
         compose.onNodeWithContentDescription("Show sessions").performClick()
         compose.onNodeWithText("Settings").performClick()
-        compose.onNodeWithText("Settings").assertIsDisplayed()
+        compose.onNode(settingsTitle).assertIsDisplayed()
 
         compose.onNodeWithText("Appearance").performClick()
         compose.onNodeWithText("Dark").performClick()
@@ -77,10 +81,10 @@ class AppTest {
 
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNode(hasText("Appearance") and hasText("Dark")).assertIsDisplayed()
-        compose.onNodeWithText("AI Providers").performClick()
-        compose.onNodeWithText("No providers yet.").assertIsDisplayed()
+        compose.onNodeWithText("AI providers").performClick()
+        compose.onNodeWithText("No providers yet").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
-        compose.onNodeWithText("Web Search & Fetch").performClick()
+        compose.onNodeWithText("Web search & fetch").performClick()
         compose.onNodeWithText("Backends").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Environment").performScrollTo().performClick()
@@ -122,7 +126,7 @@ class AppTest {
     @Test
     fun aPageFollowsTheBackGestureInProportionAndLeavesOnceItCompletes() {
         openSettings()
-        val title = compose.onNodeWithText("Settings")
+        val title = compose.onNode(settingsTitle)
         val rest = title.getUnclippedBoundsInRoot().left
         val pageWidth = compose.onRoot().getBoundsInRoot().width
 
@@ -139,7 +143,7 @@ class AppTest {
     @Test
     fun aCancelledBackGestureReturnsThePageToItsPlace() {
         openSettings()
-        val title = compose.onNodeWithText("Settings")
+        val title = compose.onNode(settingsTitle)
         val rest = title.getUnclippedBoundsInRoot().left
 
         backGesture.swipeTo(0.5f)
@@ -163,12 +167,12 @@ class AppTest {
         compose.onNodeWithText("Manage providers").performClick()
         compose.mainClock.advanceTimeByFrame()
         compose.mainClock.advanceTimeByFrame()
-        compose.onNodeWithText("AI Providers").assertExists()
+        compose.onNodeWithText("AI providers").assertExists()
         compose.onNodeWithText("How can I help you today?").assertExists()
         Espresso.pressBack()
         compose.mainClock.autoAdvance = true
 
-        compose.onNodeWithText("AI Providers").assertDoesNotExist()
+        compose.onNodeWithText("AI providers").assertDoesNotExist()
         compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
         assertEquals(0, backsAtRoot)
     }
@@ -206,7 +210,7 @@ class AppTest {
             }
         compose.setContent { App(settings, engineOpener) }
 
-        compose.onNodeWithText("Cannot start the engine").assertIsDisplayed()
+        compose.onNodeWithText("Can't start the engine").assertIsDisplayed()
         fail = false
         compose.onNodeWithText("Retry").performClick()
 

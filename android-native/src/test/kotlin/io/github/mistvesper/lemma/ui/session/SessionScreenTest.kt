@@ -134,7 +134,7 @@ class SessionScreenTest {
 
         compose.onAllNodesWithContentDescription("More actions")[1].performClick()
         compose.onNodeWithText("Delete").performClick()
-        compose.onNodeWithText("Permanently delete this session?").assertIsDisplayed()
+        compose.onNodeWithText("Delete session?").assertIsDisplayed()
         compose.onAllNodesWithText("Delete")[0].performClick()
         api.sessionFrames.trySend(sampleSessionListFrame(deleted = listOf("old")))
         compose.onNodeWithText("Old").assertDoesNotExist()
@@ -185,7 +185,7 @@ class SessionScreenTest {
         compose.onNodeWithContentDescription("Show sessions").performClick()
         compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertExists()
         failing.complete(Unit)
-        waitForText("Connection failed, try again")
+        waitForText("Connection failed. Try again.")
 
         api.onWatchSessions = { api.sessionFrames.consumeAsFlow() }
         compose.onNodeWithText("Retry").performClick()
@@ -198,7 +198,7 @@ class SessionScreenTest {
 
         compose.onNodeWithContentDescription("Show sessions").performClick()
 
-        compose.onNodeWithText("No sessions yet.").assertIsDisplayed()
+        compose.onNodeWithText("No sessions yet").assertIsDisplayed()
     }
 
     @Test
@@ -354,7 +354,7 @@ class SessionScreenTest {
             }
         }
 
-        compose.onNodeWithContentDescription("Reply finished, not viewed").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Unread reply").assertIsDisplayed()
         compose.onNodeWithContentDescription("Last reply failed").assertIsDisplayed()
         compose.onNodeWithText("09:05").assertDoesNotExist()
     }
@@ -387,7 +387,7 @@ class SessionScreenTest {
         compose.onNodeWithText("Last 7 days").assertIsDisplayed()
         compose.onNodeWithText("Plan").performClick()
         waitForText("plan-q")
-        compose.onNodeWithText("ran {}").assertExists()
+        compose.onNodeWithText("Ran {}").assertExists()
 
         compose.onNodeWithContentDescription("Show sessions").performClick()
         compose.onNodeWithText("New session").performClick()

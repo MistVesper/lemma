@@ -29,7 +29,8 @@ export function renderAndroid(entries: MessageEntry[]): AndroidResources {
     return { en: resourceFile(android, "en"), zh: resourceFile(android, "zh") };
 }
 
-function androidName(keyPath: string[]): string {
+/** The resource name of the message at `keyPath`. */
+export function androidName(keyPath: string[]): string {
     return keyPath
         .map((key) =>
             key.replaceAll(/[A-Z]/gu, (letter) => `_${letter.toLowerCase()}`),

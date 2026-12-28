@@ -33,7 +33,7 @@ it("shows a dropped connection without a copy action", async () => {
     showFailureToast(new RpcError(ENGINE_DISCONNECTED), t);
 
     expect(
-        await screen.findByText("Connection failed, try again"),
+        await screen.findByText("Connection failed. Try again."),
     ).toBeDefined();
     expect(screen.queryByRole("button", { name: "Copy details" })).toBeNull();
 });
@@ -44,8 +44,10 @@ it("keeps one toast for the same failure shown twice", async () => {
     showFailureToast(new RpcError(ENGINE_DISCONNECTED), t);
     showFailureToast(new RpcError(ENGINE_DISCONNECTED), t);
 
-    await screen.findByText("Connection failed, try again");
-    expect(screen.getAllByText("Connection failed, try again")).toHaveLength(1);
+    await screen.findByText("Connection failed. Try again.");
+    expect(screen.getAllByText("Connection failed. Try again.")).toHaveLength(
+        1,
+    );
 });
 
 it("shows nothing for a canceled request", () => {

@@ -54,7 +54,7 @@ it("enters subdirectories, adds the one on screen, and goes up to the drives", a
     await user.click(await button("C:\\"));
     await user.click(await button("work"));
     await user.click(await button("alpha"));
-    expect(await screen.findByText("No subdirectories.")).toBeDefined();
+    expect(await screen.findByText("No subdirectories")).toBeDefined();
     await user.click(await add());
     expect(onAdd).toHaveBeenCalledExactlyOnceWith("C:\\work\\alpha");
 
@@ -111,7 +111,7 @@ it("reports a refused directory and stays where it was", async () => {
 
     expect(
         await screen.findByText(
-            "Lemma's internal data outside workspaces can't be added to a session, choose another directory",
+            "This directory holds Lemma's internal data. Choose another one.",
         ),
     ).toBeDefined();
     expect(await button("work")).toBeDefined();
@@ -124,7 +124,7 @@ it("lists the start place again after a failure", async () => {
     const { user } = renderBrowser();
 
     expect(
-        await screen.findByText("Connection failed, try again"),
+        await screen.findByText("Connection failed. Try again."),
     ).toBeDefined();
     await user.click(await button("Retry"));
 

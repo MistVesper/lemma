@@ -139,7 +139,7 @@ export function NewProviderForm({
                 <SettingsField
                     label={t("provider.identifier")}
                     htmlFor={identifierId}
-                    description={t("provider.identifierHint")}
+                    description={t("provider.identifierDesc")}
                     error={failureLinesNode(failure, identifierLines, t)}
                 >
                     <Input

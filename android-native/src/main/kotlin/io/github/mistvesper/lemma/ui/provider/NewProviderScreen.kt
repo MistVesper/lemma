@@ -81,7 +81,7 @@ internal fun NewProviderScreen(
                 }
                 LemmaField(
                     label = stringResource(R.string.provider_identifier),
-                    description = stringResource(R.string.provider_identifier_hint),
+                    description = stringResource(R.string.provider_identifier_desc),
                     modifier = Modifier.bringIntoViewRequester(identifierView),
                     error = viewModel.identifierError?.text(),
                 ) {

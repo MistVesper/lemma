@@ -1,7 +1,7 @@
 settings:
   aiProviders:
     platforms: [web, android]
-    en: "AI Providers"
+    en: "AI providers"
     zh: "AI 服务商"
   appearance:
     platforms: [web, android]
@@ -29,5 +29,5 @@ settings:
     zh: "主题"
   web:
     platforms: [web, android]
-    en: "Web Search & Fetch"
+    en: "Web search & fetch"
     zh: "网页搜索与抓取"

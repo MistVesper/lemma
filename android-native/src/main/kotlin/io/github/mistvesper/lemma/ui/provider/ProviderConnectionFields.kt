@@ -63,7 +63,7 @@ internal fun ProviderConnectionFields(
             description =
                 stringResource(
                     if (apiFormat == ApiFormat.GOOGLE_GENERATIVE_AI)
-                        R.string.provider_api_path_desc_google_generative_ai
+                        R.string.provider_google_api_path_desc
                     else R.string.provider_api_path_desc
                 ),
         ) {

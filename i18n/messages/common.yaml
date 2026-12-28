@@ -49,11 +49,11 @@ common:
     zh: "下载图片"
   engineFailureHint:
     platforms: [web]
-    en: "Restart Lemma to try again. If this keeps happening, check the logs."
-    zh: "请重新启动 Lemma。若问题反复出现，请查看日志。"
+    en: "Restart Lemma. If this keeps happening, check the logs."
+    zh: "重新启动 Lemma。若问题仍然出现，请查看日志。"
   engineStartFailed:
     platforms: [web, android]
-    en: "Cannot start the engine"
+    en: "Can't start the engine"
     zh: "无法启动引擎"
   engineStopped:
     platforms: [web]
@@ -78,7 +78,7 @@ common:
   loading:
     platforms: [web]
     en: "Loading…"
-    zh: "加载中…"
+    zh: "正在加载…"
   logDirectory:
     platforms: [web]
     en: "Log directory"

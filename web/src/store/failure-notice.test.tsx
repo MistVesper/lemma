@@ -17,7 +17,7 @@ it("shows a failure of the client without a detail", () => {
         />,
     );
 
-    expect(screen.getByText("The request timed out, try again")).toBeDefined();
+    expect(screen.getByText("The request timed out. Try again.")).toBeDefined();
     expect(screen.queryByRole("button", { name: "Show details" })).toBeNull();
 });
 

@@ -32,7 +32,7 @@ Escape literal braces with a backslash (`\{`, `\}`) inside single-quoted YAML so
 
 ```yaml
 provider:
-    apiPathDescGoogleGenerativeAi:
+    googleApiPathDesc:
         platforms: [web]
         en: 'The path may contain \{model\}.'
         zh: '路径可以包含 \{model\}。'
@@ -50,7 +50,7 @@ Every entry covers both platforms, and every `failure.rule.*` entry declares exa
 
 ## Writing UI text
 
-Write the shortest text that leaves no doubt about the action. Terms follow [glossary.yaml](../docs/glossary/glossary.yaml).
+Write the shortest text that leaves no doubt about the action. Terms follow [glossary.yaml](../docs/glossary/glossary.yaml). [`message-style.ts`](../scripts/i18n/message-style.ts) checks periods, placeholders, failure sentences, ellipses, tone, capitalization, punctuation, and spacing on every `just i18n-gen`; add a new product name or acronym to its proper-noun lists.
 
 ### Deciding whether the text exists
 
@@ -98,7 +98,7 @@ Delete the text when the first answer is yes, or when the second and third are b
 
 ## Adding a string
 
-1. Add the entry with both `en` and `zh` under its namespace file and nested key, declaring any `params`, `platforms`, or `plural` forms.
+1. Add the entry with both `en` and `zh` under its namespace file and nested key, declaring any `params`, `platforms`, or `plural` forms. List a platform only when its client uses the key; [`key-usage.test.ts`](../scripts/i18n/key-usage.test.ts) fails otherwise.
 2. Run `just scripts-test` and the affected client tests (`just web-test`, `just android-test`); client builds regenerate outputs automatically, or run `just i18n-gen` directly to validate and refresh them without building.
 
 ## Outputs

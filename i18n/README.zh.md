@@ -32,7 +32,7 @@ agent:
 
 ```yaml
 provider:
-    apiPathDescGoogleGenerativeAi:
+    googleApiPathDesc:
         platforms: [web]
         en: 'The path may contain \{model\}.'
         zh: '路径可以包含 \{model\}。'
@@ -50,7 +50,7 @@ provider:
 
 ## 编写界面文案
 
-用最短的文字说清操作。术语以 [glossary.yaml](../docs/glossary/glossary.yaml) 为准。
+用最短的文字说清操作。术语以 [glossary.yaml](../docs/glossary/glossary.yaml) 为准。每次运行 `just i18n-gen` 时，[`message-style.ts`](../scripts/i18n/message-style.ts) 都会检查句号、占位符、失败文案的分句、省略号、语气、大小写、标点与空格；新的产品名或缩写需加入其中的专有名词列表。
 
 ### 判断文案是否需要存在
 
@@ -98,7 +98,7 @@ provider:
 
 ## 新增文案
 
-1. 在对应命名空间文件与嵌套键下添加包含 `en` 与 `zh` 的条目，按需声明 `params`、`platforms` 或 `plural`。
+1. 在对应命名空间文件与嵌套键下添加包含 `en` 与 `zh` 的条目，按需声明 `params`、`platforms` 或 `plural`。只列出客户端实际使用该键的平台，否则 [`key-usage.test.ts`](../scripts/i18n/key-usage.test.ts) 会失败。
 2. 运行 `just scripts-test` 及受影响的客户端测试（`just web-test`、`just android-test`）；客户端构建会自动重新生成产物，也可以直接运行 `just i18n-gen` 做校验与刷新。
 
 ## 生成产物

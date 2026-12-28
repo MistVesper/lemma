@@ -58,7 +58,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 private const val SWITCH_DESCRIPTION =
-    "API format requests use; each format keeps its own base URL, paths, and models while sharing the API key."
+    "Each format keeps its own base URL, paths, and models. The API key is shared."
 
 @RunWith(RobolectricTestRunner::class)
 class ProviderPagesTest {
@@ -120,13 +120,13 @@ class ProviderPagesTest {
     fun aCreatedProviderOpensAndOnlyRefusedChangesAskBeforeLeaving() {
         showProviders()
 
-        compose.onNodeWithText("No providers yet.").assertIsDisplayed()
+        compose.onNodeWithText("No providers yet").assertIsDisplayed()
         compose.onNodeWithContentDescription("New provider").performClick()
         val fields = compose.onAllNodes(hasSetTextAction())
         fields[0].performTextInput("my-proxy")
         fields[2].performTextInput("sk-test")
         fields[3].performTextInput("https://api.example.com/v1")
-        compose.onNodeWithText("Save and create").performClick()
+        compose.onNodeWithText("Create").performClick()
 
         compose.onNodeWithText("my-proxy").assertIsDisplayed()
         compose.onNodeWithText("Enable provider").assertIsDisplayed()
@@ -153,7 +153,7 @@ class ProviderPagesTest {
         compose.onNodeWithText("Delete provider").performClick()
         compose.onNodeWithText("Delete").performClick()
 
-        compose.onNodeWithText("No providers yet.").assertIsDisplayed()
+        compose.onNodeWithText("No providers yet").assertIsDisplayed()
         assertEquals(emptyList(), stored)
     }
 
@@ -203,7 +203,7 @@ class ProviderPagesTest {
         inDialog(hasText("p1") and hasSetTextAction() and isEnabled())
             .performTextReplacement("Work")
         inDialog(hasText("Save")).performClick()
-        inDialog(hasText("Connection failed, try again")).assertIsDisplayed()
+        inDialog(hasText("Connection failed. Try again.")).assertIsDisplayed()
         api.onUpdateProvider = update
         inDialog(hasText("Save")).performClick()
 
@@ -220,9 +220,9 @@ class ProviderPagesTest {
         api.onFetchModels = { listOf("gpt-4o", "o3", "o4-mini") }
         openStoredProvider("gpt-4o")
 
-        compose.onNodeWithText("Fetch model list").performScrollTo().performClick()
+        compose.onNodeWithText("Fetch models").performScrollTo().performClick()
         inDialog(hasSetTextAction()).performTextInput("zzz")
-        inDialog(hasText("No models match the current filter.")).assertIsDisplayed()
+        inDialog(hasText("No matching models")).assertIsDisplayed()
         inDialog(hasSetTextAction()).performTextReplacement("")
         inDialog(hasText("Select all")).performClick()
         inDialog(hasText("Add 2 models")).assertIsDisplayed()
@@ -231,7 +231,7 @@ class ProviderPagesTest {
         inDialog(hasText("o4-mini")).performClick()
         inDialog(hasText("o3")).performClick()
         inDialog(hasText("Add 1 model")).performClick()
-        compose.onNodeWithText("Fetch model list").performClick()
+        compose.onNodeWithText("Fetch models").performClick()
         inDialog(hasContentDescription("Back")).performClick()
         compose.onNode(isDialog()).assertDoesNotExist()
         assertEquals(listOf("gpt-4o", "o3"), stored.single().models.map { it.id })
@@ -286,7 +286,7 @@ class ProviderPagesTest {
         assertEquals(listOf("updateProvider"), api.calls.map { it.name })
 
         compose.onNodeWithText("Save failed").performClick()
-        compose.onNodeWithText("The request timed out, try again").assertIsDisplayed()
+        compose.onNodeWithText("The request timed out. Try again.").assertIsDisplayed()
         compose.onNodeWithText("Revert changes").performClick()
         compose.onNodeWithText("Save failed").assertDoesNotExist()
         compose.onNode(hasText("https://api.example.com/v1") and hasSetTextAction()).assertExists()
@@ -299,14 +299,12 @@ class ProviderPagesTest {
         compose.onNodeWithText("Predefined").assertIsDisplayed()
         compose.onNodeWithText("deepseek").performClick()
 
-        compose.onNodeWithText("Save an API key before enabling this provider.").assertIsDisplayed()
+        compose.onNodeWithText("Add an API key to enable this provider").assertIsDisplayed()
         compose.onNodeWithContentDescription("More actions").assertDoesNotExist()
-        compose.onNodeWithText("Models and their features ship with Lemma.").performScrollTo()
+        compose.onNodeWithText("Built into Lemma and can't be edited").performScrollTo()
 
         compose.onAllNodes(hasSetTextAction())[0].performTextInput("sk-draft")
-        compose
-            .onNodeWithText("Save an API key before enabling this provider.")
-            .assertDoesNotExist()
+        compose.onNodeWithText("Add an API key to enable this provider").assertDoesNotExist()
         compose
             .onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))[0]
             .performClick()
@@ -392,7 +390,7 @@ class ProviderPagesTest {
         api.onListProviders = { throw ServiceException(engineDisconnectedFailure()) }
         showProviders()
 
-        compose.onNodeWithText("Connection failed, try again").assertIsDisplayed()
+        compose.onNodeWithText("Connection failed. Try again.").assertIsDisplayed()
         api.onListProviders = { listOf(sampleProvider("p1")) }
         compose.onNodeWithText("Retry").performClick()
 
@@ -406,11 +404,11 @@ class ProviderPagesTest {
         showProviders()
 
         compose.runOnUiThread { navController.navigate(ProviderDetailRoute("gone")) }
-        compose.onNodeWithText("AI Providers").assertIsDisplayed()
+        compose.onNodeWithText("AI providers").assertIsDisplayed()
         compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertExists()
         providers.complete(emptyList())
 
-        compose.onNodeWithText("No providers yet.").assertIsDisplayed()
+        compose.onNodeWithText("No providers yet").assertIsDisplayed()
     }
 
     @Test
@@ -418,7 +416,7 @@ class ProviderPagesTest {
         api.onListProviders = { throw ServiceException(engineDisconnectedFailure()) }
         showProviders()
         compose.runOnUiThread { navController.navigate(ProviderDetailRoute("gone")) }
-        compose.onNodeWithText("Connection failed, try again").assertIsDisplayed()
+        compose.onNodeWithText("Connection failed. Try again.").assertIsDisplayed()
     }
 
     @Test
@@ -444,15 +442,13 @@ class ProviderPagesTest {
         compose.onNodeWithContentDescription("New provider").performClick()
         compose.onNodeWithText("Google Generative AI").performClick()
         compose
-            .onNodeWithText(
-                "Path appended to the base URL; leave blank for the default. {model} is replaced by the model ID."
-            )
+            .onNodeWithText("Appended to the base URL. {model} is replaced with the model ID.")
             .performScrollTo()
             .assertIsDisplayed()
         val fields = compose.onAllNodes(hasSetTextAction())
         fields[0].performScrollTo().performTextInput("openai")
         fields[3].performScrollTo().performTextInput("api.example.com")
-        compose.onNodeWithText("Save and create").performClick()
+        compose.onNodeWithText("Create").performClick()
 
         compose.onNodeWithText("Provider ID is already taken").assertExists()
         compose.onNodeWithText("Base URL is not in a valid format").assertExists()

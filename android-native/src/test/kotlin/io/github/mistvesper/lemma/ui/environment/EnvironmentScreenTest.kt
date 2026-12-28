@@ -74,10 +74,10 @@ class EnvironmentScreenTest {
 
         api.onGetEnvironment = { empty }
         answer.completeExceptionally(ServiceException(engineDisconnectedFailure()))
-        compose.onNodeWithText("Connection failed, try again").assertIsDisplayed()
+        compose.onNodeWithText("Connection failed. Try again.").assertIsDisplayed()
         compose.onNodeWithText("Retry").performClick()
-        compose.onNodeWithText("No directories added.").assertIsDisplayed()
-        compose.onNodeWithText("No variables added.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("No directories added").assertIsDisplayed()
+        compose.onNodeWithText("No variables added").performScrollTo().assertIsDisplayed()
 
         compose.onNodeWithContentDescription("Back").performClick()
         assertTrue(backed)
@@ -128,7 +128,7 @@ class EnvironmentScreenTest {
         compose.onNodeWithText("/a").assertDoesNotExist()
         compose.onNodeWithText("/b").assertExists()
         compose.onNodeWithText("Save failed").performClick()
-        compose.onNodeWithText("Connection failed, try again").assertIsDisplayed()
+        compose.onNodeWithText("Connection failed. Try again.").assertIsDisplayed()
         compose.onNodeWithText("Retry").assertIsDisplayed()
         compose.onNodeWithText("Revert changes").performClick()
 

@@ -29,7 +29,7 @@ it("reports that the first model answered", async () => {
 
     await user.click(checkButton());
 
-    expect(await screen.findByText("The provider answered.")).toBeDefined();
+    expect(await screen.findByText("Provider responded")).toBeDefined();
     expect(onCheck).toHaveBeenCalledWith("m1");
 });
 
@@ -48,7 +48,7 @@ it("checks the picked model and shows the classified failure with its detail", a
 
     expect(
         await screen.findByText(
-            "The API key is invalid, update it in the provider settings",
+            "The API key is invalid. Update it in the provider settings.",
         ),
     ).toBeDefined();
     expect(onCheck).toHaveBeenCalledWith("m2");
@@ -114,11 +114,9 @@ it("drops a result once the connection settings change", async () => {
     answer.resolve(undefined);
     await answer.promise;
 
-    expect(screen.queryByText("The provider answered.")).toBeNull();
+    expect(screen.queryByText("Provider responded")).toBeNull();
     expect(
-        screen.getByText(
-            "Sends a short request with the selected model to confirm the provider answers.",
-        ),
+        screen.getByText("Sends a short request to the selected model."),
     ).toBeDefined();
 });
 
@@ -139,7 +137,7 @@ it("checks the connection that saving the pending edits left", async () => {
     expect(onCheck).not.toHaveBeenCalled();
 
     await user.click(checkButton());
-    expect(await screen.findByText("The provider answered.")).toBeDefined();
+    expect(await screen.findByText("Provider responded")).toBeDefined();
 });
 
 it("falls back to the first model when the picked one is removed", async () => {
@@ -170,20 +168,20 @@ it("keeps the newer check when an older one finishes late", async () => {
     await user.click(screen.getByRole("combobox"));
     await user.click(await screen.findByRole("option", { name: "m2" }));
     await user.click(checkButton());
-    await screen.findByText("The provider answered.");
+    await screen.findByText("Provider responded");
     await act(async () => {
         first.reject(rpcFailure("internal", "db: closed"));
         await expect(first.promise).rejects.toThrow("db: closed");
     });
 
-    expect(screen.getByText("The provider answered.")).toBeDefined();
+    expect(screen.getByText("Provider responded")).toBeDefined();
     expect(screen.queryByText("Internal error")).toBeNull();
 });
 
 it("cannot check without a model or a valid connection", () => {
     const { rerender } = render(<ConnectionCheck {...props({ models: [] })} />);
 
-    expect(screen.getByText("Add a model first")).toBeDefined();
+    expect(screen.getByText("No models")).toBeDefined();
     expect(checkButton()).toHaveProperty("disabled", true);
     rerender(<ConnectionCheck {...props({ disabled: true })} />);
     expect(checkButton()).toHaveProperty("disabled", true);

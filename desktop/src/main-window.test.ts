@@ -139,7 +139,7 @@ it("restarts from the fatal page only", async () => {
 
 it("tells a failed start from an engine that stopped, with the log directory", async () => {
     const started = await fatalPage({ phase: "start", detail: "db: locked" });
-    expect(started).toContain("Cannot start the engine");
+    expect(started).toContain("Can&#39;t start the engine");
     expect(started).toContain("db: locked");
     expect(started).toContain(path.join("/user-data", "logs"));
 

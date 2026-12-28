@@ -109,7 +109,7 @@ class AndroidJourneysTest {
         waitFor(hasText(stopped.textBeforeGate))
 
         compose.onNodeWithContentDescription("Stop").performClick()
-        waitFor(hasText("Generation stopped."))
+        waitFor(hasText("Generation stopped"))
         waitForTurnEnd()
         vendor.release("before-stop")
 
@@ -117,7 +117,7 @@ class AndroidJourneysTest {
         waitFor(hasText(plain.fullText))
         waitForTurnEnd()
         compose.onNodeWithText(plain.fullText).assertIsDisplayed()
-        compose.onNodeWithText("Generation stopped.").assertExists()
+        compose.onNodeWithText("Generation stopped").assertExists()
         compose.onNode(lateText).assertDoesNotExist()
     }
 

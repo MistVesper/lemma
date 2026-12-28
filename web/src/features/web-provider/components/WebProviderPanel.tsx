@@ -87,7 +87,7 @@ export function WebProviderPanel() {
                     <SettingsSection
                         title={t("provider.webSearchOrder")}
                         description={t("provider.webOrderDesc")}
-                        meta={inactiveMeta("web_search", searchProviders, t)}
+                        meta={inactiveMeta(searchProviders, t)}
                     >
                         <WebProviderOrder
                             fn="search"
@@ -98,7 +98,7 @@ export function WebProviderPanel() {
                     <SettingsSection
                         title={t("provider.webFetchOrder")}
                         description={t("provider.webOrderDesc")}
-                        meta={inactiveMeta("web_fetch", fetchProviders, t)}
+                        meta={inactiveMeta(fetchProviders, t)}
                     >
                         <WebProviderOrder
                             fn="fetch"
@@ -118,13 +118,12 @@ export function WebProviderPanel() {
 }
 
 function inactiveMeta(
-    tool: string,
     providers: WebProvider[],
     t: TFunction,
 ): string | undefined {
     return providers.some(isWebProviderActive)
         ? undefined
-        : t("provider.webInactiveTool", { tool });
+        : t("provider.webInactiveTool");
 }
 
 /** `providers` as the user ordered them, or by their stored rank. */

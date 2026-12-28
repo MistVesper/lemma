@@ -28,7 +28,7 @@ pub enum ProviderError {
     /// Target provider is absent.
     #[error("provider not found")]
     NotFound,
-    /// `providers.json` could not be read, parsed, or written.
+    /// `providers.json` or `auth.db` could not be read, parsed, or written.
     #[error("store: {0}")]
     Store(String),
     /// Fetching the live model list failed as the adapter classified it.

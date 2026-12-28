@@ -7,6 +7,7 @@ mod predefined;
 mod provider_binding;
 mod provider_view;
 mod providers;
+mod transaction;
 mod update;
 mod update_input;
 mod web;

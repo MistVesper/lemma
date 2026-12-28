@@ -113,11 +113,12 @@ void test("checkCrateArchitecture keeps external crates with their owners", () =
         "",
         manifest(
             "lemma-fs",
-            "[dependencies]\nreqwest.workspace = true\n[dev-dependencies]\nscraper.workspace = true\n[target.'cfg(windows)'.dependencies]\nwindows-sys.workspace = true\n[target.'cfg(not(windows))'.dependencies.libc]\nworkspace = true\n",
+            "[dependencies]\nreqwest.workspace = true\nrusqlite.workspace = true\n[dev-dependencies]\nscraper.workspace = true\n[target.'cfg(windows)'.dependencies]\nwindows-sys.workspace = true\n[target.'cfg(not(windows))'.dependencies.libc]\nworkspace = true\n",
         ),
     );
     assert.deepEqual(problems, [
         "crates/lemma-fs/Cargo.toml: lemma-fs cannot depend on reqwest, which belongs to lemma-http",
+        "crates/lemma-fs/Cargo.toml: lemma-fs cannot depend on rusqlite, which belongs to lemma-provider",
         "crates/lemma-fs/Cargo.toml: lemma-fs cannot depend on scraper, which belongs to lemma-tool",
         "crates/lemma-fs/Cargo.toml: lemma-fs cannot depend on windows-sys, which belongs to lemma-workspace",
         "crates/lemma-fs/Cargo.toml: lemma-fs cannot depend on libc, which belongs to lemma-workspace",

@@ -9,6 +9,7 @@ lemma-ai.workspace = true
 lemma-core.workspace = true
 lemma-fs.workspace = true
 lemma-http.workspace = true
+rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

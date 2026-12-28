@@ -3,6 +3,7 @@ use std::mem;
 use lemma_core::{ApiFormat, Field, FieldRule, FieldViolation};
 use uuid::Uuid;
 
+use crate::auth_store;
 use crate::provider_error::ProviderError;
 use crate::stored_provider::{ProviderSource, StoredProvider};
 use crate::{preset, provider_model};
@@ -23,25 +24,25 @@ impl ProviderService {
     /// [`ProviderError::ModelParamsInvalid`] for a parameter no client can produce,
     /// [`ProviderError::NotFound`] when no such provider exists,
     /// [`ProviderError::KeyRequired`] when enabling a predefined provider
-    /// without a key, and [`ProviderError::Store`] when `providers.json` cannot
-    /// be written.
+    /// without a key, and [`ProviderError::Store`] when `providers.json` or
+    /// `auth.db` cannot be written.
     pub async fn update(
         &self,
         id: Uuid,
         input: UpdateProviderInput,
     ) -> Result<ProviderView, ProviderError> {
-        let updated = self
-            .settings
-            .update(|settings| {
-                let provider = settings.provider_mut(id)?;
-                if let Some(api_format) = input.api_format {
-                    activate(provider, api_format)?;
-                }
-                apply_update(provider, input)?;
-                Ok::<_, ProviderError>(provider.clone())
-            })
-            .await?;
-        providers::view(&updated).ok_or(ProviderError::NotFound)
+        let mut transaction = self.begin().await;
+        let credential_id = auth_store::provider_credential_id(id);
+        let stored_key = transaction.credentials.secret(&credential_id);
+        let provider = transaction.file.provider_mut(id)?;
+        if let Some(api_format) = input.api_format {
+            activate(provider, api_format)?;
+        }
+        let api_key = apply_update(provider, stored_key, input)?;
+        let updated = providers::view(provider, api_key.clone()).ok_or(ProviderError::NotFound)?;
+        transaction.set_secret(credential_id, api_key);
+        transaction.commit().await?;
+        Ok(updated)
     }
 }
 
@@ -75,10 +76,12 @@ fn activate(provider: &mut StoredProvider, api_format: ApiFormat) -> Result<(), 
     Ok(())
 }
 
+/// Applies `input` to `current` and returns the API key the provider then has.
 fn apply_update(
     current: &mut StoredProvider,
+    stored_key: String,
     input: UpdateProviderInput,
-) -> Result<(), ProviderError> {
+) -> Result<String, ProviderError> {
     let mut violations = Vec::new();
     let base_url = input.base_url.as_deref().map(|raw| {
         valid_base_url(raw).unwrap_or_else(|violation| {
@@ -107,16 +110,13 @@ fn apply_update(
     };
     let is_predefined = current.source == ProviderSource::Predefined;
     let clearing_key = is_predefined && input.api_key.as_deref() == Some("");
-    let has_key = input
-        .api_key
-        .as_ref()
-        .map_or(!current.api_key.is_empty(), |key| !key.is_empty());
+    let api_key = input.api_key.unwrap_or(stored_key);
     let enabled = if clearing_key && input.enabled != Some(true) {
         false
     } else {
         input.enabled.unwrap_or(current.enabled)
     };
-    if is_predefined && enabled && !has_key {
+    if is_predefined && enabled && api_key.is_empty() {
         return Err(ProviderError::KeyRequired);
     }
     let name = input.name.map(|s| {
@@ -127,9 +127,6 @@ fn apply_update(
             trimmed.to_owned()
         }
     });
-    if let Some(key) = input.api_key {
-        current.api_key = key;
-    }
     if let Some(name) = name {
         current.name = name;
     }
@@ -147,5 +144,5 @@ fn apply_update(
     if let Some(models) = models {
         active.models = models;
     }
-    Ok(())
+    Ok(api_key)
 }

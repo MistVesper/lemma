@@ -36,7 +36,7 @@ impl ProviderService {
         if model.is_empty() {
             return Err(ProviderError::ModelRequired);
         }
-        let provider = self.find_verified_provider(id).await?;
+        let (provider, api_key) = self.find_verified_provider(id).await?;
         let active = &provider.active;
         let Some(target) = active.models.iter().find(|entry| entry.id == model) else {
             return Err(ProviderError::ModelNotFound);
@@ -46,7 +46,7 @@ impl ProviderService {
             WebSearchMode::Off,
             &TurnParams::ModelDefaults,
         );
-        let endpoint = live_connection::endpoint(&provider);
+        let endpoint = live_connection::endpoint(&provider, api_key);
         let request = ModelRequest {
             model: model.to_owned(),
             session_id: None,

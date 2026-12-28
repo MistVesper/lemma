@@ -1,7 +1,8 @@
 //! Model and web providers: compile-time baked vendor presets, the settings stored in
-//! `providers.json`, turn parameter binding, the models.dev model registry, and live connection
-//! checks.
+//! `providers.json` and their API keys stored in `auth.db`, turn parameter binding, the models.dev
+//! model registry, and live connection checks.
 
+mod auth_store;
 mod model_registry;
 mod models_dev;
 mod preset;

@@ -21,8 +21,8 @@
 | --- | --- | --- | --- |
 | **轮** | turn | 由一条用户消息启动的工作：包含一个或多个步骤，在模型不再请求工具、流失败或本轮被中止时结束（`lemma-engine`）。 | `crates/lemma-engine/src/agent/service.rs`, `crates/lemma-engine/src/agent/turn.rs` |
 | **步骤** | step | 一次模型请求及其触发的工具调用。 | `crates/lemma-engine/src/agent/work.rs` |
-| **steer** | steer | 在运行中会话上排队的输入：待当前工具调用结束后立即打断，跳过该步骤剩余未执行的工具调用并接入新用户消息继续执行。 | `crates/lemma-engine/src/agent/send_input.rs`, `crates/lemma-engine/src/agent/transition.rs` |
-| **follow-up** | follow-up | 在运行中会话上排队的输入：待当前轮完成后自动接续启动下一轮。 | `crates/lemma-engine/src/agent/send_input.rs`, `crates/lemma-engine/src/agent/transition.rs` |
+| **steer** | steer | 在运行中会话上排队的输入：待当前工具调用结束后立即打断，跳过该步骤剩余未执行的工具调用并接入新用户消息继续执行。文档在两种语言中都保留 `steer`，中文客户端的按钮显示为 `插话`。 | `crates/lemma-engine/src/agent/send_input.rs`, `crates/lemma-engine/src/agent/transition.rs` |
+| **follow-up** | follow-up | 在运行中会话上排队的输入：待当前轮完成后自动接续启动下一轮。文档在两种语言中都保留 `follow-up`，中文客户端的按钮显示为 `排队发送`。 | `crates/lemma-engine/src/agent/send_input.rs`, `crates/lemma-engine/src/agent/transition.rs` |
 | **停止原因** | stop reason | 生成结束的原因（`stop`、`length`、`tool_use` 或 `aborted`）；仅当为 `tool_use` 且存在至少一次工具调用时才进入下一步骤。 | `crates/lemma-core/src/message.rs` |
 | **上下文更新** | context update | 会话目录、日期等动态环境值与上下文路径上最近一次记录不同时，存于用户消息且独立于用户文本的 `ContextUpdate`。模型具备 `inline_instructions` 时，其 `<environment_context>` 块作为指令消息发送给模型，否则作为用户消息中独立的文本块发送；发送给客户端的消息不含该内容。 | `crates/lemma-session/src/message.rs` |
 

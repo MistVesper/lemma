@@ -14,6 +14,24 @@
 /interface-strings/failure-keys:
   en: 161afd42fc094bd3
   zh: bd6826b48c0c59fa
+/interface-strings/writing-ui-text:
+  en: 12e70645c692471f
+  zh: 793cafca50c395b2
+/interface-strings/writing-ui-text/deciding-whether-the-text-exists:
+  en: 887097686d773ff1
+  zh: 2f31f412ba7fca54
+/interface-strings/writing-ui-text/roles:
+  en: 54c9c361fb502ab3
+  zh: 495179277530072f
+/interface-strings/writing-ui-text/english-text:
+  en: 3c0b5c98caaea9c9
+  zh: edd882d4d8512865
+/interface-strings/writing-ui-text/chinese-text:
+  en: 8bf07ff8202a0be6
+  zh: ff93d3db7f290193
+/interface-strings/writing-ui-text/punctuation-and-layout:
+  en: 1b7ef09a5ee8a088
+  zh: 481c19ff72d318a3
 /interface-strings/adding-a-string:
   en: e9731981e460daf7
   zh: 6fed3c7255bb0f16

@@ -81,16 +81,16 @@ sections:
           - crates/lemma-engine/src/agent/send_input.rs
           - crates/lemma-engine/src/agent/transition.rs
         def:
-          en: Input queued on a running session that interrupts after the active tool call finishes, skipping remaining tool calls of that step and continuing with the new user message.
-          zh: 在运行中会话上排队的输入：待当前工具调用结束后立即打断，跳过该步骤剩余未执行的工具调用并接入新用户消息继续执行。
+          en: Input queued on a running session that interrupts after the active tool call finishes, skipping remaining tool calls of that step and continuing with the new user message. Documentation keeps `steer` in both languages, and the Chinese client button is labeled `插话`.
+          zh: 在运行中会话上排队的输入：待当前工具调用结束后立即打断，跳过该步骤剩余未执行的工具调用并接入新用户消息继续执行。文档在两种语言中都保留 `steer`，中文客户端的按钮显示为 `插话`。
       - en: follow-up
         zh: follow-up
         anchors:
           - crates/lemma-engine/src/agent/send_input.rs
           - crates/lemma-engine/src/agent/transition.rs
         def:
-          en: Input queued on a running session that starts the next turn automatically right after the active turn finishes.
-          zh: 在运行中会话上排队的输入：待当前轮完成后自动接续启动下一轮。
+          en: Input queued on a running session that starts the next turn automatically right after the active turn finishes. Documentation keeps `follow-up` in both languages, and the Chinese client button is labeled `排队发送`.
+          zh: 在运行中会话上排队的输入：待当前轮完成后自动接续启动下一轮。文档在两种语言中都保留 `follow-up`，中文客户端的按钮显示为 `排队发送`。
       - en: stop reason
         zh: 停止原因
         anchors:

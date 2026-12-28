@@ -48,6 +48,54 @@ provider:
 
 Every entry covers both platforms, and every `failure.rule.*` entry declares exactly the `field` string parameter, which carries the text of `failure.field.<field>`. [`failure_copy.rs`](../crates/lemma-core/tests/failure_copy.rs) checks these rules and fails when a key is missing or extra; run `cargo nextest run -p lemma-core` after editing the file.
 
+## Writing UI text
+
+Write the shortest text that leaves no doubt about the action. Terms follow [glossary.yaml](../docs/glossary/glossary.yaml).
+
+### Deciding whether the text exists
+
+Ask three questions about every description, subtitle, badge, and status label:
+
+1. Do the label, control state, grouping, options, or placeholder already say this?
+2. Does it state a constraint, a side effect, when a change applies, a recovery step, or a template variable?
+3. Would a user make a wrong choice or lose data without it?
+
+Delete the text when the first answer is yes, or when the second and third are both no. Keep a status text when color would otherwise be the only cue.
+
+### Roles
+
+| Role | Rule | Example |
+| --- | --- | --- |
+| Label | Noun phrase of one to three words, always visible | `Base URL` / `接口地址` |
+| Placeholder | Example value, fallback value, or the noun of an unlabeled compact row; the chat composer and search fields may name the action | `sk-…` |
+| Description | One constraint, side effect, or variable, ending with a period | `Can't be changed after creation.` / `创建后不可修改。` |
+| Tooltip | Names an icon-only button or completes truncated text | `Copy code` / `复制代码` |
+| Button | Verb, or verb and noun when the verb alone is ambiguous | `Save`, `Add model` |
+| Confirmation | Question naming the object, then one sentence naming what is lost | `Delete provider?` `The API key and models will be deleted.` |
+| Failure | `<What failed>. <Next step>.`, or one clause without a period when no step helps | `Connection failed. Try again.` / `连接失败，请重试` |
+| Empty state | `No <items> yet`, or `No matching <items>` after filtering | `No sessions yet` / `暂无会话` |
+
+### English text
+
+- Use sentence case: capitalize the first word, proper nouns, and acronyms.
+- End every independent clause with a period, including where a comma would join two clauses.
+- Use contractions, and leave out `please`, `sorry`, and `e.g.`.
+
+### Chinese text
+
+- Join the cause and the next step of a failure with `，` and omit the final period of a single sentence.
+- Use `请` at most once, in a failure or recovery text where the next step could read as something Lemma does by itself. Address the user as `你`.
+- Write `正在…` for work in progress and `无法…` for an action that failed. Avoid `进行` and passive sentences.
+- Translate `reasoning` as `推理` and `thinking` as `思考`.
+- Put one space between Chinese characters and Latin letters, digits, or parameters. `failure.rule.*` starts with `{field}` and no space, because clients insert the space when the field name ends in a Latin letter or digit.
+
+### Punctuation and layout
+
+- Descriptions and dialog bodies end with a period. Other single sentences omit it, and text of two or more sentences ends every sentence with one.
+- Use `…` for work in progress and for chat and search placeholders, and leave it out of buttons and menus.
+- Give short labels room for twice the width of the Chinese text, and let descriptions wrap.
+- Keep a sentence in one entry, and join independent items with ` · `.
+
 ## Adding a string
 
 1. Add the entry with both `en` and `zh` under its namespace file and nested key, declaring any `params`, `platforms`, or `plural` forms.

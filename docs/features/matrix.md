@@ -10,14 +10,13 @@ Generated from [features.yaml](features.yaml), the client journey tags, and `i18
 | --- | --- | --- | --- | --- |
 | Web | 40 | 0 | 1 | 4 / 40 |
 | Desktop | 41 | 0 | 0 | 2 / 41 |
-| Android | 35 | 6 | 0 | 4 / 35 |
+| Android | 36 | 5 | 0 | 4 / 36 |
 
 ## Open cross-client gaps
 
 | Issue | Affected clients | Blocked features | Single-platform strings |
 | --- | --- | --- | --- |
 | [#232](https://github.com/MistVesper/lemma/issues/232) | Android | `turn.params`, `turn.web-search-mode`, `provider.endpoint-paths`, `provider.reset`, `model.features` | 172 |
-| [#299](https://github.com/MistVesper/lemma/issues/299) | Android | `turn.duration` | 0 |
 | [#308](https://github.com/MistVesper/lemma/issues/308) | — | — | 6 |
 
 ## Turns
@@ -31,7 +30,7 @@ Generated from [features.yaml](features.yaml), the client journey tags, and `i18
 | `turn.regenerate` | Ask a question again | `surface.Regenerate` | Yes | Yes | Yes | — |
 | `turn.inspect` | Open the details of a step | `surface.Inspect` | Yes | Yes | Yes | — |
 | `turn.usage` | Show token usage per reply and session | — | Yes | Yes | Yes | — |
-| `turn.duration` | Show how long a reply took | — | Yes | Yes | Gap [#299](https://github.com/MistVesper/lemma/issues/299) | — |
+| `turn.duration` | Show how long a reply took | — | Yes | Yes | Yes | — |
 | `turn.params` | Set request parameters per turn | — | Yes | Yes | Gap [#232](https://github.com/MistVesper/lemma/issues/232) | — |
 | `turn.web-search-mode` | Choose the web search of a turn | — | Yes | Yes | Gap [#232](https://github.com/MistVesper/lemma/issues/232) | — |
 

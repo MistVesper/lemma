@@ -34,8 +34,7 @@ common:
     en: "Copy details"
     zh: "复制详情"
   copyFailed:
-    platforms: [web]
-    gap: 308
+    platforms: [web, android]
     en: "Copy failed"
     zh: "复制失败"
   copyLink:

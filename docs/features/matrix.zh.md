@@ -17,7 +17,6 @@
 | Issue | 受影响的客户端 | 受阻的功能 | 单平台文案数 |
 | --- | --- | --- | --- |
 | [#232](https://github.com/MistVesper/lemma/issues/232) | Android | `turn.params`、`turn.web-search-mode`、`provider.endpoint-paths`、`provider.reset`、`model.features` | 172 |
-| [#308](https://github.com/MistVesper/lemma/issues/308) | — | — | 6 |
 
 ## 轮
 

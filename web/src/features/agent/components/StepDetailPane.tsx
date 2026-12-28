@@ -17,9 +17,11 @@ import {
 /** Memoized, so frames that leave the detail alone do not render it again. */
 const DetailBody = memo(function DetailBody({
     detail,
+    running,
     warn,
 }: {
     detail: StepDetail;
+    running: boolean;
     warn: boolean;
 }) {
     const { t } = useTranslation();
@@ -83,6 +85,13 @@ const DetailBody = memo(function DetailBody({
             );
         }
         case "output":
+            if (running && detail.value === "") {
+                return (
+                    <p className="text-small text-text-secondary">
+                        {t("agent.toolCall.waiting")}
+                    </p>
+                );
+            }
             return (
                 <CodeOutput
                     size="full"
@@ -103,6 +112,7 @@ export function StepDetailPane({
     title,
     meta,
     detail,
+    running,
     warn,
     onClose,
 }: {
@@ -110,6 +120,7 @@ export function StepDetailPane({
     title: string;
     meta: string | undefined;
     detail: StepDetail | null;
+    running: boolean;
     warn: boolean;
     onClose: () => void;
 }) {
@@ -138,6 +149,7 @@ export function StepDetailPane({
                     {detail !== null && (
                         <DetailBody
                             detail={detail}
+                            running={running}
                             warn={warn}
                         />
                     )}

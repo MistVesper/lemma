@@ -97,8 +97,7 @@ agent:
       en: "Failed"
       zh: "失败"
     waiting:
-      platforms: [android]
-      gap: 308
+      platforms: [web, android]
       en: "Waiting for result…"
       zh: "等待结果…"
   verbCode:

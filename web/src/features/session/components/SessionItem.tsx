@@ -38,6 +38,12 @@ const MARKER_TONES = {
     finished: "completion",
 } as const satisfies Record<SessionMarker, string>;
 
+const MARKER_LABELS = {
+    running: "session.markerRunning",
+    failed: "session.markerFailed",
+    finished: "session.markerFinished",
+} as const satisfies Record<SessionMarker, string>;
+
 function SessionActions({ children }: { children: ReactNode }) {
     const { t } = useTranslation();
     return (
@@ -76,8 +82,14 @@ function TrailingIndicator({
     marker: SessionMarker | undefined;
     timeText: string;
 }) {
+    const { t } = useTranslation();
     if (marker !== undefined) {
-        return <StatusDot tone={MARKER_TONES[marker]} />;
+        return (
+            <>
+                <StatusDot tone={MARKER_TONES[marker]} />
+                <span className="sr-only">{t(MARKER_LABELS[marker])}</span>
+            </>
+        );
     }
     return timeText === "" ? null : (
         <SidebarMenuHint>{timeText}</SidebarMenuHint>

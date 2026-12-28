@@ -80,6 +80,38 @@ it("shows the verb, title, note, and detail of the inspected step", () => {
     expect(screen.getByText("err").className).toContain("text-danger");
 });
 
+it("shows a waiting notice only while a running step has empty output", () => {
+    inspect(
+        { label: { case: "shell" }, argument: "ls", state: "running" },
+        { case: "output", value: "" },
+    );
+    const { container } = render(
+        <SessionRightPane
+            pane={{ mode: "step" }}
+            params={[]}
+            onSelectTreeRow={vi.fn<() => void>()}
+            onChangeParam={vi.fn<() => void>()}
+            onClose={vi.fn<() => void>()}
+        />,
+    );
+    expect(screen.getByText("Waiting for result…")).toBeDefined();
+    expect(container.querySelector("pre")).toBeNull();
+
+    inspect(
+        { label: { case: "shell" }, argument: "ls", state: "running" },
+        { case: "output", value: "ok" },
+    );
+    expect(screen.queryByText("Waiting for result…")).toBeNull();
+    expect(screen.getByText("ok").tagName).toBe("PRE");
+
+    inspect(
+        { label: { case: "shell" }, argument: "ls", state: "done" },
+        { case: "output", value: "" },
+    );
+    expect(screen.queryByText("Waiting for result…")).toBeNull();
+    expect(container.querySelector("pre")).not.toBeNull();
+});
+
 it("lists web sources that share a URL without a duplicate key warning", () => {
     const consoleError = vi.spyOn(console, "error");
     const source = { url: "https://h.test", snippet: "" };

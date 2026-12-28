@@ -17,7 +17,6 @@ Generated from [features.yaml](features.yaml), the client journey tags, and `i18
 | Issue | Affected clients | Blocked features | Single-platform strings |
 | --- | --- | --- | --- |
 | [#232](https://github.com/MistVesper/lemma/issues/232) | Android | `turn.params`, `turn.web-search-mode`, `provider.endpoint-paths`, `provider.reset`, `model.features` | 172 |
-| [#308](https://github.com/MistVesper/lemma/issues/308) | — | — | 6 |
 
 ## Turns
 

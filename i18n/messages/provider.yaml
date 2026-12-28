@@ -359,8 +359,7 @@ provider:
     en: "Reset provider?"
     zh: "重置服务商？"
   searchPlaceholder:
-    platforms: [android]
-    gap: 308
+    platforms: [web, android]
     en: "Search providers…"
     zh: "搜索服务商…"
   selectAll:

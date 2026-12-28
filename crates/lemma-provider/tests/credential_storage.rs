@@ -114,6 +114,12 @@ fn assert_store_error<T>(call: &str, result: Result<T, ProviderError>, named: &s
     assert!(message.contains(named), "{call} names {named}: {message}");
 }
 
+fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack
+        .windows(needle.len())
+        .any(|window| window == needle)
+}
+
 #[tokio::test]
 async fn auth_db_appears_with_the_first_key() -> Result<(), Box<dyn Error>> {
     let dir = TempDir::new()?;
@@ -183,6 +189,69 @@ async fn clearing_a_key_or_deleting_its_provider_removes_the_row() -> Result<(),
         state(&service(&dir)?).await,
         state(&providers).await,
         "the files hold the state in memory"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn cleared_deleted_and_replaced_keys_are_zeroed_in_auth_db() -> Result<(), Box<dyn Error>> {
+    let dir = TempDir::new()?;
+    let providers = service(&dir)?;
+    providers.seed_defaults().await?;
+    let cleared_secret = "sk-cleared-zero-check-0123456789abcdef";
+    let deleted_secret = "sk-deleted-zero-check-0123456789abcdef";
+    let replaced_secret = "sk-replaced-zero-check-0123456789abcdef";
+    let web_secret = "sk-web-zero-check-0123456789abcdef";
+    let replacement_secret = "sk-replacement-check-0123456789abcdef";
+
+    let cleared = providers
+        .create(new_provider("cleared", cleared_secret))
+        .await?
+        .id;
+    let deleted = providers
+        .create(new_provider("deleted", deleted_secret))
+        .await?
+        .id;
+    let replaced = providers
+        .create(new_provider("replaced", replaced_secret))
+        .await?
+        .id;
+    let exa = web_id(&providers, WebProviderKind::Exa).await?;
+    providers.update_web(exa, web_key(web_secret)).await?;
+
+    let before = fs::read(dir.auth())?;
+    for (label, secret) in [
+        ("cleared", cleared_secret),
+        ("deleted", deleted_secret),
+        ("replaced", replaced_secret),
+        ("web", web_secret),
+    ] {
+        assert!(
+            contains_bytes(&before, secret.as_bytes()),
+            "{label} secret is present on disk before removal"
+        );
+    }
+
+    providers.update(cleared, key("")).await?;
+    providers.delete(deleted).await?;
+    providers.update(replaced, key(replacement_secret)).await?;
+    providers.update_web(exa, web_key("")).await?;
+
+    let after = fs::read(dir.auth())?;
+    for (label, secret) in [
+        ("cleared", cleared_secret),
+        ("deleted", deleted_secret),
+        ("replaced", replaced_secret),
+        ("web", web_secret),
+    ] {
+        assert!(
+            !contains_bytes(&after, secret.as_bytes()),
+            "{label} secret is zeroed in auth.db after removal"
+        );
+    }
+    assert!(
+        contains_bytes(&after, replacement_secret.as_bytes()),
+        "replacement secret remains stored in auth.db"
     );
     Ok(())
 }

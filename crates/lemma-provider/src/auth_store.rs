@@ -19,7 +19,8 @@ const UPSERT: &str = "INSERT INTO credentials (id, secret) VALUES (?1, ?2)
 const DELETE: &str = "DELETE FROM credentials WHERE id = ?1";
 
 /// The API keys of `auth.db`, held in memory and stored in plaintext in a SQLite file that only
-/// its owner can access on Unix. An unset key has no row, and the first key set creates the file.
+/// its owner can access on Unix. An unset key has no row, removed or replaced keys are overwritten
+/// with zeroes via `secure_delete`, and the first key set creates the file.
 pub(crate) struct AuthStore {
     path: PathBuf,
     secrets: BTreeMap<String, String>,
@@ -129,6 +130,9 @@ fn connect(path: &Path) -> io::Result<Connection> {
     #[cfg(unix)]
     restrict_to_owner(path)?;
     let connection = Connection::open(path).map_err(io::Error::other)?;
+    connection
+        .pragma_update(None, "secure_delete", "ON")
+        .map_err(io::Error::other)?;
     connection.execute_batch(SCHEMA).map_err(io::Error::other)?;
     Ok(connection)
 }

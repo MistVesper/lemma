@@ -16,8 +16,7 @@ import org.junit.runner.Description
 /**
  * Records the steps of each journey as the frames and manifest that `just journeys-atlas` reads.
  * The manifest has the format of `e2e/harness/journey-manifest.ts`, and only a passed journey has
- * one. Each journey starts with a garbage collection, because Robolectric draws an empty window at
- * random while the windows of earlier tests are uncollected.
+ * one.
  */
 class JourneyRecorder(
     private val compose: ComposeContentTestRule,
@@ -29,9 +28,7 @@ class JourneyRecorder(
     private var slug = ""
     private var seenRequests = 0
 
-    @Suppress("ExplicitGarbageCollectionCall")
     override fun starting(description: Description) {
-        System.gc()
         slug = slugOf(description.methodName)
         startedAt = TimeSource.Monotonic.markNow()
         directory.mkdirs()

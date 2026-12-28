@@ -23,6 +23,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.mistvesper.lemma.NativeGraphicsRule
 import io.github.mistvesper.lemma.surface.TreeRail
 import io.github.mistvesper.lemma.surface.TreeRow
 import io.github.mistvesper.lemma.surface.TreeRowKind
@@ -47,7 +48,8 @@ private const val PIXELS_PER_DP = 2
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TreeRowItemTest {
 
-    @get:Rule val compose = createComposeRule()
+    @get:Rule(order = 0) val nativeGraphics = NativeGraphicsRule()
+    @get:Rule(order = 1) val compose = createComposeRule()
 
     private val colors = LightLemmaColorScheme
     private val haptics = mutableListOf<HapticFeedbackType>()

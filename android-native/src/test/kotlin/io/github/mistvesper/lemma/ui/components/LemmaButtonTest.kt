@@ -9,6 +9,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
+import io.github.mistvesper.lemma.NativeGraphicsRule
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.theme.LightLemmaColorScheme
 import kotlin.test.Test
@@ -25,7 +26,8 @@ private const val LABEL = "Save"
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LemmaButtonTest {
 
-    @get:Rule val compose = createComposeRule()
+    @get:Rule(order = 0) val nativeGraphics = NativeGraphicsRule()
+    @get:Rule(order = 1) val compose = createComposeRule()
 
     private val colors = LightLemmaColorScheme
     private var clicks = 0

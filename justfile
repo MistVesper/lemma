@@ -215,6 +215,12 @@ e2e-type-check:
 e2e-test *args:
     npm test -- {{ args }}
 
+# Run and step through the journeys in the Playwright UI; args go to Playwright
+[group('e2e')]
+[working-directory('e2e')]
+e2e-ui *args:
+    npx --no-install playwright test --ui {{ args }}
+
 # Run Android Lint, then Detekt on the main and test sources
 [group('android')]
 android-lint-check:

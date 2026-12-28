@@ -364,7 +364,7 @@ it("navigates settings with active counts and returns to the active session", as
     await user.click(screen.getByRole("link", { name: "Settings" }));
     await atPath("/settings/appearance");
     expect(
-        await screen.findByRole("heading", { level: 2, name: "Appearance" }),
+        await screen.findByRole("heading", { level: 1, name: "Appearance" }),
     ).toBeDefined();
 
     const providersLink = screen.getByRole("link", { name: /AI providers/u });
@@ -520,7 +520,7 @@ it("opens and closes the sidebar sheet across mobile routes", async () => {
         within(settingsSheet).getByRole("link", { name: "Settings" }),
     );
     await atPath("/settings/appearance");
-    await screen.findByRole("heading", { level: 2, name: "Appearance" });
+    await screen.findByRole("heading", { level: 1, name: "Appearance" });
     await waitFor(() => {
         expect(screen.queryByRole("dialog")).toBeNull();
     });

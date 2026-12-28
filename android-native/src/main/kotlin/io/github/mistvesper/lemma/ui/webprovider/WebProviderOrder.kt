@@ -27,10 +27,7 @@ internal fun WebProviderOrder(
     providers: List<WebProvider>,
     onMove: (id: String, direction: Int) -> Unit,
 ) {
-    LemmaSettingsGroup(
-        label = title,
-        description = stringResource(R.string.provider_web_order_desc),
-    ) {
+    LemmaSettingsGroup(label = title) {
         Column(modifier = Modifier.fillMaxWidth().settingsCard()) {
             providers.forEachIndexed { index, provider ->
                 if (index > 0) HorizontalDivider(color = LemmaTheme.colors.border)

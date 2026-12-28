@@ -45,7 +45,6 @@ internal fun ProviderConnectionFields(
         }
         LemmaField(
             label = stringResource(R.string.provider_base_url),
-            description = stringResource(R.string.provider_base_url_desc),
             modifier = baseUrlModifier,
             error = baseUrlError,
         ) {
@@ -61,11 +60,9 @@ internal fun ProviderConnectionFields(
         LemmaField(
             label = stringResource(R.string.provider_api_path),
             description =
-                stringResource(
-                    if (apiFormat == ApiFormat.GOOGLE_GENERATIVE_AI)
-                        R.string.provider_google_api_path_desc
-                    else R.string.provider_api_path_desc
-                ),
+                if (apiFormat == ApiFormat.GOOGLE_GENERATIVE_AI)
+                    stringResource(R.string.provider_google_api_path_desc)
+                else null,
         ) {
             LemmaTextField(
                 value = apiPath,

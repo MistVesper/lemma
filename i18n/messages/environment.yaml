@@ -50,10 +50,6 @@ environment:
     params: { name: string }
     en: "Auto ({name})"
     zh: "自动（{name}）"
-  shellDescription:
-    platforms: [web, android]
-    en: "Runs the agent's commands. The model is told its name."
-    zh: "用于执行智能体的命令。终端名称会告知模型。"
   shellTitle:
     platforms: [web, android]
     en: "Shell"

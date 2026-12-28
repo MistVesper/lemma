@@ -45,7 +45,6 @@ export function ConnectionFields({
             <SettingsField
                 label={t("provider.baseUrl")}
                 htmlFor={baseUrlId}
-                description={t("provider.baseUrlDesc")}
                 error={baseUrlError}
             >
                 <Input
@@ -70,7 +69,7 @@ export function ConnectionFields({
                         description={
                             apiFormat === "google-generative-ai"
                                 ? t("provider.googleApiPathDesc")
-                                : t("provider.apiPathDesc")
+                                : undefined
                         }
                     >
                         <Input
@@ -85,7 +84,6 @@ export function ConnectionFields({
                     <SettingsField
                         label={t("provider.modelsPath")}
                         htmlFor={modelsPathId}
-                        description={t("provider.apiPathDesc")}
                     >
                         <Input
                             id={modelsPathId}

@@ -86,7 +86,6 @@ export function WebProviderPanel() {
                     </SettingsSection>
                     <SettingsSection
                         title={t("provider.webSearchOrder")}
-                        description={t("provider.webOrderDesc")}
                         meta={inactiveMeta(searchProviders, t)}
                     >
                         <WebProviderOrder
@@ -97,7 +96,6 @@ export function WebProviderPanel() {
                     </SettingsSection>
                     <SettingsSection
                         title={t("provider.webFetchOrder")}
-                        description={t("provider.webOrderDesc")}
                         meta={inactiveMeta(fetchProviders, t)}
                     >
                         <WebProviderOrder

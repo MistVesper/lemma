@@ -48,7 +48,7 @@ export function AppearancePanel() {
 
     return (
         <SettingsPage title={t("settings.appearance")}>
-            <SettingsSection title={t("settings.appearance")}>
+            <SettingsSection layout="stacked">
                 <SettingsField label={t("settings.themeLabel")}>
                     <ThemePreviewTiles
                         value={isThemePreference(theme) ? theme : DEFAULT_THEME}

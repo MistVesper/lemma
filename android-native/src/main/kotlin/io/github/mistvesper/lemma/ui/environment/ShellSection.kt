@@ -34,7 +34,6 @@ internal fun ShellSection(
     LemmaSettingsGroup(
         label = stringResource(R.string.environment_shell_title),
         modifier = modifier,
-        description = stringResource(R.string.environment_shell_description),
     ) {
         Column(
             modifier = Modifier.selectableGroup(),

@@ -55,10 +55,8 @@ internal fun ConnectionCheck(
         LemmaField(
             label = stringResource(R.string.provider_check),
             description =
-                stringResource(
-                    if (result == CheckResult.Passed) R.string.provider_check_passed
-                    else R.string.provider_check_desc
-                ),
+                if (result == CheckResult.Passed) stringResource(R.string.provider_check_passed)
+                else null,
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,

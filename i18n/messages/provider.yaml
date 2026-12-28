@@ -56,10 +56,6 @@ provider:
     platforms: [web, android]
     en: "Request path"
     zh: "请求路径"
-  apiPathDesc:
-    platforms: [web, android]
-    en: "Appended to the base URL."
-    zh: "拼接在接口地址之后。"
   googleApiPathDesc:
     platforms: [web, android]
     en: 'Appended to the base URL. \{model\} is replaced with the model ID.'
@@ -68,10 +64,6 @@ provider:
     platforms: [web, android]
     en: "Base URL"
     zh: "接口地址"
-  baseUrlDesc:
-    platforms: [web, android]
-    en: "Same value the vendor's official SDK takes."
-    zh: "与厂商官方 SDK 使用的地址相同。"
   basicFeatures:
     platforms: [web]
     en: "Basic features"
@@ -92,10 +84,6 @@ provider:
     platforms: [web, android]
     en: "Check"
     zh: "检查"
-  checkDesc:
-    platforms: [web, android]
-    en: "Sends a short request to the selected model."
-    zh: "向所选模型发送一条简短请求。"
   checkNoModels:
     platforms: [web, android]
     en: "No models"
@@ -187,10 +175,6 @@ provider:
     platforms: [web, android]
     en: "Search backend order"
     zh: "搜索后端顺序"
-  webOrderDesc:
-    platforms: [web, android]
-    en: "Tried from top to bottom until one succeeds."
-    zh: "按从上到下的顺序尝试，直到成功。"
   webCapBoth:
     platforms: [web]
     en: "Search · Fetch"
@@ -287,10 +271,6 @@ provider:
     platforms: [web]
     en: "Vendor"
     zh: "厂商"
-  modelVendorDesc:
-    platforms: [web]
-    en: "Only changes the model icon."
-    zh: "仅影响模型图标。"
   mountFeature:
     platforms: [web]
     params: { name: string }

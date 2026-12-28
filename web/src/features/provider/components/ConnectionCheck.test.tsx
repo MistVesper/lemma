@@ -115,9 +115,6 @@ it("drops a result once the connection settings change", async () => {
     await answer.promise;
 
     expect(screen.queryByText("Provider responded")).toBeNull();
-    expect(
-        screen.getByText("Sends a short request to the selected model."),
-    ).toBeDefined();
 });
 
 it("checks the connection that saving the pending edits left", async () => {

@@ -55,6 +55,7 @@ function InspectedStepPane({ onClose }: { onClose: () => void }) {
             }
             meta={stepFailure(step, t) ?? step.via}
             detail={detail}
+            running={step.state === "running"}
             warn={step.isError}
             onClose={onClose}
         />
@@ -91,6 +92,7 @@ export function SessionRightPane({
                         case: "code",
                         value: { code: pane.code, language: pane.language },
                     }}
+                    running={false}
                     warn={false}
                     onClose={onClose}
                 />

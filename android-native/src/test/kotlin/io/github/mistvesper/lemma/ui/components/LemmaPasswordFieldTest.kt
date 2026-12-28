@@ -5,10 +5,13 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import io.github.mistvesper.lemma.theme.LemmaTheme
@@ -42,6 +45,29 @@ class LemmaPasswordFieldTest {
         assertEquals(PASSWORD, field.shownText())
         compose.onNodeWithContentDescription("Hide").performClick()
         assertEquals(masked, field.shownText())
+    }
+
+    @Test
+    fun imeDoneClearsFocusAndCallsOnDoneOnce() {
+        var doneCalls = 0
+        compose.setContent {
+            LemmaTheme {
+                LemmaPasswordField(
+                    value = PASSWORD,
+                    onValueChange = {},
+                    placeholder = "Password",
+                    onDone = { doneCalls++ },
+                )
+            }
+        }
+        val field = compose.onNode(hasSetTextAction())
+
+        field.performClick()
+        field.assertIsFocused()
+        field.performImeAction()
+
+        field.assertIsNotFocused()
+        assertEquals(1, doneCalls)
     }
 }
 

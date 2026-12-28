@@ -297,11 +297,21 @@ it("renders running, failed, finished, and hover-time trailing indicators", asyn
     ]);
 
     expect(rowOf("Live")?.querySelector('[data-tone="live"]')).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Live Running" })).toBeDefined();
     expect(
         rowOf("Errored")?.querySelector('[data-tone="danger"]'),
     ).not.toBeNull();
+    expect(
+        screen.getByRole("button", { name: "Errored Last reply failed" }),
+    ).toBeDefined();
     expect(finishedMark("Unseen")).not.toBeNull();
+    expect(
+        screen.getByRole("button", { name: "Unseen Unread reply" }),
+    ).toBeDefined();
     expect(finishedMark("ActiveDone")).toBeNull();
+    expect(
+        screen.queryByRole("button", { name: /ActiveDone.*Unread reply/u }),
+    ).toBeNull();
     expect(rowOf("Timed")?.textContent).toContain("12:00");
     expect(rowOf("NoTime")?.querySelector(".tabular-nums")).toBeNull();
 });
@@ -316,11 +326,17 @@ it("clears the marker of an opened session and lists the sessions only once", as
         ended(session("c3", "Budget", 0, "/work/alpha"), { case: "done" }),
     ]);
     expect(finishedMark("Budget")).not.toBeNull();
+    expect(
+        screen.getByRole("button", { name: "Budget Unread reply" }),
+    ).toBeDefined();
 
     await user.click(screen.getByText("Budget"));
     expect(onSelectSession).toHaveBeenCalledWith("c3");
     rerender(listElement({ activeSessionId: "c3" }));
     expect(finishedMark("Budget")).toBeNull();
+    expect(
+        screen.queryByRole("button", { name: /Budget.*Unread reply/u }),
+    ).toBeNull();
 
     unmount();
     renderList();

@@ -78,11 +78,6 @@ session:
     surface: session-grouping
     en: "Earlier"
     zh: "更早"
-  emptyTitle:
-    platforms: [android]
-    gap: 305
-    en: "How can I help you today?"
-    zh: "今天想聊点什么？"
   filterDirectories:
     platforms: [web]
     surface: desktop-shell
@@ -113,18 +108,15 @@ session:
     en: "Sessions"
     zh: "会话"
   markerFailed:
-    platforms: [android]
-    gap: 308
+    platforms: [web, android]
     en: "Last reply failed"
     zh: "上一轮回复失败"
   markerFinished:
-    platforms: [android]
-    gap: 308
+    platforms: [web, android]
     en: "Unread reply"
     zh: "有未读回复"
   markerRunning:
-    platforms: [android]
-    gap: 308
+    platforms: [web, android]
     en: "Running"
     zh: "运行中"
   manageProviders:

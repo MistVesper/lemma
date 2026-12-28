@@ -1131,3 +1131,46 @@ it("asks before leaving a provider being created, but not once it is", async () 
     expect(discardDialog()).toBeNull();
     expect(screen.getByRole("heading", { name: "Beta" })).toBeDefined();
 });
+
+it("filters predefined and custom providers by name or identifier and keeps New provider available", async () => {
+    const user = userEvent.setup();
+    rpc.listProviders.mockResolvedValue({
+        providers: [
+            predefinedProvider({ name: "DeepSeek" }),
+            provider("acme-id", "Gateway", { identifier: "acme-relay" }),
+            provider("beta", "Beta"),
+        ],
+        capabilityCatalog: [],
+        paramCatalog: [],
+    });
+    renderPanel();
+    await screen.findByRole("heading", { name: "DeepSeek" });
+
+    const search = screen.getByRole("searchbox", { name: "Search providers…" });
+    await user.type(search, "  relay ");
+    expect(screen.getByRole("button", { name: /^Gateway/u })).toBeDefined();
+    expect(screen.queryByRole("button", { name: /^DeepSeek/u })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Beta/u })).toBeNull();
+    expect(screen.queryByText("Predefined")).toBeNull();
+    expect(screen.getByText("Custom")).toBeDefined();
+
+    await user.clear(search);
+    await user.type(search, "deep");
+    expect(screen.getByRole("button", { name: /^DeepSeek/u })).toBeDefined();
+    expect(screen.queryByRole("button", { name: /^Gateway/u })).toBeNull();
+    expect(screen.getByText("Predefined")).toBeDefined();
+    expect(screen.queryByText("Custom")).toBeNull();
+
+    await user.clear(search);
+    await user.type(search, "no-such-provider");
+    expect(screen.queryByRole("button", { name: /^DeepSeek/u })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Gateway/u })).toBeNull();
+    expect(screen.queryByText("Predefined")).toBeNull();
+    expect(screen.queryByText("Custom")).toBeNull();
+    expect(screen.getByRole("button", { name: "New provider" })).toBeDefined();
+
+    await user.clear(search);
+    expect(screen.getByRole("button", { name: /^DeepSeek/u })).toBeDefined();
+    expect(screen.getByRole("button", { name: /^Gateway/u })).toBeDefined();
+    expect(screen.getByRole("button", { name: /^Beta/u })).toBeDefined();
+});

@@ -10,16 +10,13 @@
 | --- | --- | --- | --- | --- |
 | 网页端 | 40 | 0 | 1 | 4 / 40 |
 | 桌面端 | 41 | 0 | 0 | 2 / 41 |
-| Android | 35 | 6 | 0 | 4 / 35 |
+| Android | 36 | 5 | 0 | 4 / 36 |
 
 ## 未完成的跨客户端差异
 
 | Issue | 受影响的客户端 | 受阻的功能 | 单平台文案数 |
 | --- | --- | --- | --- |
 | [#232](https://github.com/MistVesper/lemma/issues/232) | Android | `turn.params`、`turn.web-search-mode`、`provider.endpoint-paths`、`provider.reset`、`model.features` | 172 |
-| [#299](https://github.com/MistVesper/lemma/issues/299) | Android | `turn.duration` | 0 |
-| [#305](https://github.com/MistVesper/lemma/issues/305) | — | — | 1 |
-| [#308](https://github.com/MistVesper/lemma/issues/308) | — | — | 6 |
 
 ## 轮
 
@@ -32,7 +29,7 @@
 | `turn.regenerate` | 重新生成回复 | `surface.Regenerate` | 支持 | 支持 | 支持 | — |
 | `turn.inspect` | 查看步骤详情 | `surface.Inspect` | 支持 | 支持 | 支持 | — |
 | `turn.usage` | 显示每条回复与整个会话的词元用量 | — | 支持 | 支持 | 支持 | — |
-| `turn.duration` | 显示回复耗时 | — | 支持 | 支持 | 未完成 [#299](https://github.com/MistVesper/lemma/issues/299) | — |
+| `turn.duration` | 显示回复耗时 | — | 支持 | 支持 | 支持 | — |
 | `turn.params` | 按轮设置请求参数 | — | 支持 | 支持 | 未完成 [#232](https://github.com/MistVesper/lemma/issues/232) | — |
 | `turn.web-search-mode` | 选择每一轮的网页搜索方式 | — | 支持 | 支持 | 未完成 [#232](https://github.com/MistVesper/lemma/issues/232) | — |
 

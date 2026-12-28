@@ -1,9 +1,11 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { LoadState } from "@/store/loaded-hook";
 import {
     Button,
     PlusIcon,
+    SearchInput,
     Skeleton,
     StatusDot,
     Tooltip,
@@ -93,10 +95,27 @@ export function ProviderListPane({
     onCreate,
 }: ProviderListPaneProps) {
     const { t } = useTranslation();
-    const predefinedProviders = providers.filter(
+    const [query, setQuery] = useState("");
+    const trimmed = query.trim().toLowerCase();
+    const visibleProviders =
+        trimmed === ""
+            ? providers
+            : providers.filter((provider) => {
+                  const displayName =
+                      provider.name === ""
+                          ? provider.identifier
+                          : provider.name;
+                  return (
+                      displayName.toLowerCase().includes(trimmed) ||
+                      provider.identifier.toLowerCase().includes(trimmed)
+                  );
+              });
+    const predefinedProviders = visibleProviders.filter(
         (p) => p.source === "predefined",
     );
-    const customProviders = providers.filter((p) => p.source === "custom");
+    const customProviders = visibleProviders.filter(
+        (p) => p.source === "custom",
+    );
 
     return (
         <section
@@ -126,6 +145,13 @@ export function ProviderListPane({
             )}
             {loadState.status === "ready" && (
                 <>
+                    {providers.length > 0 && (
+                        <SearchInput
+                            value={query}
+                            onChange={(e) => setQuery(e.target.value)}
+                            placeholder={t("provider.searchPlaceholder")}
+                        />
+                    )}
                     {predefinedProviders.length > 0 && (
                         <ProviderGroup
                             label={t("provider.predefinedGroup")}

@@ -106,13 +106,14 @@ fun replyViewOf(
     text: String = "",
     providerId: String? = null,
     model: String? = null,
+    elapsedMs: Long? = null,
 ): ReplyView =
     ReplyView(
         messageId = messageId,
         text = text,
         providerId = providerId,
         model = model,
-        elapsedMs = null,
+        elapsedMs = elapsedMs,
         contentFiltered = false,
     )
 

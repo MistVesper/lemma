@@ -55,7 +55,7 @@ turn.duration:
   title: Show how long a reply took
   zh: 显示回复耗时
   web: yes
-  android: { gap: 299 }
+  android: yes
 
 turn.params:
   title: Set request parameters per turn

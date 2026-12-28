@@ -4,6 +4,7 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -86,11 +87,14 @@ class WebProviderScreenTest {
             api.calls.filter { it.name == "updateWebProvider" },
         )
 
+        val beforeDone = api.calls.count { it.name == "updateWebProvider" }
         compose
             .onAllNodes(hasSetTextAction())[0]
             .performScrollTo()
             .performTextReplacement("  sk-screen  ")
         compose.onAllNodes(hasSetTextAction())[0].performImeAction()
+        compose.onAllNodes(hasSetTextAction())[0].assertIsNotFocused()
+        assertEquals(beforeDone + 1, api.calls.count { it.name == "updateWebProvider" })
         assertEquals(
             Call(
                 "updateWebProvider",

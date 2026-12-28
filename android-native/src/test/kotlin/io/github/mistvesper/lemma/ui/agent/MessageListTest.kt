@@ -139,12 +139,48 @@ class MessageListTest {
     }
 
     @Test
+    fun aDoneTurnShowsItsFormattedDurationAndAnAbortedTurnOmitsIt() {
+        val used = usageOf(input = 500, output = 120)
+        show(
+            turnViewOf("q1", TurnState.Aborted, replyViewOf("a1", "Cut", elapsedMs = 9_500L)),
+            turnViewOf("q2", TurnState.Done, replyViewOf("a2", "No time")),
+            turnViewOf("q3", TurnState.Done, replyViewOf("a3", "Fast", elapsedMs = 350L)),
+            turnViewOf(
+                    "q4",
+                    TurnState.Done,
+                    replyViewOf("a4", "Steady", "openai", "gpt-4o", elapsedMs = 4_000L),
+                )
+                .copy(usage = used),
+            turnViewOf("q5", TurnState.Done, replyViewOf("a5", "Long", elapsedMs = 125_000L)),
+            canRegenerate = false,
+        )
+
+        compose.onNodeWithText("9.5s").assertDoesNotExist()
+        compose.onNodeWithText("350ms").assertIsDisplayed()
+        compose.onNodeWithText("gpt-4o").assertIsDisplayed()
+        compose.onNodeWithText("4.0s").assertIsDisplayed()
+        compose.onNodeWithText("500 in · 120 out").assertIsDisplayed()
+        compose.onNodeWithText("2m 05s").assertIsDisplayed()
+    }
+
+    @Test
+    fun aDoneTurnWithOnlyDurationStillRendersItsFooterWithoutButtons() {
+        show(
+            turnViewOf("q1", TurnState.Done, replyViewOf("a1", "", elapsedMs = 4_000L)),
+            canRegenerate = false,
+        )
+
+        compose.onNodeWithText("4.0s").assertIsDisplayed()
+    }
+
+    @Test
     @Config(qualifiers = "w360dp-h640dp", fontScale = 1.25f)
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun aNarrowFooterCutsTheProviderBeforeTheModel() {
         showLongFooter()
 
         assertFalse(isCut("gpt-4o-mini"))
+        assertFalse(isCut("4.0s"))
         assertFalse(isCut("1.2k in · 300 out"))
         assertTrue(isCut("· A provider with a long name"))
     }
@@ -160,7 +196,7 @@ class MessageListTest {
     }
 
     private fun showLongFooter() {
-        val reply = replyViewOf("a1", "Hi", "relay", "gpt-4o-mini")
+        val reply = replyViewOf("a1", "Hi", "relay", "gpt-4o-mini", elapsedMs = 4_000L)
         show(
             turnViewOf("q1", TurnState.Done, reply).copy(usage = usageOf(1_234, 300)),
             providers = listOf(sampleProvider("relay", name = "A provider with a long name")),

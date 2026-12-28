@@ -1,5 +1,6 @@
 package io.github.mistvesper.lemma.ui.components
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -18,6 +19,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -31,12 +33,19 @@ import io.github.mistvesper.lemma.theme.LemmaTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private const val COPIED_MILLIS = 2_000L
+internal const val COPIED_MILLIS = 2_000L
 private const val ENTER_SCALE = 0.8f
 
+private enum class CopyFeedback {
+    Idle,
+    Copied,
+    Failed,
+}
+
 /**
- * Copies [text] to the clipboard; for two seconds afterwards the icon is a check and the button
- * reads and announces that the text was copied instead of [label].
+ * Copies [text] to the clipboard; for two seconds afterwards the button announces success with a
+ * check icon or reports a clipboard failure in its label, danger tint, and a toast instead of
+ * [label].
  */
 @Composable
 fun LemmaCopyButton(
@@ -46,21 +55,32 @@ fun LemmaCopyButton(
     iconSize: Dp = 16.dp,
 ) {
     val clipboard = LocalClipboard.current
+    val context = LocalContext.current
+    val copyFailedLabel = stringResource(R.string.common_copy_failed)
     val scope = rememberCoroutineScope()
-    var copied by remember { mutableStateOf(false) }
-    LaunchedEffect(copied) {
-        if (copied) {
+    var feedback by remember { mutableStateOf(CopyFeedback.Idle) }
+    LaunchedEffect(feedback) {
+        if (feedback != CopyFeedback.Idle) {
             delay(COPIED_MILLIS)
-            copied = false
+            feedback = CopyFeedback.Idle
         }
     }
     val motion = MaterialTheme.motionScheme
-    val description = if (copied) stringResource(R.string.common_copied) else label
+    val description =
+        when (feedback) {
+            CopyFeedback.Idle -> label
+            CopyFeedback.Copied -> stringResource(R.string.common_copied)
+            CopyFeedback.Failed -> copyFailedLabel
+        }
     IconButton(
         onClick = {
             scope.launch {
-                clipboard.setClipEntry(plainTextClipEntry(text))
-                copied = true
+                if (clipboard.copyPlainText(text)) {
+                    feedback = CopyFeedback.Copied
+                } else {
+                    feedback = CopyFeedback.Failed
+                    Toast.makeText(context, copyFailedLabel, Toast.LENGTH_SHORT).show()
+                }
             }
         },
         modifier =
@@ -70,18 +90,23 @@ fun LemmaCopyButton(
             },
     ) {
         AnimatedContent(
-            targetState = copied,
+            targetState = feedback,
             transitionSpec = {
                 fadeIn(motion.fastEffectsSpec()) +
                     scaleIn(motion.fastSpatialSpec(), initialScale = ENTER_SCALE) togetherWith
                     fadeOut(motion.fastEffectsSpec())
             },
-        ) { done ->
+        ) { state ->
             Icon(
                 painter =
-                    painterResource(if (done) R.drawable.icon_check else R.drawable.icon_copy),
+                    painterResource(
+                        if (state == CopyFeedback.Copied) R.drawable.icon_check
+                        else R.drawable.icon_copy
+                    ),
                 contentDescription = null,
-                tint = LemmaTheme.colors.textSecondary,
+                tint =
+                    if (state == CopyFeedback.Failed) LemmaTheme.colors.danger
+                    else LemmaTheme.colors.textSecondary,
                 modifier = Modifier.size(iconSize),
             )
         }

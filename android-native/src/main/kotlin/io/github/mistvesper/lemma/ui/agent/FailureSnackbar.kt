@@ -11,11 +11,11 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
 import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.i18n.FailureNotice
-import io.github.mistvesper.lemma.ui.components.plainTextClipEntry
+import io.github.mistvesper.lemma.ui.components.copyPlainText
 
 /**
  * Shows [notice] in [snackbar] and calls [onDismiss] once the snackbar closes; a failure that
- * carries a detail offers to copy that detail.
+ * carries a detail offers to copy that detail and surfaces a copy failure if the clipboard refuses.
  */
 @Composable
 internal fun FailureSnackbar(
@@ -26,6 +26,7 @@ internal fun FailureSnackbar(
     val shown = notice?.let { it to it.text.text() }
     val clipboard = LocalClipboard.current
     val copyLabel = stringResource(R.string.common_copy_details)
+    val copyFailedLabel = stringResource(R.string.common_copy_failed)
     val dismiss by rememberUpdatedState(onDismiss)
     LaunchedEffect(shown) {
         val current = shown ?: return@LaunchedEffect
@@ -36,8 +37,11 @@ internal fun FailureSnackbar(
                 actionLabel = action,
                 duration = SnackbarDuration.Short,
             )
-        if (result == SnackbarResult.ActionPerformed) {
-            clipboard.setClipEntry(plainTextClipEntry(current.first.detail))
+        if (
+            result == SnackbarResult.ActionPerformed &&
+                !clipboard.copyPlainText(current.first.detail)
+        ) {
+            snackbar.showSnackbar(copyFailedLabel, duration = SnackbarDuration.Short)
         }
         dismiss()
     }

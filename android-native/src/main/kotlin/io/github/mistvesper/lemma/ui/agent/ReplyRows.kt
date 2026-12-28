@@ -59,8 +59,8 @@ internal fun ReplyText(
 
 /**
  * How [row]'s turn ended: the failure line of a failed turn, or the actions on the reply's text and
- * [onRegenerate], below a stop notice for a stopped turn and beside the [source] of the reply and
- * the tokens of the turn for a done one.
+ * [onRegenerate], below a stop notice for a stopped turn and beside the [source] of the reply, its
+ * duration, and the tokens of the turn for a done one.
  */
 @Composable
 internal fun ReplyOutcome(
@@ -80,6 +80,7 @@ internal fun ReplyOutcome(
                 MessageActions(
                     content = row.reply?.text.orEmpty(),
                     source = null,
+                    duration = null,
                     usage = null,
                     onRegenerate = onRegenerate,
                 )
@@ -97,6 +98,7 @@ internal fun ReplyOutcome(
                 MessageActions(
                     content = row.reply?.text.orEmpty(),
                     source = source,
+                    duration = row.reply?.elapsedMs?.let(::formatDuration),
                     usage = row.usage?.let { usageText(it) },
                     onRegenerate = onRegenerate,
                 )
@@ -107,23 +109,24 @@ internal fun ReplyOutcome(
 }
 
 /**
- * The buttons for [content] and [onRegenerate] beside [source] and [usage]; as the row narrows, the
- * provider is cut first, then the usage, and the model last.
+ * The buttons for [content] and [onRegenerate] beside [source], [duration], and [usage]; as the row
+ * narrows, the provider is cut first, then the usage and duration, and the model last.
  */
 @Composable
 private fun MessageActions(
     content: String,
     source: MessageSource?,
+    duration: String?,
     usage: String?,
     onRegenerate: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val hasButton = content.isNotEmpty() || onRegenerate != null
-    if (!hasButton && source == null && usage == null) return
+    val hasMeta = source != null || duration != null || usage != null
+    if (!hasButton && !hasMeta) return
     Row(
         modifier = if (hasButton) modifier.offset(x = (-14).dp) else modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (hasButton) 2.dp else 0.dp),
     ) {
         if (content.isNotEmpty()) {
             LemmaCopyButton(
@@ -142,11 +145,27 @@ private fun MessageActions(
                 )
             }
         }
-        source?.let {
-            FooterNote(
-                text = it.model,
-                modifier = Modifier.padding(start = if (hasButton) 4.dp else 0.dp),
+        if (hasMeta) {
+            FooterMetadata(
+                source = source,
+                duration = duration,
+                usage = usage,
+                modifier = Modifier.weight(1f),
             )
+        }
+    }
+}
+
+@Composable
+private fun FooterMetadata(
+    source: MessageSource?,
+    duration: String?,
+    usage: String?,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        source?.let {
+            FooterNote(text = it.model)
             it.provider?.let { provider ->
                 FooterNote(
                     text = "· $provider",
@@ -154,7 +173,19 @@ private fun MessageActions(
                 )
             }
         }
-        usage?.let { FooterNote(text = it, modifier = Modifier.padding(start = 8.dp)) }
+        duration?.let {
+            FooterNote(
+                text = it,
+                modifier = if (source != null) Modifier.padding(start = 6.dp) else Modifier,
+            )
+        }
+        usage?.let {
+            val spaced = source != null || duration != null
+            FooterNote(
+                text = it,
+                modifier = if (spaced) Modifier.padding(start = 6.dp) else Modifier,
+            )
+        }
     }
 }
 

@@ -2,7 +2,7 @@ import type { Feature } from "../features/feature-catalog.ts";
 import type { MessageEntry } from "./message-entry.ts";
 
 /** Open parity issues that no feature in the catalog has as its gap. */
-const COPY_ONLY_ISSUES = [305, 308];
+const COPY_ONLY_ISSUES: readonly number[] = [];
 
 /** Reports each `gap` in `entries` whose issue tracks no known parity gap. */
 export function checkGaps(

@@ -62,7 +62,7 @@ internal fun MessageList(
     modifier: Modifier = Modifier,
 ) {
     if (turns.isEmpty()) {
-        EmptyState(modifier = modifier.fillMaxSize())
+        Box(modifier = modifier.fillMaxSize())
         return
     }
     val listState = rememberLazyListState()

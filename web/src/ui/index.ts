@@ -9,6 +9,7 @@ export { CommitUnit } from "./composites/CommitUnit";
 export { ComposerFrame } from "./composites/ComposerFrame";
 export { ComposerOverlay } from "./composites/ComposerOverlay";
 export { ConfirmDialog } from "./composites/ConfirmDialog";
+export { ContentDissolve } from "./composites/ContentDissolve";
 export { CopyButton } from "./composites/CopyButton";
 export { Disclosure } from "./composites/Disclosure";
 export { DrawerHeader, DrawerLayout } from "./composites/DrawerLayout";
@@ -142,6 +143,7 @@ export { SpinOnce } from "./primitives/spin-once";
 export { StatusDot } from "./primitives/status-dot";
 export { Switch } from "./primitives/switch";
 export { Surface } from "./primitives/surface";
+export { Tabs, TabsList, TabsPanel, TabsTab } from "./primitives/tabs";
 export { Textarea } from "./primitives/textarea";
 export { ToggleGroup } from "./primitives/toggle-group";
 export {

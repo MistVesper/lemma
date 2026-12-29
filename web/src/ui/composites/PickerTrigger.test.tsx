@@ -31,4 +31,13 @@ it("renders leading adornment, chevron, and click handler", async () => {
     expect(
         screen.getByRole("button", { name: "2 paths" }).querySelectorAll("svg"),
     ).toHaveLength(0);
+
+    rerender(
+        <PickerTrigger
+            label="GPT"
+            badge="Responses"
+            chevron
+        />,
+    );
+    expect(screen.getByRole("button").textContent).toBe("GPTResponses");
 });

@@ -71,27 +71,21 @@ export function AnchoredPicker({
 
     const { groupedEntries, flatItems } = useMemo(() => {
         const needle = query.trim().toLowerCase();
-        const filtered =
-            needle === ""
-                ? groups.filter(
-                      (group) =>
-                          group.items.length > 0 ||
-                          (group.actionLabel !== undefined &&
-                              group.onAction !== undefined),
-                  )
-                : groups
-                      .map((group) => ({
+        const matches = (text: string | undefined) =>
+            text?.toLowerCase().includes(needle) ?? false;
+        const filtered = groups
+            .map((group) =>
+                matches(group.label) || matches(group.meta)
+                    ? group
+                    : {
                           ...group,
                           items: group.items.filter(
                               (item) =>
-                                  item.label.toLowerCase().includes(needle) ||
-                                  (item.sublabel
-                                      ?.toLowerCase()
-                                      .includes(needle) ??
-                                      false),
+                                  matches(item.label) || matches(item.sublabel),
                           ),
-                      }))
-                      .filter((group) => group.items.length > 0);
+                      },
+            )
+            .filter((group) => group.items.length > 0);
         const flat: AnchoredPickerItem[] = [];
         const entries = filtered.map((group) => {
             const offset = flat.length;

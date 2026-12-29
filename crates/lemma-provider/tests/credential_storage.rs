@@ -9,9 +9,9 @@ use std::{env, fs, io};
 
 use futures::future;
 use lemma_ai::LlmClient;
-use lemma_core::ApiFormat;
+use lemma_core::{ApiFormat, format_endpoint_id};
 use lemma_provider::{
-    CreateProviderInput, ProviderError, ProviderService, ProviderView, UpdateProviderInput,
+    CreateProviderInput, ProviderError, ProviderService, ProviderView, UpdateEndpointInput,
     UpdateWebInput, WebFunction, WebProviderKind, WebProviderView,
 };
 use rusqlite::Connection;
@@ -56,6 +56,7 @@ impl Drop for TempDir {
     }
 }
 
+type Keys = BTreeMap<String, String>;
 type State = (Vec<ProviderView>, Vec<WebProviderView>);
 
 fn service(dir: &TempDir) -> Result<ProviderService, ProviderError> {
@@ -67,21 +68,20 @@ async fn state(providers: &ProviderService) -> State {
     (providers.list().await, providers.list_web().await)
 }
 
-fn new_provider(identifier: &str, api_key: &str) -> CreateProviderInput {
+fn new_provider(id: &str, api_key: &str) -> CreateProviderInput {
     CreateProviderInput {
         api_format: ApiFormat::OpenAiChatCompletions,
-        identifier: identifier.to_owned(),
+        id: id.to_owned(),
         name: String::new(),
         base_url: "https://api.example.com".to_owned(),
         api_key: api_key.to_owned(),
         api_path: String::new(),
-        models_path: String::new(),
         models: Vec::new(),
     }
 }
 
-fn key(api_key: &str) -> UpdateProviderInput {
-    UpdateProviderInput {
+fn key(api_key: &str) -> UpdateEndpointInput {
+    UpdateEndpointInput {
         api_key: Some(api_key.to_owned()),
         ..Default::default()
     }
@@ -94,16 +94,32 @@ fn web_key(api_key: &str) -> UpdateWebInput {
     }
 }
 
-async fn web_id(
-    providers: &ProviderService,
-    kind: WebProviderKind,
-) -> Result<Uuid, Box<dyn Error>> {
-    let listed = providers.list_web().await;
-    let web = listed.iter().find(|web| web.kind == kind);
-    Ok(web.ok_or("web provider missing")?.id)
+/// The endpoint of the provider `id` that [`new_provider`] creates.
+fn endpoint(id: &str) -> String {
+    format_endpoint_id(id, ApiFormat::OpenAiChatCompletions)
 }
 
-fn rows<const N: usize>(rows: [(String, &str); N]) -> BTreeMap<String, String> {
+fn row(id: &str) -> String {
+    format!("endpoint:{id}:openai-chat-completions")
+}
+
+/// Gives the custom provider `id` a second endpoint with the key `api_key`.
+async fn add_keyed_endpoint(
+    providers: &ProviderService,
+    id: &str,
+    api_key: &str,
+) -> Result<(), ProviderError> {
+    let api_format = ApiFormat::AnthropicMessages;
+    providers
+        .add_endpoint(id, api_format, "https://api.example.com")
+        .await?;
+    providers
+        .update_endpoint(&format_endpoint_id(id, api_format), key(api_key))
+        .await?;
+    Ok(())
+}
+
+fn rows<const N: usize>(rows: [(String, &str); N]) -> Keys {
     rows.map(|(id, secret)| (id, secret.to_owned())).into()
 }
 
@@ -124,17 +140,20 @@ fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
 async fn auth_db_appears_with_the_first_key() -> Result<(), Box<dyn Error>> {
     let dir = TempDir::new()?;
     let providers = service(&dir)?;
-    providers.seed_defaults().await?;
-    let keyless = providers.create(new_provider("keyless", "")).await?;
-    let native = web_id(&providers, WebProviderKind::Native).await?;
+    providers.create(new_provider("keyless", "")).await?;
+    let native = WebProviderKind::Native;
     let native = providers.update_web(native, web_key("sk-native")).await?;
-    providers.update(keyless.id, key("")).await?;
+    providers
+        .update_endpoint(&endpoint("keyless"), key(""))
+        .await?;
     assert_eq!(native.api_key, "", "native fetch has no key");
     assert!(!dir.auth().exists(), "no key is set");
 
-    providers.update(keyless.id, key("sk-first")).await?;
+    providers
+        .update_endpoint(&endpoint("keyless"), key("sk-first"))
+        .await?;
 
-    let stored = rows([(format!("provider:{}", keyless.id), "sk-first")]);
+    let stored = rows([(row("keyless"), "sk-first")]);
     assert_eq!(dir.keys()?, stored, "the only key");
     let names: Vec<_> = fs::read_dir(&dir.0)?
         .map(|entry| entry.map(|entry| entry.file_name()))
@@ -165,25 +184,26 @@ async fn only_the_owner_can_access_auth_db() -> Result<(), Box<dyn Error>> {
 async fn clearing_a_key_or_deleting_its_provider_removes_the_row() -> Result<(), Box<dyn Error>> {
     let dir = TempDir::new()?;
     let providers = service(&dir)?;
-    providers.seed_defaults().await?;
-    let cleared = providers.create(new_provider("cleared", "sk-1")).await?.id;
-    let deleted = providers.create(new_provider("deleted", "sk-2")).await?.id;
-    let kept = providers.create(new_provider("kept", "sk-3")).await?.id;
-    let exa = web_id(&providers, WebProviderKind::Exa).await?;
+    providers.create(new_provider("cleared", "sk-1")).await?;
+    providers.create(new_provider("deleted", "sk-2")).await?;
+    providers.create(new_provider("kept", "sk-3")).await?;
+    let exa = WebProviderKind::Exa;
     providers.update_web(exa, web_key("sk-exa")).await?;
     let all = rows([
-        (format!("provider:{cleared}"), "sk-1"),
-        (format!("provider:{deleted}"), "sk-2"),
-        (format!("provider:{kept}"), "sk-3"),
+        (row("cleared"), "sk-1"),
+        (row("deleted"), "sk-2"),
+        (row("kept"), "sk-3"),
         ("web:exa".to_owned(), "sk-exa"),
     ]);
     assert_eq!(dir.keys()?, all, "every key has a row");
 
-    providers.update(cleared, key("")).await?;
-    providers.delete(deleted).await?;
+    providers
+        .update_endpoint(&endpoint("cleared"), key(""))
+        .await?;
+    providers.delete("deleted").await?;
     providers.update_web(exa, web_key("")).await?;
 
-    let left = rows([(format!("provider:{kept}"), "sk-3")]);
+    let left = rows([(row("kept"), "sk-3")]);
     assert_eq!(dir.keys()?, left, "only the kept key has a row");
     assert_eq!(
         state(&service(&dir)?).await,
@@ -197,26 +217,22 @@ async fn clearing_a_key_or_deleting_its_provider_removes_the_row() -> Result<(),
 async fn cleared_deleted_and_replaced_keys_are_zeroed_in_auth_db() -> Result<(), Box<dyn Error>> {
     let dir = TempDir::new()?;
     let providers = service(&dir)?;
-    providers.seed_defaults().await?;
     let cleared_secret = "sk-cleared-zero-check-0123456789abcdef";
     let deleted_secret = "sk-deleted-zero-check-0123456789abcdef";
     let replaced_secret = "sk-replaced-zero-check-0123456789abcdef";
     let web_secret = "sk-web-zero-check-0123456789abcdef";
     let replacement_secret = "sk-replacement-check-0123456789abcdef";
 
-    let cleared = providers
+    providers
         .create(new_provider("cleared", cleared_secret))
-        .await?
-        .id;
-    let deleted = providers
+        .await?;
+    providers
         .create(new_provider("deleted", deleted_secret))
-        .await?
-        .id;
-    let replaced = providers
+        .await?;
+    providers
         .create(new_provider("replaced", replaced_secret))
-        .await?
-        .id;
-    let exa = web_id(&providers, WebProviderKind::Exa).await?;
+        .await?;
+    let exa = WebProviderKind::Exa;
     providers.update_web(exa, web_key(web_secret)).await?;
 
     let before = fs::read(dir.auth())?;
@@ -232,9 +248,13 @@ async fn cleared_deleted_and_replaced_keys_are_zeroed_in_auth_db() -> Result<(),
         );
     }
 
-    providers.update(cleared, key("")).await?;
-    providers.delete(deleted).await?;
-    providers.update(replaced, key(replacement_secret)).await?;
+    providers
+        .update_endpoint(&endpoint("cleared"), key(""))
+        .await?;
+    providers.delete("deleted").await?;
+    providers
+        .update_endpoint(&endpoint("replaced"), key(replacement_secret))
+        .await?;
     providers.update_web(exa, web_key("")).await?;
 
     let after = fs::read(dir.auth())?;
@@ -260,10 +280,12 @@ async fn cleared_deleted_and_replaced_keys_are_zeroed_in_auth_db() -> Result<(),
 async fn an_unchanged_key_leaves_auth_db_alone() -> Result<(), Box<dyn Error>> {
     let dir = TempDir::new()?;
     let providers = service(&dir)?;
-    let id = providers.create(new_provider("main", "sk")).await?.id;
+    providers.create(new_provider("main", "sk")).await?;
     fs::remove_file(dir.auth())?;
 
-    providers.update(id, key("sk")).await?;
+    providers
+        .update_endpoint(&endpoint("main"), key("sk"))
+        .await?;
 
     assert!(!dir.auth().exists(), "the same key is not written again");
     Ok(())
@@ -299,15 +321,16 @@ async fn an_unreadable_auth_db_fails_open_and_is_kept() -> Result<(), Box<dyn Er
 async fn an_unwritable_auth_db_changes_nothing() -> Result<(), Box<dyn Error>> {
     let dir = TempDir::new()?;
     let providers = service(&dir)?;
-    providers.seed_defaults().await?;
-    let id = providers.create(new_provider("main", "")).await?.id;
-    let exa = web_id(&providers, WebProviderKind::Exa).await?;
+    providers.create(new_provider("main", "")).await?;
+    let exa = WebProviderKind::Exa;
     let before = state(&providers).await;
     let settings = fs::read(dir.settings())?;
 
     fs::create_dir(dir.auth())?;
     let created = providers.create(new_provider("backup", "sk")).await;
-    let updated = providers.update(id, key("sk")).await;
+    let updated = providers
+        .update_endpoint(&endpoint("main"), key("sk"))
+        .await;
     let updated_web = providers.update_web(exa, web_key("sk")).await;
 
     let path = dir.auth().display().to_string();
@@ -323,10 +346,9 @@ async fn an_unwritable_auth_db_changes_nothing() -> Result<(), Box<dyn Error>> {
 async fn a_failed_providers_json_write_rolls_the_key_back() -> Result<(), Box<dyn Error>> {
     let dir = TempDir::new()?;
     let providers = service(&dir)?;
-    providers.seed_defaults().await?;
-    let id = providers.create(new_provider("main", "sk-1")).await?.id;
-    let exa = web_id(&providers, WebProviderKind::Exa).await?;
-    let deepseek = web_id(&providers, WebProviderKind::DeepSeek).await?;
+    providers.create(new_provider("main", "sk-1")).await?;
+    let exa = WebProviderKind::Exa;
+    let deepseek = WebProviderKind::DeepSeek;
     providers.update_web(exa, web_key("sk-exa")).await?;
     let before = state(&providers).await;
     let keys = dir.keys()?;
@@ -336,10 +358,12 @@ async fn a_failed_providers_json_write_rolls_the_key_back() -> Result<(), Box<dy
     let created = providers.create(new_provider("backup", "sk-2")).await;
     assert_store_error("create", created, &path);
     assert_eq!(dir.keys()?, keys, "create is rolled back");
-    let updated = providers.update(id, key("sk-2")).await;
+    let updated = providers
+        .update_endpoint(&endpoint("main"), key("sk-2"))
+        .await;
     assert_store_error("update", updated, &path);
     assert_eq!(dir.keys()?, keys, "update is rolled back");
-    assert_store_error("delete", providers.delete(id).await, &path);
+    assert_store_error("delete", providers.delete("main").await, &path);
     assert_eq!(dir.keys()?, keys, "delete is rolled back");
     for (web, next) in [(exa, "sk-2"), (exa, ""), (deepseek, "sk-2")] {
         let updated = providers.update_web(web, web_key(next)).await;
@@ -361,12 +385,13 @@ async fn a_failed_providers_json_write_rolls_the_key_back() -> Result<(), Box<dy
 async fn a_started_update_finishes_when_its_caller_is_dropped() -> Result<(), Box<dyn Error>> {
     let dir = TempDir::new()?;
     let providers = service(&dir)?;
-    let id = providers.create(new_provider("main", "sk-1")).await?.id;
+    providers.create(new_provider("main", "sk-1")).await?;
+    let main = endpoint("main");
 
-    let mut update = Box::pin(providers.update(
-        id,
-        UpdateProviderInput {
-            name: Some("Renamed".to_owned()),
+    let mut update = Box::pin(providers.update_endpoint(
+        &main,
+        UpdateEndpointInput {
+            api_path: Some("/next".to_owned()),
             ..key("sk-2")
         },
     ));
@@ -377,9 +402,144 @@ async fn a_started_update_finishes_when_its_caller_is_dropped() -> Result<(), Bo
     drop(update);
 
     let listed = providers.list().await;
-    assert_eq!(listed[0].name, "Renamed", "the settings are updated");
-    assert_eq!(listed[0].api_key, "sk-2", "the key is updated");
+    let updated = listed.last().ok_or("no provider")?;
+    assert_eq!(updated.endpoints[0].api_path, "/next", "the settings");
+    assert_eq!(updated.endpoints[0].api_key, "sk-2", "the key");
     assert_eq!(service(&dir)?.list().await, listed, "the files hold both");
+    Ok(())
+}
+
+/// Every key of `main`, a custom provider with two endpoints, and of `openai`, beside the keys of
+/// other providers.
+async fn keyed_providers(providers: &ProviderService) -> Result<Keys, ProviderError> {
+    providers.create(new_provider("main", "sk-main-1")).await?;
+    add_keyed_endpoint(providers, "main", "sk-main-2").await?;
+    providers.create(new_provider("main-2", "sk-kept")).await?;
+    for (id, secret) in [
+        ("openai:openai-responses", "sk-openai-1"),
+        ("openai:openai-chat-completions", "sk-openai-2"),
+    ] {
+        providers.update_endpoint(id, key(secret)).await?;
+    }
+    providers
+        .update_web(WebProviderKind::Exa, web_key("sk-exa"))
+        .await?;
+    Ok(rows([
+        (row("main"), "sk-main-1"),
+        ("endpoint:main:anthropic-messages".to_owned(), "sk-main-2"),
+        (row("main-2"), "sk-kept"),
+        ("endpoint:openai:openai-responses".to_owned(), "sk-openai-1"),
+        (row("openai"), "sk-openai-2"),
+        ("web:exa".to_owned(), "sk-exa"),
+    ]))
+}
+
+#[tokio::test]
+async fn a_reset_removes_the_entry_and_every_key_of_the_provider() -> Result<(), Box<dyn Error>> {
+    let dir = TempDir::new()?;
+    let providers = service(&dir)?;
+    let untouched = providers.list().await;
+    let mut keys = keyed_providers(&providers).await?;
+    assert_eq!(dir.keys()?, keys);
+
+    let reset = providers.reset("openai").await?;
+
+    assert_eq!(reset, untouched[0], "the preset without keys");
+    assert!(!reset.resettable, "nothing is left to reset");
+    keys.retain(|id, _| !id.starts_with("endpoint:openai:"));
+    assert_eq!(dir.keys()?, keys, "only its keys are removed");
+    let bytes = fs::read(dir.auth())?;
+    for secret in ["sk-openai-1", "sk-openai-2"] {
+        assert!(!contains_bytes(&bytes, secret.as_bytes()), "{secret}");
+    }
+    let settings = fs::read_to_string(dir.settings())?;
+    assert!(!settings.contains("\"openai\""), "{settings}");
+    assert_eq!(state(&service(&dir)?).await, state(&providers).await);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_key_without_stored_settings_is_resettable() -> Result<(), Box<dyn Error>> {
+    let dir = TempDir::new()?;
+    let id = "openai:openai-responses";
+    service(&dir)?.update_endpoint(id, key("sk")).await?;
+    fs::remove_file(dir.settings())?;
+
+    let providers = service(&dir)?;
+    let listed = providers.list().await;
+    assert!(listed[0].resettable, "{:?}", listed[0]);
+    assert_eq!(listed[0].endpoints[0].api_key, "sk");
+
+    assert!(!providers.reset("openai").await?.resettable);
+    assert_eq!(dir.keys()?, Keys::new());
+    Ok(())
+}
+
+#[tokio::test]
+async fn deleting_a_provider_or_an_endpoint_removes_exactly_its_keys() -> Result<(), Box<dyn Error>>
+{
+    let dir = TempDir::new()?;
+    let providers = service(&dir)?;
+    let mut keys = keyed_providers(&providers).await?;
+
+    providers.remove_endpoint("main:anthropic-messages").await?;
+    keys.remove("endpoint:main:anthropic-messages");
+    assert_eq!(dir.keys()?, keys, "the key of the removed endpoint");
+
+    add_keyed_endpoint(&providers, "main", "sk-main-3").await?;
+    providers.delete("main").await?;
+    keys.remove(&row("main"));
+    assert_eq!(dir.keys()?, keys, "every key of the deleted provider");
+
+    let recreated = providers.create(new_provider("main", "")).await?;
+    assert_eq!(recreated.endpoints[0].api_key, "", "no key comes back");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_failed_providers_json_write_restores_every_removed_key() -> Result<(), Box<dyn Error>> {
+    let dir = TempDir::new()?;
+    let providers = service(&dir)?;
+    let keys = keyed_providers(&providers).await?;
+    let before = state(&providers).await;
+    let path = dir.settings().display().to_string();
+
+    fs::create_dir(dir.staged())?;
+    assert_store_error("reset", providers.reset("openai").await, &path);
+    assert_eq!(dir.keys()?, keys, "reset is rolled back");
+    assert_store_error("delete", providers.delete("main").await, &path);
+    assert_eq!(dir.keys()?, keys, "delete is rolled back");
+    let removed = providers.remove_endpoint("main:anthropic-messages").await;
+    assert_store_error("remove_endpoint", removed, &path);
+    assert_eq!(dir.keys()?, keys, "remove_endpoint is rolled back");
+    assert_eq!(state(&providers).await, before, "memory is unchanged");
+
+    fs::remove_dir(dir.staged())?;
+    assert_eq!(state(&service(&dir)?).await, before, "so are the files");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_batch_of_keys_is_removed_completely_or_not_at_all() -> Result<(), Box<dyn Error>> {
+    let dir = TempDir::new()?;
+    let providers = service(&dir)?;
+    let keys = keyed_providers(&providers).await?;
+    let before = state(&providers).await;
+    let database = Connection::open(dir.auth())?;
+    database.execute_batch(
+        "CREATE TRIGGER refuse BEFORE DELETE ON credentials
+         WHEN OLD.secret IN ('sk-main-2', 'sk-openai-2')
+         BEGIN SELECT RAISE(ABORT, 'refused'); END",
+    )?;
+
+    assert_store_error("reset", providers.reset("openai").await, "refused");
+    assert_store_error("delete", providers.delete("main").await, "refused");
+
+    assert_eq!(dir.keys()?, keys, "no key is removed alone");
+    assert_eq!(state(&providers).await, before, "memory is unchanged");
+    database.execute_batch("DROP TRIGGER refuse")?;
+    providers.reset("openai").await?;
+    providers.delete("main").await?;
     Ok(())
 }
 
@@ -387,35 +547,21 @@ async fn a_started_update_finishes_when_its_caller_is_dropped() -> Result<(), Bo
 async fn concurrent_key_and_settings_updates_are_all_kept() -> Result<(), Box<dyn Error>> {
     let dir = TempDir::new()?;
     let providers = service(&dir)?;
-    providers.seed_defaults().await?;
-    let rekeyed = providers
-        .create(new_provider("rekeyed", "sk-old"))
-        .await?
-        .id;
-    let deleted = providers
-        .create(new_provider("deleted", "sk-gone"))
-        .await?
-        .id;
-    let native = web_id(&providers, WebProviderKind::Native).await?;
-    let exa = web_id(&providers, WebProviderKind::Exa).await?;
-    let deepseek = web_id(&providers, WebProviderKind::DeepSeek).await?;
+    providers.create(new_provider("rekeyed", "sk-old")).await?;
+    providers.create(new_provider("deleted", "sk-gone")).await?;
+    let native = WebProviderKind::Native;
+    let exa = WebProviderKind::Exa;
+    let deepseek = WebProviderKind::DeepSeek;
 
-    let identifiers = ["a", "b", "c", "d"];
-    let created = future::join_all(
-        identifiers.map(|identifier| providers.create(new_provider(identifier, identifier))),
-    );
+    let created =
+        future::join_all(["a", "b", "c", "d"].map(|id| providers.create(new_provider(id, id))));
+    let main = endpoint("rekeyed");
     let order = [deepseek, exa, native];
     let (created, new_key, new_name, removed, exa_key, deepseek_key, ordered) = tokio::join!(
         created,
-        providers.update(rekeyed, key("sk-new")),
-        providers.update(
-            rekeyed,
-            UpdateProviderInput {
-                name: Some("Renamed".to_owned()),
-                ..Default::default()
-            }
-        ),
-        providers.delete(deleted),
+        providers.update_endpoint(&main, key("sk-new")),
+        providers.update_provider("rekeyed", "Renamed"),
+        providers.delete("deleted"),
         providers.update_web(exa, web_key("sk-exa")),
         providers.update_web(deepseek, web_key("sk-deepseek")),
         providers.set_web_order(WebFunction::Fetch, &order),
@@ -429,18 +575,18 @@ async fn concurrent_key_and_settings_updates_are_all_kept() -> Result<(), Box<dy
     ordered?;
 
     let mut keys = rows([
-        (format!("provider:{rekeyed}"), "sk-new"),
+        (row("rekeyed"), "sk-new"),
         ("web:exa".to_owned(), "sk-exa"),
         ("web:deepseek".to_owned(), "sk-deepseek"),
     ]);
     for provider in created {
-        keys.insert(format!("provider:{}", provider.id), provider.identifier);
+        keys.insert(row(&provider.id), provider.id);
     }
     assert_eq!(dir.keys()?, keys, "every key is kept");
     let (listed, web) = state(&providers).await;
-    let renamed = listed.iter().find(|view| view.id == rekeyed);
+    let renamed = listed.iter().find(|view| view.id == "rekeyed");
     assert_eq!(
-        renamed.map(|view| (view.name.as_str(), view.api_key.as_str())),
+        renamed.map(|view| (view.name.as_str(), view.endpoints[0].api_key.as_str())),
         Some(("Renamed", "sk-new")),
         "both updates of one provider are kept"
     );

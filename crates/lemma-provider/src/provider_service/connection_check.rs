@@ -8,45 +8,42 @@ use lemma_core::{
     ContentBlock, Failure, FailureReason, Message, TextContent, TurnParams, WebSearchMode,
 };
 use tokio::time;
-use uuid::Uuid;
 
 use crate::provider_error::ProviderError;
 
-use super::live_connection;
 use super::providers::ProviderService;
 
 const CHECK_PROMPT: &str = "ping";
 const CHECK_TIMEOUT: Duration = Duration::from_secs(10);
 
 impl ProviderService {
-    /// Sends a one-message generation request for `model` through a stored
-    /// provider and succeeds once the model emits a text or thinking delta or
+    /// Sends a one-message generation request for `model` through an
+    /// endpoint and succeeds once the model emits a text or thinking delta or
     /// finishes its reply.
     ///
     /// # Errors
     ///
     /// [`ProviderError::ModelRequired`] when `model` is blank,
-    /// [`ProviderError::NotFound`] when no such provider exists,
-    /// [`ProviderError::ModelNotFound`] when the provider does not list the model, and
+    /// [`ProviderError::NotFound`] when no such endpoint exists,
+    /// [`ProviderError::ModelNotFound`] when the endpoint does not list the model, and
     /// [`ProviderError::Check`] carrying the adapter's failure when the upstream
     /// call fails or the stream breaks the adapter contract, or
     /// [`FailureReason::ProviderTimeout`] when neither happens within 10 seconds.
-    pub async fn check(&self, id: Uuid, model: &str) -> Result<(), ProviderError> {
+    pub async fn check(&self, endpoint_id: &str, model: &str) -> Result<(), ProviderError> {
         let model = model.trim();
         if model.is_empty() {
             return Err(ProviderError::ModelRequired);
         }
-        let (provider, api_key) = self.find_verified_provider(id).await?;
-        let active = &provider.active;
-        let Some(target) = active.models.iter().find(|entry| entry.id == model) else {
-            return Err(ProviderError::ModelNotFound);
-        };
+        let endpoint = self.find_endpoint(endpoint_id).await?;
+        let mut models = endpoint.settings.models.iter();
+        let target = models
+            .find(|entry| entry.id == model)
+            .ok_or(ProviderError::ModelNotFound)?;
         let plan = target.resolve_turn(
-            active.api_format,
+            endpoint.api_format,
             WebSearchMode::Off,
             &TurnParams::ModelDefaults,
         );
-        let endpoint = live_connection::endpoint(&provider, api_key);
         let request = ModelRequest {
             model: model.to_owned(),
             session_id: None,
@@ -62,7 +59,7 @@ impl ProviderService {
             capabilities: plan.capabilities,
             wire: plan.wire,
         };
-        let adapter = self.client.connect(endpoint);
+        let adapter = self.client.connect(endpoint.into_connection());
         time::timeout(CHECK_TIMEOUT, first_answer(&adapter, request))
             .await
             .unwrap_or_else(|_| {

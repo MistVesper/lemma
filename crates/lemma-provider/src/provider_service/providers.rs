@@ -1,28 +1,29 @@
+use std::collections::BTreeMap;
 use std::fmt::{self, Debug};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
 use lemma_ai::LlmClient;
+use lemma_core::format_endpoint_id;
 use lemma_fs::JsonFile;
 use lemma_http::HttpTransport;
 use tokio::sync::Mutex;
-use uuid::Uuid;
 
 use crate::auth_store::{self, AuthStore};
 use crate::model_registry::ModelRegistry;
 use crate::provider_error::ProviderError;
 use crate::provider_file::ProviderFile;
-use crate::stored_provider::{ProviderSource, StoredFormat, StoredProvider};
+use crate::stored_provider::{StoredEndpoint, StoredProvider};
 use crate::{preset, provider_model};
 
 use super::create_input::CreateProviderInput;
-use super::input_rules::{valid_base_url, valid_identifier};
+use super::input_rules::{valid_base_url, valid_provider_id};
 use super::provider_view::ProviderView;
 
 /// Provider domain service over `providers.json`, which holds the settings of the model and web
 /// providers, and `auth.db`, which holds their API keys. An update that fails to write either
-/// file leaves memory unchanged and rolls the key in `auth.db` back.
+/// file leaves memory unchanged and rolls the keys in `auth.db` back.
 pub struct ProviderService {
     pub(super) settings: JsonFile<ProviderFile>,
     /// Locked by every read and update of `settings`, so that both files change as one.
@@ -39,8 +40,9 @@ impl Debug for ProviderService {
 }
 
 impl ProviderService {
-    /// Opens `providers.json` and `auth.db` in `data_dir`; a missing `providers.json` holds no
-    /// providers, and a missing `auth.db` holds no API keys and is created with the first one.
+    /// Opens `providers.json` and `auth.db` in `data_dir`. A missing file is created by the first
+    /// update that needs it; until then built-in providers have their preset settings and no API
+    /// keys.
     /// Model calls go through `client`, and downloads of the model registry through
     /// `registry_transport`.
     ///
@@ -62,40 +64,36 @@ impl ProviderService {
         })
     }
 
-    /// Lists predefined providers in catalog order, followed by custom providers in creation order.
+    /// Lists built-in providers in catalog order, followed by custom providers in creation order.
     pub async fn list(&self) -> Vec<ProviderView> {
         let credentials = self.credentials.lock().await;
-        let mut views: Vec<_> = self.settings.peek(|settings| {
-            let stored = settings.providers.iter();
-            stored
-                .filter_map(|provider| {
-                    let id = auth_store::provider_credential_id(provider.id);
-                    view(provider, credentials.secret(&id))
-                })
-                .collect()
-        });
-        drop(credentials);
-        views.sort_by_key(|view| match view.source {
-            ProviderSource::Predefined => (0, preset::catalog_index(&view.identifier).unwrap_or(0)),
-            ProviderSource::Custom => (1, 0),
-        });
-        views
+        self.settings.peek(|file| {
+            let builtin = preset::catalog()
+                .iter()
+                .map(|preset| ProviderView::builtin(preset, file, &credentials));
+            let custom = file
+                .providers
+                .iter()
+                .filter(|stored| preset::find(&stored.id).is_none())
+                .map(|stored| ProviderView::custom(stored.clone(), &credentials));
+            builtin.chain(custom).collect()
+        })
     }
 
-    /// Validates and stores a new custom provider; a blank name stores the identifier.
+    /// Validates and stores a new custom provider with one enabled endpoint; a blank name stores
+    /// the id.
     ///
     /// # Errors
     ///
     /// [`ProviderError::Invalid`] listing every rule the input broke,
     /// [`ProviderError::ModelParamsInvalid`] for a parameter no client can produce,
-    /// [`ProviderError::IdentifierTaken`] when the custom identifier is taken, and
+    /// [`ProviderError::IdentifierTaken`] when a built-in or custom provider has the id, and
     /// [`ProviderError::Store`] when `providers.json` or `auth.db` cannot be written.
     pub async fn create(&self, input: CreateProviderInput) -> Result<ProviderView, ProviderError> {
         let mut violations = Vec::new();
-        let identifier = valid_identifier(&input.identifier).unwrap_or_else(|violation| {
+        if let Err(violation) = valid_provider_id(&input.id) {
             violations.push(violation);
-            ""
-        });
+        }
         let base_url = valid_base_url(&input.base_url).unwrap_or_else(|violation| {
             violations.push(violation);
             ""
@@ -105,80 +103,83 @@ impl ProviderService {
         if !violations.is_empty() {
             return Err(ProviderError::Invalid(violations));
         }
-        let name = input.name.trim();
-        let name = if name.is_empty() { identifier } else { name };
-        let provider = StoredProvider {
-            id: Uuid::new_v4(),
-            source: ProviderSource::Custom,
-            identifier: identifier.to_owned(),
-            name: name.to_owned(),
+        let id = input.id;
+        let endpoint = StoredEndpoint {
             enabled: true,
-            active: StoredFormat {
-                api_format: input.api_format,
-                base_url: base_url.to_owned(),
-                api_path: input.api_path.trim().to_owned(),
-                models_path: input.models_path.trim().to_owned(),
-                models: validated.models,
-            },
-            inactive: Vec::new(),
+            base_url: base_url.to_owned(),
+            api_path: input.api_path.trim().to_owned(),
+            models: validated.models,
         };
         let mut transaction = self.begin().await;
-        let providers = &mut transaction.file.providers;
-        if providers.iter().any(|other| {
-            other.source == ProviderSource::Custom && other.identifier == provider.identifier
-        }) {
+        if preset::find(&id).is_some() || transaction.file.provider(&id).is_some() {
             return Err(ProviderError::IdentifierTaken);
         }
-        let created = view(&provider, input.api_key.clone()).ok_or(ProviderError::NotFound)?;
-        let credential_id = auth_store::provider_credential_id(provider.id);
-        providers.push(provider);
-        transaction.set_secret(credential_id, input.api_key);
-        transaction.commit().await?;
-        Ok(created)
+        transaction.file.providers.push(StoredProvider {
+            id: id.clone(),
+            name: name_or(&input.name, &id),
+            endpoints: BTreeMap::from([(input.api_format, endpoint)]),
+        });
+        let endpoint_id = format_endpoint_id(&id, input.api_format);
+        transaction.set_secret(
+            auth_store::endpoint_credential_id(&endpoint_id),
+            input.api_key,
+        );
+        transaction.commit_view(&id).await
     }
 
-    /// Deletes a custom provider and its API key.
+    /// Renames a provider; a blank name restores the preset name of a built-in provider, or the id
+    /// of a custom one.
+    ///
+    /// # Errors
+    ///
+    /// [`ProviderError::NotFound`] when no such provider exists and [`ProviderError::Store`] when
+    /// `providers.json` cannot be written.
+    pub async fn update_provider(
+        &self,
+        id: &str,
+        name: &str,
+    ) -> Result<ProviderView, ProviderError> {
+        let fallback = preset::find(id).map_or(id, |preset| preset.name);
+        let mut transaction = self.begin().await;
+        transaction.file.provider_mut(id)?.name = name_or(name, fallback);
+        transaction.commit_view(id).await
+    }
+
+    /// Restores a built-in provider to its preset: removes its entry from `providers.json` and the
+    /// API keys of all its endpoints from `auth.db`.
+    ///
+    /// # Errors
+    ///
+    /// [`ProviderError::NotFound`] when no such built-in provider exists and
+    /// [`ProviderError::Store`] when `providers.json` or `auth.db` cannot be written.
+    pub async fn reset(&self, id: &str) -> Result<ProviderView, ProviderError> {
+        let preset = preset::find(id).ok_or(ProviderError::NotFound)?;
+        let mut transaction = self.begin().await;
+        let current = ProviderView::builtin(preset, &transaction.file, &transaction.credentials);
+        if !current.resettable {
+            return Ok(current);
+        }
+        transaction.file.providers.retain(|stored| stored.id != id);
+        transaction.remove_endpoint_secrets(id);
+        transaction.commit_view(id).await
+    }
+
+    /// Deletes a custom provider and the API keys of all its endpoints.
     ///
     /// # Errors
     ///
     /// [`ProviderError::NotFound`] when no such custom provider exists and
     /// [`ProviderError::Store`] when `providers.json` or `auth.db` cannot be written.
-    pub async fn delete(&self, id: Uuid) -> Result<(), ProviderError> {
+    pub async fn delete(&self, id: &str) -> Result<(), ProviderError> {
         let mut transaction = self.begin().await;
-        let providers = &mut transaction.file.providers;
-        let index = providers
-            .iter()
-            .position(|provider| provider.id == id && provider.source == ProviderSource::Custom)
-            .ok_or(ProviderError::NotFound)?;
-        providers.remove(index);
-        transaction.set_secret(auth_store::provider_credential_id(id), String::new());
+        transaction.file.custom_mut(id)?;
+        transaction.file.providers.retain(|stored| stored.id != id);
+        transaction.remove_endpoint_secrets(id);
         transaction.commit().await
     }
 }
 
-pub(super) fn view(provider: &StoredProvider, api_key: String) -> Option<ProviderView> {
-    let active = &provider.active;
-    let (formats, preset_modified) = match provider.source {
-        ProviderSource::Custom => (vec![active.api_format], false),
-        ProviderSource::Predefined => {
-            let preset = preset::find(&provider.identifier)?;
-            let formats = preset.formats().map(|format| format.api_format).collect();
-            (formats, preset.is_modified(provider))
-        }
-    };
-    Some(ProviderView {
-        id: provider.id,
-        source: provider.source,
-        identifier: provider.identifier.clone(),
-        name: provider.name.clone(),
-        formats,
-        api_format: active.api_format,
-        base_url: active.base_url.clone(),
-        api_path: active.api_path.clone(),
-        models_path: active.models_path.clone(),
-        api_key,
-        models: active.models.clone(),
-        enabled: provider.enabled,
-        preset_modified,
-    })
+fn name_or(name: &str, fallback: &str) -> String {
+    let name = name.trim();
+    if name.is_empty() { fallback } else { name }.to_owned()
 }

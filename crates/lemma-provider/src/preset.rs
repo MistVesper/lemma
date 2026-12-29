@@ -1,17 +1,15 @@
-use std::iter;
-
 use lemma_core::{ApiFormat, ModelCapabilities, ParamDomain, ParamSpec};
 
 use crate::model_registry::same_host;
 use crate::provider_model::ProviderModel;
-use crate::stored_provider::{StoredFormat, StoredProvider};
+use crate::stored_provider::{StoredEndpoint, StoredProvider};
 
-/// A vendor compiled into Lemma, reachable through one or more API formats with one API key.
+/// A vendor compiled into Lemma, reachable through one endpoint per API format.
 pub(crate) struct PredefinedProvider {
-    pub(crate) identifier: &'static str,
+    pub(crate) id: &'static str,
     pub(crate) name: &'static str,
-    pub(crate) default_format: PresetFormat,
-    pub(crate) other_formats: &'static [PresetFormat],
+    /// Offered formats in the canonical order of [`ApiFormat`], at least one.
+    pub(crate) formats: &'static [PresetFormat],
 }
 
 /// The endpoint and models a vendor offers through one API format.
@@ -27,12 +25,8 @@ pub(crate) fn catalog() -> &'static [PredefinedProvider] {
     CATALOG
 }
 
-pub(crate) fn find(identifier: &str) -> Option<&'static PredefinedProvider> {
-    CATALOG.iter().find(|p| p.identifier == identifier)
-}
-
-pub(crate) fn catalog_index(identifier: &str) -> Option<usize> {
-    CATALOG.iter().position(|p| p.identifier == identifier)
+pub(crate) fn find(id: &str) -> Option<&'static PredefinedProvider> {
+    CATALOG.iter().find(|p| p.id == id)
 }
 
 /// The format of a vendor that serves `api_format` on the host of `base_url`.
@@ -44,36 +38,47 @@ pub(crate) fn find_format(api_format: ApiFormat, base_url: &str) -> Option<&'sta
 }
 
 impl PredefinedProvider {
-    /// Every supported format in preset order, the default one first.
-    pub(crate) fn formats(&self) -> impl Iterator<Item = &PresetFormat> {
-        iter::once(&self.default_format).chain(self.other_formats)
-    }
-
-    pub(crate) fn format(&self, api_format: ApiFormat) -> Option<&PresetFormat> {
-        self.formats()
+    fn format(&self, api_format: ApiFormat) -> Option<&PresetFormat> {
+        self.formats
+            .iter()
             .find(|format| format.api_format == api_format)
     }
 
-    pub(crate) fn is_modified(&self, provider: &StoredProvider) -> bool {
-        let is_default = |stored: &StoredFormat| {
-            self.format(stored.api_format)
-                .is_some_and(|format| format.to_stored() == *stored)
-        };
-        provider.name != self.name
-            || provider.active.api_format != self.default_format.api_format
-            || !is_default(&provider.active)
-            || !provider.inactive.iter().all(is_default)
+    /// The settings in use while `providers.json` holds `stored`: exactly the endpoints of the
+    /// offered formats, with preset settings for whatever `stored` lacks.
+    pub(crate) fn merged(&self, stored: Option<&StoredProvider>) -> StoredProvider {
+        StoredProvider {
+            id: self.id.to_owned(),
+            name: stored.map_or(self.name, |stored| &stored.name).to_owned(),
+            endpoints: self
+                .formats
+                .iter()
+                .map(|format| (format.api_format, format.merged(stored)))
+                .collect(),
+        }
+    }
+
+    /// The endpoint of [`Self::merged`] for `api_format`, or `None` when the vendor does not offer
+    /// the format.
+    pub(crate) fn merged_endpoint(
+        &self,
+        stored: Option<&StoredProvider>,
+        api_format: ApiFormat,
+    ) -> Option<StoredEndpoint> {
+        Some(self.format(api_format)?.merged(stored))
     }
 }
 
 impl PresetFormat {
-    pub(crate) fn to_stored(&self) -> StoredFormat {
-        StoredFormat {
-            api_format: self.api_format,
-            base_url: self.base_url.to_owned(),
-            api_path: String::new(),
-            models_path: String::new(),
-            models: (self.models)(),
-        }
+    fn merged(&self, stored: Option<&StoredProvider>) -> StoredEndpoint {
+        stored
+            .and_then(|stored| stored.endpoints.get(&self.api_format))
+            .cloned()
+            .unwrap_or_else(|| StoredEndpoint {
+                enabled: false,
+                base_url: self.base_url.to_owned(),
+                api_path: String::new(),
+                models: (self.models)(),
+            })
     }
 }

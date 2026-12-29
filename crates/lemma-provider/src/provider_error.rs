@@ -9,23 +9,30 @@ pub enum ProviderError {
     /// One or more input fields broke a rule; every violation is listed in form order.
     #[error("invalid provider input")]
     Invalid(Vec<FieldViolation>),
-    /// The identifier is already used by another custom provider.
+    /// The id is already used by a built-in or custom provider.
     #[error("provider identifier taken")]
     IdentifierTaken,
+    /// The custom provider already has an endpoint for the API format, which no client offers to
+    /// add again.
+    #[error("provider endpoint exists")]
+    EndpointExists,
+    /// The endpoint is the only one of its custom provider, which no client offers to remove.
+    #[error("last provider endpoint")]
+    LastEndpoint,
     /// A model parameter outside the format's parameter catalog schema, which no client can
     /// produce.
     #[error("{0}")]
     ModelParamsInvalid(#[from] ParamValidationError),
-    /// Enabling a key-authenticated provider requires a saved API key.
+    /// Enabling a key-authenticated endpoint requires a saved API key.
     #[error("provider key required")]
     KeyRequired,
     /// A connectivity check omitted the model ID.
     #[error("model required")]
     ModelRequired,
-    /// The model is absent from its provider's stored model list.
+    /// The model is absent from its endpoint's model list.
     #[error("model not found")]
     ModelNotFound,
-    /// Target provider is absent.
+    /// Target provider or endpoint is absent, or not of the kind the operation applies to.
     #[error("provider not found")]
     NotFound,
     /// `providers.json` or `auth.db` could not be read, parsed, or written.

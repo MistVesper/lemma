@@ -108,16 +108,15 @@ async fn check(model: &str) -> Result<(), ProviderError> {
     let created = service
         .create(CreateProviderInput {
             api_format: ApiFormat::OpenAiChatCompletions,
-            identifier: "main".to_owned(),
+            id: "main".to_owned(),
             name: "Main".to_owned(),
             base_url: "https://api.example.com/v1".to_owned(),
             api_key: "sk-test".to_owned(),
             api_path: String::new(),
-            models_path: String::new(),
             models: LISTED_MODELS.iter().copied().map(listed_model).collect(),
         })
         .await?;
-    service.check(created.id, model).await
+    service.check(&created.endpoints[0].id, model).await
 }
 
 async fn check_failure(model: &str) -> Failure {

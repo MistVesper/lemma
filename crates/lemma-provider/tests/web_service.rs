@@ -47,12 +47,6 @@ fn service(dir: &TempDir) -> Result<ProviderService, ProviderError> {
     ProviderService::open(&dir.0, LlmClient::new(transport.clone()), transport)
 }
 
-async fn seeded_service(dir: &TempDir) -> Result<ProviderService, ProviderError> {
-    let svc = service(dir)?;
-    svc.seed_defaults().await?;
-    Ok(svc)
-}
-
 fn view(
     views: &[WebProviderView],
     kind: WebProviderKind,
@@ -68,10 +62,9 @@ async fn enable(
     kind: WebProviderKind,
     key: &str,
 ) -> Result<WebProviderView, Box<dyn Error>> {
-    let id = view(&providers.list_web().await, kind)?.id;
     Ok(providers
         .update_web(
-            id,
+            kind,
             UpdateWebInput {
                 api_key: Some(key.to_owned()),
                 enabled: Some(true),
@@ -81,29 +74,14 @@ async fn enable(
 }
 
 #[tokio::test]
-async fn web_providers_are_seeded_once() -> Result<(), Box<dyn Error>> {
+async fn web_providers_have_defaults_until_changed() -> Result<(), Box<dyn Error>> {
     let dir = TempDir::new()?;
     let providers = service(&dir)?;
-    assert!(
-        providers.list_web().await.is_empty(),
-        "list_web does not seed on read path"
-    );
-    assert!(
-        providers.web_search_backends().await.is_empty(),
-        "web_search_backends does not seed on read path"
-    );
-    assert!(
-        providers.web_fetch_backends().await.is_empty(),
-        "web_fetch_backends does not seed on read path"
-    );
-    providers.seed_defaults().await?;
     let first = providers.list_web().await;
-    providers.seed_defaults().await?;
-    let second = providers.list_web().await;
     let search = providers.web_search_backends().await;
     let fetch = providers.web_fetch_backends().await;
 
-    assert_eq!(second, first, "idempotent seed");
+    assert!(!dir.file().exists(), "reading stores nothing");
     assert_eq!(
         first.iter().map(|view| view.kind).collect::<Vec<_>>(),
         [
@@ -111,8 +89,12 @@ async fn web_providers_are_seeded_once() -> Result<(), Box<dyn Error>> {
             WebProviderKind::Exa,
             WebProviderKind::DeepSeek,
         ],
-        "seeded kinds in order"
+        "kinds in order"
     );
+    for view in &first {
+        assert_eq!(WebProviderKind::parse(&view.id), Some(view.kind));
+    }
+    assert_eq!(WebProviderKind::parse("Exa"), None);
     assert!(first[0].enabled, "native fetch starts enabled");
     assert!(
         !first[1].enabled && !first[2].enabled,
@@ -144,17 +126,17 @@ async fn web_providers_are_seeded_once() -> Result<(), Box<dyn Error>> {
 #[tokio::test]
 async fn web_updates_validate_keys_and_clear_atomically() -> Result<(), Box<dyn Error>> {
     let dir = TempDir::new()?;
-    let providers = seeded_service(&dir).await?;
+    let providers = service(&dir)?;
     let listed = providers.list_web().await;
     let native = view(&listed, WebProviderKind::Native)?;
     let exa = view(&listed, WebProviderKind::Exa)?;
 
     let unchanged = providers
-        .update_web(exa.id, UpdateWebInput::default())
+        .update_web(exa.kind, UpdateWebInput::default())
         .await?;
     let without_key = providers
         .update_web(
-            exa.id,
+            exa.kind,
             UpdateWebInput {
                 enabled: Some(true),
                 ..Default::default()
@@ -163,7 +145,7 @@ async fn web_updates_validate_keys_and_clear_atomically() -> Result<(), Box<dyn 
         .await;
     let disabled_native = providers
         .update_web(
-            native.id,
+            native.kind,
             UpdateWebInput {
                 enabled: Some(false),
                 ..Default::default()
@@ -172,7 +154,7 @@ async fn web_updates_validate_keys_and_clear_atomically() -> Result<(), Box<dyn 
         .await?;
     let enabled_native = providers
         .update_web(
-            native.id,
+            native.kind,
             UpdateWebInput {
                 enabled: Some(true),
                 ..Default::default()
@@ -181,7 +163,7 @@ async fn web_updates_validate_keys_and_clear_atomically() -> Result<(), Box<dyn 
         .await?;
     let enabled = providers
         .update_web(
-            exa.id,
+            exa.kind,
             UpdateWebInput {
                 api_key: Some("sk-exa".to_owned()),
                 enabled: Some(true),
@@ -190,7 +172,7 @@ async fn web_updates_validate_keys_and_clear_atomically() -> Result<(), Box<dyn 
         .await?;
     let cleared = providers
         .update_web(
-            exa.id,
+            exa.kind,
             UpdateWebInput {
                 api_key: Some(String::new()),
                 enabled: Some(true),
@@ -199,7 +181,7 @@ async fn web_updates_validate_keys_and_clear_atomically() -> Result<(), Box<dyn 
         .await?;
     let keyed = providers
         .update_web(
-            exa.id,
+            exa.kind,
             UpdateWebInput {
                 api_key: Some("sk-next".to_owned()),
                 enabled: None,
@@ -208,16 +190,13 @@ async fn web_updates_validate_keys_and_clear_atomically() -> Result<(), Box<dyn 
         .await?;
     let reenabled = providers
         .update_web(
-            exa.id,
+            exa.kind,
             UpdateWebInput {
                 enabled: Some(true),
                 api_key: None,
             },
         )
         .await?;
-    let missing = providers
-        .update_web(Uuid::new_v4(), UpdateWebInput::default())
-        .await;
 
     assert_eq!(&unchanged, exa, "empty patch");
     assert!(
@@ -245,17 +224,13 @@ async fn web_updates_validate_keys_and_clear_atomically() -> Result<(), Box<dyn 
         reenabled.enabled && reenabled.api_key == "sk-next",
         "saved key enables account"
     );
-    assert!(
-        matches!(missing, Err(ProviderError::NotFound)),
-        "missing web provider: {missing:?}"
-    );
     Ok(())
 }
 
 #[tokio::test]
 async fn web_orders_validate_exact_sets_and_resolve_backends() -> Result<(), Box<dyn Error>> {
     let dir = TempDir::new()?;
-    let providers = seeded_service(&dir).await?;
+    let providers = service(&dir)?;
     let exa = enable(&providers, WebProviderKind::Exa, "sk-exa").await?;
     let deepseek = enable(&providers, WebProviderKind::DeepSeek, "sk-deepseek").await?;
     let listed = providers.list_web().await;
@@ -264,10 +239,10 @@ async fn web_orders_validate_exact_sets_and_resolve_backends() -> Result<(), Box
     let initial_search = providers.web_search_backends().await;
     let initial_fetch = providers.web_fetch_backends().await;
     let search_order = providers
-        .set_web_order(WebFunction::Search, &[deepseek.id, exa.id])
+        .set_web_order(WebFunction::Search, &[deepseek.kind, exa.kind])
         .await?;
     let fetch_order = providers
-        .set_web_order(WebFunction::Fetch, &[deepseek.id, exa.id, native.id])
+        .set_web_order(WebFunction::Fetch, &[deepseek.kind, exa.kind, native.kind])
         .await?;
     let search = providers.web_search_backends().await;
     let fetch = providers.web_fetch_backends().await;
@@ -344,13 +319,13 @@ async fn web_orders_validate_exact_sets_and_resolve_backends() -> Result<(), Box
 
     for (function, ids) in [
         (WebFunction::Search, Vec::new()),
-        (WebFunction::Search, vec![exa.id, exa.id]),
-        (WebFunction::Search, vec![exa.id, deepseek.id, native.id]),
-        (WebFunction::Fetch, vec![exa.id, deepseek.id]),
+        (WebFunction::Search, vec![exa.kind, exa.kind]),
         (
-            WebFunction::Fetch,
-            vec![exa.id, deepseek.id, Uuid::new_v4()],
+            WebFunction::Search,
+            vec![exa.kind, deepseek.kind, native.kind],
         ),
+        (WebFunction::Fetch, vec![exa.kind, deepseek.kind]),
+        (WebFunction::Fetch, vec![exa.kind, deepseek.kind, exa.kind]),
     ] {
         let result = providers.set_web_order(function, &ids).await;
         assert!(
@@ -372,7 +347,7 @@ async fn web_orders_validate_exact_sets_and_resolve_backends() -> Result<(), Box
 
     providers
         .update_web(
-            exa.id,
+            exa.kind,
             UpdateWebInput {
                 enabled: Some(false),
                 ..Default::default()
@@ -381,7 +356,7 @@ async fn web_orders_validate_exact_sets_and_resolve_backends() -> Result<(), Box
         .await?;
     providers
         .update_web(
-            deepseek.id,
+            deepseek.kind,
             UpdateWebInput {
                 api_key: Some(String::new()),
                 ..Default::default()
@@ -390,7 +365,7 @@ async fn web_orders_validate_exact_sets_and_resolve_backends() -> Result<(), Box
         .await?;
     providers
         .update_web(
-            native.id,
+            native.kind,
             UpdateWebInput {
                 enabled: Some(false),
                 ..Default::default()
@@ -411,11 +386,11 @@ async fn web_orders_validate_exact_sets_and_resolve_backends() -> Result<(), Box
 #[tokio::test]
 async fn web_key_races_never_return_invalid_backends() -> Result<(), Box<dyn Error>> {
     let dir = TempDir::new()?;
-    let providers = seeded_service(&dir).await?;
+    let providers = service(&dir)?;
     let exa = enable(&providers, WebProviderKind::Exa, "sk-exa").await?;
     providers
         .update_web(
-            exa.id,
+            exa.kind,
             UpdateWebInput {
                 enabled: Some(false),
                 ..Default::default()
@@ -424,14 +399,14 @@ async fn web_key_races_never_return_invalid_backends() -> Result<(), Box<dyn Err
         .await?;
 
     let enabling = providers.update_web(
-        exa.id,
+        exa.kind,
         UpdateWebInput {
             enabled: Some(true),
             ..Default::default()
         },
     );
     let clear = providers.update_web(
-        exa.id,
+        exa.kind,
         UpdateWebInput {
             api_key: Some(String::new()),
             ..Default::default()
@@ -453,7 +428,7 @@ async fn web_key_races_never_return_invalid_backends() -> Result<(), Box<dyn Err
 async fn a_web_key_is_stored_as_entered_and_resolves_after_reopening() -> Result<(), Box<dyn Error>>
 {
     let dir = TempDir::new()?;
-    enable(&seeded_service(&dir).await?, WebProviderKind::Exa, "sk-exa").await?;
+    enable(&service(&dir)?, WebProviderKind::Exa, "sk-exa").await?;
 
     let file: Value = serde_json::from_slice(&fs::read(dir.file())?)?;
     let stored = file["web_providers"]
@@ -476,10 +451,10 @@ async fn a_web_key_is_stored_as_entered_and_resolves_after_reopening() -> Result
 async fn a_failed_web_write_changes_nothing_and_the_call_succeeds_once_writable()
 -> Result<(), Box<dyn Error>> {
     let dir = TempDir::new()?;
-    let providers = seeded_service(&dir).await?;
+    let providers = service(&dir)?;
     let before = providers.list_web().await;
-    let exa = view(&before, WebProviderKind::Exa)?.id;
-    let deepseek = view(&before, WebProviderKind::DeepSeek)?.id;
+    let exa = view(&before, WebProviderKind::Exa)?.kind;
+    let deepseek = view(&before, WebProviderKind::DeepSeek)?.kind;
     let keyed = || UpdateWebInput {
         api_key: Some("sk-exa".to_owned()),
         enabled: Some(true),
@@ -512,11 +487,11 @@ async fn a_failed_web_write_changes_nothing_and_the_call_succeeds_once_writable(
 #[tokio::test]
 async fn concurrent_web_updates_are_all_kept() -> Result<(), Box<dyn Error>> {
     let dir = TempDir::new()?;
-    let providers = seeded_service(&dir).await?;
+    let providers = service(&dir)?;
     let before = providers.list_web().await;
-    let native = view(&before, WebProviderKind::Native)?.id;
-    let exa = view(&before, WebProviderKind::Exa)?.id;
-    let deepseek = view(&before, WebProviderKind::DeepSeek)?.id;
+    let native = view(&before, WebProviderKind::Native)?.kind;
+    let exa = view(&before, WebProviderKind::Exa)?.kind;
+    let deepseek = view(&before, WebProviderKind::DeepSeek)?.kind;
 
     let updated = future::join_all(
         [(exa, "sk-exa"), (deepseek, "sk-deepseek"), (native, "")].map(|(id, key)| {
@@ -567,7 +542,6 @@ async fn an_unknown_stored_kind_fails_open_as_store_error() -> Result<(), Box<dy
     let file = json!({
         "providers": [],
         "web_providers": [{
-            "id": Uuid::new_v4(),
             "kind": "bogus",
             "enabled": false,
             "search_rank": 0,
@@ -582,5 +556,40 @@ async fn an_unknown_stored_kind_fails_open_as_store_error() -> Result<(), Box<dy
         matches!(opened, Err(ProviderError::Store(_))),
         "unknown kind: {opened:?}"
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn only_changed_web_providers_are_stored() -> Result<(), Box<dyn Error>> {
+    let dir = TempDir::new()?;
+    let providers = service(&dir)?;
+    let stored = || -> Result<Value, Box<dyn Error>> {
+        let file: Value = serde_json::from_slice(&fs::read(dir.file())?)?;
+        Ok(file["web_providers"].clone())
+    };
+
+    enable(&providers, WebProviderKind::Exa, "sk-exa").await?;
+    assert_eq!(
+        stored()?,
+        json!([{ "kind": "exa", "enabled": true, "search_rank": 1, "fetch_rank": 1 }])
+    );
+
+    providers
+        .set_web_order(
+            WebFunction::Search,
+            &[WebProviderKind::DeepSeek, WebProviderKind::Exa],
+        )
+        .await?;
+    assert_eq!(
+        stored()?,
+        json!([
+            { "kind": "exa", "enabled": true, "search_rank": 1, "fetch_rank": 1 },
+            { "kind": "deepseek", "enabled": false, "search_rank": 0, "fetch_rank": 2 },
+        ]),
+        "native has no place in the search order"
+    );
+    let listed = providers.list_web().await;
+    assert!(view(&listed, WebProviderKind::Native)?.enabled);
+    assert_eq!(service(&dir)?.list_web().await, listed);
     Ok(())
 }

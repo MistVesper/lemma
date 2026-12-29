@@ -1,5 +1,5 @@
 {
-    "identifier": "anthropic",
+    "id": "anthropic",
     "name": "Anthropic",
     "formats": [
         {

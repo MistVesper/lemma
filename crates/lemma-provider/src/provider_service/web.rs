@@ -1,9 +1,6 @@
-use std::collections::HashSet;
-
-use uuid::Uuid;
-
 use crate::auth_store::{self, AuthStore};
 use crate::provider_error::ProviderError;
+use crate::provider_file::ProviderFile;
 use crate::stored_web_provider::StoredWebProvider;
 use crate::web_provider_kind::{WebProviderKind, WebSearchKind};
 
@@ -13,45 +10,38 @@ use super::web_provider::{
 };
 
 impl ProviderService {
-    /// Lists every configured web provider ordered by [`WebProviderKind`].
+    /// Lists every web provider ordered by [`WebProviderKind`].
     pub async fn list_web(&self) -> Vec<WebProviderView> {
-        let mut views = self.web_views().await;
-        views.sort_by_key(|web| web.kind);
-        views
+        let credentials = self.credentials.lock().await;
+        self.settings.peek(|file| web_views(file, &credentials))
     }
 
     /// Atomically updates a web provider's API key or enabled flag.
     ///
     /// # Errors
     ///
-    /// [`ProviderError::NotFound`] when the provider is absent,
     /// [`ProviderError::KeyRequired`] when enabling a non-native provider
     /// without a key, and [`ProviderError::Store`] when `providers.json` or
     /// `auth.db` cannot be written.
     pub async fn update_web(
         &self,
-        id: Uuid,
+        kind: WebProviderKind,
         input: UpdateWebInput,
     ) -> Result<WebProviderView, ProviderError> {
         let mut transaction = self.begin().await;
-        let web = transaction
-            .file
-            .web_providers
-            .iter_mut()
-            .find(|web| web.id == id)
-            .ok_or(ProviderError::NotFound)?;
+        let web = transaction.file.web_mut(kind);
         let clearing_key = input.api_key.as_deref() == Some("");
         let enabled = !clearing_key && input.enabled.unwrap_or(web.enabled);
         let api_key = match input.api_key {
-            Some(key) if web.kind != WebProviderKind::Native => key,
-            _ => web_key(&transaction.credentials, web.kind),
+            Some(key) if kind != WebProviderKind::Native => key,
+            _ => web_key(&transaction.credentials, kind),
         };
-        if web.kind != WebProviderKind::Native && enabled && api_key.is_empty() {
+        if kind != WebProviderKind::Native && enabled && api_key.is_empty() {
             return Err(ProviderError::KeyRequired);
         }
         web.enabled = enabled;
         let updated = web_view(web, api_key.clone());
-        transaction.set_secret(auth_store::web_credential_id(updated.kind), api_key);
+        transaction.set_secret(auth_store::web_credential_id(kind), api_key);
         transaction.commit().await?;
         Ok(updated)
     }
@@ -60,42 +50,39 @@ impl ProviderService {
     ///
     /// # Errors
     ///
-    /// [`ProviderError::NotFound`] when the ids are not exactly the
+    /// [`ProviderError::NotFound`] when `kinds` are not exactly the
     /// providers supporting the function and [`ProviderError::Store`] when
     /// `providers.json` cannot be written.
     pub async fn set_web_order(
         &self,
         function: WebFunction,
-        ids: &[Uuid],
+        kinds: &[WebProviderKind],
     ) -> Result<Vec<WebProviderView>, ProviderError> {
-        let mut transaction = self.begin().await;
-        let web_providers = &mut transaction.file.web_providers;
-        let expected: HashSet<_> = web_providers
-            .iter()
-            .filter(|web| web.kind.supports(function))
-            .map(|web| web.id)
-            .collect();
-        let supplied: HashSet<_> = ids.iter().copied().collect();
-        if supplied.len() != ids.len() || supplied != expected {
+        let mut supplied = kinds.to_vec();
+        supplied.sort_unstable();
+        let supported = WebProviderKind::ALL
+            .into_iter()
+            .filter(|kind| kind.supports(function));
+        if !supported.eq(supplied) {
             return Err(ProviderError::NotFound);
         }
-        for web in web_providers {
-            let Some((rank, _)) = (0..).zip(ids).find(|&(_, id)| *id == web.id) else {
-                continue;
-            };
+        let mut transaction = self.begin().await;
+        for (&kind, rank) in kinds.iter().zip(0..) {
+            let web = transaction.file.web_mut(kind);
             match function {
                 WebFunction::Search => web.search_rank = rank,
                 WebFunction::Fetch => web.fetch_rank = rank,
             }
         }
+        let updated = web_views(&transaction.file, &transaction.credentials);
         transaction.commit().await?;
-        Ok(self.list_web().await)
+        Ok(updated)
     }
 
     /// Resolves enabled web search backends in fallback order, excluding
     /// keyless accounts and native fetch.
     pub async fn web_search_backends(&self) -> Vec<WebSearchBackend> {
-        let mut views = self.web_views().await;
+        let mut views = self.list_web().await;
         views.sort_by_key(|web| (web.search_rank, web.kind));
         let mut backends = Vec::new();
         for web in views {
@@ -119,7 +106,7 @@ impl ProviderService {
     /// Resolves enabled web fetch backends in fallback order, excluding
     /// keyless accounts.
     pub async fn web_fetch_backends(&self) -> Vec<WebBackend> {
-        let mut views = self.web_views().await;
+        let mut views = self.list_web().await;
         views.sort_by_key(|web| (web.fetch_rank, web.kind));
         let mut backends = Vec::new();
         for web in views {
@@ -134,21 +121,17 @@ impl ProviderService {
         }
         backends
     }
+}
 
-    async fn web_views(&self) -> Vec<WebProviderView> {
-        let credentials = self.credentials.lock().await;
-        self.settings.peek(|settings| {
-            let stored = settings.web_providers.iter();
-            stored
-                .map(|web| web_view(web, web_key(&credentials, web.kind)))
-                .collect()
-        })
-    }
+fn web_views(file: &ProviderFile, credentials: &AuthStore) -> Vec<WebProviderView> {
+    file.web_providers()
+        .map(|web| web_view(&web, web_key(credentials, web.kind)))
+        .collect()
 }
 
 fn web_view(web: &StoredWebProvider, api_key: String) -> WebProviderView {
     WebProviderView {
-        id: web.id,
+        id: web.kind.as_str().to_owned(),
         kind: web.kind,
         name: web.kind.name().to_owned(),
         enabled: web.enabled,
@@ -164,21 +147,4 @@ fn web_key(credentials: &AuthStore, kind: WebProviderKind) -> String {
     } else {
         credentials.secret(&auth_store::web_credential_id(kind))
     }
-}
-
-pub(super) fn missing_web(stored: &[StoredWebProvider]) -> impl Iterator<Item = StoredWebProvider> {
-    [
-        (WebProviderKind::Native, true, 0),
-        (WebProviderKind::Exa, false, 1),
-        (WebProviderKind::DeepSeek, false, 2),
-    ]
-    .into_iter()
-    .filter(|&(kind, ..)| stored.iter().all(|web| web.kind != kind))
-    .map(|(kind, enabled, rank)| StoredWebProvider {
-        id: Uuid::new_v4(),
-        kind,
-        enabled,
-        search_rank: rank,
-        fetch_rank: rank,
-    })
 }

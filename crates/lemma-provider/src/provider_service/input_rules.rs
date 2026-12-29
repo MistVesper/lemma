@@ -1,21 +1,19 @@
 use lemma_core::{Field, FieldRule, FieldViolation};
 
-/// The trimmed identifier, or the violation it broke.
-pub(super) fn valid_identifier(raw: &str) -> Result<&str, FieldViolation> {
-    let identifier = raw.trim();
-    if identifier.is_empty() {
-        return Err(FieldViolation::new(
-            Field::ProviderIdentifier,
-            FieldRule::Required,
-        ));
-    }
-    if !identifier.chars().all(|c| matches!(c, ' '..='~')) {
-        return Err(FieldViolation::new(
-            Field::ProviderIdentifier,
-            FieldRule::Malformed,
-        ));
-    }
-    Ok(identifier)
+/// Checks that `id` is a slug matching `[a-z0-9._-]+`, which leaves `:` free to separate it from
+/// the API format in endpoint ids.
+pub(super) fn valid_provider_id(id: &str) -> Result<(), FieldViolation> {
+    let rule = if id.trim().is_empty() {
+        FieldRule::Required
+    } else if !id
+        .bytes()
+        .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'.' | b'_' | b'-'))
+    {
+        FieldRule::Malformed
+    } else {
+        return Ok(());
+    };
+    Err(FieldViolation::new(Field::ProviderIdentifier, rule))
 }
 
 /// The trimmed base URL without its trailing slashes, or the violation it broke.

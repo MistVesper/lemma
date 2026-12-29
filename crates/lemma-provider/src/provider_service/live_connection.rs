@@ -1,90 +1,92 @@
 use lemma_ai::Endpoint;
-use lemma_core::{TurnParams, WebSearchMode};
-use uuid::Uuid;
+use lemma_core::{ApiFormat, TurnParams, WebSearchMode, parse_endpoint_id};
 
 use crate::auth_store;
-use crate::preset;
 use crate::provider_error::ProviderError;
-use crate::stored_provider::{ProviderSource, StoredProvider};
+use crate::stored_provider::StoredEndpoint;
 
 use super::provider_binding::ProviderBinding;
 use super::providers::ProviderService;
 
+/// The settings and API key of one endpoint.
+pub(super) struct LiveEndpoint {
+    pub(super) api_format: ApiFormat,
+    pub(super) settings: StoredEndpoint,
+    api_key: String,
+}
+
 impl ProviderService {
-    /// Binds a provider for one turn, intersecting caller parameters with the
+    /// Binds an endpoint for one turn, intersecting caller parameters with the
     /// selected model's capabilities and parameter specifications.
     ///
     /// # Errors
     ///
-    /// [`ProviderError::NotFound`] when no such provider or its predefined
-    /// catalog entry exists and [`ProviderError::ModelNotFound`] when the
-    /// provider does not list the model.
+    /// [`ProviderError::NotFound`] when no such endpoint exists and
+    /// [`ProviderError::ModelNotFound`] when it does not list the model.
     pub async fn bind(
         &self,
-        id: Uuid,
+        endpoint_id: &str,
         model: &str,
         web_search_mode: WebSearchMode,
         turn_params: &TurnParams,
     ) -> Result<ProviderBinding, ProviderError> {
-        let (provider, api_key) = self.find_verified_provider(id).await?;
-        let active = &provider.active;
-        let Some(target) = active.models.iter().find(|entry| entry.id == model) else {
-            return Err(ProviderError::ModelNotFound);
-        };
-        let plan = target.resolve_turn(active.api_format, web_search_mode, turn_params);
+        let endpoint = self.find_endpoint(endpoint_id).await?;
+        let api_format = endpoint.api_format;
+        let mut models = endpoint.settings.models.iter();
+        let target = models
+            .find(|entry| entry.id == model)
+            .ok_or(ProviderError::ModelNotFound)?;
+        let plan = target.resolve_turn(api_format, web_search_mode, turn_params);
+        let context_window = target.context_window;
         Ok(ProviderBinding {
-            adapter: self.client.connect(endpoint(&provider, api_key)),
-            api_format: active.api_format,
-            context_window: target.context_window,
+            adapter: self.client.connect(endpoint.into_connection()),
+            api_format,
+            context_window,
             plan,
         })
     }
 
-    /// The stored provider with its API key.
-    pub(super) async fn find_verified_provider(
+    /// The endpoint of a built-in or custom provider, which may be disabled.
+    pub(super) async fn find_endpoint(
         &self,
-        id: Uuid,
-    ) -> Result<(StoredProvider, String), ProviderError> {
+        endpoint_id: &str,
+    ) -> Result<LiveEndpoint, ProviderError> {
+        let (provider_id, api_format) =
+            parse_endpoint_id(endpoint_id).ok_or(ProviderError::NotFound)?;
         let credentials = self.credentials.lock().await;
-        let provider = self.settings.peek(|settings| {
-            settings
-                .providers
-                .iter()
-                .find(|provider| provider.id == id)
-                .filter(|provider| {
-                    provider.source == ProviderSource::Custom
-                        || preset::find(&provider.identifier).is_some()
-                })
-                .cloned()
-                .ok_or(ProviderError::NotFound)
-        })?;
-        let api_key = credentials.secret(&auth_store::provider_credential_id(id));
-        Ok((provider, api_key))
+        let settings = self
+            .settings
+            .peek(|file| file.endpoint(provider_id, api_format))
+            .ok_or(ProviderError::NotFound)?;
+        Ok(LiveEndpoint {
+            api_format,
+            settings,
+            api_key: credentials.secret(&auth_store::endpoint_credential_id(endpoint_id)),
+        })
     }
 
-    /// Fetches the live model list using a stored provider's endpoint and key.
+    /// Fetches the live model list with an endpoint's base URL and key.
     ///
     /// # Errors
     ///
-    /// [`ProviderError::NotFound`] when no such provider exists and
-    /// [`ProviderError::Fetch`] carrying the adapter's failure when the endpoint
-    /// request fails.
-    pub async fn fetch_models(&self, id: Uuid) -> Result<Vec<String>, ProviderError> {
-        let (provider, api_key) = self.find_verified_provider(id).await?;
+    /// [`ProviderError::NotFound`] when no such endpoint exists and
+    /// [`ProviderError::Fetch`] carrying the adapter's failure when the request fails.
+    pub async fn fetch_models(&self, endpoint_id: &str) -> Result<Vec<String>, ProviderError> {
+        let endpoint = self.find_endpoint(endpoint_id).await?;
         self.client
-            .list_models(endpoint(&provider, api_key))
+            .list_models(endpoint.into_connection())
             .await
             .map_err(|e| ProviderError::Fetch(e.failure))
     }
 }
 
-pub(super) fn endpoint(provider: &StoredProvider, api_key: String) -> Endpoint {
-    let active = &provider.active;
-    Endpoint {
-        api_format: active.api_format,
-        api_key,
-        base_url: active.base_url.clone(),
-        api_path: active.api_path.clone(),
-        models_path: active.models_path.clone(),
+impl LiveEndpoint {
+    pub(super) fn into_connection(self) -> Endpoint {
+        Endpoint {
+            api_format: self.api_format,
+            api_key: self.api_key,
+            base_url: self.settings.base_url,
+            api_path: self.settings.api_path,
+        }
     }
 }

@@ -1,5 +1,3 @@
-use uuid::Uuid;
-
 use crate::web_provider_kind::{WebProviderKind, WebSearchKind};
 
 /// The web operation whose backend fallback order is being selected.
@@ -14,8 +12,8 @@ pub enum WebFunction {
 /// A web provider as presented to callers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WebProviderView {
-    /// Provider id.
-    pub id: Uuid,
+    /// Provider id, by which [`WebProviderKind::parse`] finds `kind`.
+    pub id: String,
     /// Backend implementation.
     pub kind: WebProviderKind,
     /// Display name.

@@ -11,5 +11,6 @@ queries:
 paths-ignore:
   - "**/tests/**"
   - "**/*.test.ts"
+  - "**/*.test.tsx"
   - "e2e/**"
   - "android-native/src/test/**"

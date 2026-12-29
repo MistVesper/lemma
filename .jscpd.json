@@ -17,9 +17,7 @@
         "**/*.test.tsx",
         "**/*.spec.ts",
         "**/src/test/**",
-        "**/src/androidTest/**",
         "**/tests/**",
-        "web/src/ui/icons/**",
         "e2e/test-results/**",
         "e2e/playwright-report/**"
     ],

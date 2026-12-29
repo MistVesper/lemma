@@ -5,7 +5,7 @@ import { LoadFailure } from "@/store/LoadFailure";
 import { SettingsPage } from "@/ui/composites/SettingsPage";
 import { Skeleton } from "@/ui/primitives/skeleton";
 
-import { useEnvironment } from "../useEnvironment";
+import { useEnvironment } from "../store";
 import { EnvironmentForm } from "./EnvironmentForm";
 
 /** The settings page of the environment that the agent's commands run in. */

@@ -2,10 +2,12 @@ import { createStore } from "zustand";
 import type { StoreApi } from "zustand";
 
 import type { ClientFailure } from "@/gen/surface/ClientFailure";
+import type { Provider } from "@/gen/wire/Provider";
+import type { ProviderEndpoint } from "@/gen/wire/ProviderEndpoint";
 
 import { connectionOf, connectionPatch } from "./connection";
 import type { ConnectionValues } from "./connection";
-import type { EndpointPatch, Provider, ProviderEndpoint } from "./store";
+import type { EndpointPatch } from "./store";
 
 /** What the user typed for the open provider and the engine has not stored. */
 export interface ProviderDrafts {

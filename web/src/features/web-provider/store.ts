@@ -4,14 +4,17 @@ import type { UpdateWebProviderRequest } from "@/gen/wire/UpdateWebProviderReque
 import type { WebFunction } from "@/gen/wire/WebFunction";
 import type { WebProvider } from "@/gen/wire/WebProvider";
 import { providerClient } from "@/rpc/clients";
-import { LOADING_STATE, READY_STATE, singleFlight } from "@/store/loaded-hook";
+import {
+    createLoadedHook,
+    LOADING_STATE,
+    READY_STATE,
+    singleFlight,
+} from "@/store/loaded-hook";
 import type { LoadState } from "@/store/loaded-hook";
 
-export type { WebFunction, WebProvider };
+type WebProviderPatch = Omit<UpdateWebProviderRequest, "id">;
 
-export type WebProviderPatch = Omit<UpdateWebProviderRequest, "id">;
-
-export interface WebProviderState {
+interface WebProviderState {
     list: WebProvider[];
     loadState: LoadState;
     refresh: () => Promise<void>;
@@ -53,6 +56,8 @@ export const useWebProviderStore = create<WebProviderState>()((set, get) => ({
         set({ list });
     },
 }));
+
+export const useWebProviders = createLoadedHook(useWebProviderStore);
 
 /**
  * Returns whether a web backend is active (enabled and configured with a key if

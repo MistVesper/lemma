@@ -11,8 +11,8 @@ import {
 
 import { directoriesLabel } from "../directories-label";
 import { lastPathSegment } from "../path-segment";
+import { setSessionDirectories } from "../store";
 import { useSessionDirectories } from "../useSessionDirectories";
-import { setSessionDirectories } from "../useSessions";
 import { useShownPath } from "../useWorkspaces";
 import { DirectoryDialog } from "./DirectoryDialog";
 

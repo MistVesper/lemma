@@ -4,7 +4,6 @@ import { MessageChannelMain } from "electron";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { createEngineProcess } from "./engine";
-import type { EngineProcess } from "./engine";
 import { addonFile } from "./engine-addon";
 
 type FakeUtility = EventEmitter & {
@@ -56,7 +55,7 @@ const fakePort = () => {
 };
 
 let proc: FakeUtility;
-let engine: EngineProcess;
+let engine: ReturnType<typeof createEngineProcess>;
 
 beforeEach(() => {
     proc = fakeUtility();

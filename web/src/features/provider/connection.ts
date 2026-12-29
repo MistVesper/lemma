@@ -1,6 +1,7 @@
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
+import type { ProviderEndpoint } from "@/gen/wire/ProviderEndpoint";
 
-import type { EndpointPatch, ProviderEndpoint } from "./store";
+import type { EndpointPatch } from "./store";
 
 /** The editable connection settings of an endpoint. */
 export interface ConnectionValues {

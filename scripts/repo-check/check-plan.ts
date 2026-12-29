@@ -1,6 +1,6 @@
 import type { PathRule } from "./path-rules.ts";
 
-export interface CheckSelection {
+interface CheckSelection {
     commands: string[];
     consentRequired: string[];
 }

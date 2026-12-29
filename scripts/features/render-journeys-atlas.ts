@@ -13,7 +13,7 @@ const CLIENT_NAMES: Record<Client, string> = {
 };
 const NOT_RUN = "Not run in this local pass";
 
-export interface AtlasSources {
+interface AtlasSources {
     features: readonly Feature[];
     journeys: readonly Journey[];
     recordings: readonly Recording[];

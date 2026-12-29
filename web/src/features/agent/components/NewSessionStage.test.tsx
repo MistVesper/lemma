@@ -6,6 +6,7 @@ import {
     waitFor,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ComponentProps } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import type { InputDisposition } from "@/gen/wire/InputDisposition";
@@ -26,7 +27,6 @@ import { TooltipProvider } from "@/ui/primitives/tooltip";
 import { useActiveSessionStore } from "../store";
 import type { FollowSession } from "../store";
 import { NewSessionStage } from "./NewSessionStage";
-import type { NewSessionStageProps } from "./NewSessionStage";
 
 const rpc = vi.hoisted(() => ({
     listMessages:
@@ -89,7 +89,9 @@ const doneStream = async function* () {
     yield wireFrame([wireEvent(1, { case: "turnDone" })]);
 };
 
-const renderStage = (props: Partial<NewSessionStageProps> = {}) =>
+const renderStage = (
+    props: Partial<ComponentProps<typeof NewSessionStage>> = {},
+) =>
     render(
         <TooltipProvider>
             <Toaster />

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useStore } from "zustand";
 
+import type { WebProvider } from "@/gen/wire/WebProvider";
 import { AutoSaveStatus } from "@/store/AutoSaveStatus";
 import { FailureNotice } from "@/store/failure-notice";
 import { LoadFailure } from "@/store/LoadFailure";
@@ -12,9 +13,7 @@ import { SettingsSection } from "@/ui/composites/SettingsSection";
 import { UnsavedChangesGuard } from "@/ui/composites/UnsavedChangesGuard";
 import { Skeleton } from "@/ui/primitives/skeleton";
 
-import { isWebProviderActive } from "../store";
-import type { WebProvider } from "../store";
-import { useWebProviders } from "../useWebProviders";
+import { isWebProviderActive, useWebProviders } from "../store";
 import {
     createWebProviderDrafts,
     webProviderEdits,

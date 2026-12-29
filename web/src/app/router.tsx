@@ -1,6 +1,6 @@
 import { createBrowserRouter, replace } from "react-router";
 
-import { refreshSessions } from "@/features/session/useSessions";
+import { refreshSessions } from "@/features/session/store";
 import { loadSurface } from "@/surface/surface";
 
 import { paths } from "./route-paths";

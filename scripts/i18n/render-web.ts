@@ -1,11 +1,11 @@
 import type { Language, MessageEntry } from "./message-entry.ts";
 import { toWebText } from "./message-text.ts";
 
-export interface WebMessages {
+interface WebMessages {
     [key: string]: string | WebMessages;
 }
 
-export type WebLocales = Record<Language, WebMessages>;
+type WebLocales = Record<Language, WebMessages>;
 
 export function renderWeb(entries: MessageEntry[]): WebLocales {
     const locales: WebLocales = { en: {}, zh: {} };

@@ -8,7 +8,7 @@ const KOTLIN_TEST =
     /(\/\*\*(?:(?!\*\/)[\s\S])*\*\/\s*)?(?:@(?!Test\b)\w+(?:\([^()]*\))?\s*)*@Test\b[\s\S]*?\bfun\s+(\w+|`[^`]+`)/gu;
 const FEATURE_TAG = /@feature:(\S+)/gu;
 
-export interface JourneyFile {
+interface JourneyFile {
     client: Client;
     file: string;
     text: string;

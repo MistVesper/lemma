@@ -34,7 +34,7 @@ interface Exchange {
 }
 
 /** The calls and watches of one client over one engine channel at a time. */
-export interface Transport {
+interface Transport {
     /**
      * Sends `request` once and returns the engine's reply; aborting `signal`
      * cancels it in the engine.

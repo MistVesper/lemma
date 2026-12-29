@@ -1,6 +1,8 @@
 import type { ClientFailure } from "@/gen/surface/ClientFailure";
+import type { Environment } from "@/gen/wire/Environment";
+import type { EnvVar } from "@/gen/wire/EnvVar";
 
-import type { Environment, EnvironmentSettings, EnvVar } from "./store";
+import type { EnvironmentSettings } from "./store";
 
 /**
  * One edited directory; `id` stays with the row while others come and go, and

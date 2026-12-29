@@ -12,7 +12,7 @@ export type LoadState =
 export const LOADING_STATE: LoadState = { status: "loading" };
 export const READY_STATE: LoadState = { status: "ready" };
 
-export interface LoadedHook<S> {
+interface LoadedHook<S> {
     (): S;
     <T>(selector: (state: S) => T): T;
 }

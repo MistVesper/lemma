@@ -3,7 +3,7 @@ export interface CrateManifest {
     text: string;
 }
 
-export type DependencyKind = "normal" | "dev" | "build";
+type DependencyKind = "normal" | "dev" | "build";
 
 export interface CrateDependency {
     /** Package name, also when the manifest renames the dependency. */

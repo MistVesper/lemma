@@ -20,7 +20,7 @@ import {
     groupSessions,
     visibleDirectorySessions,
 } from "../grouping";
-import { setViewingSession, useSessions } from "../useSessions";
+import { setViewingSession, useSessions } from "../store";
 import { DirectoryGroupHeader } from "./DirectoryGroupHeader";
 import { SessionItem } from "./SessionItem";
 

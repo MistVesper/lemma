@@ -6,6 +6,7 @@ import { expect, it, vi } from "vitest";
 
 import type { ClientFailure } from "@/gen/surface/ClientFailure";
 import type { FieldViolation } from "@/gen/wire/FieldViolation";
+import type { Model } from "@/gen/wire/Model";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
 import { fieldFailure } from "@/store/save-queue";
 import { rpcFailure } from "@/testing/engine";
@@ -15,7 +16,6 @@ import {
     wireModelWithoutWindow,
 } from "@/testing/wire";
 
-import type { Model } from "../store";
 import { ModelList } from "./ModelList";
 
 const model = (id: string, enabled = true): Model =>

@@ -5,7 +5,7 @@ import type {
     TermGroup,
 } from "./glossary.ts";
 
-export type Lang = "en" | "zh";
+type Lang = "en" | "zh";
 
 export function renderGlossaryMarkdown(
     glossary: GlossarySource,

@@ -6,7 +6,7 @@ import { SidebarGroupHeader } from "@/ui/composites/SidebarGroupHeader";
 
 import { useShownPath } from "../useWorkspaces";
 
-export interface DirectoryGroupHeaderProps {
+interface DirectoryGroupHeaderProps {
     directory: string;
     label: string;
     open: boolean;

@@ -7,7 +7,8 @@ import {
     SESSION_REQUEST_CODEC,
     sessionRequestKey,
 } from "./session-request";
-import type { SessionRequest } from "./session-request";
+
+type SessionRequest = Parameters<typeof SESSION_REQUEST_CODEC.serialize>[0];
 
 const EMPTY: SessionRequest = { webSearchMode: undefined, params: {} };
 

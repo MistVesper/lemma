@@ -3,9 +3,8 @@ import test from "node:test";
 
 import { readI18nSource } from "./read-i18n.ts";
 import { renderWeb } from "./render-web.ts";
-import type { WebLocales } from "./render-web.ts";
 
-function render(source: unknown): WebLocales {
+function render(source: unknown) {
     return renderWeb(readI18nSource(source, "fixture.yaml"));
 }
 

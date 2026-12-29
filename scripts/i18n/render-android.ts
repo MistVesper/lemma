@@ -1,7 +1,7 @@
 import type { Language, MessageEntry } from "./message-entry.ts";
 import { toAndroidText } from "./message-text.ts";
 
-export type AndroidResources = Record<Language, string>;
+type AndroidResources = Record<Language, string>;
 
 const XML_ESCAPES: Record<string, string> = {
     "&": "&amp;",

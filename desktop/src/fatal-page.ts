@@ -3,13 +3,13 @@ import { APP_ORIGIN } from "./app-origin";
 /** Address the restart button of the fatal page navigates to. */
 export const RESTART_URL = `${APP_ORIGIN}/restart`;
 
-export interface FatalPageColors {
+interface FatalPageColors {
     readonly canvas: string;
     readonly text: string;
 }
 
 /** Texts of the fatal page; the page escapes them. */
-export interface FatalPageTexts {
+interface FatalPageTexts {
     readonly language: string;
     readonly title: string;
     readonly hint: string;
@@ -18,15 +18,6 @@ export interface FatalPageTexts {
     readonly logLabel: string;
     readonly logDirectory: string;
     readonly restartLabel: string;
-}
-
-export function escapeHtml(value: string): string {
-    return value
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;")
-        .replaceAll("'", "&#39;");
 }
 
 /**
@@ -57,4 +48,13 @@ a:focus-visible{outline:2px solid ${text};outline-offset:2px}
 <a href="${RESTART_URL}">${escapeHtml(texts.restartLabel)}</a>
 </main></body></html>`;
     return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
+}
+
+function escapeHtml(value: string): string {
+    return value
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#39;");
 }

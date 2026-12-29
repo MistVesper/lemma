@@ -23,7 +23,7 @@ import {
     removeRunDirectory,
 } from "./run-directory.ts";
 
-export interface Desktop {
+interface Desktop {
     /** Data directory every launch of this journey shares. */
     readonly userData: string;
     launch: () => Promise<DesktopClient>;

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { Environment } from "@/gen/wire/Environment";
 import { SettingsSection } from "@/ui/composites/SettingsSection";
 import {
     Select,
@@ -9,8 +10,6 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/ui/primitives/select";
-
-import type { Environment } from "../store";
 
 interface ShellSectionProps {
     /** Installed shells; the engine picks the first one unless told otherwise. */

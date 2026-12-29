@@ -23,12 +23,6 @@ interface WindowOptions {
     onRestart: () => void;
 }
 
-/** Opacity of the black scrim over each theme, `scrim` in design/tokens.json. */
-export const SCRIM_OPACITY: Record<PageTheme, number> = {
-    light: 0.32,
-    dark: 0.5,
-};
-
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 let pageTheme: PageTheme | null = null;
@@ -150,8 +144,8 @@ const pageThemeOf = (theme: TitleBarTheme): PageTheme =>
 
 const titleBarOverlay = (theme: TitleBarTheme) => {
     const page = pageThemeOf(theme);
-    const { canvas, text } = themeColors[page];
-    const opacity = theme === page ? 0 : SCRIM_OPACITY[page];
+    const { canvas, text, scrimOpacity } = themeColors[page];
+    const opacity = theme === page ? 0 : scrimOpacity;
     return {
         color: underScrim(canvas, opacity),
         symbolColor: underScrim(text, opacity),

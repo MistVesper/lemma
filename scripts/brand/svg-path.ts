@@ -1,4 +1,4 @@
-export type Point2D = readonly [number, number];
+type Point2D = readonly [number, number];
 
 export type Contour = readonly Point2D[];
 

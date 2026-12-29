@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useStore } from "zustand";
 
+import type { Environment } from "@/gen/wire/Environment";
 import {
     environmentRowViolationTexts,
     fieldViolationTexts,
@@ -16,7 +17,6 @@ import { FieldError } from "@/ui/primitives/field";
 
 import type { PathRow, VariableRow } from "../environment-draft";
 import { createEnvironmentForm, environmentEdits } from "../environment-edits";
-import type { Environment } from "../store";
 import { ExtraPathSection } from "./ExtraPathSection";
 import { ShellSection } from "./ShellSection";
 import { VariablesSection } from "./VariablesSection";

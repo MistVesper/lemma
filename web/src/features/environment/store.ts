@@ -1,18 +1,20 @@
 import { create } from "zustand";
 
 import type { Environment } from "@/gen/wire/Environment";
-import type { EnvVar } from "@/gen/wire/EnvVar";
 import type { UpdateEnvironmentRequest } from "@/gen/wire/UpdateEnvironmentRequest";
 import { environmentClient } from "@/rpc/clients";
-import { LOADING_STATE, READY_STATE, singleFlight } from "@/store/loaded-hook";
+import {
+    createLoadedHook,
+    LOADING_STATE,
+    READY_STATE,
+    singleFlight,
+} from "@/store/loaded-hook";
 import type { LoadState } from "@/store/loaded-hook";
-
-export type { Environment, EnvVar };
 
 /** What the user can set of an environment. */
 export type EnvironmentSettings = UpdateEnvironmentRequest;
 
-export interface EnvironmentState {
+interface EnvironmentState {
     /** What the engine stores; empty until it is loaded. */
     environment: Environment;
     loadState: LoadState;
@@ -51,3 +53,5 @@ export const useEnvironmentStore = create<EnvironmentState>()((set, get) => ({
         return environment;
     },
 }));
+
+export const useEnvironment = createLoadedHook(useEnvironmentStore);

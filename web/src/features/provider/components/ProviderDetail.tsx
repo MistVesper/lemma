@@ -5,6 +5,8 @@ import { useStore } from "zustand";
 import type { StoreApi } from "zustand";
 
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
+import type { Provider } from "@/gen/wire/Provider";
+import type { ProviderEndpoint } from "@/gen/wire/ProviderEndpoint";
 import { CommitUnit } from "@/ui/composites/CommitUnit";
 import { ConfirmDialog } from "@/ui/composites/ConfirmDialog";
 import { ContentDissolve } from "@/ui/composites/ContentDissolve";
@@ -22,7 +24,6 @@ import { openEndpoint } from "../open-endpoint";
 import type { FormatSelection } from "../open-endpoint";
 import type { ProviderDrafts } from "../provider-drafts";
 import type { ProviderEdits } from "../provider-edits";
-import type { Provider, ProviderEndpoint } from "../store";
 import { ConfirmedAction } from "./ConfirmedAction";
 import { EndpointSettings } from "./EndpointSettings";
 import type { EndpointRequests } from "./EndpointSettings";

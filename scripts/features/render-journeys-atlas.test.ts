@@ -6,7 +6,6 @@ import { parseCatalog } from "./feature-catalog.ts";
 import type { Client } from "./feature-catalog.ts";
 import type { Recording } from "./read-recordings.ts";
 import { alignStepKeys, renderJourneysAtlas } from "./render-journeys-atlas.ts";
-import type { AtlasSources } from "./render-journeys-atlas.ts";
 
 const ROLES =
     "canvas surface-low surface fill hover text text-secondary text-tertiary border outline scrim";
@@ -46,7 +45,9 @@ function recording(client: Client, ...keys: string[]): Recording {
     };
 }
 
-function render(changes: Partial<AtlasSources> = {}): string {
+function render(
+    changes: Partial<Parameters<typeof renderJourneysAtlas>[0]> = {},
+): string {
     return renderJourneysAtlas({
         features: FEATURES,
         journeys: [

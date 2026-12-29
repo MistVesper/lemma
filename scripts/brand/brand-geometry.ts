@@ -42,7 +42,7 @@ export const DARK_BRAND_COLORS: BrandColors = {
     green300: "#a5dac2",
 };
 
-export interface WordmarkGlyphPath {
+interface WordmarkGlyphPath {
     x: number;
     d: string;
 }
@@ -80,7 +80,7 @@ export const LAMBDA_VERTICES: readonly (readonly [number, number])[] = [
 export const LAMBDA_PATH =
     "M 42 28 H 88 L 150 152 H 120 L 87 86 L 62 136 H 32 L 72 56 H 42 Z";
 
-export interface MeshOrb {
+interface MeshOrb {
     cx: number;
     cy: number;
     r: number;

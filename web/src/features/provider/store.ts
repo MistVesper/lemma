@@ -6,25 +6,21 @@ import type { CreateProviderRequest } from "@/gen/wire/CreateProviderRequest";
 import type { Model } from "@/gen/wire/Model";
 import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
 import type { Provider } from "@/gen/wire/Provider";
-import type { ProviderEndpoint } from "@/gen/wire/ProviderEndpoint";
 import type { UpdateProviderEndpointRequest } from "@/gen/wire/UpdateProviderEndpointRequest";
 import { providerClient } from "@/rpc/clients";
-import { LOADING_STATE, READY_STATE, singleFlight } from "@/store/loaded-hook";
+import {
+    createLoadedHook,
+    LOADING_STATE,
+    READY_STATE,
+    singleFlight,
+} from "@/store/loaded-hook";
 import type { LoadState } from "@/store/loaded-hook";
-
-export type {
-    CapabilityCatalogItem,
-    Model,
-    ParamCatalogItem,
-    Provider,
-    ProviderEndpoint,
-};
 
 export type EndpointPatch = Omit<UpdateProviderEndpointRequest, "endpointId">;
 
 export type NewProvider = Omit<CreateProviderRequest, "models">;
 
-export interface ProviderState {
+interface ProviderState {
     list: Provider[];
     capabilityCatalog: CapabilityCatalogItem[];
     paramCatalog: ParamCatalogItem[];
@@ -131,6 +127,8 @@ export const useProviderStore = create<ProviderState>()((set, get) => ({
     checkEndpoint: (endpointId, model) =>
         providerClient.checkProvider({ endpointId, model }),
 }));
+
+export const useProviders = createLoadedHook(useProviderStore);
 
 function replaceProvider(
     set: (updater: (state: ProviderState) => Partial<ProviderState>) => void,

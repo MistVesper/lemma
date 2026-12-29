@@ -1,6 +1,6 @@
 import { createCn } from "cn/config";
 
-export const TYPE_ROLES = [
+const TYPE_ROLES = [
     "caption",
     "small",
     "body",

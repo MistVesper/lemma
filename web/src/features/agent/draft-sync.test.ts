@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { createDraftSync, DRAFT_SAVE_DELAY_MS } from "./draft-sync";
-import type { DraftSync } from "./draft-sync";
 
 const read = vi.fn<(sessionKey: string) => Promise<string>>();
 const save = vi.fn<(sessionKey: string, text: string) => Promise<unknown>>();
@@ -19,15 +18,12 @@ afterEach(() => {
 });
 
 /** A draft sync fed by a composer map that each `type` call updates. */
-function composer(): {
-    sync: DraftSync;
-    type: (key: string, text: string) => void;
-} {
+function composer() {
     const sync = createDraftSync({ read, save, onSaveFailed });
     let drafts: Record<string, string> = {};
     return {
         sync,
-        type: (key, text) => {
+        type: (key: string, text: string) => {
             const next = { ...drafts, [key]: text };
             sync.follow(drafts, next);
             drafts = next;

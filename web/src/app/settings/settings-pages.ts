@@ -9,14 +9,14 @@ import type { SettingsSegment } from "../route-paths";
  * One settings page in the routes and the navigation: its path segment, its
  * navigation title, and the page component it loads.
  */
-export interface SettingsPageRoute {
+interface SettingsPageRoute {
     segment: SettingsSegment;
     titleKey: ParseKeys;
     loadPage: () => Promise<ComponentType>;
 }
 
 /** A labeled group of settings pages in the navigation. */
-export interface SettingsGroup {
+interface SettingsGroup {
     labelKey: ParseKeys;
     pages: readonly SettingsPageRoute[];
 }

@@ -1,12 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 
-export interface GeneratedFile {
+interface GeneratedFile {
     path: string;
     content: Buffer | string;
 }
 
-export interface SyncGeneratedFilesOptions {
+interface SyncGeneratedFilesOptions {
     checkOnly: boolean;
     label: string;
     recipe: string;

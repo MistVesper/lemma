@@ -1,22 +1,7 @@
 import { cn } from "@/ui/lib/cn";
 import { DrawnCheck } from "@/ui/primitives/drawn-check";
 
-export interface AnchoredPickerItem {
-    id: string;
-    label: string;
-    sublabel?: string | undefined;
-    mono?: boolean;
-    selected?: boolean;
-    onSelect: () => void;
-}
-
-export interface AnchoredPickerGroup {
-    id: string;
-    label?: string;
-    /** Muted text at the end of the header that `label` starts. */
-    meta?: string;
-    items: AnchoredPickerItem[];
-}
+import type { AnchoredPickerGroup, AnchoredPickerItem } from "./AnchoredPicker";
 
 export function AnchoredPickerGroupView({
     baseId,

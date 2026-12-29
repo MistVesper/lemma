@@ -386,6 +386,38 @@ it("keeps the title when unchanged title submits", async () => {
     expect(rpc.renameSession).not.toHaveBeenCalled();
 });
 
+it("preserves rename input during exit transition and resets draft on reopen", async () => {
+    const user = userEvent.setup();
+    renderList();
+
+    const input = await startRename(user, "Budget");
+    await user.clear(input);
+    await user.type(input, "Temporary draft");
+
+    const exit = new Animation(
+        new KeyframeEffect(document.body, [{ opacity: 1 }, { opacity: 0 }], {
+            duration: 60_000,
+        }),
+    );
+    exit.play();
+    const animations = vi
+        .spyOn(Element.prototype, "getAnimations")
+        .mockReturnValue([exit]);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(
+        screen.getByRole<HTMLInputElement>("textbox", { name: "Rename" }).value,
+    ).toBe("Temporary draft");
+    exit.finish();
+    animations.mockRestore();
+
+    await vi.waitFor(() => {
+        expect(screen.queryByRole("textbox", { name: "Rename" })).toBeNull();
+    });
+
+    const reopened = await startRename(user, "Budget");
+    expect(reopened).toHaveProperty("value", "Budget");
+});
+
 it("submits a blank title and shows the engine violation inline", async () => {
     const user = userEvent.setup();
     rpc.renameSession.mockRejectedValue(

@@ -77,18 +77,17 @@ export function SessionDirectoryPicker() {
                     />
                 }
             />
-            {browsing && (
-                <DirectoryDialog
-                    directories={directories}
-                    editable
-                    saving={false}
-                    onSave={(next) => {
-                        selectDirectories(next);
-                        setBrowsing(false);
-                    }}
-                    onClose={() => setBrowsing(false)}
-                />
-            )}
+            <DirectoryDialog
+                open={browsing}
+                directories={directories}
+                editable
+                saving={false}
+                onSave={(next) => {
+                    selectDirectories(next);
+                    setBrowsing(false);
+                }}
+                onClose={() => setBrowsing(false)}
+            />
         </>
     );
 }

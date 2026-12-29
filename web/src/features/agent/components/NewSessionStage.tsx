@@ -10,9 +10,7 @@ import { useActiveSessionStore } from "../store";
 import type { FollowSession } from "../store";
 import { useModelSelection } from "../useModelSelection";
 import { useSessionRequest } from "../useSessionRequest";
-import { ComposerPlusMenu } from "./ComposerPlusMenu";
-import { ModelPickerPopover } from "./ModelPickerPopover";
-import { SessionComposer } from "./SessionComposer";
+import { AgentComposer } from "./AgentComposer";
 
 interface NewSessionStageProps {
     providers: readonly Provider[];
@@ -43,7 +41,6 @@ export function NewSessionStage({
     const { model, selectModel } = useModelSelection(providers, undefined);
     const request = useSessionRequest("", providers, model);
     const { turnTarget } = request;
-    const [modelPickerOpen, setModelPickerOpen] = useState(false);
 
     const handleSubmit =
         turnTarget === undefined
@@ -82,34 +79,18 @@ export function NewSessionStage({
                     size="hero"
                     label={t("common.appName")}
                 />
-                <SessionComposer
+                <AgentComposer
                     sessionKey=""
+                    providers={providers}
+                    model={model}
+                    onSelectModel={selectModel}
+                    request={request}
+                    onOpenProviders={onOpenProviders}
                     onSubmit={handleSubmit}
                     streaming={creating}
                     focusTrigger={failures}
                     disabled={turnTarget === undefined || creating}
-                    footerStart={
-                        <>
-                            <ComposerPlusMenu
-                                webSearchMode={request.webSearchMode}
-                                builtinWebSearch={request.builtinWebSearch}
-                                onWebSearchModeChange={request.setWebSearchMode}
-                            />
-                            {directoryControl}
-                        </>
-                    }
-                    modelControl={
-                        <ModelPickerPopover
-                            open={modelPickerOpen}
-                            onOpenChange={setModelPickerOpen}
-                            model={model}
-                            providers={providers}
-                            params={request.params}
-                            onSelectModel={selectModel}
-                            onChangeParam={request.setParam}
-                            onOpenProviders={onOpenProviders}
-                        />
-                    }
+                    footerControls={directoryControl}
                 />
             </div>
         </div>

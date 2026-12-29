@@ -17,11 +17,9 @@ import { useModelSelection } from "../useModelSelection";
 import { useSessionRequest } from "../useSessionRequest";
 import { useSessionRightPane } from "../useSessionRightPane";
 import { ActiveSessionStageBody } from "./ActiveSessionStageBody";
+import { AgentComposer } from "./AgentComposer";
 import { ComposerDock } from "./ComposerDock";
-import { ComposerPlusMenu } from "./ComposerPlusMenu";
-import { ModelPickerPopover } from "./ModelPickerPopover";
 import { RunBar } from "./RunBar";
-import { SessionComposer } from "./SessionComposer";
 import { SessionRightPane } from "./SessionRightPane";
 import { SessionStage } from "./SessionStage";
 import { SessionUsageIndicator } from "./SessionUsageIndicator";
@@ -132,8 +130,13 @@ export function ActiveSessionView({
                 )
             }
             composer={
-                <SessionComposer
+                <AgentComposer
                     sessionKey={sessionId}
+                    providers={providers}
+                    model={model}
+                    onSelectModel={selectModel}
+                    request={request}
+                    onOpenProviders={onOpenProviders}
                     onSubmit={
                         turnTarget === undefined
                             ? undefined
@@ -190,17 +193,12 @@ export function ActiveSessionView({
                                   onTakeControl: takeControl,
                               }
                     }
-                    footerStart={
+                    paramsPane={{
+                        open: rightPane.pane?.mode === "params",
+                        onToggle: () => rightPane.toggle("params"),
+                    }}
+                    footerControls={
                         <>
-                            <ComposerPlusMenu
-                                webSearchMode={request.webSearchMode}
-                                builtinWebSearch={request.builtinWebSearch}
-                                onWebSearchModeChange={request.setWebSearchMode}
-                                paramsPane={{
-                                    open: rightPane.pane?.mode === "params",
-                                    onToggle: () => rightPane.toggle("params"),
-                                }}
-                            />
                             {renderDirectoryControl(
                                 control === "active" && run === undefined,
                             )}
@@ -229,18 +227,8 @@ export function ActiveSessionView({
                             )}
                         </>
                     }
-                    modelControl={
-                        <ModelPickerPopover
-                            open={modelPickerOpen}
-                            onOpenChange={setModelPickerOpen}
-                            model={model}
-                            providers={providers}
-                            params={request.params}
-                            onSelectModel={selectModel}
-                            onChangeParam={request.setParam}
-                            onOpenProviders={onOpenProviders}
-                        />
-                    }
+                    modelPickerOpen={modelPickerOpen}
+                    onModelPickerOpenChange={setModelPickerOpen}
                 />
             }
         >

@@ -38,10 +38,12 @@ const dialogOf = (
     directories: string[],
     editable: boolean,
     onSave: (directories: string[]) => void,
+    open = true,
 ) => (
     <>
         <Toaster />
         <DirectoryDialog
+            open={open}
             directories={directories}
             editable={editable}
             saving={false}
@@ -246,4 +248,91 @@ it("hides the host directories of a host that lets no start place be read", asyn
     expect(
         screen.queryByRole("button", { name: "Add current directory" }),
     ).toBeNull();
+});
+
+it("keeps workspace delete confirmation content during exit transition and confirms once", async () => {
+    const { user } = renderDialog([HOST]);
+    await user.click(await button("Delete workspace notes"));
+    const asked = await screen.findByRole("alertdialog", {
+        name: "Delete workspace notes?",
+    });
+
+    const cancelExit = new Animation(
+        new KeyframeEffect(document.body, [{ opacity: 1 }, { opacity: 0 }], {
+            duration: 60_000,
+        }),
+    );
+    cancelExit.play();
+    const cancelSpy = vi
+        .spyOn(Element.prototype, "getAnimations")
+        .mockReturnValue([cancelExit]);
+    await user.click(within(asked).getByRole("button", { name: "Cancel" }));
+    expect(
+        screen.getByRole("alertdialog", { name: "Delete workspace notes?" }),
+    ).toBeDefined();
+    cancelExit.finish();
+    cancelSpy.mockRestore();
+    await waitFor(() => {
+        expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+
+    await user.click(await button("Delete workspace notes"));
+    const confirm = await button("Delete");
+    const confirmExit = new Animation(
+        new KeyframeEffect(document.body, [{ opacity: 1 }, { opacity: 0 }], {
+            duration: 60_000,
+        }),
+    );
+    confirmExit.play();
+    const confirmSpy = vi
+        .spyOn(Element.prototype, "getAnimations")
+        .mockReturnValue([confirmExit]);
+    await user.dblClick(confirm);
+    confirmExit.finish();
+    confirmSpy.mockRestore();
+
+    expect(rpc.deleteWorkspace).toHaveBeenCalledExactlyOnceWith({
+        name: "notes",
+    });
+});
+
+it("skips host directory listing while closed and resets draft selection on reopen", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn<(directories: string[]) => void>();
+    const { rerender } = render(dialogOf([HOST], true, onSave, false));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(rpc.listDirectories).not.toHaveBeenCalled();
+    expect(rpc.listWorkspaces).not.toHaveBeenCalled();
+
+    rerender(dialogOf([HOST], true, onSave, true));
+    await user.click(await checkbox("notes"));
+    expect(await button("Remove notes")).toBeDefined();
+
+    const exit = new Animation(
+        new KeyframeEffect(document.body, [{ opacity: 1 }, { opacity: 0 }], {
+            duration: 60_000,
+        }),
+    );
+    exit.play();
+    const animations = vi
+        .spyOn(Element.prototype, "getAnimations")
+        .mockReturnValue([exit]);
+    rerender(dialogOf([HOST], true, onSave, false));
+    expect(screen.getByRole("button", { name: "Remove notes" })).toBeDefined();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSave).not.toHaveBeenCalled();
+    exit.finish();
+    animations.mockRestore();
+
+    await waitFor(() => {
+        expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    rerender(dialogOf([HOST], true, onSave, true));
+    expect((await checkbox("notes")).getAttribute("aria-checked")).toBe(
+        "false",
+    );
+    expect(screen.queryByRole("button", { name: "Remove notes" })).toBeNull();
+    expect(await button("Save")).toHaveProperty("disabled", true);
 });

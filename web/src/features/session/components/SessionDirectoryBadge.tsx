@@ -79,15 +79,14 @@ export function SessionDirectoryBadge({
                     </div>
                 </TooltipContent>
             </Tooltip>
-            {open && (
-                <DirectoryDialog
-                    directories={directories}
-                    editable={editable}
-                    saving={saving}
-                    onSave={(next) => void save(next)}
-                    onClose={() => setOpen(false)}
-                />
-            )}
+            <DirectoryDialog
+                open={open}
+                directories={directories}
+                editable={editable}
+                saving={saving}
+                onSave={(next) => void save(next)}
+                onClose={() => setOpen(false)}
+            />
         </>
     );
 }

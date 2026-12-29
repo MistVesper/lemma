@@ -41,11 +41,19 @@ function selectInput(el: HTMLInputElement | null) {
     el?.select();
 }
 
-function RenameSessionDialog({
+interface RenameDialogState {
+    session: Session;
+    open: boolean;
+    version: number;
+}
+
+function RenameSessionForm({
+    open,
     session,
     onClose,
     onConfirm,
 }: {
+    open: boolean;
     session: Session;
     onClose: () => void;
     onConfirm: (id: string, title: string) => Promise<void>;
@@ -62,6 +70,9 @@ function RenameSessionDialog({
             : fieldViolationTexts(failure, "session_title", t);
 
     const submit = async () => {
+        if (!open) {
+            return;
+        }
         if (trimmed === session.title) {
             onClose();
             return;
@@ -82,51 +93,83 @@ function RenameSessionDialog({
     };
 
     return (
+        <form
+            className="flex flex-col gap-4"
+            onSubmit={(e) => {
+                e.preventDefault();
+                void submit();
+            }}
+        >
+            <DialogHeader>
+                <DialogTitle>{t("session.rename")}</DialogTitle>
+            </DialogHeader>
+            <Input
+                ref={selectInput}
+                aria-label={t("session.rename")}
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                aria-invalid={titleLines.length > 0}
+            />
+            {failure !== undefined && titleLines.length > 0 && (
+                <FieldError>
+                    <FailureLines
+                        lines={titleLines}
+                        detail={failureDetail(failure)}
+                        t={t}
+                    />
+                </FieldError>
+            )}
+            <DialogFooter>
+                <DialogClose
+                    render={
+                        <Button
+                            type="button"
+                            variant="outline"
+                        />
+                    }
+                >
+                    {t("common.cancel")}
+                </DialogClose>
+                <Button type="submit">{t("common.save")}</Button>
+            </DialogFooter>
+        </form>
+    );
+}
+
+function RenameSessionDialog({
+    open,
+    session,
+    formKey,
+    onClose,
+    onConfirm,
+}: {
+    open: boolean;
+    session: Session | null;
+    formKey: number;
+    onClose: () => void;
+    onConfirm: (id: string, title: string) => Promise<void>;
+}) {
+    const { t } = useTranslation();
+
+    return (
         <Dialog
-            open
-            onOpenChange={onClose}
+            open={open}
+            onOpenChange={(nextOpen) => {
+                if (!nextOpen) {
+                    onClose();
+                }
+            }}
         >
             <DialogContent closeLabel={t("common.close")}>
-                <form
-                    className="flex flex-col gap-4"
-                    onSubmit={(e) => {
-                        e.preventDefault();
-                        void submit();
-                    }}
-                >
-                    <DialogHeader>
-                        <DialogTitle>{t("session.rename")}</DialogTitle>
-                    </DialogHeader>
-                    <Input
-                        ref={selectInput}
-                        aria-label={t("session.rename")}
-                        value={title}
-                        onChange={(e) => setTitle(e.target.value)}
-                        aria-invalid={titleLines.length > 0}
+                {session !== null && (
+                    <RenameSessionForm
+                        key={formKey}
+                        open={open}
+                        session={session}
+                        onClose={onClose}
+                        onConfirm={onConfirm}
                     />
-                    {failure !== undefined && titleLines.length > 0 && (
-                        <FieldError>
-                            <FailureLines
-                                lines={titleLines}
-                                detail={failureDetail(failure)}
-                                t={t}
-                            />
-                        </FieldError>
-                    )}
-                    <DialogFooter>
-                        <DialogClose
-                            render={
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                />
-                            }
-                        >
-                            {t("common.cancel")}
-                        </DialogClose>
-                        <Button type="submit">{t("common.save")}</Button>
-                    </DialogFooter>
-                </form>
+                )}
             </DialogContent>
         </Dialog>
     );
@@ -145,8 +188,15 @@ export function SessionList({
     onSessionDeleted,
 }: SessionListProps) {
     const { t } = useTranslation();
-    const [pendingRename, setPendingRename] = useState<Session | null>(null);
+    const [renameDialog, setRenameDialog] = useState<RenameDialogState | null>(
+        null,
+    );
     const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+
+    const closeRename = () =>
+        setRenameDialog((current) =>
+            current === null ? null : { ...current, open: false },
+        );
 
     const runAction = async (action: () => Promise<void>) => {
         try {
@@ -164,19 +214,24 @@ export function SessionList({
                 isNewSessionView={isNewSessionView}
                 onOpenSession={onSelectSession}
                 onNewInDirectory={onNewInDirectory}
-                onRequestRename={setPendingRename}
+                onRequestRename={(session) =>
+                    setRenameDialog((current) => ({
+                        session,
+                        open: true,
+                        version: (current?.version ?? 0) + 1,
+                    }))
+                }
                 onDeleteSession={setPendingDeleteId}
             />
-            {pendingRename !== null && (
-                <RenameSessionDialog
-                    key={pendingRename.id}
-                    session={pendingRename}
-                    onClose={() => setPendingRename(null)}
-                    onConfirm={(id, title) =>
-                        useSessionStore.getState().rename(id, title)
-                    }
-                />
-            )}
+            <RenameSessionDialog
+                open={renameDialog?.open === true}
+                session={renameDialog?.session ?? null}
+                formKey={renameDialog?.version ?? 0}
+                onClose={closeRename}
+                onConfirm={(id, title) =>
+                    useSessionStore.getState().rename(id, title)
+                }
+            />
             <ConfirmDialog
                 open={pendingDeleteId !== null}
                 onOpenChange={() => setPendingDeleteId(null)}

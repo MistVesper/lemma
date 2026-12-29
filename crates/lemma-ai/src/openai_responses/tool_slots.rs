@@ -8,7 +8,6 @@ use crate::stream_event::StreamEvent;
 
 use super::event::OutputItem;
 
-const MAX_TOOL_CALLS_PER_STEP: usize = 128;
 const UNINDEXED_BASE: u32 = 1 << 30;
 
 pub(super) struct ToolSlots {
@@ -65,14 +64,11 @@ impl ToolSlots {
             found
         } else {
             let allocated = self.next_unindexed;
-            self.next_unindexed = self.next_unindexed.saturating_add(1);
+            self.next_unindexed = allocated.checked_add(1).ok_or_else(|| {
+                error::endpoint_mismatch("unindexed tool calls overflow u32".to_owned())
+            })?;
             allocated
         };
-        if !self.tools.contains_key(&key) && self.tools.len() >= MAX_TOOL_CALLS_PER_STEP {
-            return Err(error::internal(format!(
-                "tool calls exceed {MAX_TOOL_CALLS_PER_STEP} per step"
-            )));
-        }
         Ok(self.tools.entry(key).or_default())
     }
 

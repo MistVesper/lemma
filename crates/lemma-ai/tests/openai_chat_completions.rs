@@ -385,8 +385,7 @@ async fn openai_chat_stream_keeps_unique_citations_and_titles_unnamed_sources_wi
 }
 
 #[tokio::test]
-async fn openai_chat_sse_concatenates_multiline_data_frames_and_bounds_tool_slots()
--> Result<(), Box<dyn Error>> {
+async fn openai_chat_sse_concatenates_multiline_data_frames() -> Result<(), Box<dyn Error>> {
     let multiline = concat!(
         ": comment\n",
         "data: {\n",
@@ -402,26 +401,108 @@ async fn openai_chat_sse_concatenates_multiline_data_frames_and_bounds_tool_slot
     )
     .await?;
     assert_eq!(events, [delta("multi"), done(StopReason::Stop, None),]);
+    Ok(())
+}
 
-    let huge_sse: String = (0..129_u32)
-        .map(|idx| {
-            format!(
-                "data: {{\"choices\":[{{\"delta\":{{\"tool_calls\":[{{\"index\":{},\"id\":\"c_{idx}\",\"function\":{{\"name\":\"bash\",\"arguments\":\"{{}}\"}}}}]}}}}]}}\n\n",
-                idx.saturating_mul(1_000_000)
-            )
+/// The ids of the tool calls started and the calls ended, each in event order.
+fn started_and_ended(events: &[StreamEvent]) -> (Vec<&str>, Vec<&ToolCall>) {
+    let started = events.iter().filter_map(|event| match event {
+        StreamEvent::ToolCallStart { id, .. } => Some(id.as_str()),
+        _ => None,
+    });
+    let ended = events.iter().filter_map(|event| match event {
+        StreamEvent::ToolCallEnd { call } => Some(call),
+        _ => None,
+    });
+    (started.collect(), ended.collect())
+}
+
+#[tokio::test]
+async fn openai_chat_streams_every_parallel_tool_call_in_order() -> Result<(), Box<dyn Error>> {
+    let calls: String = (0..140_u32)
+        .map(|index| {
+            let chunk = json!({ "choices": [{ "delta": { "tool_calls": [{
+                "index": index * 1_000_000,
+                "id": format!("c{index}"),
+                "function": { "name": "bash", "arguments": "{}" }
+            }] } }] });
+            format!("data: {chunk}\n\n")
         })
         .collect();
-    let overflow = collect(
-        &ScriptedTransport::streaming(&huge_sse),
+
+    let events = collect(
+        &ScriptedTransport::streaming(&format!("{calls}data: [DONE]\n\n")),
         endpoint(ApiFormat::OpenAiChatCompletions),
         ask_streaming(),
     )
-    .await;
-    assert!(
-        overflow
-            .err()
-            .is_some_and(|e| e.failure.detail.contains("exceed 128 per step")),
-        "capped at 128 sparse tool indices without OOM"
+    .await?;
+
+    let expected: Vec<String> = (0..140).map(|index| format!("c{index}")).collect();
+    let (started, ended) = started_and_ended(&events);
+    let ended: Vec<&str> = ended.iter().map(|call| call.id.as_str()).collect();
+    assert_eq!(started, expected);
+    assert_eq!(ended, expected);
+    assert_eq!(events.last(), Some(&done(StopReason::ToolUse, None)));
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_chat_keeps_tool_calls_streamed_without_an_index_apart() -> Result<(), Box<dyn Error>>
+{
+    let fragments = [
+        json!({ "index": 0, "id": "c0", "function": { "name": "bash", "arguments": "{}" } }),
+        json!({ "id": "c1", "function": { "name": "read_file", "arguments": "{\"path\":" } }),
+        json!({ "function": { "arguments": "\"a\"" } }),
+        json!({ "id": "", "function": { "arguments": "}" } }),
+        json!({ "id": "c2", "function": { "name": "read_file", "arguments": "{\"path\":" } }),
+        json!({ "id": "c2", "function": { "arguments": "\"b\"}" } }),
+    ];
+    let sse: String = fragments
+        .iter()
+        .map(|call| json!({ "choices": [{ "delta": { "tool_calls": [call] } }] }))
+        .map(|chunk| format!("data: {chunk}\n\n"))
+        .collect();
+
+    let events = collect(
+        &ScriptedTransport::streaming(&format!("{sse}data: [DONE]\n\n")),
+        endpoint(ApiFormat::OpenAiChatCompletions),
+        ask_streaming(),
+    )
+    .await?;
+
+    let (started, ended) = started_and_ended(&events);
+    assert_eq!(started, ["c0", "c1", "c2"]);
+    assert_eq!(
+        ended,
+        [
+            &call("c0", "bash", json!({})),
+            &call("c1", "read_file", json!({ "path": "a" })),
+            &call("c2", "read_file", json!({ "path": "b" })),
+        ]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_chat_starts_a_slot_for_a_first_fragment_without_index_and_id()
+-> Result<(), Box<dyn Error>> {
+    let sse = concat!(
+        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"function\":{\"name\":\"bash\"}}]}}]}\n\n",
+        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"function\":{\"arguments\":\"{}\"}}]}}]}\n\n",
+        "data: [DONE]\n\n",
+    );
+
+    let events = collect(
+        &ScriptedTransport::streaming(sse),
+        endpoint(ApiFormat::OpenAiChatCompletions),
+        ask_streaming(),
+    )
+    .await?;
+
+    assert_eq!(
+        events,
+        [done(StopReason::Stop, None)],
+        "a call without an id never starts"
     );
     Ok(())
 }
@@ -477,6 +558,11 @@ async fn openai_chat_reads_the_usage_shapes_of_compatible_vendors() -> Result<()
                 output: 30,
                 ..Usage::default()
             },
+        ),
+        (
+            "negative sentinels",
+            r#"{"choices":[],"usage":{"prompt_tokens":-1,"completion_tokens":-1,"prompt_tokens_details":{"cached_tokens":-1,"cache_creation_input_tokens":-1},"completion_tokens_details":{"reasoning_tokens":-1}}}"#,
+            Usage::default(),
         ),
         (
             "both places",

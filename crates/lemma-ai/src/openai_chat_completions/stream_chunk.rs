@@ -95,13 +95,18 @@ impl From<RawUsage> for Usage {
     fn from(raw: RawUsage) -> Self {
         let prompt = raw.prompt_tokens_details.unwrap_or_default();
         Self {
-            input: raw.prompt_tokens,
-            output: raw.completion_tokens,
-            cache_read: prompt.cached_tokens.or(raw.prompt_cache_hit_tokens),
-            cache_write: prompt.cache_creation_input_tokens,
+            input: raw.prompt_tokens.max(0),
+            output: raw.completion_tokens.max(0),
+            cache_read: prompt
+                .cached_tokens
+                .filter(|&n| n >= 0)
+                .or(raw.prompt_cache_hit_tokens)
+                .filter(|&n| n >= 0),
+            cache_write: prompt.cache_creation_input_tokens.filter(|&n| n >= 0),
             reasoning: raw
                 .completion_tokens_details
-                .and_then(|details| details.reasoning_tokens),
+                .and_then(|details| details.reasoning_tokens)
+                .filter(|&n| n >= 0),
         }
     }
 }

@@ -23,7 +23,7 @@ const CHAT_PARAMS: ParamSpec[] = [
         key: "max_completion_tokens",
         domain: { kind: "int_range", min: 1, max: 16384 },
     },
-    { key: "seed", domain: { kind: "int_range" } },
+    { key: "top_k", domain: { kind: "int_range" } },
     { key: "stop", domain: { kind: "string_list", max_items: 2 } },
     {
         key: "web_search_context_size",
@@ -133,17 +133,17 @@ it("renders bounded integer sliders and unbounded integer inputs", async () => {
         screen.getByRole("slider", { name: "Max completion tokens" }),
     ).toBeDefined();
 
-    await toggle(user, "Seed");
-    expect(screen.queryByRole("slider", { name: "Seed" })).toBeNull();
-    await user.tripleClick(textbox("Seed"));
+    await toggle(user, "Top K");
+    expect(screen.queryByRole("slider", { name: "Top K" })).toBeNull();
+    await user.tripleClick(textbox("Top K"));
     await user.keyboard("42");
-    expect(onChange).toHaveBeenLastCalledWith("seed", {
+    expect(onChange).toHaveBeenLastCalledWith("top_k", {
         kind: "int",
         on: true,
         value: 42,
     });
     const calls = onChange.mock.calls.length;
-    await user.clear(textbox("Seed"));
+    await user.clear(textbox("Top K"));
     expect(onChange).toHaveBeenCalledTimes(calls);
 });
 

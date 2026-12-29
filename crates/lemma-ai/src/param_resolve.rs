@@ -228,7 +228,7 @@ fn coerce_param_value(raw: &ParamValue, domain: &ParamDomain) -> Option<ParamVal
             (values.is_empty() || values.contains(v)).then(|| ParamValue::Str(v.clone()))
         }
         (ParamValue::Strings(items), ParamDomain::StringList { max_items }) => {
-            let cap = (*max_items).max(1) as usize;
+            let cap = usize::try_from(*max_items).ok().filter(|&n| n >= 1)?;
             let filtered: Vec<String> = items
                 .iter()
                 .filter(|s| !s.is_empty())

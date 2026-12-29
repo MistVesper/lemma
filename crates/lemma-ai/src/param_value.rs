@@ -40,20 +40,16 @@ pub(crate) fn as_strings(value: &ParamValue) -> Vec<String> {
 }
 
 pub(crate) fn clamp_i64(val: i64, min: Option<i64>, max: Option<i64>) -> Option<i64> {
-    let after_min = min.map_or(val, |lo| val.max(lo));
-    Some(match (min, max) {
-        (Some(lo), Some(hi)) if lo > hi => after_min,
-        (_, Some(hi)) => after_min.min(hi),
-        (_, None) => after_min,
-    })
+    if let (Some(lo), Some(hi)) = (min, max)
+        && lo > hi
+    {
+        return None;
+    }
+    let raised = min.map_or(val, |lo| val.max(lo));
+    Some(max.map_or(raised, |hi| raised.min(hi)))
 }
 
 pub(crate) fn clamp_f64(val: f64, min: f64, max: f64) -> Option<f64> {
-    val.is_finite().then(|| {
-        if min.is_finite() && max.is_finite() && min <= max {
-            val.clamp(min, max)
-        } else {
-            val
-        }
-    })
+    let is_usable = val.is_finite() && min.is_finite() && max.is_finite() && min <= max;
+    is_usable.then(|| val.clamp(min, max))
 }

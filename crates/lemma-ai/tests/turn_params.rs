@@ -604,7 +604,7 @@ fn derive_covers_remaining_keys_builtin_fallbacks_and_domain_mismatches() {
     assert_eq!(b0.temperature, None);
     assert_eq!(b0.reasoning_effort, None);
     assert!(b0.stop.is_empty());
-    assert_eq!(b0.top_p, Some(1.5), "inverted float range returns value");
+    assert_eq!(b0.top_p, None, "inverted float range drops the value");
     assert_eq!(
         b0.builtin_web_search,
         Some(BuiltinWebSearchWire::Openai { context_size: None })
@@ -650,6 +650,63 @@ fn derive_covers_remaining_keys_builtin_fallbacks_and_domain_mismatches() {
         Some(2048),
         "enabled thinking keeps budget tokens"
     );
+}
+
+#[test]
+fn a_value_is_dropped_when_its_domain_allows_none() {
+    let sent = |domain: ParamDomain, value: ParamValue| {
+        let key = match domain {
+            ParamDomain::IntRange { .. } => "top_k",
+            ParamDomain::FloatRange { .. } => "top_p",
+            _ => "stop",
+        };
+        let specs = [ParamSpec {
+            key: key.to_owned(),
+            domain,
+        }];
+        resolve_turn_params(
+            ApiFormat::OpenAiChatCompletions,
+            ModelCapabilities::default(),
+            &specs,
+            &TurnParams::Explicit([(key.to_owned(), value)].into()),
+            WebSearchMode::Off,
+        )
+        .wire
+    };
+    let ints = |min, max| ParamDomain::IntRange {
+        min: Some(min),
+        max: Some(max),
+        default_value: None,
+    };
+    let floats = |min, max| ParamDomain::FloatRange {
+        min,
+        max,
+        default_value: None,
+    };
+    let stop = |max_items| {
+        let items = vec!["a".to_owned(), "b".to_owned()];
+        sent(
+            ParamDomain::StringList { max_items },
+            ParamValue::Strings(items),
+        )
+        .stop
+    };
+
+    assert_eq!(sent(ints(1, 10), ParamValue::Int(50)).top_k, Some(10));
+    assert_eq!(sent(ints(10, 1), ParamValue::Int(5)).top_k, None);
+    assert_eq!(
+        sent(floats(0.0, 1.0), ParamValue::Float(2.0)).top_p,
+        Some(1.0)
+    );
+    for (min, max) in [(1.0, 0.0), (f64::NAN, 1.0), (0.0, f64::INFINITY)] {
+        assert_eq!(
+            sent(floats(min, max), ParamValue::Float(0.5)).top_p,
+            None,
+            "{min}..={max}"
+        );
+    }
+    assert_eq!(stop(1), ["a"]);
+    assert_eq!(stop(0), [""; 0]);
 }
 
 #[test]

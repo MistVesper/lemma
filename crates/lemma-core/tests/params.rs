@@ -64,14 +64,6 @@ fn validation_rejects_inverted_bounds_nan_duplicates_and_bad_choices() {
         ParamSpec {
             key: "max_completion_tokens".to_owned(),
             domain: ParamDomain::IntRange {
-                min: Some(0),
-                max: Some(100),
-                default_value: None,
-            },
-        },
-        ParamSpec {
-            key: "max_completion_tokens".to_owned(),
-            domain: ParamDomain::IntRange {
                 min: Some(200),
                 max: Some(100),
                 default_value: None,
@@ -83,6 +75,14 @@ fn validation_rejects_inverted_bounds_nan_duplicates_and_bad_choices() {
                 min: Some(1),
                 max: Some(100),
                 default_value: Some(200),
+            },
+        },
+        ParamSpec {
+            key: "max_completion_tokens".to_owned(),
+            domain: ParamDomain::IntRange {
+                min: Some(10),
+                max: None,
+                default_value: Some(9),
             },
         },
         ParamSpec {
@@ -148,6 +148,33 @@ fn validation_rejects_inverted_bounds_nan_duplicates_and_bad_choices() {
 }
 
 #[test]
+fn a_model_may_declare_bounds_beyond_the_catalog_template() {
+    let range = |key: &str, min, max, default_value| ParamSpec {
+        key: key.to_owned(),
+        domain: ParamDomain::IntRange {
+            min,
+            max,
+            default_value,
+        },
+    };
+    for spec in [
+        range("thinking_budget_tokens", Some(1), Some(512), Some(256)),
+        range("thinking_budget_tokens", None, Some(512), None),
+        range("max_tokens", Some(1), Some(1_000_000), Some(200_000)),
+        range("max_tokens", Some(1), None, Some(200_000)),
+        ParamSpec {
+            key: "stop_sequences".to_owned(),
+            domain: ParamDomain::StringList { max_items: 65 },
+        },
+    ] {
+        assert_eq!(
+            validate_and_normalize_params(ApiFormat::AnthropicMessages, vec![spec.clone()]),
+            Ok(vec![spec])
+        );
+    }
+}
+
+#[test]
 fn a_rejected_parameter_states_whether_a_user_can_fix_it() {
     let unsupported = validate_and_normalize_params(
         ApiFormat::OpenAiChatCompletions,
@@ -195,7 +222,7 @@ fn new_models_start_from_the_defaults_their_format_requires() -> Result<(), serd
     let store = json!({ "key": "store", "domain": { "kind": "bool", "default_value": false } });
     let unset_store = json!({ "key": "store", "domain": { "kind": "bool" } });
     let max_tokens = json!({ "key": "max_tokens", "domain": {
-        "kind": "int_range", "min": 1, "max": 32_768, "default_value": 32_768
+        "kind": "int_range", "min": 1, "default_value": 32_768
     } });
     let tools = ModelCapabilities {
         tools: true,

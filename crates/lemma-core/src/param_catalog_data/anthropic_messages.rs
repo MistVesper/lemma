@@ -36,7 +36,7 @@ pub(super) const ENTRIES: &[ParamCatalogEntry] = &[
     entry(
         AN,
         K::MaxTokens,
-        int(Some(1), Some(32_768), Some(32_768), Some(1)),
+        int(Some(1), None, Some(32_768)),
         U_MAX_TOK,
         &[],
     ),
@@ -58,14 +58,14 @@ pub(super) const ENTRIES: &[ParamCatalogEntry] = &[
     entry(
         AN,
         K::ThinkingBudgetTokens,
-        int(Some(1_024), Some(32_000), None, Some(1_024)),
+        int(Some(1_024), Some(32_000), None),
         U_BUDGET,
         &["legacy"],
     ),
     entry(
         AN,
         K::WebSearchMaxUses,
-        int(Some(1), None, None, Some(1)),
+        int(Some(1), None, None),
         U_WEB_USES,
         &[],
     ),
@@ -93,7 +93,7 @@ pub(super) const ENTRIES: &[ParamCatalogEntry] = &[
     entry(
         AN,
         K::TopK,
-        int(Some(1), Some(100), None, Some(1)),
+        int(Some(1), Some(100), None),
         U_TOP_K,
         &["legacy"],
     ),

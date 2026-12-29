@@ -3,11 +3,9 @@ use lemma_core::{
     ParamDomain, ParamKey, ParamSpec, TemplateDomain,
 };
 
-use crate::model_registry::RegistryModel;
+use crate::model_registry::{RegistryBudget, RegistryModel};
 use crate::provider_model::ProviderModel;
 
-/// Smallest thinking budget the Anthropic Messages API accepts.
-const MIN_THINKING_BUDGET_TOKENS: i64 = 1_024;
 /// Default output limit of a model whose published limit would leave no room for the prompt, or
 /// whose context window is unknown.
 const DEFAULT_OUTPUT_TOKENS: i64 = 32_768;
@@ -88,7 +86,10 @@ fn published_domain(entry: &ParamCatalogEntry, published: &RegistryModel) -> Opt
     let is_anthropic = entry.api_format == ApiFormat::AnthropicMessages;
     match entry.key {
         ParamKey::MaxTokens if is_anthropic => {
-            let limit = published.max_output_tokens.map(i64::from)?;
+            let limit = published
+                .max_output_tokens
+                .map(i64::from)
+                .filter(|&limit| limit >= 1)?;
             let leaves_room = published
                 .context_window
                 .is_some_and(|context| limit < i64::from(context));
@@ -125,16 +126,15 @@ fn published_domain(entry: &ParamCatalogEntry, published: &RegistryModel) -> Opt
             })
         }
         ParamKey::ThinkingBudgetTokens => {
-            let budget = published.reasoning.as_ref()?.budget?;
-            let min = budget.min.unwrap_or(0).max(MIN_THINKING_BUDGET_TOKENS);
+            let budget = published_budget(published)?;
             Some(ParamDomain::IntRange {
-                min: Some(min),
+                min: budget.min,
                 max: budget.max,
-                default_value: Some(min),
+                default_value: budget.min,
             })
         }
         ParamKey::ThinkingBudget => {
-            let budget = published.reasoning.as_ref()?.budget?;
+            let budget = published_budget(published)?;
             Some(ParamDomain::IntRange {
                 min: budget.min,
                 max: budget.max,
@@ -146,6 +146,17 @@ fn published_domain(entry: &ParamCatalogEntry, published: &RegistryModel) -> Opt
         }),
         _ => None,
     }
+}
+
+/// The reasoning token budget models.dev publishes; `None` when its bounds are inverted.
+fn published_budget(published: &RegistryModel) -> Option<RegistryBudget> {
+    let budget = published.reasoning.as_ref()?.budget?;
+    if let (Some(lo), Some(hi)) = (budget.min, budget.max)
+        && lo > hi
+    {
+        return None;
+    }
+    Some(budget)
 }
 
 /// The choices of `template` that `accepts` keeps; `None` when it keeps none.

@@ -76,14 +76,14 @@ pub(super) const ENTRIES: &[ParamCatalogEntry] = &[
     entry(
         OR,
         K::MaxOutputTokens,
-        int(Some(1), Some(32_768), None, Some(1)),
+        int(Some(1), Some(32_768), None),
         U_MAX_OUT,
         &[],
     ),
     entry(
         OR,
         K::MaxToolCalls,
-        int(Some(1), Some(32), None, Some(1)),
+        int(Some(1), Some(32), None),
         U_MAX_CALLS,
         &[],
     ),

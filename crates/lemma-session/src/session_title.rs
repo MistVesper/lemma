@@ -6,9 +6,6 @@ use lemma_core::{ContentBlock, Message as CoreMessage};
 use crate::message::Message as StoredMessage;
 use crate::session::Session;
 
-/// Characters a derived title keeps of the line it comes from.
-const MAX_CHARS: usize = 28;
-
 /// The title an untitled `session` takes from the first user message among `messages`, with the
 /// creation time of that message; `None` when the session is titled or no such message has text.
 #[must_use]
@@ -33,17 +30,11 @@ pub fn initial_title(
     Some((title_of(text)?, question.created_at))
 }
 
-/// The first line of `text` that is not blank, with each run of whitespace as one space, cut
-/// after [`MAX_CHARS`] characters.
+/// The first line of `text` that is not blank, with each run of whitespace as one space.
 fn title_of(text: &str) -> Option<String> {
     let line = text.lines().find(|line| !line.trim().is_empty())?;
     let words: Vec<&str> = line.split_whitespace().collect();
-    let mut title = words.join(" ");
-    if let Some((end, _)) = title.char_indices().nth(MAX_CHARS) {
-        title.truncate(end);
-        title.push('…');
-    }
-    Some(title)
+    Some(words.join(" "))
 }
 
 #[cfg(test)]
@@ -92,20 +83,15 @@ mod tests {
     }
 
     #[test]
-    fn a_title_is_the_first_line_with_text_on_one_line_of_28_characters() {
-        let ascii_28 = "a".repeat(28);
-        let cjk_28 = "会".repeat(28);
+    fn a_title_is_the_whole_first_line_with_text() {
+        let long = "会".repeat(500);
         for (text, expected) in [
             ("hello", Some("hello".to_owned())),
             (
                 " \n\t\r\n  整理 \t\u{3000} the   report \r\nsecond",
                 Some("整理 the report".to_owned()),
             ),
-            (&ascii_28, Some(ascii_28.clone())),
-            (&format!("{ascii_28}b"), Some(format!("{ascii_28}…"))),
-            (&cjk_28, Some(cjk_28.clone())),
-            (&format!("{cjk_28}话\nmore"), Some(format!("{cjk_28}…"))),
-            (&format!("  {cjk_28}  "), Some(cjk_28.clone())),
+            (&format!("  {long}  \nmore"), Some(long)),
             ("", None),
             (" \n\t\n", None),
         ] {

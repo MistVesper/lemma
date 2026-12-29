@@ -55,9 +55,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 /**
- * The client deadline of a call that reaches a model provider, above the engine's own ten seconds.
+ * The client deadline of a call that reaches a model provider, above the engine's own 20 seconds.
  */
-private const val PROVIDER_CALL_TIMEOUT_MILLIS = 15_000L
+private const val PROVIDER_CALL_TIMEOUT_MILLIS = 25_000L
 
 /**
  * [LemmaApi] over the in-process [LemmaEngine]: every call and every frame of a watch runs on

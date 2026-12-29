@@ -74,7 +74,7 @@ fn create_kill_on_close_job() -> io::Result<OwnedHandle> {
     let job = unsafe { OwnedHandle::from_raw_handle(raw.as_ptr()) };
     let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
     info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-    let size = u32::try_from(size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>()).unwrap_or_default();
+    let size = const { struct_size::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() };
     // SAFETY: `info` points to a valid `JOBOBJECT_EXTENDED_LIMIT_INFORMATION` of `size` bytes.
     win32_result(unsafe {
         SetInformationJobObject(
@@ -85,6 +85,15 @@ fn create_kill_on_close_job() -> io::Result<OwnedHandle> {
         )
     })?;
     Ok(job)
+}
+
+/// The size of `T` as the Win32 API takes it.
+const fn struct_size<T>() -> u32 {
+    assert!(
+        size_of::<T>() <= u32::MAX as usize,
+        "a Win32 structure fits in u32 bytes"
+    );
+    size_of::<T>() as u32
 }
 
 fn win32_result(ok: BOOL) -> io::Result<()> {
@@ -98,7 +107,7 @@ fn win32_result(ok: BOOL) -> io::Result<()> {
 fn resume_threads(pid: u32) -> io::Result<()> {
     let snapshot = toolhelp_snapshot(TH32CS_SNAPTHREAD, 0)?;
     let mut entry = THREADENTRY32 {
-        dwSize: u32::try_from(size_of::<THREADENTRY32>()).unwrap_or_default(),
+        dwSize: const { struct_size::<THREADENTRY32>() },
         ..THREADENTRY32::default()
     };
     let mut resumed = false;

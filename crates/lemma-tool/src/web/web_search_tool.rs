@@ -5,6 +5,7 @@ use serde_json::Value;
 use crate::tool::{BoxToolFuture, Tool, ToolOutput, ToolProgress};
 use crate::tool_error::ToolError;
 use crate::web::WebSearchBackend;
+use crate::web::search_arguments::search_arguments;
 
 /// Web search that tries each configured backend in order.
 #[derive(Debug)]
@@ -28,7 +29,7 @@ impl WebSearchTool {
     }
 
     async fn search_backends(&self, args: Value) -> Result<Value, ToolError> {
-        validate_query(&args)?;
+        search_arguments(&args)?;
         let mut failures = Vec::new();
         let mut last_error = None;
         for (idx, backend) in self.backends.iter().enumerate() {
@@ -75,17 +76,6 @@ impl<E> Tool<E> for WebSearchTool {
                 details: Some(result),
             })
         })
-    }
-}
-
-fn validate_query(args: &Value) -> Result<(), ToolError> {
-    let query = args.get("query").and_then(Value::as_str);
-    if query.is_some_and(|query| !query.trim().is_empty()) {
-        Ok(())
-    } else {
-        Err(ToolError::Validation(
-            "query must be a nonempty string".to_owned(),
-        ))
     }
 }
 

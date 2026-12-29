@@ -6,6 +6,7 @@ use serde_json::{Map, Value, json};
 
 use crate::tool_error::ToolError;
 use crate::web::post_json::post_json;
+use crate::web::search_arguments::search_arguments;
 use crate::web::{BoxWebFuture, WebFetchBackend, WebSearchBackend};
 
 /// Exa search and fetch over the Exa HTTP API.
@@ -73,7 +74,7 @@ impl WebSearchBackend for ExaWebBackend {
 
     fn search<'exec>(&'exec self, args: Value, cancel: &'exec CancelToken) -> BoxWebFuture<'exec> {
         Box::pin(async move {
-            let mut body = args.as_object().cloned().unwrap_or_default();
+            let mut body = search_arguments(&args)?.clone();
             body.entry("type").or_insert_with(|| json!("auto"));
             body.entry("contents")
                 .or_insert_with(|| json!({"highlights": true}));

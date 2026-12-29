@@ -13,7 +13,7 @@ use crate::transport_error::TransportError;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(15 * 60);
-const GET_TIMEOUT: Duration = Duration::from_secs(10);
+const GET_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_ERROR_BODY_BYTES: usize = 64 * 1024;
 
 /// The transport backed by reqwest, with a total timeout on GETs and, for POST streams, an idle

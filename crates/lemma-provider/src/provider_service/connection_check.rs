@@ -14,7 +14,7 @@ use crate::provider_error::ProviderError;
 use super::providers::ProviderService;
 
 const CHECK_PROMPT: &str = "ping";
-const CHECK_TIMEOUT: Duration = Duration::from_secs(10);
+const CHECK_TIMEOUT: Duration = Duration::from_secs(20);
 
 impl ProviderService {
     /// Sends a one-message generation request for `model` through an
@@ -28,7 +28,7 @@ impl ProviderService {
     /// [`ProviderError::ModelNotFound`] when the endpoint does not list the model, and
     /// [`ProviderError::Check`] carrying the adapter's failure when the upstream
     /// call fails or the stream breaks the adapter contract, or
-    /// [`FailureReason::ProviderTimeout`] when neither happens within 10 seconds.
+    /// [`FailureReason::ProviderTimeout`] when neither happens within 20 seconds.
     pub async fn check(&self, endpoint_id: &str, model: &str) -> Result<(), ProviderError> {
         let model = model.trim();
         if model.is_empty() {

@@ -12,7 +12,7 @@ use crate::transport_error::TransportError;
 
 /// HTTP layer of every outgoing request; clones share one underlying client.
 ///
-/// Connecting is limited to 15 seconds and a GET to 10 seconds in total. A POST stream fails after
+/// Connecting is limited to 15 seconds and a GET to 20 seconds in total. A POST stream fails after
 /// 15 minutes without response headers or without another body chunk.
 #[derive(Debug, Clone)]
 pub struct HttpTransport(Backend);
@@ -61,7 +61,7 @@ impl HttpTransport {
         }
     }
 
-    /// Sends a GET and parses the response body as JSON, within a 10-second
+    /// Sends a GET and parses the response body as JSON, within a 20-second
     /// limit.
     ///
     /// # Errors
@@ -81,7 +81,7 @@ impl HttpTransport {
     }
 
     /// Sends a GET and streams up to `max_bytes` of the response body, within a
-    /// 10-second limit.
+    /// 20-second limit.
     ///
     /// # Errors
     ///

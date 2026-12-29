@@ -91,7 +91,7 @@ async fn a_name_that_is_invalid_or_taken_creates_nothing() -> Result<(), Box<dyn
     let data = TempDir::new()?;
     let workspaces = WorkspaceService::open(&data.0).await?;
     workspaces.create("notes").await?;
-    let too_long = "字".repeat(65);
+    let too_long = "字".repeat(86);
 
     for (name, rule) in [
         ("  ", FieldRule::Required),

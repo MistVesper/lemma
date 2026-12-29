@@ -12,9 +12,9 @@ pub struct SendInputRequest {
     pub session_id: String,
     /// Message text.
     pub content: String,
-    /// Provider that answers.
-    pub provider_id: String,
-    /// Model id on that provider.
+    /// Endpoint that answers.
+    pub endpoint_id: String,
+    /// Model id on that endpoint.
     pub model: String,
     /// What to do while a turn is running.
     pub delivery: InputDelivery,

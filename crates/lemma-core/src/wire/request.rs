@@ -3,8 +3,9 @@ use serde::{Deserialize, Serialize};
 use crate::wire::directory_list::ListDirectoriesRequest;
 use crate::wire::environment::UpdateEnvironmentRequest;
 use crate::wire::provider_request::{
-    CheckProviderRequest, CreateProviderRequest, DeleteProviderRequest, FetchModelsRequest,
-    NewModelsRequest, ResetProviderRequest, UpdateProviderRequest,
+    AddProviderEndpointRequest, CheckProviderRequest, CreateProviderRequest, DeleteProviderRequest,
+    FetchModelsRequest, NewModelsRequest, RemoveProviderEndpointRequest, ResetProviderRequest,
+    UpdateProviderEndpointRequest, UpdateProviderRequest,
 };
 use crate::wire::send_input::{AbortSessionRequest, SendInputRequest};
 use crate::wire::session_request::{
@@ -25,19 +26,24 @@ pub enum Request {
     ListProviders,
     /// Creates a custom provider.
     CreateProvider(CreateProviderRequest),
-    /// Changes the given fields of a provider.
+    /// Renames a provider.
     UpdateProvider(UpdateProviderRequest),
-    /// Restores a predefined provider's name, endpoints, and models, keeping its API key and
-    /// enabled flag.
+    /// Changes the given fields of an endpoint.
+    UpdateProviderEndpoint(UpdateProviderEndpointRequest),
+    /// Adds an endpoint to a custom provider.
+    AddProviderEndpoint(AddProviderEndpointRequest),
+    /// Removes an endpoint of a custom provider with its API key.
+    RemoveProviderEndpoint(RemoveProviderEndpointRequest),
+    /// Restores a built-in provider to its preset, deleting the API keys of all its endpoints.
     ResetProvider(ResetProviderRequest),
-    /// Deletes a custom provider.
+    /// Deletes a custom provider with the API keys of all its endpoints.
     DeleteProvider(DeleteProviderRequest),
-    /// Fetches the model ids a provider reports.
+    /// Fetches the model ids an endpoint reports.
     FetchModels(FetchModelsRequest),
-    /// Builds enabled models for ids a provider is about to list, with the defaults of its API
+    /// Builds enabled models for ids an endpoint is about to list, with the defaults of its API
     /// format and the context windows models.dev publishes.
     NewModels(NewModelsRequest),
-    /// Sends a minimal generation request to confirm the provider answers.
+    /// Sends a minimal generation request to confirm the endpoint answers.
     CheckProvider(CheckProviderRequest),
     /// Lists every web provider in the order of [`WebProviderKind`](crate::wire::WebProviderKind).
     ListWebProviders,

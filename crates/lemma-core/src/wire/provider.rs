@@ -3,54 +3,49 @@ use serde::{Deserialize, Serialize};
 use crate::api_format::ApiFormat;
 use crate::model_param::{ModelCapabilities, ParamSpec};
 
-/// A predefined or custom model provider.
+/// A built-in or custom model provider.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct Provider {
-    /// Provider id.
+    /// Provider id, immutable and unique among every provider.
     pub id: String,
-    /// Origin of the provider.
-    pub source: ProviderSource,
-    /// API formats the provider can switch between, its default first; a custom provider has
-    /// only the one it was created with.
-    pub formats: Vec<ApiFormat>,
-    /// Machine identifier, unique within `source` and immutable after creation.
-    pub identifier: String,
     /// Display name.
     pub name: String,
-    /// Whether the provider's models are selectable.
-    pub enabled: bool,
-    /// Active API format, one of `formats`. The endpoint and model fields below belong to it.
+    /// Whether the provider is built into Lemma; any other one was created by the user and is
+    /// deletable.
+    pub builtin: bool,
+    /// Whether a reset would remove changes or API keys of a built-in provider; always `false`
+    /// for a custom one.
+    pub resettable: bool,
+    /// Endpoints in the canonical order of [`ApiFormat`], at least one and at most one per format.
+    pub endpoints: Vec<ProviderEndpoint>,
+}
+
+/// The connection of a [`Provider`] in one API format.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct ProviderEndpoint {
+    /// Endpoint id, `<provider id>:<API format>`.
+    pub id: String,
+    /// API format.
     pub api_format: ApiFormat,
+    /// Whether the endpoint's models are selectable.
+    pub enabled: bool,
     /// API base URL.
     pub base_url: String,
     /// Generation path override; empty selects the format default.
     pub api_path: String,
-    /// Model-list path override; empty selects the format default.
-    pub models_path: String,
-    /// Plaintext API key shared by every format; empty when unset.
+    /// Plaintext API key; empty when unset.
     pub api_key: String,
     /// Configured models.
     pub models: Vec<Model>,
-    /// Whether a predefined provider differs from its built-in preset.
-    pub preset_modified: bool,
 }
 
-/// Origin of a [`Provider`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
-pub enum ProviderSource {
-    /// Built into Lemma and resettable to its preset.
-    Predefined,
-    /// Created by the user and deletable.
-    Custom,
-}
-
-/// One model configured on a [`Provider`].
+/// One model configured on a [`ProviderEndpoint`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]

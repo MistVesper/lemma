@@ -2,8 +2,9 @@
 //! variant of the same name, a [`WatchRequest`] by a stream of [`WatchFrame`]s, and either one
 //! by a [`Failure`](crate::Failure).
 //!
-//! TypeScript and Kotlin clients use types generated from these definitions. Ids are UUID
-//! strings, and timestamps are milliseconds since the Unix epoch.
+//! TypeScript and Kotlin clients use types generated from these definitions. A provider id
+//! is a slug such as `openai`, and an endpoint id `<provider id>:<API format>`; other ids are UUID
+//! strings. Timestamps are milliseconds since the Unix epoch.
 
 mod client_frame;
 mod content_block;
@@ -32,11 +33,12 @@ pub use content_block::{
 pub use directory_list::{DirectoryEntry, ListDirectoriesReply, ListDirectoriesRequest};
 pub use environment::{EnvVar, Environment, ShellOption, UpdateEnvironmentRequest};
 pub use message::{Message, MessageRole, MessageStatus, ToolResult};
-pub use provider::{Model, Provider, ProviderSource};
+pub use provider::{Model, Provider, ProviderEndpoint};
 pub use provider_catalog::{CapabilityCatalogItem, ListProvidersReply, ParamCatalogItem};
 pub use provider_request::{
-    CheckProviderRequest, CreateProviderRequest, DeleteProviderRequest, FetchModelsRequest,
-    NewModelsRequest, ResetProviderRequest, UpdateProviderRequest,
+    AddProviderEndpointRequest, CheckProviderRequest, CreateProviderRequest, DeleteProviderRequest,
+    FetchModelsRequest, NewModelsRequest, RemoveProviderEndpointRequest, ResetProviderRequest,
+    UpdateProviderEndpointRequest, UpdateProviderRequest,
 };
 pub use reply::Reply;
 pub use request::Request;

@@ -20,8 +20,8 @@ pub struct Message {
     pub status: MessageStatus,
     /// Failure that ended the message, set when `status` is [`MessageStatus::Error`].
     pub failure: Option<Failure>,
-    /// Provider id used to generate this message, when applicable.
-    pub provider_id: Option<Uuid>,
+    /// Endpoint id used to generate this message, when applicable.
+    pub endpoint_id: Option<String>,
     /// Model id used to generate this message, when applicable.
     pub model: Option<String>,
     /// API format used to generate this message, when applicable.

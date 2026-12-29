@@ -55,9 +55,9 @@ pub enum SessionEntry {
         /// Failure that ended the message, set when `status == Error`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         failure: Option<Failure>,
-        /// Provider UUID for assistant messages.
+        /// Endpoint ID for assistant messages.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        provider_id: Option<Uuid>,
+        endpoint_id: Option<String>,
         /// Model ID for assistant messages.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         model: Option<String>,
@@ -106,7 +106,7 @@ impl From<&Message> for SessionEntry {
             context_update: message.context_update.clone(),
             status: message.status,
             failure: message.failure.clone(),
-            provider_id: message.provider_id,
+            endpoint_id: message.endpoint_id.clone(),
             model: message.model.clone(),
             api_format: message.api_format.map(|format| format.as_str().to_owned()),
             created_at: message.created_at,
@@ -169,7 +169,7 @@ pub(crate) fn parse_session_log(raw: &[u8]) -> Result<ParsedSessionLog, SessionE
                 context_update,
                 status,
                 failure,
-                provider_id,
+                endpoint_id,
                 model,
                 api_format,
                 created_at: at,
@@ -195,7 +195,7 @@ pub(crate) fn parse_session_log(raw: &[u8]) -> Result<ParsedSessionLog, SessionE
                     context_update,
                     status,
                     failure,
-                    provider_id,
+                    endpoint_id,
                     model,
                     api_format,
                     label: None,

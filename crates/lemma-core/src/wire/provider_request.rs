@@ -3,17 +3,18 @@ use serde::{Deserialize, Serialize};
 use crate::api_format::ApiFormat;
 use crate::wire::provider::Model;
 
-/// A custom provider to create.
+/// A custom provider to create with one enabled endpoint.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct CreateProviderRequest {
-    /// Machine identifier in printable ASCII, unique among custom providers.
-    pub identifier: String,
-    /// Display name; blank stores the identifier.
+    /// Provider id of lowercase ASCII letters, digits, `.`, `_`, and `-`, unique among built-in
+    /// and custom providers.
+    pub id: String,
+    /// Display name; blank stores the id.
     pub name: String,
-    /// API format.
+    /// API format of the first endpoint.
     pub api_format: ApiFormat,
     /// API base URL starting with `http://` or `https://`.
     pub base_url: String,
@@ -21,49 +22,73 @@ pub struct CreateProviderRequest {
     pub api_key: String,
     /// Generation path override; empty selects the format default.
     pub api_path: String,
-    /// Model-list path override; empty selects the format default.
-    pub models_path: String,
     /// Models to configure.
     pub models: Vec<Model>,
 }
 
-/// Changes to a provider; an absent field keeps its value. The endpoint and model fields change
-/// the format that is active after `api_format` is applied.
+/// A new display name of a provider.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct UpdateProviderRequest {
+    /// Provider to rename.
+    pub id: String,
+    /// Display name; blank restores the preset name of a built-in provider, or the id of a custom
+    /// one.
+    pub name: String,
+}
+
+/// Changes to an endpoint; an absent field keeps its value.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
-pub struct UpdateProviderRequest {
-    /// Provider to change.
-    pub id: String,
-    /// API format to switch to, one of the provider's formats; it returns with the endpoint and
-    /// models it was left with.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub api_format: Option<ApiFormat>,
-    /// Display name; blank restores the preset name or the identifier.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
+pub struct UpdateProviderEndpointRequest {
+    /// Endpoint to change.
+    pub endpoint_id: String,
     /// API base URL starting with `http://` or `https://`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_url: Option<String>,
-    /// Plaintext API key; empty clears it.
+    /// Plaintext API key; empty clears it, which disables the endpoint of a built-in provider.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub api_key: Option<String>,
-    /// Whether the provider's models are selectable.
+    /// Whether the endpoint's models are selectable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
     /// Generation path override; empty selects the format default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub api_path: Option<String>,
-    /// Model-list path override; empty selects the format default.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub models_path: Option<String>,
     /// Complete model list replacing the stored one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub models: Option<Vec<Model>>,
 }
 
-/// A predefined provider to restore.
+/// An endpoint to add to a custom provider, disabled and without models.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct AddProviderEndpointRequest {
+    /// Custom provider to extend.
+    pub provider_id: String,
+    /// API format, which the provider has no endpoint for yet.
+    pub api_format: ApiFormat,
+    /// API base URL starting with `http://` or `https://`.
+    pub base_url: String,
+}
+
+/// An endpoint to remove from a custom provider that has others.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct RemoveProviderEndpointRequest {
+    /// Endpoint to remove.
+    pub endpoint_id: String,
+}
+
+/// A built-in provider to restore.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -83,14 +108,14 @@ pub struct DeleteProviderRequest {
     pub id: String,
 }
 
-/// A provider whose model ids to fetch.
+/// An endpoint whose model ids to fetch.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct FetchModelsRequest {
-    /// Provider to ask.
-    pub id: String,
+    /// Endpoint to ask.
+    pub endpoint_id: String,
 }
 
 /// Model ids to build default models for.
@@ -99,22 +124,22 @@ pub struct FetchModelsRequest {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct NewModelsRequest {
-    /// API format of the provider the models are for.
+    /// API format of the endpoint the models are for.
     pub api_format: ApiFormat,
-    /// Base URL of that provider, selecting the models.dev provider whose context windows apply.
+    /// Base URL of that endpoint, selecting the models.dev provider whose context windows apply.
     pub base_url: String,
     /// Model ids.
     pub ids: Vec<String>,
 }
 
-/// A provider and model to test.
+/// An endpoint and model to test.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct CheckProviderRequest {
-    /// Provider to test.
-    pub id: String,
+    /// Endpoint to test.
+    pub endpoint_id: String,
     /// Model id the request is sent to.
     pub model: String,
 }

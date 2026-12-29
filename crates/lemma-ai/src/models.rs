@@ -30,15 +30,10 @@ pub(crate) async fn list_models(
     transport: &HttpTransport,
     endpoint: Endpoint,
 ) -> Result<Vec<String>, ModelError> {
-    let default_path = match endpoint.api_format {
+    let path = match endpoint.api_format {
         ApiFormat::OpenAiChatCompletions | ApiFormat::OpenAiResponses => "/models",
         ApiFormat::AnthropicMessages => "/v1/models",
         ApiFormat::GoogleGenerativeAi => "/v1beta/models",
-    };
-    let path = if endpoint.models_path.is_empty() {
-        default_path
-    } else {
-        &endpoint.models_path
     };
     let url = format!("{}{}", connection::base_url(&endpoint), path);
     let headers = connection::credential_headers(&endpoint);

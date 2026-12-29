@@ -6,11 +6,11 @@ use std::fmt::Debug;
 use lemma_core::wire::{
     BranchTarget, ClientFrame, ContentBlock, CreateWorkspaceRequest, DeleteWorkspaceRequest,
     DirectoryEntry, EndedRun, EnvVar, Environment, InputDelivery, ListDirectoriesReply,
-    ListDirectoriesRequest, Message, MessageRole, MessageStatus, Model, Provider, ProviderSource,
+    ListDirectoriesRequest, Message, MessageRole, MessageStatus, Model, Provider, ProviderEndpoint,
     Reply, Request, SendInputRequest, ServerFrame, Session, SessionControl, SessionEvent,
     SessionEventKind, SessionFrame, SessionListFrame, SetSessionDirectoriesRequest, ShellOption,
-    TakeControlRequest, ToolResult, TurnOutcome, UpdateEnvironmentRequest, UpdateProviderRequest,
-    WatchFrame, WatchRequest, WatchSessionRequest, Workspace,
+    TakeControlRequest, ToolResult, TurnOutcome, UpdateEnvironmentRequest,
+    UpdateProviderEndpointRequest, WatchFrame, WatchRequest, WatchSessionRequest, Workspace,
 };
 use lemma_core::{
     ApiFormat, Failure, FailureReason, Field, FieldRule, FieldViolation, ModelCapabilities,
@@ -48,7 +48,7 @@ fn client_frames_carry_an_operation_a_pull_or_a_cancel() -> Result<(), serde_jso
             request: Request::SendInput(SendInputRequest {
                 session_id: "s".to_owned(),
                 content: "hello".to_owned(),
-                provider_id: "p".to_owned(),
+                endpoint_id: "p:openai-responses".to_owned(),
                 model: "m".to_owned(),
                 delivery: InputDelivery::FollowUp,
                 branch: BranchTarget::Message("parent".to_owned()),
@@ -68,7 +68,7 @@ fn client_frames_carry_an_operation_a_pull_or_a_cancel() -> Result<(), serde_jso
             "params": {
                 "sessionId": "s",
                 "content": "hello",
-                "providerId": "p",
+                "endpointId": "p:openai-responses",
                 "model": "m",
                 "delivery": "followUp",
                 "branch": { "case": "message", "value": "parent" },
@@ -119,58 +119,51 @@ fn client_frames_carry_an_operation_a_pull_or_a_cancel() -> Result<(), serde_jso
 }
 
 #[test]
-fn a_provider_names_its_formats_and_an_update_switches_between_them()
--> Result<(), serde_json::Error> {
+fn a_provider_lists_its_endpoints_and_an_update_addresses_one() -> Result<(), serde_json::Error> {
     assert_line(
-        &Request::UpdateProvider(UpdateProviderRequest {
-            id: "p".to_owned(),
-            api_format: Some(ApiFormat::AnthropicMessages),
-            name: None,
+        &Request::UpdateProviderEndpoint(UpdateProviderEndpointRequest {
+            endpoint_id: "deepseek:anthropic-messages".to_owned(),
             base_url: None,
-            api_key: None,
+            api_key: Some("sk".to_owned()),
             enabled: None,
             api_path: None,
-            models_path: None,
             models: None,
         }),
         &json!({
-            "method": "updateProvider",
-            "params": { "id": "p", "apiFormat": "anthropic-messages" }
+            "method": "updateProviderEndpoint",
+            "params": { "endpointId": "deepseek:anthropic-messages", "apiKey": "sk" }
         }),
     )?;
     assert_line(
         &Provider {
-            id: "p".to_owned(),
-            source: ProviderSource::Predefined,
-            formats: vec![
-                ApiFormat::OpenAiChatCompletions,
-                ApiFormat::AnthropicMessages,
-            ],
-            identifier: "deepseek".to_owned(),
+            id: "deepseek".to_owned(),
             name: "DeepSeek".to_owned(),
-            enabled: true,
-            api_format: ApiFormat::AnthropicMessages,
-            base_url: "https://api.deepseek.com/anthropic".to_owned(),
-            api_path: String::new(),
-            models_path: String::new(),
-            api_key: "sk".to_owned(),
-            models: Vec::new(),
-            preset_modified: true,
+            builtin: true,
+            resettable: true,
+            endpoints: vec![ProviderEndpoint {
+                id: "deepseek:anthropic-messages".to_owned(),
+                api_format: ApiFormat::AnthropicMessages,
+                enabled: true,
+                base_url: "https://api.deepseek.com/anthropic".to_owned(),
+                api_path: String::new(),
+                api_key: "sk".to_owned(),
+                models: Vec::new(),
+            }],
         },
         &json!({
-            "id": "p",
-            "source": "predefined",
-            "formats": ["openai-chat-completions", "anthropic-messages"],
-            "identifier": "deepseek",
+            "id": "deepseek",
             "name": "DeepSeek",
-            "enabled": true,
-            "apiFormat": "anthropic-messages",
-            "baseUrl": "https://api.deepseek.com/anthropic",
-            "apiPath": "",
-            "modelsPath": "",
-            "apiKey": "sk",
-            "models": [],
-            "presetModified": true
+            "builtin": true,
+            "resettable": true,
+            "endpoints": [{
+                "id": "deepseek:anthropic-messages",
+                "apiFormat": "anthropic-messages",
+                "enabled": true,
+                "baseUrl": "https://api.deepseek.com/anthropic",
+                "apiPath": "",
+                "apiKey": "sk",
+                "models": []
+            }]
         }),
     )
 }
@@ -445,7 +438,7 @@ fn a_reply_carries_the_usage_its_log_record_holds() -> Result<(), serde_json::Er
             parent_id: Some("u".to_owned()),
             role: MessageRole::Assistant,
             blocks: Vec::new(),
-            provider_id: None,
+            endpoint_id: None,
             model: None,
             usage: Some(Usage {
                 input: 12,
@@ -495,7 +488,7 @@ fn server_frames_carry_a_result_a_batch_an_end_or_an_error() -> Result<(), serde
                         parent_id: None,
                         role: MessageRole::Tool,
                         blocks: vec![ContentBlock::Text("done".to_owned())],
-                        provider_id: None,
+                        endpoint_id: None,
                         model: None,
                         usage: None,
                         status: MessageStatus::Done,

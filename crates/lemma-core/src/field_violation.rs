@@ -18,12 +18,10 @@ pub struct FieldViolation {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum Field {
-    /// Identifier of a custom provider.
+    /// Id of a custom provider.
     ProviderIdentifier,
     /// Base URL of a provider.
     ProviderBaseUrl,
-    /// API format of a provider.
-    ProviderApiFormat,
     /// Model ID of a model row.
     ModelId {
         /// Model row.

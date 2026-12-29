@@ -104,7 +104,6 @@ fn endpoint() -> Endpoint {
         api_format: ApiFormat::OpenAiChatCompletions,
         base_url: BASE_URL.to_owned(),
         api_path: String::new(),
-        models_path: String::new(),
         api_key: KEY.to_owned(),
     }
 }

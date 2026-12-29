@@ -83,7 +83,7 @@ mod tests {
             context_update: None,
             status: MessageStatus::Done,
             failure: None,
-            provider_id: None,
+            endpoint_id: None,
             model: None,
             api_format: None,
             label: None,

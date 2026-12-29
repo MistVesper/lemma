@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { createWorkspace } from "@/features/session";
 import type { ClientFailure } from "@/gen/surface/ClientFailure";
 import type { Workspace } from "@/gen/wire/Workspace";
 import { fieldViolationTexts } from "@/i18n/failure-text";
@@ -9,6 +8,8 @@ import { toFailure } from "@/rpc/errors";
 import { failureLinesNode } from "@/store/failure-lines-node";
 import { showFailureToast } from "@/store/failure-toast";
 import { Button, FieldError, Input } from "@/ui";
+
+import { createWorkspace } from "../useWorkspaces";
 
 interface WorkspaceCreateFormProps {
     onCreated: (workspace: Workspace) => void;

@@ -17,13 +17,25 @@ import io.github.mistvesper.lemma.i18n.failureNotice
 import io.github.mistvesper.lemma.i18n.fieldText
 import io.github.mistvesper.lemma.i18n.otherNotice
 import io.github.mistvesper.lemma.surface.ListedSession
-import io.github.mistvesper.lemma.ui.agent.AgentViewModel
 import io.github.mistvesper.lemma.uniffi.SessionList
 import io.github.mistvesper.lemma.uniffi.reconnectDelayMs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val INLINE_FIELDS = setOf(Field.SessionTitle)
+
+/** Callbacks connecting the session list to the active session stage. */
+internal interface SessionAgentActions {
+    fun openSessionId(): String?
+
+    fun selectSession(session: Session)
+
+    fun followListed(sessions: List<Session>)
+
+    fun closeSession(sessionId: String)
+
+    fun showError(notice: FailureNotice)
+}
 
 /** Explicit load state of the session drawer list. */
 internal sealed interface SessionListState {
@@ -37,12 +49,12 @@ internal sealed interface SessionListState {
 
 /**
  * Runs the session list, which the engine's `WatchSessions` stream keeps up to date: creates,
- * renames, deletes, and opens sessions in [agent], and tells [agent] about each new row of the open
- * one.
+ * renames, deletes, and opens sessions through [agent], and notifies [agent] about each new row of
+ * the open one.
  */
 internal class SessionListViewModel(
     private val api: LemmaApi,
-    private val agent: AgentViewModel,
+    private val agent: SessionAgentActions,
 ) : ViewModel() {
     private val list = SessionList()
 
@@ -71,7 +83,7 @@ internal class SessionListViewModel(
 
     /** The listed session that is open; null when none is open or the list lacks it. */
     val currentSession: Session?
-        get() = agent.openSession?.let { listed(it.id) }
+        get() = agent.openSessionId()?.let(::listed)
 
     private var watching = viewModelScope.launch { watchSessions() }
 
@@ -161,7 +173,7 @@ internal class SessionListViewModel(
     }
 
     private fun show(frame: SessionListFrame) {
-        list.select(agent.openSession?.id)
+        list.select(agent.openSessionId())
         state = SessionListState.Ready(list.apply(frame))
         agent.followListed(frame.sessions)
     }

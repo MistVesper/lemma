@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { useWorkspaces } from "@/features/session";
 import {
     Button,
     Dialog,
@@ -14,6 +13,7 @@ import {
     Skeleton,
 } from "@/ui";
 
+import { useWorkspaces } from "../useWorkspaces";
 import { BoundDirectories } from "./BoundDirectories";
 import { DirectoryBrowser } from "./DirectoryBrowser";
 import { WorkspaceSection } from "./WorkspaceSection";

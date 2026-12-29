@@ -2,7 +2,6 @@ import { act, render, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { useNewSessionDirectories, useWorkspaces } from "@/features/session";
 import type { DeleteWorkspaceRequest } from "@/gen/wire/DeleteWorkspaceRequest";
 import type { ListDirectoriesReply } from "@/gen/wire/ListDirectoriesReply";
 import type { ListDirectoriesRequest } from "@/gen/wire/ListDirectoriesRequest";
@@ -10,6 +9,8 @@ import type { Workspace } from "@/gen/wire/Workspace";
 import { listHostDirectories } from "@/testing/host-directories";
 import { Toaster, TooltipProvider } from "@/ui";
 
+import { useNewSessionDirectories } from "../useSessionDirectories";
+import { useWorkspaces } from "../useWorkspaces";
 import { SessionDirectoryPicker } from "./SessionDirectoryPicker";
 
 const rpc = vi.hoisted(() => ({

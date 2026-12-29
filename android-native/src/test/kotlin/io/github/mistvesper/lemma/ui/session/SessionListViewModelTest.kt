@@ -26,6 +26,7 @@ import io.github.mistvesper.lemma.core.SessionListFrame
 import io.github.mistvesper.lemma.core.TurnOutcome
 import io.github.mistvesper.lemma.data.SettingsRepository
 import io.github.mistvesper.lemma.data.inMemoryPreferences
+import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.failureNotice
 import io.github.mistvesper.lemma.i18n.failureText
 import io.github.mistvesper.lemma.surface.ComposerControl
@@ -90,7 +91,7 @@ class SessionListViewModelTest {
             .also { store.put("agent", it) }
 
     private fun TestScope.viewModel(agent: AgentViewModel, vararg listed: Session) =
-        SessionListViewModel(api, agent).also {
+        SessionListViewModel(api, agent.asSessionActions()).also {
             store.put("sessions", it)
             agent.loadProviders()
             list(*listed, reset = true)
@@ -116,7 +117,7 @@ class SessionListViewModelTest {
 
     @Test
     fun theFirstFrameListsTheSessionsAndLaterFramesChangeThem() = runTest {
-        val viewModel = SessionListViewModel(api, agent())
+        val viewModel = SessionListViewModel(api, agent().asSessionActions())
         assertEquals(SessionListState.Loading, viewModel.state)
         assertEquals(emptyList(), viewModel.sessions)
 
@@ -138,7 +139,7 @@ class SessionListViewModelTest {
     @Test
     fun aListThatCannotLoadShowsWhyAndRetryListsAtOnce() = runTest {
         api.onWatchSessions = { broken }
-        val viewModel = SessionListViewModel(api, agent())
+        val viewModel = SessionListViewModel(api, agent().asSessionActions())
         runCurrent()
         val disconnected = failureNotice(engineDisconnectedFailure())
         assertEquals(SessionListState.Error(disconnected), viewModel.state)
@@ -170,7 +171,7 @@ class SessionListViewModelTest {
             attempts += currentTime
             streams.removeFirst()
         }
-        val viewModel = SessionListViewModel(api, agent())
+        val viewModel = SessionListViewModel(api, agent().asSessionActions())
         advanceUntilIdle()
 
         assertEquals(listOf(0L, 500L, 1_500L, 2_000L, 3_000L), attempts)
@@ -312,3 +313,17 @@ class SessionListViewModelTest {
         assertEquals("typed elsewhere", agent.input)
     }
 }
+
+internal fun AgentViewModel.asSessionActions(): SessionAgentActions =
+    object : SessionAgentActions {
+        override fun openSessionId(): String? = openSession?.id
+
+        override fun selectSession(session: Session) = this@asSessionActions.selectSession(session)
+
+        override fun followListed(sessions: List<Session>) =
+            this@asSessionActions.followListed(sessions)
+
+        override fun closeSession(sessionId: String) = this@asSessionActions.closeSession(sessionId)
+
+        override fun showError(notice: FailureNotice) = this@asSessionActions.showError(notice)
+    }

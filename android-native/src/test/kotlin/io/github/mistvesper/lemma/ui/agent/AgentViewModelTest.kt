@@ -64,6 +64,7 @@ import io.github.mistvesper.lemma.surface.SurfaceInput
 import io.github.mistvesper.lemma.surface.SurfacePhase
 import io.github.mistvesper.lemma.surface.TurnState
 import io.github.mistvesper.lemma.ui.session.SessionListViewModel
+import io.github.mistvesper.lemma.ui.session.asSessionActions
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -122,7 +123,7 @@ class AgentViewModelTest {
                 defaultDispatcher = dispatcher,
             )
             .also {
-                sessions = SessionListViewModel(api, it)
+                sessions = SessionListViewModel(api, it.asSessionActions())
                 it.loadProviders()
                 advanceUntilIdle()
             }

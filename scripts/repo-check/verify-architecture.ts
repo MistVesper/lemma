@@ -7,12 +7,15 @@ import { ROOT_DIR, git, readText } from "../shared/repository.ts";
 import {
     ARCHITECTURE_PATH_RULES,
     CRATE_DAG,
-    checkAndroidBoundaries,
     checkCrateArchitecture,
     checkCrateDag,
     checkNpmDependencyRanges,
 } from "./architecture-rules.ts";
 import { CHECK_PLAN_PATH_RULES } from "./check-plan.ts";
+import {
+    checkAndroidBoundaries,
+    checkWebFeatureBoundaries,
+} from "./client-boundaries.ts";
 import { SKILL_MD, checkPathRuleCoverage } from "./path-rules.ts";
 import { reportProblems } from "./report-problems.ts";
 
@@ -63,6 +66,16 @@ const kotlinSources = loadEntries(
 );
 checkAndroidBoundaries(kotlinSources, problems);
 
+const webFeatureSources = loadEntries(
+    (file) =>
+        file.startsWith("web/src/features/") &&
+        (file.endsWith(".ts") || file.endsWith(".tsx")),
+);
+checkWebFeatureBoundaries(webFeatureSources, problems);
+
 const totalChecked =
-    crateManifests.length + npmManifests.length + kotlinSources.length;
+    crateManifests.length +
+    npmManifests.length +
+    kotlinSources.length +
+    webFeatureSources.length;
 reportProblems(problems, `${totalChecked} architecture inputs`);

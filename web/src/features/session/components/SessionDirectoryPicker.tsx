@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { useNewSessionDirectories, useShownPath } from "@/features/session";
 import { AnchoredPicker, PickerTrigger } from "@/ui";
 import type { AnchoredPickerItem } from "@/ui";
 
 import { directoriesLabel } from "../directories-label";
 import { lastPathSegment } from "../path-segment";
+import { useNewSessionDirectories } from "../useSessionDirectories";
+import { useShownPath } from "../useWorkspaces";
 import { DirectoryDialog } from "./DirectoryDialog";
 
 /**

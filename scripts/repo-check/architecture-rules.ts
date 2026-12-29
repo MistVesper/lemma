@@ -1,4 +1,5 @@
 import { isRecord } from "../shared/type-guards.ts";
+import { CLIENT_BOUNDARY_PATH_RULES } from "./client-boundaries.ts";
 import type { CrateDependency, CrateManifest } from "./crate-manifest.ts";
 import {
     featuresOf,
@@ -67,14 +68,10 @@ const IMPURE_DEPENDENCIES: ReadonlySet<string> = new Set([
 const FLAT_CRATE_MANIFEST = /^crates\/lemma-[^/]+\/Cargo\.toml$/u;
 const NPM_RANGE = /^\^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
 const CARGO_EXACT_SEGMENTS = /^\d+\.\d+(?:\.\d+)?(?:-[0-9A-Za-z.-]+)?$/u;
-const ANDROID_FEATURE =
-    /^android-native\/src\/main\/kotlin\/.+\/ui\/([^/]+)\//u;
-const ANDROID_UI_IMPORT =
-    /^import\s+io\.github\.mistvesper\.lemma\.ui\.([a-z0-9_]+)\b/gmu;
 
 export const ARCHITECTURE_PATH_RULES: readonly PathRule[] = [
     { name: "FLAT_CRATE_MANIFEST", pattern: FLAT_CRATE_MANIFEST },
-    { name: "ANDROID_FEATURE", pattern: ANDROID_FEATURE },
+    ...CLIENT_BOUNDARY_PATH_RULES,
 ];
 
 export interface TextEntry {
@@ -256,31 +253,6 @@ export function checkNpmDependencyRanges(
                         `${path}: ${dep} version "${String(range)}" must use full ^x.y.z compatible range`,
                     );
                 }
-            }
-        }
-    }
-}
-
-export function checkAndroidBoundaries(
-    kotlinFiles: readonly TextEntry[],
-    problems: string[],
-): void {
-    for (const { path, text } of kotlinFiles) {
-        const feature = ANDROID_FEATURE.exec(path)?.[1];
-        if (feature === undefined || feature === "components") {
-            continue;
-        }
-        for (const match of text.matchAll(ANDROID_UI_IMPORT)) {
-            const target = match[1];
-            if (
-                target !== undefined &&
-                target !== feature &&
-                target !== "components" &&
-                !(feature === "session" && target === "agent")
-            ) {
-                problems.push(
-                    `${path}: ui/${feature} cannot import sibling feature ui/${target}`,
-                );
             }
         }
     }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 
@@ -10,7 +11,7 @@ import { PickerTrigger, StatusDot } from "@/ui";
 import { visibleDock } from "../active-session-chrome";
 import { paneParams } from "../param-surfaces";
 import { useActiveSessionStore } from "../store";
-import type { ActiveSessionState } from "../store";
+import type { ActiveSessionState, FollowSession } from "../store";
 import { useModelSelection } from "../useModelSelection";
 import { useSessionRequest } from "../useSessionRequest";
 import { useSessionRightPane } from "../useSessionRightPane";
@@ -20,7 +21,6 @@ import { ComposerPlusMenu } from "./ComposerPlusMenu";
 import { ModelPickerPopover } from "./ModelPickerPopover";
 import { RunBar } from "./RunBar";
 import { SessionComposer } from "./SessionComposer";
-import { SessionDirectoryBadge } from "./SessionDirectoryBadge";
 import { SessionRightPane } from "./SessionRightPane";
 import { SessionStage } from "./SessionStage";
 import { SessionUsageIndicator } from "./SessionUsageIndicator";
@@ -28,6 +28,8 @@ import { SessionUsageIndicator } from "./SessionUsageIndicator";
 export interface ActiveSessionViewProps {
     sessionId: string;
     providers: readonly Provider[];
+    followSession: FollowSession;
+    renderDirectoryControl: (editable: boolean) => ReactNode;
     onOpenProviders: () => void;
     onOpenProvider: (providerId: string) => void;
     onNewSession: () => void;
@@ -42,6 +44,8 @@ export interface ActiveSessionViewProps {
 export function ActiveSessionView({
     sessionId,
     providers,
+    followSession,
+    renderDirectoryControl,
     onOpenProviders,
     onOpenProvider,
     onNewSession,
@@ -75,8 +79,8 @@ export function ActiveSessionView({
     const rightPane = useSessionRightPane();
 
     useEffect(() => {
-        useActiveSessionStore.getState().open(sessionId);
-    }, [sessionId]);
+        useActiveSessionStore.getState().open(sessionId, followSession);
+    }, [sessionId, followSession]);
 
     const turnTargetRef = useRef(turnTarget);
     useEffect(() => {
@@ -196,12 +200,9 @@ export function ActiveSessionView({
                                     onToggle: () => rightPane.toggle("params"),
                                 }}
                             />
-                            <SessionDirectoryBadge
-                                sessionId={sessionId}
-                                editable={
-                                    control === "active" && run === undefined
-                                }
-                            />
+                            {renderDirectoryControl(
+                                control === "active" && run === undefined,
+                            )}
                             <PickerTrigger
                                 label={t("session.treeButton", {
                                     count: pathCount,

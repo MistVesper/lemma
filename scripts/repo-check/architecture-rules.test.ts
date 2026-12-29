@@ -3,7 +3,6 @@ import test from "node:test";
 
 import {
     CRATE_DAG,
-    checkAndroidBoundaries,
     checkCrateArchitecture,
     checkCrateDag,
     checkNpmDependencyRanges,
@@ -189,20 +188,6 @@ void test("checkNpmDependencyRanges enforces full ^x.y.z npm ranges", () => {
             {
                 path: "web/package.json",
                 text: '{"dependencies":{"react":"^19"}}',
-            },
-        ],
-        problems,
-    );
-    assert.equal(problems.length, 1);
-});
-
-void test("checkAndroidBoundaries enforces cross-feature boundaries", () => {
-    const problems: string[] = [];
-    checkAndroidBoundaries(
-        [
-            {
-                path: "android-native/src/main/kotlin/io/github/mistvesper/lemma/ui/provider/ProviderScreen.kt",
-                text: "import io.github.mistvesper.lemma.ui.session.SessionViewModel\n",
             },
         ],
         problems,

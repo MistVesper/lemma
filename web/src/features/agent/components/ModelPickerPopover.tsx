@@ -1,9 +1,9 @@
 import { useTranslation } from "react-i18next";
 
-import { API_FORMAT_SHORT_I18N_KEYS } from "@/features/provider";
 import type { ModelChoice } from "@/gen/surface/ModelChoice";
 import type { ParamState } from "@/gen/surface/ParamState";
 import type { Provider } from "@/gen/wire/Provider";
+import { API_FORMAT_SHORT_I18N_KEYS } from "@/i18n/api-format-keys";
 import { AnchoredPicker, Badge, PickerTrigger } from "@/ui";
 import type { AnchoredPickerGroup } from "@/ui";
 

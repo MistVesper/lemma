@@ -35,6 +35,7 @@ export { SidebarGroupHeader } from "./composites/SidebarGroupHeader";
 export { TreeItem } from "./composites/TreeItem";
 export { TruncatedText } from "./composites/TruncatedText";
 export { UnsavedChangesGuard } from "./composites/UnsavedChangesGuard";
+export { WireValueSelect } from "./composites/WireValueSelect";
 export { Wordmark } from "./composites/Wordmark";
 export { copyText, useCopyText } from "./composites/useCopyText";
 export { useFollowScroll } from "./composites/useFollowScroll";

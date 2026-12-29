@@ -1,14 +1,5 @@
-import {
-    afterEach,
-    beforeAll,
-    beforeEach,
-    describe,
-    expect,
-    it,
-    vi,
-} from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { refreshSessions } from "@/features/session";
 import type { TurnTarget } from "@/gen/surface/TurnTarget";
 import type { ListMessagesReply } from "@/gen/wire/ListMessagesReply";
 import type { Message } from "@/gen/wire/Message";
@@ -16,7 +7,6 @@ import type { SendInputReply } from "@/gen/wire/SendInputReply";
 import type { SendInputRequest } from "@/gen/wire/SendInputRequest";
 import type { Session } from "@/gen/wire/Session";
 import type { SessionFrame } from "@/gen/wire/SessionFrame";
-import type { SessionListFrame } from "@/gen/wire/SessionListFrame";
 import type { WatchSessionRequest } from "@/gen/wire/WatchSessionRequest";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
 import * as failureToast from "@/store/failure-toast";
@@ -32,13 +22,10 @@ import {
     turnDone,
     turnStarted,
 } from "@/testing/run-events";
-import {
-    wireMessages,
-    wireSession,
-    wireSessionListFrame,
-} from "@/testing/wire";
+import { wireMessages, wireSession } from "@/testing/wire";
 
 import { forgetSession, useActiveSessionStore } from "./store";
+import type { FollowSession } from "./store";
 
 const TARGET: TurnTarget = {
     choice: { endpointId: "p1:openai-chat-completions", model: "m1" },
@@ -47,9 +34,6 @@ const TARGET: TurnTarget = {
 };
 
 const rpc = vi.hoisted(() => ({
-    watchSessions:
-        vi.fn<(signal: AbortSignal) => AsyncIterable<SessionListFrame>>(),
-    createSession: vi.fn<(req: object) => Promise<Session>>(),
     listMessages:
         vi.fn<(req: { sessionId: string }) => Promise<ListMessagesReply>>(),
     setSessionLeaf: vi.fn<(req: object) => Promise<Session>>(),
@@ -70,6 +54,8 @@ const rpc = vi.hoisted(() => ({
         vi.fn<(req: { sessionId?: string; text: string }) => Promise<void>>(),
 }));
 
+const createSession = vi.fn<() => Promise<string>>();
+
 vi.mock("@/rpc/clients", async () => {
     const { executeWith } = await import("@/testing/engine");
     return {
@@ -85,12 +71,7 @@ vi.mock("@/rpc/clients", async () => {
             }),
             watchSession: rpc.watchSession,
         },
-        sessionClient: {
-            watchSessions: rpc.watchSessions,
-            createSession: rpc.createSession,
-            getDraft: rpc.getDraft,
-            setDraft: rpc.setDraft,
-        },
+        sessionClient: { getDraft: rpc.getDraft, setDraft: rpc.setDraft },
     };
 });
 
@@ -106,6 +87,19 @@ const TREE = wireMessages({
     leafId: "a2",
 });
 
+const followers = new Set<{
+    sessionId: string;
+    onRow: (session: Session) => void;
+}>();
+
+const followSession: FollowSession = (sessionId, onRow) => {
+    const entry = { sessionId, onRow };
+    followers.add(entry);
+    return () => {
+        followers.delete(entry);
+    };
+};
+
 const state = () => useActiveSessionStore.getState();
 const keys = () => state().turns.map(({ key }) => key);
 const questions = () => state().turns.map((turn) => turn.question);
@@ -116,7 +110,7 @@ const openReady = async (sessionId: string, messages?: ListMessagesReply) => {
     if (messages !== undefined) {
         rpc.listMessages.mockResolvedValueOnce(messages);
     }
-    state().open(sessionId);
+    state().open(sessionId, followSession);
     await vi.waitFor(() => {
         expect(phase()).toBe("ready");
     });
@@ -132,26 +126,20 @@ const nextSource = (): FrameSource => {
 
 const startNew = (content: string) =>
     state().startNewSession({
-        directories: ["/work"],
+        createSession,
+        followSession,
         target: TARGET,
         content,
     });
 
-const sessionFrames = frameSource<SessionListFrame>();
-
-beforeAll(async () => {
-    rpc.watchSessions.mockImplementationOnce(sessionFrames.watch);
-    sessionFrames.push(wireSessionListFrame([], { reset: true }));
-    await refreshSessions();
-});
-
 /** Lists `s1` as another client left it, under fake timers. */
 const listElsewhere = async (row: Partial<Session>) => {
-    sessionFrames.push(
-        wireSessionListFrame([
-            wireSession({ id: "s1", control: "elsewhere", ...row }),
-        ]),
-    );
+    const session = wireSession({ id: "s1", control: "elsewhere", ...row });
+    for (const follower of followers) {
+        if (follower.sessionId === session.id) {
+            follower.onRow(session);
+        }
+    }
     await vi.advanceTimersByTimeAsync(0);
 };
 const control = () => state().status.control;
@@ -172,6 +160,7 @@ beforeEach(() => {
 
 afterEach(() => {
     state().reset();
+    followers.clear();
     useActiveSessionStore.setState({ drafts: {} });
     localStorage.clear();
     vi.useRealTimers();
@@ -180,12 +169,12 @@ afterEach(() => {
 
 describe("open", () => {
     it("loads the active path once and keeps an open session", async () => {
-        state().open("s1");
+        state().open("s1", followSession);
         expect(phase()).toBe("loading");
         state().reset();
 
         await openReady("s1", TREE);
-        state().open("s1");
+        state().open("s1", followSession);
 
         expect(questions()).toEqual(["first q", "second q"]);
         expect(state().status.lastModel).toEqual(TARGET.choice);
@@ -200,8 +189,8 @@ describe("open", () => {
             .mockReturnValueOnce(staleFailure.promise);
         const toast = vi.spyOn(failureToast, "showFailureToast");
 
-        state().open("s1");
-        state().open("s2");
+        state().open("s1", followSession);
+        state().open("s2", followSession);
         await openReady(
             "s1",
             wireMessages({
@@ -222,7 +211,7 @@ describe("open", () => {
         rpc.listMessages.mockRejectedValueOnce(
             new RpcError(ENGINE_DISCONNECTED),
         );
-        state().open("s1");
+        state().open("s1", followSession);
         await vi.waitFor(() => {
             expect(state().status.phase).toEqual({
                 case: "loadFailed",
@@ -508,7 +497,7 @@ describe("watch", () => {
         broken.end();
         await vi.advanceTimersByTimeAsync(0);
 
-        state().open("s2");
+        state().open("s2", followSession);
         await vi.advanceTimersByTimeAsync(60_000);
 
         expect(rpc.watchSession).toHaveBeenCalledOnce();
@@ -626,7 +615,7 @@ describe("tree, rewind, labels, and inspection", () => {
 
 describe("startNewSession", () => {
     beforeEach(() => {
-        rpc.createSession.mockResolvedValue(wireSession({ id: "s-new" }));
+        createSession.mockResolvedValue("s-new");
         localStorage.setItem(
             "lemma.request",
             JSON.stringify({ webSearchMode: "off", params: {} }),
@@ -652,9 +641,7 @@ describe("startNewSession", () => {
             expect(lastTurn()?.state).toEqual({ case: "done" });
         });
 
-        expect(rpc.createSession).toHaveBeenCalledWith({
-            directories: ["/work"],
-        });
+        expect(createSession).toHaveBeenCalledOnce();
         expect(state().sessionId).toBe("s-new");
         expect(state().drafts).toEqual({});
         expect(lastTurn()?.reply?.text).toBe("welcome");
@@ -674,7 +661,7 @@ describe("startNewSession", () => {
     });
 
     it("keeps the home draft when no session is created", async () => {
-        rpc.createSession.mockRejectedValueOnce(rpcFailure("internal"));
+        createSession.mockRejectedValueOnce(rpcFailure("internal"));
 
         await expect(startNew("hello world")).rejects.toThrow("internal");
 
@@ -731,11 +718,9 @@ describe("control", () => {
         vi.useFakeTimers();
     });
 
-    afterEach(async () => {
+    afterEach(() => {
         vi.useRealTimers();
         state().reset();
-        sessionFrames.push(wireSessionListFrame([], { deleted: ["s1"] }));
-        await Promise.resolve();
     });
 
     it("mirrors the draft of the client in control and saves again once it took over", async () => {
@@ -826,8 +811,8 @@ describe("control", () => {
         await vi.advanceTimersByTimeAsync(0);
         expect(order).toEqual(["save last words", "free s1"]);
 
-        state().open("s1");
-        state().open("s2");
+        state().open("s1", followSession);
+        state().open("s2", followSession);
         await vi.advanceTimersByTimeAsync(0);
         expect(order.slice(2)).toEqual(["free s1"]);
     });

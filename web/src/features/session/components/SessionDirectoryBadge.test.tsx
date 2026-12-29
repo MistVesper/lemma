@@ -8,7 +8,6 @@ import {
 import userEvent from "@testing-library/user-event";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 
-import { refreshSessions, useWorkspaces } from "@/features/session";
 import type { FailureReason } from "@/gen/wire/FailureReason";
 import type { ListDirectoriesReply } from "@/gen/wire/ListDirectoriesReply";
 import type { ListDirectoriesRequest } from "@/gen/wire/ListDirectoriesRequest";
@@ -21,6 +20,8 @@ import { listHostDirectories } from "@/testing/host-directories";
 import { wireSession, wireSessionListFrame } from "@/testing/wire";
 import { toast, Toaster, TooltipProvider } from "@/ui";
 
+import { refreshSessions } from "../useSessions";
+import { useWorkspaces } from "../useWorkspaces";
 import { SessionDirectoryBadge } from "./SessionDirectoryBadge";
 
 const rpc = vi.hoisted(() => ({

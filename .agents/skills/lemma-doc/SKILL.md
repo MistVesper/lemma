@@ -57,7 +57,7 @@ Add or restore prose when code, types, and structure do not communicate a requir
 
 - **Pairs:** `just docs-pairing-check <file>` (and read both sides to verify lists, tables, and links).
 - **Links and references:** verify relative links resolve (Chinese links to paired docs target `.zh.md`) and run `just docs-refs-check`.
-- **Formatting:** `just docs-lint-check` (`just docs-lint` to fix); Markdown under `web/` also runs `just web-fmt` before recording pairs.
+- **Formatting:** `just docs-lint-check` (`just docs-lint` to fix).
 - **Code prose:** run the owning crate's clippy for Rust doc comments and the owning test for changed UI strings.
 - **Skills:** frontmatter `name` matches directory name, relative links resolve, and `description` states load triggers.
 - **Whitespace:** `git diff --check`.

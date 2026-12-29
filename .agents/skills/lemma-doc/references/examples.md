@@ -4,11 +4,11 @@ Use these examples to identify the governing principle rather than copying them 
 
 ## Preserve every factual clause
 
-**Original:** "Deleting a provider deliberately leaves the session logs intact: message records refer to a provider only by `provider_id`, so past turns keep their provider ID even after the provider is removed."
+**Original:** "Deleting a provider deliberately leaves the session logs intact: message records refer to an endpoint only by `endpoint_id`, so past turns keep their endpoint ID even after the provider is removed."
 
-**Over-trimmed:** "Past turns keep their provider ID."
+**Over-trimmed:** "Past turns keep their endpoint ID."
 
-**Balanced:** "Message records refer to a provider only by `provider_id`, so deleting a provider preserves historical turns."
+**Balanced:** "Message records refer to an endpoint only by `endpoint_id`, so deleting a provider preserves historical turns."
 
 Preserve every proposition while removing decoration and repetition. The reference by ID and the preservation of historical turns are separate facts.
 
@@ -88,7 +88,7 @@ Keep the fuller sentence unless a link or surrounding contract already lists the
 
 ## State contract limitations without debt inventories
 
-**Over-trimmed:** Omitting that `providers.json` stores API keys in plaintext, so a copy of the file exposes them.
+**Over-trimmed:** Omitting that `auth.db` stores API keys in plaintext, so a copy of the file exposes them.
 
 **Over-detailed:** Listing private helpers to rename with no caller or maintainer consequence.
 

@@ -16,12 +16,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.R
+import io.github.mistvesper.lemma.theme.LemmaMonoFontFamily
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.theme.rowTitle
 
 /**
- * The switch that turns a provider on, named [label] when set, above an optional [hint]; a page
- * that shows it outside a settings group puts it on a [settingsCard].
+ * The switch that turns a provider or one of its endpoints on, named [label] when set, over an
+ * optional [identifier] and above an optional [hint]; a page that shows it outside a settings group
+ * puts it on a [settingsCard].
  */
 @Composable
 internal fun ProviderEnabledRow(
@@ -31,6 +33,7 @@ internal fun ProviderEnabledRow(
     interactionEnabled: Boolean = true,
     hint: String? = null,
     label: String? = null,
+    identifier: String? = null,
 ) {
     val haptics = LocalHapticFeedback.current
     Column(modifier = modifier.fillMaxWidth()) {
@@ -47,15 +50,24 @@ internal fun ProviderEnabledRow(
                             onChange(it)
                         },
                     )
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = label ?: stringResource(R.string.provider_enable_provider),
-                style = LemmaTheme.typography.rowTitle,
-                color = LemmaTheme.colors.text,
-                modifier = Modifier.weight(1f),
-            )
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(
+                    text = label ?: stringResource(R.string.provider_enable_provider),
+                    style = LemmaTheme.typography.rowTitle,
+                    color = LemmaTheme.colors.text,
+                )
+                identifier?.let {
+                    Text(
+                        text = it,
+                        style =
+                            LemmaTheme.typography.caption.copy(fontFamily = LemmaMonoFontFamily),
+                        color = LemmaTheme.colors.textTertiary,
+                    )
+                }
+            }
             LemmaSwitch(
                 checked = enabled,
                 onCheckedChange = null,

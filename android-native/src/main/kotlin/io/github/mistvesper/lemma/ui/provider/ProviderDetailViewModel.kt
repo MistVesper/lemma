@@ -7,12 +7,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.Field
 import io.github.mistvesper.lemma.core.Model
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.core.ProviderEndpoint
-import io.github.mistvesper.lemma.core.UpdateProviderRequest
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.failureNotice
@@ -20,15 +18,15 @@ import io.github.mistvesper.lemma.i18n.fieldText
 import io.github.mistvesper.lemma.ui.components.AutoSave
 import kotlinx.coroutines.launch
 
-private const val NAME = "name"
-
 /**
- * Edits one custom provider directly over core [Provider] and [Model] messages, building the models
- * it adds with the engine.
+ * Edits the endpoint [endpointId] of a built-in or custom provider directly over core [Provider]
+ * and [Model] messages, building the models it adds with the engine. [onChange] receives the
+ * changed provider, and [onDelete] the ID of a deleted one.
  */
 internal class ProviderDetailViewModel(
     private val api: LemmaApi,
     initial: Provider,
+    private val endpointId: String,
     private val onChange: (Provider) -> Unit,
     private val onDelete: (String) -> Unit,
 ) : ViewModel() {
@@ -44,14 +42,16 @@ internal class ProviderDetailViewModel(
     private val writes: ProviderWrites =
         ProviderWrites(api, autoSave.queue, { provider }, ::show, { dirty }, ::saveConnection)
 
+    val rename = ProviderRename(api, autoSave.queue, { provider }, ::show)
+
+    val formats = FormatAddition(api, viewModelScope, ::show)
+
     var provider by mutableStateOf(initial)
         private set
 
-    private var apiFormat by mutableStateOf(initial.initialFormat())
-
     /** The endpoint the page shows and changes. */
     val endpoint: ProviderEndpoint
-        get() = provider.endpointFor(apiFormat)
+        get() = provider.endpoints.first { it.id == endpointId }
 
     var apiKey: String by mutableStateOf(endpoint.apiKey)
     var baseUrl: String by mutableStateOf(endpoint.baseUrl)
@@ -65,14 +65,6 @@ internal class ProviderDetailViewModel(
 
     /** The violation the last save reported for the base URL; null when it reported none. */
     var baseUrlError by mutableStateOf<UiText?>(null)
-        private set
-
-    var nameDraft by mutableStateOf<String?>(null)
-
-    var renaming by mutableStateOf(false)
-        private set
-
-    var nameError by mutableStateOf<FailureNotice?>(null)
         private set
 
     var pickedCheckModel by mutableStateOf<String?>(null)
@@ -90,8 +82,9 @@ internal class ProviderDetailViewModel(
                 baseUrl.trim() != endpoint.baseUrl ||
                 apiPath.trim() != endpoint.apiPath
 
-    val nameChanged: Boolean
-        get() = draftName()?.let { it != provider.name } ?: false
+    /** Whether the endpoint has the API key it needs, which a typed one becomes first. */
+    val canEnable: Boolean
+        get() = !provider.builtin || apiKey.isNotBlank()
 
     private val check =
         ProviderCheck(
@@ -101,8 +94,7 @@ internal class ProviderDetailViewModel(
             { pickedCheckModel },
             writes::storeDrafts,
         ) {
-            listOf(!dirty, endpoint.id, endpoint.apiKey, endpoint.baseUrl, endpoint.apiPath)
-                .joinToString("\n")
+            listOf(!dirty, endpoint.apiKey, endpoint.baseUrl, endpoint.apiPath).joinToString("\n")
         }
 
     val checkModel: String?
@@ -119,7 +111,7 @@ internal class ProviderDetailViewModel(
         baseUrlError = null
         if (dirty) {
             val request =
-                emptyUpdate(endpoint.id)
+                emptyUpdate(endpointId)
                     .copy(
                         baseUrl = baseUrl.trim().takeIf { it != endpoint.baseUrl },
                         apiKey = apiKey.trim().takeIf { it != endpoint.apiKey },
@@ -143,56 +135,42 @@ internal class ProviderDetailViewModel(
         baseUrlError = null
     }
 
-    fun setEnabled(enabled: Boolean) = afterDrafts {
-        writes.update("enabled", endpoint.id, { it.copy(enabled = enabled) }) { changed ->
-            emptyUpdate(changed.id).copy(enabled = changed.enabled)
-        }
-    }
-
-    /** Opens the endpoint for [apiFormat], whose settings take the place of the shown ones. */
-    fun openEndpoint(apiFormat: ApiFormat) = afterDrafts {
-        this.apiFormat = apiFormat
-        check.clear()
-        showStored()
-    }
-
-    fun openSettings() {
-        nameDraft = provider.name
-        nameError = null
-    }
-
-    /** Closes the settings, giving up a name the engine refused. */
-    fun closeSettings() {
-        nameDraft = null
-        renaming = false
-        autoSave.queue.discard(NAME)
-    }
-
-    fun saveName() {
-        val name = draftName() ?: return
-        renaming = true
-        nameError = null
-        autoSave.queue.commit(NAME) {
-            try {
-                show(api.updateProvider(UpdateProviderRequest(provider.id, name)))
-                nameDraft = null
-            } catch (e: ServiceException) {
-                nameError = failureNotice(e.failure)
-                throw e
-            } finally {
-                renaming = false
+    fun setEnabled(enabled: Boolean) {
+        if (enabled && !canEnable) return
+        afterDrafts {
+            writes.update("enabled", endpointId, { it.copy(enabled = enabled) }) { changed ->
+                emptyUpdate(changed.id).copy(enabled = changed.enabled)
             }
         }
     }
 
+    /** Offers the formats the provider lacks once every edit is stored. */
+    fun offerFormats() {
+        viewModelScope.launch {
+            if (autoSave.flush()) formats.open(provider, endpoint.baseUrl)
+        }
+    }
+
+    /** Restores the preset settings, giving up every edit that is not stored. */
+    fun reset() =
+        commitWithoutDrafts("reset") {
+            show(api.resetProvider(provider.id))
+            check.clear()
+            showStored()
+        }
+
+    /** Removes the endpoint, giving up every edit that is not stored. */
+    fun removeFormat() =
+        commitWithoutDrafts("remove") {
+            onChange(api.removeProviderEndpoint(endpointId))
+        }
+
     /** Deletes the provider, giving up every edit that is not stored. */
-    fun delete() {
-        autoSave.discard()
-        autoSave.queue.commit("delete") {
+    fun delete() =
+        commitWithoutDrafts("delete") {
             api.deleteProvider(provider.id)
             onDelete(provider.id)
         }
-    }
 
     fun addModel(model: String) {
         val id = model.trim()
@@ -205,13 +183,9 @@ internal class ProviderDetailViewModel(
         saveModels("remove:$model") { current -> current.filterNot { it.id == model } }
     }
 
-    fun setToolCalling(model: String, toolCalling: Boolean) {
-        saveModels("tools:$model") { current ->
-            current.map {
-                if (it.id == model)
-                    it.copy(capabilities = it.capabilities.copy(tools = toolCalling))
-                else it
-            }
+    fun setModelEnabled(model: String, enabled: Boolean) {
+        saveModels("enabled:$model") { current ->
+            current.map { if (it.id == model) it.copy(enabled = enabled) else it }
         }
     }
 
@@ -221,11 +195,7 @@ internal class ProviderDetailViewModel(
         fetching = true
         requestModels {
             try {
-                if (writes.storeDrafts()) {
-                    val asked = endpoint.id
-                    val remote = api.fetchModels(asked)
-                    if (endpoint.id == asked) fetched = remote
-                }
+                if (writes.storeDrafts()) fetched = api.fetchModels(endpointId)
             } finally {
                 fetching = false
             }
@@ -252,9 +222,8 @@ internal class ProviderDetailViewModel(
     private fun addNewModels(ids: List<String>, place: (List<Model>, List<Model>) -> List<Model>) {
         requestModels {
             if (writes.storeDrafts()) {
-                val target = endpoint
-                val created = api.newModels(target.apiFormat, target.baseUrl, ids)
-                saveModels("add:$ids", target.id) { current ->
+                val created = api.newModels(endpoint.apiFormat, endpoint.baseUrl, ids)
+                saveModels("add:$ids") { current ->
                     place(current, created.filterNot { model -> current.any { it.id == model.id } })
                 }
             }
@@ -272,11 +241,7 @@ internal class ProviderDetailViewModel(
         }
     }
 
-    private fun saveModels(
-        key: String,
-        endpointId: String = endpoint.id,
-        transform: (List<Model>) -> List<Model>,
-    ) = afterDrafts {
+    private fun saveModels(key: String, transform: (List<Model>) -> List<Model>) = afterDrafts {
         writes.update(
             "models:$key",
             endpointId,
@@ -294,8 +259,13 @@ internal class ProviderDetailViewModel(
         if (dirty) viewModelScope.launch { if (writes.storeDrafts()) action() } else action()
     }
 
+    private fun commitWithoutDrafts(key: String, change: suspend () -> Unit) {
+        autoSave.discard()
+        autoSave.queue.commit(key, change)
+    }
+
     private fun dropDrafts() {
-        nameDraft = null
+        rename.draft = null
         showStored()
     }
 
@@ -310,6 +280,4 @@ internal class ProviderDetailViewModel(
         provider = changed
         onChange(changed)
     }
-
-    private fun draftName(): String? = nameDraft?.let { it.trim().ifEmpty { provider.id } }
 }

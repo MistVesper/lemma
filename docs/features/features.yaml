@@ -170,7 +170,7 @@ provider.endpoint-paths:
   title: Override custom request path
   zh: 自定义请求路径
   web: yes
-  android: { gap: 232 }
+  android: yes
 
 provider.key:
   title: Save the key and enable a predefined provider
@@ -184,14 +184,14 @@ provider.multi-endpoint:
   zh: 在自定义服务商上增删 API 格式端点
   uses: [wire.AddProviderEndpoint, wire.RemoveProviderEndpoint]
   web: yes
-  android: { gap: 306 }
+  android: yes
 
 provider.reset:
   title: Restore a predefined provider
   zh: 重置预置服务商
   uses: [wire.ResetProvider]
   web: yes
-  android: { gap: 232 }
+  android: yes
 
 provider.check:
   title: Test the connection of a model

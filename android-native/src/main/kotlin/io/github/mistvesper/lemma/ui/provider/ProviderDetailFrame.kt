@@ -18,12 +18,14 @@ import io.github.mistvesper.lemma.ui.components.AutoSavePage
 import io.github.mistvesper.lemma.ui.components.FailureNoticeText
 
 /**
- * The page of one provider titled [title], whose edits save themselves through [autoSave]:
- * [content] scrolls under the top bar with its [actions] and any [error] of a request.
+ * The page of a provider named [title] at its endpoint [subtitle], whose edits save themselves
+ * through [autoSave]: [content] scrolls under the top bar with its [actions] and any [error] of a
+ * request.
  */
 @Composable
 internal fun ProviderDetailFrame(
     title: String,
+    subtitle: String,
     autoSave: AutoSave,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -36,6 +38,7 @@ internal fun ProviderDetailFrame(
         autoSave = autoSave,
         onBack = onBack,
         modifier = modifier,
+        subtitle = subtitle,
         actions = actions,
     ) {
         Column(modifier = Modifier.fillMaxSize()) {

@@ -24,14 +24,13 @@ import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.controlSurface
 import io.github.mistvesper.lemma.ui.components.label
 
-/** Chips choosing one of [options], or displaying the immutable format when [enabled] is false. */
+/** Chips choosing one of [options], with [apiFormat] selected. */
 @Composable
 internal fun ApiFormatPicker(
     apiFormat: ApiFormat,
     options: List<ApiFormat>,
     onSelect: (ApiFormat) -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true,
 ) {
     FlowRow(
         modifier = modifier.selectableGroup(),
@@ -51,7 +50,6 @@ internal fun ApiFormatPicker(
                             interactionSource = interactionSource,
                             indication = LocalIndication.current,
                             role = Role.RadioButton,
-                            enabled = enabled,
                             onClick = { onSelect(option) },
                         )
                         .padding(horizontal = 16.dp),

@@ -4,11 +4,8 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertIsNotSelected
-import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasProgressBarRangeInfo
@@ -20,10 +17,10 @@ import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
@@ -40,12 +37,13 @@ import io.github.mistvesper.lemma.client.engineDisconnectedFailure
 import io.github.mistvesper.lemma.client.fieldFailure
 import io.github.mistvesper.lemma.client.generalFailure
 import io.github.mistvesper.lemma.client.requestTimeoutFailure
+import io.github.mistvesper.lemma.client.sampleEndpoint
 import io.github.mistvesper.lemma.client.sampleEndpointId
-import io.github.mistvesper.lemma.client.sampleModel
 import io.github.mistvesper.lemma.client.samplePredefinedProvider
 import io.github.mistvesper.lemma.client.sampleProvider
 import io.github.mistvesper.lemma.client.violation
 import io.github.mistvesper.lemma.client.withEndpoints
+import io.github.mistvesper.lemma.client.withFormats
 import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.Field
 import io.github.mistvesper.lemma.core.FieldRule
@@ -54,10 +52,13 @@ import io.github.mistvesper.lemma.theme.LemmaTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 class ProviderPagesTest {
@@ -83,17 +84,40 @@ class ProviderPagesTest {
                     .also { stored += it }
             }
             onUpdateProvider = { req ->
-                val index = stored.indexOfFirst { it.id == req.id }
-                stored[index].copy(name = req.name).also { stored[index] = it }
+                change(req.id) { copy(name = req.name.ifEmpty { id }, resettable = builtin) }
             }
             onUpdateProviderEndpoint = { req ->
-                val index = stored.indexOfFirst { it.id == req.endpointId.substringBefore(':') }
-                stored[index].applied(req).also { stored[index] = it }
+                change(req.endpointId.substringBefore(':')) {
+                    applied(req).copy(resettable = builtin)
+                }
+            }
+            onAddProviderEndpoint = { req ->
+                val endpoint =
+                    sampleEndpoint(
+                            req.providerId,
+                            apiFormat = req.apiFormat,
+                            enabled = false,
+                            apiKey = "",
+                        )
+                        .copy(baseUrl = req.baseUrl)
+                change(req.providerId) {
+                    copy(endpoints = (endpoints + endpoint).sortedBy { it.apiFormat })
+                }
+            }
+            onRemoveProviderEndpoint = { id ->
+                change(id.substringBefore(':')) {
+                    copy(endpoints = endpoints.filterNot { it.id == id })
+                }
             }
             onDeleteProvider = { id -> stored.removeAll { it.id == id } }
         }
 
     private lateinit var navController: NavHostController
+
+    private fun change(id: String, update: Provider.() -> Provider): Provider {
+        val index = stored.indexOfFirst { it.id == id }
+        return stored[index].update().also { stored[index] = it }
+    }
 
     private fun showProviders() {
         compose.setContent {
@@ -111,6 +135,12 @@ class ProviderPagesTest {
         showProviders()
         compose.onNodeWithText("p1").performClick()
     }
+
+    private fun openMenu() {
+        compose.onNodeWithContentDescription("More actions").performClick()
+    }
+
+    private fun inMenu(text: String) = compose.onNode(hasText(text) and hasAnyAncestor(isPopup()))
 
     private fun inDialog(matcher: SemanticsMatcher) =
         compose.onNode(matcher and hasAnyAncestor(isDialog()))
@@ -192,13 +222,13 @@ class ProviderPagesTest {
     }
 
     @Test
-    fun theSettingsDialogRenamesTheProviderOnceTheServiceAccepts() {
+    fun theRenameDialogClosesOnceTheServiceAccepts() {
         openStoredProvider("gpt-4o")
         val update = api.onUpdateProvider
         api.onUpdateProvider = { throw ServiceException(engineDisconnectedFailure()) }
 
         compose.onNodeWithContentDescription("More actions").performClick()
-        compose.onNodeWithText("Provider settings").performClick()
+        compose.onNodeWithText("Rename provider").performClick()
         inDialog(hasText("p1") and hasSetTextAction() and isEnabled())
             .performTextReplacement("Work")
         inDialog(hasText("Save")).performClick()
@@ -209,7 +239,7 @@ class ProviderPagesTest {
         compose.onNode(isDialog()).assertDoesNotExist()
         compose.onNodeWithText("Work").assertIsDisplayed()
         compose.onNodeWithContentDescription("More actions").performClick()
-        compose.onNodeWithText("Provider settings").performClick()
+        compose.onNodeWithText("Rename provider").performClick()
         inDialog(hasText("Cancel")).performClick()
         compose.onNode(isDialog()).assertDoesNotExist()
     }
@@ -262,15 +292,12 @@ class ProviderPagesTest {
     }
 
     @Test
-    fun aModelToolCallingSwitchPersistsThroughUpdate() {
+    fun aModelSwitchPersistsThroughUpdate() {
         openStoredProvider("gpt-4o")
 
-        compose
-            .onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))[1]
-            .performScrollTo()
-            .performClick()
+        compose.onNodeWithContentDescription("Enable gpt-4o").performScrollTo().performClick()
 
-        assertFalse(stored.single().endpoints.single().models.single().capabilities.tools)
+        assertFalse(stored.single().endpoints.single().models.single().enabled)
     }
 
     @Test
@@ -306,56 +333,128 @@ class ProviderPagesTest {
     }
 
     @Test
-    fun predefinedDetailsGateEnablingAndLimitDefaultFormats() {
-        stored += samplePredefinedProvider("deepseek", "deepseek-flash", "deepseek-v4-pro")
+    fun aBuiltInEndpointHasEveryFieldAndIsResetToItsPreset() {
+        val preset = samplePredefinedProvider("deepseek", "deepseek-flash")
+        stored += preset
+        api.onResetProvider = { change(it) { preset } }
         showProviders()
         compose.onNodeWithText("Predefined").assertIsDisplayed()
         compose.onNodeWithText("deepseek").performClick()
 
+        compose.onNodeWithText("Anthropic Messages").assertIsDisplayed()
+        compose.onNodeWithText("deepseek:anthropic-messages").assertIsDisplayed()
         compose.onNodeWithText("Add an API key to enable this provider").assertIsDisplayed()
-        compose.onNodeWithContentDescription("More actions").assertDoesNotExist()
-        compose.onNodeWithText("Built into Lemma and can't be edited").performScrollTo()
+        openMenu()
+        inMenu("Rename provider").assertIsDisplayed()
+        for (absent in listOf("Add format", "Reset", "Remove format", "Delete provider")) {
+            inMenu(absent).assertDoesNotExist()
+        }
+        Espresso.pressBack()
 
         compose.onAllNodes(hasSetTextAction())[0].performTextInput("sk-draft")
         compose.onNodeWithText("Add an API key to enable this provider").assertDoesNotExist()
+        compose.onNode(hasText("Enable provider") and isToggleable()).performClick()
         compose
-            .onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))[0]
-            .performClick()
-        assertEquals(
-            "sk-draft" to true,
-            stored.single().endpoints.single().let { it.apiKey to it.enabled },
-        )
-    }
-
-    @Test
-    fun aPredefinedProviderShowsOneEndpointAtATime() {
-        stored +=
-            samplePredefinedProvider(
-                "deepseek",
-                "deepseek-flash",
-                formats = listOf(ApiFormat.OPEN_AI_CHAT_COMPLETIONS, ApiFormat.ANTHROPIC_MESSAGES),
-            )
-        showProviders()
-        compose.onNodeWithText("deepseek").performClick()
-
-        compose.onNodeWithText("OpenAI Chat Completions").assertIsSelected()
-        compose.onNodeWithText("Anthropic Messages").performScrollTo().performClick()
-
-        compose.onNodeWithText("Anthropic Messages").assertIsSelected()
-        compose.onNodeWithText("OpenAI Chat Completions").assertIsNotSelected()
-        assertFalse(api.calls.any { it.name.startsWith("update") }, "nothing is saved")
-    }
-
-    @Test
-    fun aProviderWithOneFormatShowsItWithoutAChoice() {
-        openStoredProvider("gpt-4o")
-
-        compose
-            .onNodeWithText("OpenAI Chat Completions")
+            .onAllNodes(hasSetTextAction())[1]
             .performScrollTo()
-            .assertIsSelected()
-            .assertIsNotEnabled()
-        compose.onNodeWithText("Anthropic Messages").assertDoesNotExist()
+            .performTextInput("https://proxy.example.com")
+        compose.onNodeWithContentDescription("Remove model").performScrollTo().performClick()
+        inDialog(hasText("Remove model")).performClick()
+        val changed = stored.single().endpoints.single()
+        assertEquals("sk-draft" to true, changed.apiKey to changed.enabled)
+        assertEquals("https://proxy.example.com", changed.baseUrl)
+        assertEquals(emptyList(), changed.models)
+
+        openMenu()
+        inMenu("Reset").performClick()
+        inDialog(hasText("Reset provider?")).assertIsDisplayed()
+        inDialog(hasText("Reset")).performClick()
+
+        assertEquals(preset, stored.single())
+        compose.onNodeWithText("Add an API key to enable this provider").assertExists()
+        compose.onNodeWithContentDescription("Remove model").assertExists()
+        compose.onNodeWithText("https://proxy.example.com").assertDoesNotExist()
+    }
+
+    @Test
+    fun aFormatIsAddedOverTheStoredBaseUrlAndRemovedAgain() {
+        openStoredProvider("gpt-4o")
+        openMenu()
+        inMenu("Remove format").assertDoesNotExist()
+        Espresso.pressBack()
+        compose
+            .onNode(hasText("https://api.example.com/v1") and hasSetTextAction())
+            .performScrollTo()
+            .performTextReplacement("https://proxy.example.com/v1")
+
+        openMenu()
+        inMenu("Add format").performClick()
+        compose.onNodeWithText("Anthropic Messages").performClick()
+
+        compose.onNodeWithText("p1:anthropic-messages").assertIsDisplayed()
+        assertEquals(
+            listOf("https://proxy.example.com/v1", "https://proxy.example.com/v1"),
+            stored.single().endpoints.map { it.baseUrl },
+        )
+        Espresso.pressBack()
+        compose.onNode(hasText("Anthropic") and hasText("Disabled")).performClick()
+
+        openMenu()
+        inMenu("Remove format").performClick()
+        inDialog(hasText("Remove Anthropic Messages?")).assertIsDisplayed()
+        inDialog(hasText("Remove format")).performClick()
+
+        compose.onNodeWithText("Custom").assertIsDisplayed()
+        compose.onNodeWithText("Anthropic").assertDoesNotExist()
+        assertEquals(listOf(sampleEndpointId("p1")), stored.single().endpoints.map { it.id })
+    }
+
+    @Test
+    fun aProviderWithEveryFormatOffersNoMore() {
+        stored += sampleProvider("p1").withFormats(*ApiFormat.entries.toTypedArray())
+        showProviders()
+        compose.onNodeWithText("Google").performClick()
+
+        openMenu()
+
+        inMenu("Add format").assertDoesNotExist()
+        inMenu("Remove format").assertIsDisplayed()
+        inMenu("Delete provider").assertIsDisplayed()
+    }
+
+    @Test
+    fun theListKeepsItsCollapsedProvidersWhileAPageIsOpen() {
+        stored += sampleProvider("p1")
+        stored += sampleProvider("p2").withFormats(*ApiFormat.entries.toTypedArray())
+        showProviders()
+        compose.onNodeWithText("p2").performScrollTo().performClick()
+        compose.onNodeWithText("p1").performClick()
+        compose.onNodeWithText("p1:openai-chat-completions").assertIsDisplayed()
+
+        Espresso.pressBack()
+
+        compose.onNodeWithText("Custom").assertIsDisplayed()
+        compose.onNodeWithText("Google").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp", fontScale = 1.25f)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aNarrowTopBarFitsTheNameTheFormatAndTheMenu() {
+        val name = "A provider with a very long display name"
+        stored += sampleProvider("p1", name = name)
+        showProviders()
+        compose.onNodeWithText(name).performClick()
+
+        val back = compose.onNodeWithContentDescription("Back").getBoundsInRoot()
+        val title = compose.onNodeWithText(name).assertIsDisplayed().getBoundsInRoot()
+        val subtitle =
+            compose.onNodeWithText("OpenAI Chat Completions").assertIsDisplayed().getBoundsInRoot()
+        val menu = compose.onNodeWithContentDescription("More actions").getBoundsInRoot()
+        assertEquals(title.left, subtitle.left)
+        assertTrue(title.bottom <= subtitle.top)
+        assertTrue(back.right <= title.left && title.right <= menu.left)
+        assertTrue(menu.right <= compose.onRoot().getBoundsInRoot().right)
     }
 
     @Test
@@ -382,25 +481,6 @@ class ProviderPagesTest {
     }
 
     @Test
-    fun predefinedModelsNoteTheirToolCallingWithoutASwitch() {
-        val chat = sampleModel("chat")
-        val plain = sampleModel("plain")
-        compose.setContent {
-            LemmaTheme {
-                PredefinedModelList(
-                    listOf(
-                        chat.copy(capabilities = chat.capabilities.copy(tools = true)),
-                        plain.copy(capabilities = plain.capabilities.copy(tools = false)),
-                    )
-                )
-            }
-        }
-
-        compose.onAllNodesWithText("Tool calling").assertCountEquals(1)
-        compose.onNode(isToggleable()).assertDoesNotExist()
-    }
-
-    @Test
     fun aFailedListShowsItsReasonAndRetries() {
         api.onListProviders = { throw ServiceException(engineDisconnectedFailure()) }
         showProviders()
@@ -418,7 +498,9 @@ class ProviderPagesTest {
         api.onListProviders = { providers.await() }
         showProviders()
 
-        compose.runOnUiThread { navController.navigate(ProviderDetailRoute("gone")) }
+        compose.runOnUiThread {
+            navController.navigate(ProviderDetailRoute("gone:openai-responses"))
+        }
         compose.onNodeWithText("AI providers").assertIsDisplayed()
         compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertExists()
         providers.complete(emptyList())
@@ -430,7 +512,9 @@ class ProviderPagesTest {
     fun aProviderPageLeavesWhenTheListFailsToLoad() {
         api.onListProviders = { throw ServiceException(engineDisconnectedFailure()) }
         showProviders()
-        compose.runOnUiThread { navController.navigate(ProviderDetailRoute("gone")) }
+        compose.runOnUiThread {
+            navController.navigate(ProviderDetailRoute("gone:openai-responses"))
+        }
         compose.onNodeWithText("Connection failed. Try again.").assertIsDisplayed()
     }
 

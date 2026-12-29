@@ -31,9 +31,7 @@ import io.github.mistvesper.lemma.ui.components.LemmaIconButton
 import io.github.mistvesper.lemma.ui.components.LemmaTextField
 import io.github.mistvesper.lemma.ui.components.settingsCard
 
-/**
- * The editable models of a custom provider and their tool-calling feature; removing one asks first.
- */
+/** The editable models of an endpoint with a search by name or ID; removing one asks first. */
 @Composable
 internal fun ModelList(
     models: List<Model>,
@@ -41,7 +39,7 @@ internal fun ModelList(
     onFetch: () -> Unit,
     onAdd: (String) -> Unit,
     onRemove: (String) -> Unit,
-    onToolCallingChange: (String, Boolean) -> Unit,
+    onEnabledChange: (String, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -49,7 +47,10 @@ internal fun ModelList(
     var newModel by rememberSaveable { mutableStateOf("") }
     var removingId by rememberSaveable { mutableStateOf<String?>(null) }
     val newModelFocus = remember { FocusRequester() }
-    val visible = models.filter { it.id.contains(query.trim(), ignoreCase = true) }
+    val text = query.trim()
+    val visible = models.filter {
+        it.name.contains(text, ignoreCase = true) || it.id.contains(text, ignoreCase = true)
+    }
     val closeAdding = {
         adding = false
         newModel = ""
@@ -78,12 +79,6 @@ internal fun ModelList(
                     onClick = { adding = !adding },
                 )
             }
-            Text(
-                text = stringResource(R.string.provider_tool_calling_desc),
-                style = LemmaTheme.typography.caption,
-                color = LemmaTheme.colors.textTertiary,
-                modifier = Modifier.padding(top = 4.dp),
-            )
             if (models.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(8.dp))
                 LemmaTextField(
@@ -133,9 +128,9 @@ internal fun ModelList(
                 modifier = Modifier.padding(vertical = 8.dp),
             )
         } else {
-            ModelFeatureList(
+            ModelRows(
                 models = visible,
-                onToolCallingChange = onToolCallingChange,
+                onEnabledChange = onEnabledChange,
                 onRemove = { removingId = it },
             )
         }
@@ -144,7 +139,7 @@ internal fun ModelList(
         .find { it.id == removingId }
         ?.let { model ->
             LemmaConfirmDialog(
-                title = stringResource(R.string.provider_remove_model_title, model.id),
+                title = stringResource(R.string.provider_remove_model_title, model.name),
                 description = stringResource(R.string.provider_remove_model_desc),
                 confirmLabel = stringResource(R.string.provider_remove_model),
                 dismissLabel = stringResource(R.string.common_cancel),

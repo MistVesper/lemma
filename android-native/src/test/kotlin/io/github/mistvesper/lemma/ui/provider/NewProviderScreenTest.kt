@@ -35,7 +35,7 @@ class NewProviderScreenTest {
         api.onCreateProvider = { throw ServiceException(failure) }
         val viewModel = NewProviderViewModel(api) {}
         compose.setContent {
-            LemmaTheme { NewProviderScreen(viewModel, onBack = {}, onOpenProvider = {}) }
+            LemmaTheme { NewProviderScreen(viewModel, onBack = {}, onOpenEndpoint = {}) }
         }
     }
 

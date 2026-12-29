@@ -13,8 +13,8 @@ import androidx.navigation.toRoute
 import io.github.mistvesper.lemma.client.LemmaApi
 
 /**
- * Adds the AI provider pages under [ProviderGraph] over [api]. A detail page whose provider is
- * gone, such as one just deleted, returns to the list.
+ * Adds the AI provider pages under [ProviderGraph] over [api]. A detail page whose endpoint is
+ * gone, such as one just removed or of a provider just deleted, returns to the page below it.
  */
 internal fun NavGraphBuilder.providerGraph(navController: NavController, api: () -> LemmaApi?) {
     navigation<ProviderGraph>(startDestination = ProviderListRoute) {
@@ -23,17 +23,24 @@ internal fun NavGraphBuilder.providerGraph(navController: NavController, api: ()
             ProviderListScreen(
                 viewModel = sharedViewModel(navController, entry, lemmaApi),
                 onBack = { navController.navigateUp() },
-                onOpen = { id -> navController.navigate(ProviderDetailRoute(id)) },
+                onOpen = { endpointId ->
+                    navController.navigate(ProviderDetailRoute(endpointId))
+                },
                 onNew = { navController.navigate(NewProviderRoute) },
             )
         }
         composable<ProviderDetailRoute> { entry ->
             val lemmaApi = api() ?: return@composable
             ProviderDetailDestination(
-                id = entry.toRoute<ProviderDetailRoute>().id,
+                endpointId = entry.toRoute<ProviderDetailRoute>().endpointId,
                 providers = sharedViewModel(navController, entry, lemmaApi),
                 api = lemmaApi,
                 onBack = { navController.navigateUp() },
+                onOpenEndpoint = { endpointId ->
+                    navController.navigate(ProviderDetailRoute(endpointId)) {
+                        popUpTo<ProviderDetailRoute> { inclusive = true }
+                    }
+                },
             )
         }
         composable<NewProviderRoute> { entry ->
@@ -42,8 +49,8 @@ internal fun NavGraphBuilder.providerGraph(navController: NavController, api: ()
             NewProviderScreen(
                 viewModel = viewModel { NewProviderViewModel(lemmaApi, providers::store) },
                 onBack = { navController.navigateUp() },
-                onOpenProvider = { id ->
-                    navController.navigate(ProviderDetailRoute(id)) {
+                onOpenEndpoint = { endpointId ->
+                    navController.navigate(ProviderDetailRoute(endpointId)) {
                         popUpTo<NewProviderRoute> { inclusive = true }
                     }
                 },
@@ -54,38 +61,36 @@ internal fun NavGraphBuilder.providerGraph(navController: NavController, api: ()
 
 @Composable
 private fun ProviderDetailDestination(
-    id: String,
+    endpointId: String,
     providers: ProviderViewModel,
     api: LemmaApi,
     onBack: () -> Unit,
+    onOpenEndpoint: (String) -> Unit,
 ) {
     when (val state = providers.state) {
         is ProviderListState.Error -> SideEffect(Unit) { onBack() }
         is ProviderListState.Ready -> {
-            val provider = state.providers.find { it.id == id }
-            when {
-                provider == null -> SideEffect(Unit) { onBack() }
-                provider.builtin ->
-                    PredefinedProviderDetailScreen(
-                        viewModel =
-                            viewModel {
-                                PredefinedProviderDetailViewModel(api, provider, providers::store)
-                            },
-                        onBack = onBack,
-                    )
-                else ->
-                    ProviderDetailScreen(
-                        viewModel =
-                            viewModel {
-                                ProviderDetailViewModel(
-                                    api,
-                                    provider,
-                                    providers::store,
-                                    providers::remove,
-                                )
-                            },
-                        onBack = onBack,
-                    )
+            val provider =
+                state.providers.find { provider ->
+                    provider.endpoints.any { it.id == endpointId }
+                }
+            if (provider == null) {
+                SideEffect(Unit) { onBack() }
+            } else {
+                ProviderDetailScreen(
+                    viewModel =
+                        viewModel {
+                            ProviderDetailViewModel(
+                                api,
+                                provider,
+                                endpointId,
+                                providers::store,
+                                providers::remove,
+                            )
+                        },
+                    onBack = onBack,
+                    onOpenEndpoint = onOpenEndpoint,
+                )
             }
         }
         else -> ProviderLoadingScreen(onBack = onBack)

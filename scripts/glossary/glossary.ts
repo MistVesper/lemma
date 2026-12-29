@@ -69,10 +69,10 @@ export function parseGlossary(
         throw new TypeError(`${file}: terminology must be a non-empty list`);
     }
     const sections = rawSections.map((item, idx) =>
-        parseDomainSection(item, `${file}: sections[${idx}]`),
+        parseSection(item, `${file}: sections[${idx}]`, parseDomainEntry),
     );
     const terminology = rawTerminology.map((item, idx) =>
-        parseTermGroup(item, `${file}: terminology[${idx}]`),
+        parseSection(item, `${file}: terminology[${idx}]`, parseTermEntry),
     );
     return { sections, terminology };
 }
@@ -96,7 +96,11 @@ export function checkGlossaryAnchors(
     return problems;
 }
 
-function parseDomainSection(raw: unknown, where: string): DomainSection {
+function parseSection<T>(
+    raw: unknown,
+    where: string,
+    parseEntry: (item: unknown, itemWhere: string) => T,
+): { id: string; title: BilingualText; entries: T[] } {
     if (!isRecord(raw)) {
         throw new TypeError(`${where}: must be an object`);
     }
@@ -110,7 +114,7 @@ function parseDomainSection(raw: unknown, where: string): DomainSection {
         id,
         title,
         entries: entries.map((item, idx) =>
-            parseDomainEntry(item, `${where}.entries[${idx}]`),
+            parseEntry(item, `${where}.entries[${idx}]`),
         ),
     };
 }
@@ -129,25 +133,6 @@ function parseDomainEntry(raw: unknown, where: string): DomainEntry {
     const anchors = parseRequiredStringList(raw["anchors"], `${where}.anchors`);
     const def = parseBilingual(raw["def"], `${where}.def`);
     return { en, zh, forbidZh, termTable, anchors, def };
-}
-
-function parseTermGroup(raw: unknown, where: string): TermGroup {
-    if (!isRecord(raw)) {
-        throw new TypeError(`${where}: must be an object`);
-    }
-    const id = requireString(raw["id"], `${where}.id`);
-    const title = parseBilingual(raw["title"], `${where}.title`);
-    const entries = raw["entries"];
-    if (!Array.isArray(entries) || entries.length === 0) {
-        throw new TypeError(`${where}.entries: must be a non-empty list`);
-    }
-    return {
-        id,
-        title,
-        entries: entries.map((item, idx) =>
-            parseTermEntry(item, `${where}.entries[${idx}]`),
-        ),
-    };
 }
 
 function parseTermEntry(raw: unknown, where: string): TermEntry {

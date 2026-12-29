@@ -15,6 +15,7 @@ import {
     resolveOrbs,
     sdGlyph,
     sdRoundBox,
+    writeOpaqueRgb,
 } from "./vector-raster.ts";
 import type { Rgb } from "./vector-raster.ts";
 
@@ -81,11 +82,7 @@ export function renderSocialPreviewRgba(
                 pal.wordmark,
             );
 
-            const idx = (py * width + px) * 4;
-            out[idx] = Math.round(clamp01(col.r) * 255);
-            out[idx + 1] = Math.round(clamp01(col.g) * 255);
-            out[idx + 2] = Math.round(clamp01(col.b) * 255);
-            out[idx + 3] = 255;
+            writeOpaqueRgb(out, (py * width + px) * 4, col);
         }
     }
     return out;

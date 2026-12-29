@@ -7,6 +7,7 @@ import {
     checkMarkdownAnchor,
     extractHeadingAnchors,
 } from "./markdown-anchors.ts";
+import { SKILL_MD } from "./path-rules.ts";
 import { reportProblems } from "./report-problems.ts";
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([\w-]*)/u;
@@ -210,9 +211,7 @@ function checkMarkdownLinks(file: string, index: number, line: string): void {
 }
 
 function checkSkills(): void {
-    const skillFiles = tracked.filter((file) =>
-        /^\.agents\/skills\/[^/]+\/SKILL\.md$/u.test(file),
-    );
+    const skillFiles = tracked.filter((file) => SKILL_MD.test(file));
     for (const file of skillFiles) {
         const dirName = file.split("/")[2] ?? "";
         if (!dirName.startsWith("lemma-")) {

@@ -1,16 +1,14 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import {
-    setSessionDirectories,
-    useSessionDirectories,
-    useShownPath,
-} from "@/features/session";
 import { showFailureToast } from "@/store/failure-toast";
 import { PickerTrigger, Tooltip, TooltipContent, TooltipTrigger } from "@/ui";
 
 import { directoriesLabel } from "../directories-label";
 import { lastPathSegment } from "../path-segment";
+import { useSessionDirectories } from "../useSessionDirectories";
+import { setSessionDirectories } from "../useSessions";
+import { useShownPath } from "../useWorkspaces";
 import { DirectoryDialog } from "./DirectoryDialog";
 
 interface SessionDirectoryBadgeProps {

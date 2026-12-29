@@ -1,16 +1,22 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { DOC_PAIRING_PATH_RULES } from "../doc-pairing/translation-pairing.ts";
+import { FEATURE_SOURCE_PATH_RULES } from "../features/read-sources.ts";
 import { ROOT_DIR, git, readText } from "../shared/repository.ts";
 import {
     ARCHITECTURE_PATH_RULES,
     CRATE_DAG,
     checkCrateArchitecture,
     checkCrateDag,
-    checkAndroidBoundaries,
     checkNpmDependencyRanges,
-    checkPathRuleCoverage,
 } from "./architecture-rules.ts";
+import { CHECK_PLAN_PATH_RULES } from "./check-plan.ts";
+import {
+    checkAndroidBoundaries,
+    checkWebFeatureBoundaries,
+} from "./client-boundaries.ts";
+import { SKILL_MD, checkPathRuleCoverage } from "./path-rules.ts";
 import { reportProblems } from "./report-problems.ts";
 
 const tracked = git([
@@ -32,7 +38,17 @@ function loadEntries(predicate: (file: string) => boolean) {
 }
 
 const problems: string[] = [];
-checkPathRuleCoverage(tracked, ARCHITECTURE_PATH_RULES, problems);
+checkPathRuleCoverage(
+    tracked,
+    [
+        ...ARCHITECTURE_PATH_RULES,
+        ...CHECK_PLAN_PATH_RULES,
+        { name: "SKILL_MD", pattern: SKILL_MD },
+        ...FEATURE_SOURCE_PATH_RULES,
+        ...DOC_PAIRING_PATH_RULES,
+    ],
+    problems,
+);
 const workspaceCargo = readText("Cargo.toml") ?? "";
 const crateManifests = loadEntries(
     (file) => file.startsWith("crates/") && file.endsWith("/Cargo.toml"),
@@ -50,6 +66,16 @@ const kotlinSources = loadEntries(
 );
 checkAndroidBoundaries(kotlinSources, problems);
 
+const webFeatureSources = loadEntries(
+    (file) =>
+        file.startsWith("web/src/features/") &&
+        (file.endsWith(".ts") || file.endsWith(".tsx")),
+);
+checkWebFeatureBoundaries(webFeatureSources, problems);
+
 const totalChecked =
-    crateManifests.length + npmManifests.length + kotlinSources.length;
+    crateManifests.length +
+    npmManifests.length +
+    kotlinSources.length +
+    webFeatureSources.length;
 reportProblems(problems, `${totalChecked} architecture inputs`);

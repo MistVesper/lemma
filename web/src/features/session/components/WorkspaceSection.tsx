@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { deleteWorkspace } from "@/features/session";
 import type { Workspace } from "@/gen/wire/Workspace";
 import { FailureNotice } from "@/store/failure-notice";
 import { showFailureToast } from "@/store/failure-toast";
@@ -19,6 +18,7 @@ import {
     TruncatedText,
 } from "@/ui";
 
+import { deleteWorkspace } from "../useWorkspaces";
 import { WorkspaceCreateForm } from "./WorkspaceCreateForm";
 import { WorkspaceDeleteDialog } from "./WorkspaceDeleteDialog";
 

@@ -4,16 +4,10 @@ import type { Model } from "@/gen/wire/Model";
 import type { ModelCapabilities } from "@/gen/wire/ModelCapabilities";
 import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
 import type { ParamSpec } from "@/gen/wire/ParamSpec";
-import en from "@/i18n/locales/en.json";
-
-export type ModelFeatureKey = keyof typeof en.modelFeature;
+import { isModelFeatureKey } from "@/i18n/model-feature-keys";
+import type { ModelFeatureKey } from "@/i18n/model-feature-keys";
 
 export type CapabilityKey = ModelFeatureKey & keyof ModelCapabilities;
-
-export const BOOL_CHOICES = [
-    [true, "true"],
-    [false, "false"],
-] as const;
 
 export interface FeatureSummaryMeta {
     key: ModelFeatureKey;
@@ -37,11 +31,6 @@ export type ExtendedFeatureEntry =
           catalog: ParamCatalogItem;
           spec: ParamSpec | undefined;
       });
-
-/** Narrows a wire key to a localized `modelFeature` key. */
-export function isModelFeatureKey(key: string): key is ModelFeatureKey {
-    return Object.hasOwn(en.modelFeature, key);
-}
 
 /** Basic capability switch rows for `model` under `apiFormat`. */
 export function basicCapabilityEntries(

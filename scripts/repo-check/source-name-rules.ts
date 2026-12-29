@@ -1,5 +1,7 @@
 import path from "node:path";
 
+export const RUST_BIN = /\/src\/bin\/[^/]+\.rs$/u;
+
 const SNAKE_CASE = /^[a-z][a-z0-9_]*$/u;
 const PASCAL_CASE = /^[A-Z][A-Za-z0-9]*$/u;
 const KEBAB_CASE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;
@@ -14,9 +16,8 @@ export function checkFileName(
 ): void {
     const base = path.posix.basename(file);
     const stem = base.split(".")[0] ?? base;
-    if (/\.(?:rs|py)$/u.test(file)) {
-        const binary =
-            /\/src\/bin\/[^/]+\.rs$/u.test(file) && KEBAB_CASE.test(stem);
+    if (file.endsWith(".rs")) {
+        const binary = RUST_BIN.test(file) && KEBAB_CASE.test(stem);
         if (!SNAKE_CASE.test(stem) && !binary) {
             problems.push(`${file}: file name must be snake_case`);
         }

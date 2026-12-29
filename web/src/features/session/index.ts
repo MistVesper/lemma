@@ -1,17 +1,6 @@
+export { SessionDirectoryBadge } from "./components/SessionDirectoryBadge";
+export { SessionDirectoryPicker } from "./components/SessionDirectoryPicker";
 export { SessionList } from "./components/SessionList";
-export { followSession, listDirectories } from "./store";
-export {
-    useNewSessionDirectories,
-    useSessionDirectories,
-} from "./useSessionDirectories";
-export {
-    createSession,
-    refreshSessions,
-    setSessionDirectories,
-} from "./useSessions";
-export {
-    createWorkspace,
-    deleteWorkspace,
-    useShownPath,
-    useWorkspaces,
-} from "./useWorkspaces";
+export { followSession } from "./store";
+export { useNewSessionDirectories } from "./useSessionDirectories";
+export { createSession, refreshSessions } from "./useSessions";

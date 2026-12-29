@@ -7,7 +7,7 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
-} from "@/ui";
+} from "@/ui/primitives/select";
 
 interface WireValueSelectProps<Value extends string | boolean> {
     label: string;

@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { listDirectories } from "@/features/session";
 import type { ListDirectoriesReply } from "@/gen/wire/ListDirectoriesReply";
 import { showFailureToast } from "@/store/failure-toast";
 import { Button, PaneSection, Skeleton } from "@/ui";
 
+import { listDirectories } from "../store";
 import { DirectoryListing } from "./DirectoryListing";
 
 interface DirectoryBrowserProps {

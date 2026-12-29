@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import type { PathRule } from "../repo-check/path-rules.ts";
 import { ROOT_DIR, git } from "../shared/repository.ts";
 
 export interface Pair {
@@ -9,16 +10,26 @@ export interface Pair {
     record: string;
 }
 
-const GENERATED_PAIRS = [
-    /^docs\/glossary\/README\.md$/u,
-    /^docs\/features\/matrix\.md$/u,
+const GENERATED_PAIR_RULES: readonly PathRule[] = [
+    { name: "DOC_PAIRING_GLOSSARY", pattern: /^docs\/glossary\/README\.md$/u },
+    {
+        name: "DOC_PAIRING_FEATURES_MATRIX",
+        pattern: /^docs\/features\/matrix\.md$/u,
+    },
 ];
 
-const EXCLUDED = [
-    /^\.agents\/skills\//u,
-    /(^|\/)AGENTS\.md$/u,
-    ...GENERATED_PAIRS,
+const EXCLUDED_ONLY_RULES: readonly PathRule[] = [
+    { name: "DOC_PAIRING_SKILLS", pattern: /^\.agents\/skills\//u },
+    { name: "DOC_PAIRING_AGENTS_MD", pattern: /(^|\/)AGENTS\.md$/u },
 ];
+
+export const DOC_PAIRING_PATH_RULES: readonly PathRule[] = [
+    ...EXCLUDED_ONLY_RULES,
+    ...GENERATED_PAIR_RULES,
+];
+
+const GENERATED_PAIRS = GENERATED_PAIR_RULES.map(({ pattern }) => pattern);
+const EXCLUDED = DOC_PAIRING_PATH_RULES.map(({ pattern }) => pattern);
 
 export const isExcluded = (file: string): boolean =>
     EXCLUDED.some((pattern) => pattern.test(file));

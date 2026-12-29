@@ -87,7 +87,7 @@ class SessionScreenTest {
                 savedState = SavedStateHandle(),
                 defaultDispatcher = kotlinx.coroutines.Dispatchers.Main.immediate,
             )
-        val sessions = SessionListViewModel(api, agent)
+        val sessions = SessionListViewModel(api, agent.asSessionActions())
         compose.setContent {
             backGesture.Source()
             LemmaTheme {

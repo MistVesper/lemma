@@ -1,7 +1,7 @@
-import { isModelFeatureKey } from "@/features/provider";
-import type { ModelFeatureKey } from "@/features/provider";
 import type { ParamControl } from "@/gen/surface/ParamControl";
 import type { WebSearchMode } from "@/gen/wire/WebSearchMode";
+import { isModelFeatureKey } from "@/i18n/model-feature-keys";
+import type { ModelFeatureKey } from "@/i18n/model-feature-keys";
 
 /** A request parameter whose name and description are localized. */
 export type RequestParam = ParamControl & { name: ModelFeatureKey };

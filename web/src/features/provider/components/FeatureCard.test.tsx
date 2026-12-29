@@ -6,9 +6,9 @@ import { expect, it, vi } from "vitest";
 
 import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
 import type { ParamSpec } from "@/gen/wire/ParamSpec";
+import type { ModelFeatureKey } from "@/i18n/model-feature-keys";
 import { wireParamItem } from "@/testing/wire";
 
-import type { ModelFeatureKey } from "../model-features";
 import { FeatureCard } from "./FeatureCard";
 
 function renderParamCard(

@@ -1,21 +1,24 @@
 import { useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { useNewSessionDirectories } from "@/features/session";
 import type { Provider } from "@/gen/wire/Provider";
 import { showFailureToast } from "@/store/failure-toast";
 import { Wordmark } from "@/ui";
 
 import { useActiveSessionStore } from "../store";
+import type { FollowSession } from "../store";
 import { useModelSelection } from "../useModelSelection";
 import { useSessionRequest } from "../useSessionRequest";
 import { ComposerPlusMenu } from "./ComposerPlusMenu";
 import { ModelPickerPopover } from "./ModelPickerPopover";
 import { SessionComposer } from "./SessionComposer";
-import { SessionDirectoryPicker } from "./SessionDirectoryPicker";
 
 export interface NewSessionStageProps {
     providers: readonly Provider[];
+    createSession: () => Promise<string>;
+    followSession: FollowSession;
+    directoryControl: ReactNode;
     onOpenProviders: () => void;
     onSessionCreated?: ((sessionId: string) => void) | undefined;
 }
@@ -27,6 +30,9 @@ export interface NewSessionStageProps {
  */
 export function NewSessionStage({
     providers,
+    createSession,
+    followSession,
+    directoryControl,
     onOpenProviders,
     onSessionCreated,
 }: NewSessionStageProps) {
@@ -37,7 +43,6 @@ export function NewSessionStage({
     const { model, selectModel } = useModelSelection(providers, undefined);
     const request = useSessionRequest("", providers, model);
     const { turnTarget } = request;
-    const { directories } = useNewSessionDirectories();
     const [modelPickerOpen, setModelPickerOpen] = useState(false);
 
     const handleSubmit =
@@ -54,7 +59,8 @@ export function NewSessionStage({
                           const sessionId = await useActiveSessionStore
                               .getState()
                               .startNewSession({
-                                  directories,
+                                  createSession,
+                                  followSession,
                                   target: turnTarget(),
                                   content: text,
                               });
@@ -89,7 +95,7 @@ export function NewSessionStage({
                                 builtinWebSearch={request.builtinWebSearch}
                                 onWebSearchModeChange={request.setWebSearchMode}
                             />
-                            <SessionDirectoryPicker />
+                            {directoryControl}
                         </>
                     }
                     modelControl={

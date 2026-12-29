@@ -9,7 +9,7 @@ complexity:
   CyclomaticComplexMethod:
     ignoreSimpleWhenEntries: true
   LargeClass:
-    excludes: &tests ['**/test/**', '**/androidTest/**']
+    excludes: &tests ['**/test/**']
   LongMethod:
     ignoreAnnotated: ['Composable']
   LongParameterList:

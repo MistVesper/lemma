@@ -32,7 +32,9 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import io.github.mistvesper.lemma.client.EngineOpener
+import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.data.SettingsRepository
+import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.agent.AgentViewModel
 import io.github.mistvesper.lemma.ui.agent.SessionStage
@@ -43,6 +45,7 @@ import io.github.mistvesper.lemma.ui.preferences.AppearanceScreen
 import io.github.mistvesper.lemma.ui.provider.ProviderDetailRoute
 import io.github.mistvesper.lemma.ui.provider.ProviderGraph
 import io.github.mistvesper.lemma.ui.provider.providerGraph
+import io.github.mistvesper.lemma.ui.session.SessionAgentActions
 import io.github.mistvesper.lemma.ui.session.SessionListViewModel
 import io.github.mistvesper.lemma.ui.session.SessionScreen
 import io.github.mistvesper.lemma.ui.settings.SettingsScreen
@@ -113,7 +116,7 @@ private fun NavGraphBuilder.appRoutes(
         val ready = appViewModel.state as? AppState.Ready ?: return@composable
         val agent = viewModel { AgentViewModel(ready.api, settings, createSavedStateHandle()) }
         LifecycleEventEffect(Lifecycle.Event.ON_STOP) { agent.flushDrafts() }
-        val sessions = viewModel { SessionListViewModel(ready.api, agent) }
+        val sessions = viewModel { SessionListViewModel(ready.api, agent.asSessionActions()) }
         SessionScreen(
             sessions = sessions,
             openSessionId = agent.openSession?.id,
@@ -174,6 +177,20 @@ private fun NavGraphBuilder.settingsRoutes(
         AppearanceScreen(settings = settings, onBack = { navController.navigateUp() })
     }
 }
+
+private fun AgentViewModel.asSessionActions(): SessionAgentActions =
+    object : SessionAgentActions {
+        override fun openSessionId(): String? = openSession?.id
+
+        override fun selectSession(session: Session) = this@asSessionActions.selectSession(session)
+
+        override fun followListed(sessions: List<Session>) =
+            this@asSessionActions.followListed(sessions)
+
+        override fun closeSession(sessionId: String) = this@asSessionActions.closeSession(sessionId)
+
+        override fun showError(notice: FailureNotice) = this@asSessionActions.showError(notice)
+    }
 
 private fun AppState.route(): Any =
     when (this) {

@@ -5,10 +5,7 @@ import {
     CRATE_DAG,
     checkCrateArchitecture,
     checkCrateDag,
-    checkAndroidBoundaries,
     checkNpmDependencyRanges,
-    checkPathRuleCoverage,
-    crateDependents,
 } from "./architecture-rules.ts";
 
 const LINTS = "[lints]\nworkspace = true\n";
@@ -196,55 +193,4 @@ void test("checkNpmDependencyRanges enforces full ^x.y.z npm ranges", () => {
         problems,
     );
     assert.equal(problems.length, 1);
-});
-
-void test("checkAndroidBoundaries enforces cross-feature boundaries", () => {
-    const problems: string[] = [];
-    checkAndroidBoundaries(
-        [
-            {
-                path: "android-native/src/main/kotlin/io/github/mistvesper/lemma/ui/provider/ProviderScreen.kt",
-                text: "import io.github.mistvesper.lemma.ui.session.SessionViewModel\n",
-            },
-        ],
-        problems,
-    );
-    assert.equal(problems.length, 1);
-});
-
-void test("checkPathRuleCoverage fails when a path-based rule matches zero files", () => {
-    const problems: string[] = [];
-    checkPathRuleCoverage(
-        ["crates/lemma-core/Cargo.toml"],
-        [
-            { name: "MATCHED", pattern: /^crates\/lemma-/u },
-            { name: "STALE", pattern: /^legacy\/dir\//u },
-        ],
-        problems,
-    );
-    assert.equal(problems.length, 1);
-    assert.equal(problems[0]?.includes("STALE"), true);
-});
-
-void test("crateDependents maps each workspace crate to its sorted transitive dependents", () => {
-    const dependents = crateDependents([
-        manifest("lemma-core", '[dependencies]\nserde = "1"\n'),
-        manifest(
-            "lemma-session",
-            "[dependencies]\nlemma-core.workspace = true\n[dev-dependencies]\nlemma-core.workspace = true\n",
-        ),
-        manifest(
-            "lemma-engine",
-            "[dependencies.lemma-session]\nworkspace = true\n",
-        ),
-        manifest(
-            "lemma-daemon",
-            "[dependencies]\nlemma-engine.workspace = true\n",
-        ),
-    ]);
-    assert.deepEqual(dependents, {
-        "lemma-core": ["lemma-daemon", "lemma-engine", "lemma-session"],
-        "lemma-session": ["lemma-daemon", "lemma-engine"],
-        "lemma-engine": ["lemma-daemon"],
-    });
 });

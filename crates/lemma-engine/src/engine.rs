@@ -24,7 +24,7 @@ const SHUTDOWN_WAIT: Duration = Duration::from_secs(3);
 
 /// Handle to the engine over one exclusively locked data directory (`lemma.lock`,
 /// `providers.json`, `auth.db`, `environment.json`, `drafts.json`, `sessions/*.jsonl`,
-/// `workspaces/`, and `scratch/`). Clones share one engine.
+/// `workspaces/`, `scratch/`, and `logs/`). Clones share one engine.
 #[derive(Clone)]
 pub struct Engine {
     inner: Arc<EngineInner>,

@@ -7,19 +7,15 @@ import {
     within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { refreshSessions } from "@/features/session";
 import type { Failure } from "@/gen/wire/Failure";
-import type { ListDirectoriesReply } from "@/gen/wire/ListDirectoriesReply";
 import type { ListMessagesReply } from "@/gen/wire/ListMessagesReply";
 import type { Message } from "@/gen/wire/Message";
 import type { SendInputReply } from "@/gen/wire/SendInputReply";
 import type { SendInputRequest } from "@/gen/wire/SendInputRequest";
 import type { Session } from "@/gen/wire/Session";
 import type { SessionFrame } from "@/gen/wire/SessionFrame";
-import type { SessionListFrame } from "@/gen/wire/SessionListFrame";
-import type { Workspace } from "@/gen/wire/Workspace";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
 import { frameSource, rpcFailure } from "@/testing/engine";
 import type { FrameSource } from "@/testing/engine";
@@ -41,19 +37,17 @@ import {
     wireModelWithoutWindow,
     wireProvider,
     wireSession,
-    wireSessionListFrame,
 } from "@/testing/wire";
 import * as ui from "@/ui";
 import { toast, Toaster, TooltipProvider } from "@/ui";
 
 import { useActiveSessionStore } from "../store";
+import type { FollowSession } from "../store";
 import { ActiveSessionView } from "./ActiveSessionView";
 import type { ActiveSessionViewProps } from "./ActiveSessionView";
 import * as composerModule from "./SessionComposer";
 
 const rpc = vi.hoisted(() => ({
-    watchSessions:
-        vi.fn<(signal: AbortSignal) => AsyncIterable<SessionListFrame>>(),
     listMessages:
         vi.fn<(req: { sessionId: string }) => Promise<ListMessagesReply>>(),
     setSessionLeaf: vi.fn<(req: { leafId?: string }) => Promise<Session>>(),
@@ -62,9 +56,6 @@ const rpc = vi.hoisted(() => ({
     abortSession: vi.fn<(req: object) => Promise<void>>(),
     takeControl: vi.fn<(req: object) => Promise<Session>>(),
     releaseControl: vi.fn<(req: object) => Promise<void>>(),
-    listDirectories: vi.fn<(req: object) => Promise<ListDirectoriesReply>>(),
-    listWorkspaces: vi.fn<() => Promise<Workspace[]>>(),
-    setSessionDirectories: vi.fn<(req: object) => Promise<Session>>(),
     watchSession:
         vi.fn<
             (req: object, signal: AbortSignal) => AsyncIterable<SessionFrame>
@@ -76,26 +67,10 @@ const rpc = vi.hoisted(() => ({
 
 vi.mock("@/rpc/clients", async () => {
     const { executeWith } = await import("@/testing/engine");
-    const {
-        watchSessions,
-        watchSession,
-        getDraft,
-        setDraft,
-        listDirectories,
-        listWorkspaces,
-        setSessionDirectories,
-        ...answers
-    } = rpc;
+    const { watchSession, getDraft, setDraft, ...answers } = rpc;
     return {
         agentClient: { execute: executeWith(answers), watchSession },
-        sessionClient: {
-            watchSessions,
-            getDraft,
-            setDraft,
-            listDirectories,
-            listWorkspaces,
-            setSessionDirectories,
-        },
+        sessionClient: { getDraft, setDraft },
     };
 });
 
@@ -123,6 +98,19 @@ const history = (messages: Message[], leafId?: string): ListMessagesReply =>
 const failed = (id: string, parentId: string, failure: Failure): Message =>
     answer(id, "", parentId, { status: "error", failure });
 
+const followers = new Set<{
+    sessionId: string;
+    onRow: (session: Session) => void;
+}>();
+
+const followSession: FollowSession = (sessionId, onRow) => {
+    const entry = { sessionId, onRow };
+    followers.add(entry);
+    return () => {
+        followers.delete(entry);
+    };
+};
+
 const viewOf = ({
     sessionId = "c1",
     ...props
@@ -133,6 +121,12 @@ const viewOf = ({
             key={sessionId}
             sessionId={sessionId}
             providers={PROVIDERS}
+            followSession={followSession}
+            renderDirectoryControl={(editable) => (
+                <output aria-label="Directory access">
+                    {editable ? "editable" : "readonly"}
+                </output>
+            )}
             onOpenProviders={vi.fn<() => void>()}
             onOpenProvider={vi.fn<(providerId: string) => void>()}
             onNewSession={vi.fn<() => void>()}
@@ -205,24 +199,17 @@ const renderAnswered = async (props: Partial<ActiveSessionViewProps> = {}) => {
     return view;
 };
 
-const sessionFrames = frameSource<SessionListFrame>();
-
 /** Lists a new row of session `c1`, which another client controls. */
 const listRow = (row: Partial<Session>) =>
     act(async () => {
-        sessionFrames.push(
-            wireSessionListFrame([
-                wireSession({ id: "c1", control: "elsewhere", ...row }),
-            ]),
-        );
+        const session = wireSession({ id: "c1", control: "elsewhere", ...row });
+        for (const follower of followers) {
+            if (follower.sessionId === session.id) {
+                follower.onRow(session);
+            }
+        }
         await Promise.resolve();
     });
-
-beforeAll(async () => {
-    rpc.watchSessions.mockImplementationOnce(sessionFrames.watch);
-    sessionFrames.push(wireSessionListFrame([], { reset: true }));
-    await refreshSessions();
-});
 
 beforeEach(() => {
     vi.resetAllMocks();
@@ -248,9 +235,6 @@ beforeEach(() => {
     );
     rpc.getDraft.mockResolvedValue("");
     rpc.setDraft.mockResolvedValue();
-    rpc.listDirectories.mockResolvedValue({ current: "/", entries: [] });
-    rpc.listWorkspaces.mockResolvedValue([]);
-    rpc.setSessionDirectories.mockResolvedValue(wireSession({ id: "c1" }));
 });
 
 afterEach(() => {
@@ -258,6 +242,7 @@ afterEach(() => {
         useActiveSessionStore.getState().reset();
         useActiveSessionStore.setState({ drafts: {} });
     });
+    followers.clear();
     localStorage.clear();
     vi.restoreAllMocks();
 });
@@ -963,30 +948,19 @@ it("shows no token usage while no reply reported any", async () => {
     expect(screen.queryByRole("button", { name: /context|in ·/u })).toBeNull();
 });
 
-it("changes the directories of an idle session and only lists them during a run or without control", async () => {
+const directoryAccess = () =>
+    screen.getByRole("status", { name: "Directory access" }).textContent;
+
+it("passes editable directory state only while the session is idle and controlled here", async () => {
     const user = userEvent.setup();
     const source = watchNext();
     await renderAnswered();
-    await listRow({ control: "yours", directories: ["/work/a", "/work/b"] });
 
-    await user.click(button("a +1"));
-    await user.click(button("Remove a"));
-    await user.click(button("Save"));
-    expect(rpc.setSessionDirectories).toHaveBeenCalledExactlyOnceWith({
-        sessionId: "c1",
-        directories: ["/work/b"],
-    });
-    await waitFor(() => {
-        expect(screen.queryByRole("dialog")).toBeNull();
-    });
+    expect(directoryAccess()).toBe("editable");
 
     await user.type(composer(), "Go{Enter}");
     await push(source, eventFrame(1, turnStarted("u-sent", "Go", "a1")));
-    await user.click(button("a +1"));
-    const dialog = screen.getByRole("dialog", { name: "Directories" });
-    expect(dialog.textContent).toContain("/work/b");
-    expect(screen.queryByRole("button", { name: "Remove a" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(directoryAccess()).toBe("readonly");
 
     await push(
         source,
@@ -998,12 +972,12 @@ it("changes the directories of an idle session and only lists them during a run 
             ),
         ),
     );
-    expect(
-        await screen.findByRole("button", { name: "Remove a" }),
-    ).toBeDefined();
-
-    await listRow({ leafId: "a2", directories: ["/work/a", "/work/b"] });
     await waitFor(() => {
-        expect(screen.queryByRole("button", { name: "Remove a" })).toBeNull();
+        expect(directoryAccess()).toBe("editable");
+    });
+
+    await listRow({ leafId: "a2", control: "elsewhere" });
+    await waitFor(() => {
+        expect(directoryAccess()).toBe("readonly");
     });
 });

@@ -10,9 +10,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 import type { InputDisposition } from "@/gen/wire/InputDisposition";
 import type { ListMessagesReply } from "@/gen/wire/ListMessagesReply";
-import type { Session } from "@/gen/wire/Session";
 import type { SessionFrame } from "@/gen/wire/SessionFrame";
-import type { Workspace } from "@/gen/wire/Workspace";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
 import {
     wireCapabilities,
@@ -21,17 +19,15 @@ import {
     wireMessages,
     wireModel,
     wireProvider,
-    wireSession,
 } from "@/testing/wire";
 import { Toaster, TooltipProvider } from "@/ui";
 
 import { useActiveSessionStore } from "../store";
+import type { FollowSession } from "../store";
 import { NewSessionStage } from "./NewSessionStage";
 import type { NewSessionStageProps } from "./NewSessionStage";
 
 const rpc = vi.hoisted(() => ({
-    createSession:
-        vi.fn<(req: { directories: string[] }) => Promise<Session>>(),
     listMessages:
         vi.fn<(req: { sessionId: string }) => Promise<ListMessagesReply>>(),
     sendInput:
@@ -51,11 +47,13 @@ const rpc = vi.hoisted(() => ({
                 epoch: number;
             }) => AsyncIterable<SessionFrame>
         >(),
-    listWorkspaces: vi.fn<() => Promise<Workspace[]>>(),
     getDraft: vi.fn<(req: { sessionId?: string }) => Promise<string>>(),
     setDraft:
         vi.fn<(req: { sessionId?: string; text: string }) => Promise<void>>(),
 }));
+
+const createSession = vi.fn<() => Promise<string>>();
+const followSession: FollowSession = () => () => {};
 
 vi.mock("@/rpc/clients", async () => {
     const { executeWith } = await import("@/testing/engine");
@@ -67,12 +65,7 @@ vi.mock("@/rpc/clients", async () => {
             }),
             watchSession: rpc.watchSession,
         },
-        sessionClient: {
-            createSession: rpc.createSession,
-            listWorkspaces: rpc.listWorkspaces,
-            getDraft: rpc.getDraft,
-            setDraft: rpc.setDraft,
-        },
+        sessionClient: { getDraft: rpc.getDraft, setDraft: rpc.setDraft },
     };
 });
 
@@ -95,14 +88,15 @@ const doneStream = async function* () {
     yield wireFrame([wireEvent(1, { case: "turnDone" })]);
 };
 
-const createdSession = (id: string) => wireSession({ id });
-
 const renderStage = (props: Partial<NewSessionStageProps> = {}) =>
     render(
         <TooltipProvider>
             <Toaster />
             <NewSessionStage
                 providers={defaultProviders}
+                createSession={createSession}
+                followSession={followSession}
+                directoryControl={<span>Directory control</span>}
                 onOpenProviders={vi.fn<() => void>()}
                 {...props}
             />
@@ -114,14 +108,13 @@ beforeEach(() => {
     useActiveSessionStore.setState({ drafts: {} });
     localStorage.clear();
     vi.resetAllMocks();
-    rpc.createSession.mockResolvedValue(createdSession("new"));
+    createSession.mockResolvedValue("new");
     rpc.listMessages.mockResolvedValue(wireMessages());
     rpc.sendInput.mockResolvedValue({
         messageId: "u1",
         disposition: "started",
     });
     rpc.watchSession.mockImplementation(doneStream);
-    rpc.listWorkspaces.mockResolvedValue([]);
     rpc.getDraft.mockResolvedValue("");
     rpc.setDraft.mockResolvedValue();
 });
@@ -130,15 +123,8 @@ it("atomically creates a session, adopts request choices, notifies onSessionCrea
     const user = userEvent.setup();
     const onSessionCreated = vi.fn<(id: string) => void>();
 
-    localStorage.setItem(
-        "lemma.recentDirectories",
-        JSON.stringify(["/work/custom", "/work/alpha"]),
-    );
     const { rerender } = renderStage({ onSessionCreated });
-    await user.click(screen.getByRole("button", { name: "Default workspace" }));
-    await user.click(await screen.findByRole("option", { name: /custom/u }));
-    await user.click(await screen.findByRole("option", { name: /alpha/u }));
-    await user.keyboard("{Escape}");
+    expect(screen.getByText("Directory control")).toBeDefined();
 
     const composer = screen.getByRole("textbox", { name: "Type a message…" });
     await user.type(composer, "start here");
@@ -146,9 +132,7 @@ it("atomically creates a session, adopts request choices, notifies onSessionCrea
     await waitFor(() => {
         expect(rpc.sendInput).toHaveBeenCalled();
     });
-    expect(rpc.createSession).toHaveBeenCalledWith({
-        directories: ["/work/alpha", "/work/custom"],
-    });
+    expect(createSession).toHaveBeenCalledOnce();
     expect(onSessionCreated).toHaveBeenCalledWith("new");
     expect(rpc.sendInput.mock.lastCall?.[0]).toMatchObject({
         sessionId: "new",
@@ -160,7 +144,7 @@ it("atomically creates a session, adopts request choices, notifies onSessionCrea
     expect(localStorage.getItem("lemma.request")).toBeNull();
     expect(localStorage.getItem("lemma.request.new")).not.toBeNull();
 
-    rpc.createSession.mockRejectedValueOnce(new RpcError(ENGINE_DISCONNECTED));
+    createSession.mockRejectedValueOnce(new RpcError(ENGINE_DISCONNECTED));
     const failedComposer = screen.getByRole("textbox", {
         name: "Type a message…",
     });
@@ -177,6 +161,9 @@ it("atomically creates a session, adopts request choices, notifies onSessionCrea
             <Toaster />
             <NewSessionStage
                 providers={[]}
+                createSession={createSession}
+                followSession={followSession}
+                directoryControl={<span>Directory control</span>}
                 onOpenProviders={vi.fn<() => void>()}
                 onSessionCreated={onSessionCreated}
             />
@@ -190,7 +177,7 @@ it("atomically creates a session, adopts request choices, notifies onSessionCrea
 it("restores the stored draft of the session not created yet and clears it once the session starts", async () => {
     const user = userEvent.setup();
     rpc.getDraft.mockResolvedValue("stored idea");
-    rpc.createSession.mockResolvedValue(createdSession("created"));
+    createSession.mockResolvedValue("created");
     renderStage();
 
     await screen.findByDisplayValue("stored idea");
@@ -209,8 +196,8 @@ it("restores the stored draft of the session not created yet and clears it once 
 
 it("creates one session when the message is submitted again before the first is created", async () => {
     const user = userEvent.setup();
-    const created = Promise.withResolvers<Session>();
-    rpc.createSession.mockReturnValue(created.promise);
+    const created = Promise.withResolvers<string>();
+    createSession.mockReturnValue(created.promise);
     const onSessionCreated = vi.fn<(id: string) => void>();
     renderStage({ onSessionCreated });
     const composer = screen.getByRole("textbox", { name: "Type a message…" });
@@ -224,11 +211,11 @@ it("creates one session when the message is submitted again before the first is 
         fireEvent.click(send);
     });
     expect(composer).toHaveProperty("disabled", true);
-    created.resolve(createdSession("new"));
+    created.resolve("new");
 
     await waitFor(() => {
         expect(onSessionCreated).toHaveBeenCalledWith("new");
     });
-    expect(rpc.createSession).toHaveBeenCalledOnce();
+    expect(createSession).toHaveBeenCalledOnce();
     expect(rpc.sendInput).toHaveBeenCalledOnce();
 });

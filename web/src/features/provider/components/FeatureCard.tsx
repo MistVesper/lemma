@@ -2,15 +2,14 @@ import { useTranslation } from "react-i18next";
 
 import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
 import type { ParamSpec } from "@/gen/wire/ParamSpec";
-import { IconButton, Surface, XIcon } from "@/ui";
+import { BOOL_CHOICES } from "@/i18n/model-feature-keys";
+import { IconButton, Surface, WireValueSelect, XIcon } from "@/ui";
 
-import { BOOL_CHOICES } from "../model-features";
 import type { FeatureSummaryMeta } from "../model-features";
 import { ChoiceFeatureFields } from "./ChoiceFeatureFields";
 import { ConfigLine } from "./ConfigLine";
 import { FeatureSummary } from "./FeatureSummary";
 import { NumberFeatureFields } from "./NumberFeatureFields";
-import { WireValueSelect } from "./WireValueSelect";
 
 interface FeatureCardProps {
     entry: FeatureSummaryMeta;

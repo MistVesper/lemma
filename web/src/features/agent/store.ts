@@ -1,11 +1,11 @@
 import { create } from "zustand";
 
-import { createSession, followSession } from "@/features/session";
 import type { SurfaceInput } from "@/gen/surface/SurfaceInput";
 import type { TreeRow } from "@/gen/surface/TreeRow";
 import type { TurnTarget } from "@/gen/surface/TurnTarget";
 import type { Reply } from "@/gen/wire/Reply";
 import type { Request } from "@/gen/wire/Request";
+import type { Session } from "@/gen/wire/Session";
 import { i18n } from "@/i18n";
 import { failureText } from "@/i18n/failure-text";
 import { agentClient, sessionClient } from "@/rpc/clients";
@@ -18,6 +18,15 @@ import { EMPTY_VIEW, outputPatch } from "./session-view";
 import type { SessionView } from "./session-view";
 import { createSurfaceDriver } from "./surface-driver";
 import type { SurfaceDriver } from "./surface-driver";
+
+/**
+ * Subscribes to listed updates of `sessionId` and returns an unsubscribe
+ * handle.
+ */
+export type FollowSession = (
+    sessionId: string,
+    onRow: (session: Session) => void,
+) => () => void;
 
 /**
  * The open session and the composer drafts of every session. Actions the
@@ -33,11 +42,12 @@ export interface ActiveSessionState extends SessionView {
     flushDrafts: () => void;
     /** Creates a session, opens it, and asks its first question `content`. */
     startNewSession: (input: {
-        directories: string[];
+        createSession: () => Promise<string>;
+        followSession: FollowSession;
         target: TurnTarget;
         content: string;
     }) => Promise<string>;
-    open: (sessionId: string) => void;
+    open: (sessionId: string, followSession: FollowSession) => void;
     retryLoad: () => void;
     submit: (text: string, target: TurnTarget) => void;
     steer: (text: string, target: TurnTarget) => void;
@@ -132,7 +142,7 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
     };
 
     /** Closes the open session and loads `sessionId` in its place. */
-    const show = (sessionId: string) => {
+    const show = (sessionId: string, followSession: FollowSession) => {
         leave();
         driver = createSurfaceDriver(sessionId, {
             execute: (request, signal) =>
@@ -198,17 +208,22 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
             }
         },
         flushDrafts: draftSync.flush,
-        startNewSession: async ({ directories, target, content }) => {
-            const sessionId = await createSession(directories);
+        startNewSession: async ({
+            createSession,
+            followSession,
+            target,
+            content,
+        }) => {
+            const sessionId = await createSession();
             adoptDraftRequest(sessionId);
             setDraft("", "");
-            show(sessionId);
+            show(sessionId, followSession);
             send("submit", content, target);
             return sessionId;
         },
-        open: (sessionId) => {
+        open: (sessionId, followSession) => {
             if (get().sessionId !== sessionId) {
-                show(sessionId);
+                show(sessionId, followSession);
             }
         },
         retryLoad: () => apply({ case: "load" }),

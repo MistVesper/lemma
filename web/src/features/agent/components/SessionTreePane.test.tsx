@@ -55,7 +55,7 @@ const MESSAGES = [
 ];
 
 const openTree = async () => {
-    act(() => useActiveSessionStore.getState().open("s1"));
+    act(() => useActiveSessionStore.getState().open("s1", () => () => {}));
     await vi.waitFor(() => {
         expect(useActiveSessionStore.getState().tree()).toHaveLength(4);
     });

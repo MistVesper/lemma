@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
+import { API_FORMAT_SHORT_I18N_KEYS } from "@/i18n/api-format-keys";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -16,11 +17,7 @@ import {
     TabsTab,
 } from "@/ui";
 
-import {
-    API_FORMAT_I18N_KEYS,
-    API_FORMAT_SHORT_I18N_KEYS,
-    API_FORMATS,
-} from "../api-format";
+import { API_FORMAT_I18N_KEYS, API_FORMATS } from "../api-format";
 import type { Provider } from "../store";
 
 interface ProviderFormatBarProps {

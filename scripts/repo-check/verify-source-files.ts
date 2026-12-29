@@ -2,22 +2,15 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { ROOT_DIR, git } from "../shared/repository.ts";
-import { checkPathRuleCoverage } from "./architecture-rules.ts";
+import { checkPathRuleCoverage } from "./path-rules.ts";
 import { reportProblems } from "./report-problems.ts";
 import {
     SOURCE_PATH_RULES,
     checkSourceFile,
-    matches,
+    isTestFile,
 } from "./source-file-rules.ts";
 
-const SOURCE = /\.(?:rs|py|kt|kts|[cm]?[jt]s|[jt]sx)$/u;
-const UNCHECKED = [/^\.agents\//u];
-const TEST = [
-    /(?:^|\/)tests\//u,
-    /\.test\.[cm]?[jt]sx?$/u,
-    /\.spec\.[cm]?[jt]sx?$/u,
-    /\/src\/(?:test|\w+Test)\//u,
-];
+const SOURCE = /\.(?:rs|kt|kts|[cm]?[jt]s|[jt]sx)$/u;
 
 const files = git([
     "ls-files",
@@ -28,10 +21,7 @@ const files = git([
 ])
     .split("\0")
     .filter(
-        (file) =>
-            SOURCE.test(file) &&
-            !matches(UNCHECKED, file) &&
-            fs.existsSync(path.join(ROOT_DIR, file)),
+        (file) => SOURCE.test(file) && fs.existsSync(path.join(ROOT_DIR, file)),
     )
     .toSorted();
 const packageEntries = new Set(
@@ -51,7 +41,7 @@ for (const file of files) {
     const text = fs
         .readFileSync(path.join(ROOT_DIR, file), "utf8")
         .replaceAll("\r\n", "\n");
-    const isTest = matches(TEST, file);
+    const isTest = isTestFile(file);
     checkSourceFile(
         file,
         text,

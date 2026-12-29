@@ -69,6 +69,45 @@ export function featuresOf(dependency: string): string[] {
     return [...list.matchAll(/"([^"]+)"/gu)].map((match) => match[1] ?? "");
 }
 
+/**
+ * Every crate that depends on each workspace crate, directly or through others,
+ * sorted.
+ */
+export function crateDependents(
+    manifests: readonly CrateManifest[],
+): Readonly<Record<string, readonly string[]>> {
+    const direct = new Map<string, Set<string>>();
+    for (const { text } of manifests) {
+        const name = manifestName(text);
+        if (name === undefined) {
+            continue;
+        }
+        for (const dep of manifestDependencies(text)) {
+            if (dep.name.startsWith("lemma-") && dep.name !== name) {
+                const users = direct.get(dep.name) ?? new Set<string>();
+                direct.set(dep.name, users.add(name));
+            }
+        }
+    }
+    return Object.fromEntries(
+        [...direct.keys()].map((dep) => [dep, reachable(dep, direct)]),
+    );
+}
+
+function reachable(
+    start: string,
+    edges: ReadonlyMap<string, ReadonlySet<string>>,
+): string[] {
+    const found = new Set<string>([start]);
+    for (const name of found) {
+        for (const next of edges.get(name) ?? []) {
+            found.add(next);
+        }
+    }
+    found.delete(start);
+    return [...found].toSorted();
+}
+
 function dependencyKind(prefix: string | undefined): DependencyKind {
     if (prefix === "dev-") {
         return "dev";

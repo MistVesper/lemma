@@ -118,15 +118,24 @@ sections:
           - crates/lemma-provider/src/preset.rs
           - crates/lemma-provider/src/stored_provider.rs
         def:
-          en: "A vendor compiled into `lemma-provider` from `presets/*.json`, offering a fixed set of one or more `ApiFormat` endpoints. `providers.json` stores an entry only once its settings change, and the stored entry is merged over the preset. Each endpoint has its own enabled flag, base URL, request path override, models, and API key in `auth.db` (`endpoint:<provider id>:<API format>`), which it needs to be enabled. `ResetProvider` removes the entry from `providers.json` and all keys of the provider from `auth.db`."
-          zh: "由 `presets/*.json` 编译进 `lemma-provider` 的厂商，提供固定的一个或多个 `ApiFormat` 端点。设置更改后，`providers.json` 才存储其条目，并以该条目覆盖预置设置。每个端点各有启用状态、接口地址、请求路径覆盖、模型，以及存于 `auth.db` 的 API 密钥（`endpoint:<provider id>:<API format>`），设置密钥后才能启用。`ResetProvider` 从 `providers.json` 删除该条目，并从 `auth.db` 删除该服务商的全部密钥。"
+          en: "A vendor compiled into `lemma-provider` from `presets/*.json`, offering a fixed set of one or more endpoints whose settings merge with `providers.json` once changed. Enabling an endpoint of a predefined provider requires an API key in `auth.db`; `ResetProvider` removes the entry from `providers.json` and all keys of the provider from `auth.db`."
+          zh: "由 `presets/*.json` 编译进 `lemma-provider` 的厂商，提供固定的一个或多个端点；设置更改后，`providers.json` 才存储其条目并覆盖预置设置。启用预置服务商的端点需在 `auth.db` 中设置 API 密钥；`ResetProvider` 从 `providers.json` 删除该条目，并从 `auth.db` 删除该服务商的全部密钥。"
       - en: custom provider
         zh: 自定义服务商
         anchors:
           - crates/lemma-provider/src/stored_provider.rs
         def:
-          en: "A provider the user creates in `providers.json` with an immutable slug (`[a-z0-9._-]+`), a display name, and one or more `ApiFormat` endpoints, which `AddProviderEndpoint` and `RemoveProviderEndpoint` change. Each endpoint has its own enabled flag, base URL, request path override, models, and optional API key in `auth.db`."
-          zh: "用户在 `providers.json` 中创建的服务商，包含不可修改的标识符（`[a-z0-9._-]+`）、显示名称，以及一个或多个 `ApiFormat` 端点，端点经 `AddProviderEndpoint` 与 `RemoveProviderEndpoint` 增删。每个端点各有启用状态、接口地址、请求路径覆盖、模型，以及存于 `auth.db` 的可选 API 密钥。"
+          en: "A provider the user creates in `providers.json` with an immutable slug (`[a-z0-9._-]+`), a display name, and one or more endpoints (with optional API keys in `auth.db`), changed through `AddProviderEndpoint` and `RemoveProviderEndpoint`."
+          zh: "用户在 `providers.json` 中创建的服务商，包含不可修改的标识符（`[a-z0-9._-]+`）、显示名称，以及一个或多个端点（在 `auth.db` 中的 API 密钥可选），端点经 `AddProviderEndpoint` 与 `RemoveProviderEndpoint` 增删。"
+      - en: endpoint
+        zh: 端点
+        forbid_zh: ["接入点", "终结点"]
+        anchors:
+          - crates/lemma-core/src/endpoint_id.rs
+          - crates/lemma-core/src/wire/provider.rs
+        def:
+          en: "One `ProviderEndpoint` of a provider in a single `ApiFormat`, identified by `<provider id>:<API format>` (at most one per format, in canonical `ApiFormat` order). Each endpoint holds its own enabled flag, base URL, generation path override, models, and API key in `auth.db` under `endpoint:<provider id>:<API format>`."
+          zh: "服务商在单个 `ApiFormat` 下的连接（`ProviderEndpoint`），以 `<provider id>:<API format>` 标识（每种格式至多一个，按 `ApiFormat` 规范顺序排列）。每个端点各有启用状态、接口地址、请求路径覆盖、模型，以及存于 `auth.db` 中键名为 `endpoint:<provider id>:<API format>` 的 API 密钥。"
       - en: web provider
         zh: 网页搜索与抓取服务商
         forbid_zh: ["Web provider", "Web 服务商"]
@@ -140,10 +149,9 @@ sections:
         forbid_zh: ["API 方言", "API 协议"]
         anchors:
           - crates/lemma-core/src/api_format.rs
-          - crates/lemma-core/src/endpoint_id.rs
         def:
-          en: "The wire protocol of a model request, defined by `lemma_core::ApiFormat` in canonical order: `openai-responses`, `openai-chat-completions`, `anthropic-messages`, and `google-generative-ai`. The endpoints of a provider follow this order, and `<provider id>:<API format>` identifies each endpoint."
-          zh: "模型请求的线上协议，由 `lemma_core::ApiFormat` 按规范顺序定义：`openai-responses`、`openai-chat-completions`、`anthropic-messages` 与 `google-generative-ai`。服务商的端点按此顺序排列，每个端点以 `<provider id>:<API format>` 标识。"
+          en: "The wire protocol of a model request, defined by `lemma_core::ApiFormat` in canonical order: `openai-responses`, `openai-chat-completions`, `anthropic-messages`, and `google-generative-ai`."
+          zh: "模型请求的线上协议，由 `lemma_core::ApiFormat` 按规范顺序定义：`openai-responses`、`openai-chat-completions`、`anthropic-messages` 与 `google-generative-ai`。"
       - en: model feature
         zh: 模型特性
         forbid_zh: ["模型能力", "模型功能"]
@@ -153,6 +161,16 @@ sections:
         def:
           en: A format-specific wire parameter (`ParamSpec`) or static boolean switch (`ModelCapabilities`) declared on a model and resolved with per-turn request options.
           zh: 在模型上按 API 格式声明并与每轮请求参数共同解析的线上参数规格（`ParamSpec`）或静态布尔开关（`ModelCapabilities`）。
+      - en: parameter catalog
+        zh: 参数目录
+        anchors:
+          - crates/lemma-core/src/param_catalog.rs
+          - crates/lemma-core/src/param_catalog_data.rs
+          - crates/lemma-core/src/param_controls.rs
+          - crates/lemma-core/src/wire/provider_catalog.rs
+        def:
+          en: "`PARAM_CATALOG` in `lemma-core`: the compile-time registry of request parameters supported by each `ApiFormat`, declaring each key's domain template, default, `ParamSurface`, wire path, group, step, vendor scope, and reasoning flag. `validate_and_normalize_params` validates and orders a model's `ParamSpec` list against it, `param_controls` resolves mounted specs with stored session states into controls, and `ListProvidersReply` sends it as `param_catalog`."
+          zh: "`lemma-core` 中的 `PARAM_CATALOG`：各 `ApiFormat` 支持的请求参数的编译期注册表，声明每个参数键的值域模板、默认值、`ParamSurface`、线上字段路径、分组、步进值、适用厂商与推理标记。`validate_and_normalize_params` 据此校验并按目录顺序规范化模型的 `ParamSpec` 列表，`param_controls` 结合会话已存状态将已挂载规格解析为控件，`ListProvidersReply` 以 `param_catalog` 将其下发给客户端。"
       - en: model registry
         zh: 模型注册表
         anchors:
@@ -239,6 +257,15 @@ sections:
         def:
           en: "The frames of a `WatchSessions` watch: the complete session list first, then the sessions changed or deleted since the previous frame. The engine publishes them from `SessionTable`, and each client reduces them with `SessionList`."
           zh: "`WatchSessions` 订阅推送的帧：首帧为完整会话列表，后续各帧为自上一帧以来变更或删除的会话。引擎由 `SessionTable` 发布这些帧，各客户端以 `SessionList` 归约。"
+      - en: event cursor
+        zh: 事件游标
+        anchors:
+          - crates/lemma-core/src/wire/watch_request.rs
+          - crates/lemma-core/src/wire/watch_frame.rs
+          - crates/lemma-engine/src/agent/session_watch.rs
+        def:
+          en: "The `(epoch, after_seq)` pair sent in `WatchSessionRequest` to resume a session's `WatchSession` stream. `epoch` (`>= 1`) changes whenever a session leaves memory (`0` skips the epoch check), and `seq` increases monotonically from `1` within an epoch (`after_seq: 0` replays from the start of the active or retained latest run). When a cursor is stale, lands inside omitted tool output, or lags past tool-output retention, the engine emits a `SessionFrame` with `reset: true` so the client reloads the session messages."
+          zh: "随 `WatchSessionRequest` 发送的 `(epoch, after_seq)` 对，用于续接会话的 `WatchSession` 事件流。`epoch`（`>= 1`）在会话离开内存后变更（传入 `0` 跳过 epoch 校验），`seq` 在同一 epoch 内自 `1` 起单调递增（`after_seq: 0` 从当前或保留的最近一次运行起点重放）。当游标过期、落入已省略的工具输出或滞后超过工具输出保留上限时，引擎发送 `reset: true` 的 `SessionFrame`，触发客户端重新加载会话消息。"
       - en: session control
         zh: 会话控制权
         anchors:

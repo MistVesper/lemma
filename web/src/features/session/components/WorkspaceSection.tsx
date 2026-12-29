@@ -40,10 +40,18 @@ export function WorkspaceSection({
     onRemove,
 }: WorkspaceSectionProps) {
     const { t } = useTranslation();
-    const [deleting, setDeleting] = useState<Workspace | null>(null);
+    const [deleteDialog, setDeleteDialog] = useState<{
+        workspace: Workspace;
+        open: boolean;
+    } | null>(null);
+
+    const closeDelete = () =>
+        setDeleteDialog((current) =>
+            current === null ? null : { ...current, open: false },
+        );
 
     const confirmDelete = async (workspace: Workspace) => {
-        setDeleting(null);
+        closeDelete();
         try {
             await deleteWorkspace(workspace);
             onRemove(workspace.path);
@@ -127,7 +135,10 @@ export function WorkspaceSection({
                                                         },
                                                     )}
                                                     onClick={() =>
-                                                        setDeleting(workspace)
+                                                        setDeleteDialog({
+                                                            workspace,
+                                                            open: true,
+                                                        })
                                                     }
                                                 >
                                                     <Trash2Icon />
@@ -141,13 +152,16 @@ export function WorkspaceSection({
                     )}
                 </>
             )}
-            {deleting !== null && (
-                <WorkspaceDeleteDialog
-                    name={deleting.name}
-                    onConfirm={() => void confirmDelete(deleting)}
-                    onClose={() => setDeleting(null)}
-                />
-            )}
+            <WorkspaceDeleteDialog
+                open={deleteDialog?.open === true}
+                name={deleteDialog?.workspace.name ?? ""}
+                onConfirm={() => {
+                    if (deleteDialog?.open === true) {
+                        void confirmDelete(deleteDialog.workspace);
+                    }
+                }}
+                onClose={closeDelete}
+            />
         </PaneSection>
     );
 }

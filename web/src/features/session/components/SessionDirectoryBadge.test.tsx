@@ -195,3 +195,12 @@ it("only lists the directories while they cannot change", async () => {
             .map((element) => element.getAttribute("aria-label")),
     ).toEqual(["Close"]);
 });
+
+it("does not list host directories while the dialog stays closed", async () => {
+    await bind(ALPHA);
+    render(badge("c1", true));
+
+    expect(await button("alpha")).toBeDefined();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(rpc.listDirectories).not.toHaveBeenCalled();
+});

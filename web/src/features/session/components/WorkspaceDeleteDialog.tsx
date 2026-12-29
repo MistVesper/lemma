@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ConfirmDialog } from "@/ui/composites/ConfirmDialog";
 
 interface WorkspaceDeleteDialogProps {
+    open: boolean;
     name: string;
     onConfirm: () => void;
     onClose: () => void;
@@ -10,6 +11,7 @@ interface WorkspaceDeleteDialogProps {
 
 /** Asks before workspace `name` is deleted with its files. */
 export function WorkspaceDeleteDialog({
+    open,
     name,
     onConfirm,
     onClose,
@@ -17,8 +19,12 @@ export function WorkspaceDeleteDialog({
     const { t } = useTranslation();
     return (
         <ConfirmDialog
-            open
-            onOpenChange={onClose}
+            open={open}
+            onOpenChange={(nextOpen) => {
+                if (!nextOpen) {
+                    onClose();
+                }
+            }}
             title={t("session.deleteWorkspaceTitle", { name })}
             description={t("session.deleteWorkspaceDescription")}
             confirmLabel={t("common.delete")}

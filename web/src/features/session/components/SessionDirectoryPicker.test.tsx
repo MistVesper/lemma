@@ -157,3 +157,15 @@ it("binds directories of the host once the dialog is saved", async () => {
     await user.click(await button("Cancel"));
     expect(selection.current.directories).toEqual(["C:\\work\\beta"]);
 });
+
+it("does not list host directories while the directory dialog stays closed", async () => {
+    const { user } = renderPicker();
+
+    expect(await button("Default workspace")).toBeDefined();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(rpc.listDirectories).not.toHaveBeenCalled();
+
+    await user.click(await button("Default workspace"));
+    await option(/alpha/u);
+    expect(rpc.listDirectories).not.toHaveBeenCalled();
+});

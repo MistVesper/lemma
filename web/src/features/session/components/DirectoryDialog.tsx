@@ -19,6 +19,7 @@ import { DirectoryBrowser } from "./DirectoryBrowser";
 import { WorkspaceSection } from "./WorkspaceSection";
 
 interface DirectoryDialogProps {
+    open: boolean;
     /** The bound directories; the dialog edits a copy until it is saved. */
     directories: string[];
     /** Whether the directories can change now; otherwise they are only listed. */
@@ -34,12 +35,61 @@ interface DirectoryDialogProps {
  * workspace applies at once; the bound directories change on save.
  */
 export function DirectoryDialog({
+    open,
     directories,
     editable,
     saving,
     onSave,
     onClose,
 }: DirectoryDialogProps) {
+    const { t } = useTranslation();
+    const [openState, setOpenState] = useState({ wasOpen: open, version: 0 });
+
+    if (open !== openState.wasOpen) {
+        setOpenState({
+            wasOpen: open,
+            version: open ? openState.version + 1 : openState.version,
+        });
+    }
+
+    return (
+        <Dialog
+            open={open}
+            onOpenChange={(nextOpen) => {
+                if (!nextOpen) {
+                    onClose();
+                }
+            }}
+        >
+            <DialogContent
+                size={editable ? "xl" : "lg"}
+                closeLabel={t("common.close")}
+            >
+                <DirectoryDialogContent
+                    key={openState.version}
+                    directories={directories}
+                    editable={editable}
+                    saving={saving}
+                    onSave={(next) => {
+                        if (open) {
+                            onSave(next);
+                        }
+                    }}
+                />
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+function DirectoryDialogContent({
+    directories,
+    editable,
+    saving,
+    onSave,
+}: Pick<
+    DirectoryDialogProps,
+    "directories" | "editable" | "saving" | "onSave"
+>) {
     const { t } = useTranslation();
     const [draft, setDraft] = useState(directories);
     const { workspaces, loadState, refresh } = useWorkspaces();
@@ -61,73 +111,65 @@ export function DirectoryDialog({
         setDraft((current) => current.filter((kept) => kept !== directory));
 
     return (
-        <Dialog
-            open
-            onOpenChange={onClose}
-        >
-            <DialogContent
-                size={editable ? "xl" : "lg"}
-                closeLabel={t("common.close")}
-            >
-                <DialogHeader>
-                    <DialogTitle>{t("session.directories")}</DialogTitle>
-                </DialogHeader>
-                <DialogBody>
-                    {loading && shown.length > 0 ? (
-                        <output aria-label={t("common.loading")}>
-                            <Skeleton className="h-8 w-full" />
-                        </output>
-                    ) : (
-                        <BoundDirectories
-                            directories={shown}
+        <>
+            <DialogHeader>
+                <DialogTitle>{t("session.directories")}</DialogTitle>
+            </DialogHeader>
+            <DialogBody>
+                {loading && shown.length > 0 ? (
+                    <output aria-label={t("common.loading")}>
+                        <Skeleton className="h-8 w-full" />
+                    </output>
+                ) : (
+                    <BoundDirectories
+                        directories={shown}
+                        workspaces={workspaces}
+                        editable={editable}
+                        onRemove={remove}
+                    />
+                )}
+                {editable && (
+                    <>
+                        <WorkspaceSection
                             workspaces={workspaces}
-                            editable={editable}
+                            loadState={loadState}
+                            selected={draft}
+                            onRetry={() => void refresh()}
+                            onAdd={add}
                             onRemove={remove}
                         />
-                    )}
-                    {editable && (
-                        <>
-                            <WorkspaceSection
-                                workspaces={workspaces}
-                                loadState={loadState}
-                                selected={draft}
-                                onRetry={() => void refresh()}
-                                onAdd={add}
-                                onRemove={remove}
-                            />
-                            <DirectoryBrowser
-                                selected={draft}
-                                onAdd={add}
-                            />
-                        </>
-                    )}
-                </DialogBody>
-                {editable && (
-                    <DialogFooter>
-                        {draft.length > 0 && (
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                className="sm:mr-auto"
-                                onClick={() => setDraft([])}
-                            >
-                                {t("session.clearDirectories")}
-                            </Button>
-                        )}
-                        <DialogClose render={<Button variant="outline" />}>
-                            {t("common.cancel")}
-                        </DialogClose>
+                        <DirectoryBrowser
+                            selected={draft}
+                            onAdd={add}
+                        />
+                    </>
+                )}
+            </DialogBody>
+            {editable && (
+                <DialogFooter>
+                    {draft.length > 0 && (
                         <Button
                             type="button"
-                            loading={saving}
-                            disabled={!changed}
-                            onClick={() => onSave(draft)}
+                            variant="ghost"
+                            className="sm:mr-auto"
+                            onClick={() => setDraft([])}
                         >
-                            {t("common.save")}
+                            {t("session.clearDirectories")}
                         </Button>
-                    </DialogFooter>
-                )}
-            </DialogContent>
-        </Dialog>
+                    )}
+                    <DialogClose render={<Button variant="outline" />}>
+                        {t("common.cancel")}
+                    </DialogClose>
+                    <Button
+                        type="button"
+                        loading={saving}
+                        disabled={!changed}
+                        onClick={() => onSave(draft)}
+                    >
+                        {t("common.save")}
+                    </Button>
+                </DialogFooter>
+            )}
+        </>
     );
 }

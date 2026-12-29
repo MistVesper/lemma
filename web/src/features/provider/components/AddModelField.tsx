@@ -1,13 +1,13 @@
+import CheckIcon from "lucide-react/icons/check";
+import XIcon from "lucide-react/icons/x";
 import { useTranslation } from "react-i18next";
 
 import {
-    CheckIcon,
     InputGroup,
     InputGroupAddon,
     InputGroupButton,
     InputGroupInput,
     isImeComposing,
-    XIcon,
 } from "@/ui";
 
 interface AddModelFieldProps {

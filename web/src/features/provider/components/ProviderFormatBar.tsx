@@ -1,3 +1,4 @@
+import PlusIcon from "lucide-react/icons/plus";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -9,7 +10,6 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
     IconButton,
-    PlusIcon,
     StatusDot,
     Tabs,
     TabsList,

@@ -1,9 +1,7 @@
-import {
-    CircleAlertIcon,
-    CircleCheckIcon,
-    InfoIcon,
-    TriangleAlertIcon,
-} from "lucide-react";
+import CircleCheckIcon from "lucide-react/icons/circle-check";
+import CircleAlertIcon from "lucide-react/icons/circle-exclamation-point";
+import InfoIcon from "lucide-react/icons/info";
+import TriangleAlertIcon from "lucide-react/icons/triangle-exclamation-point";
 import { Toaster as Sonner } from "sonner";
 import type { ToasterProps } from "sonner";
 

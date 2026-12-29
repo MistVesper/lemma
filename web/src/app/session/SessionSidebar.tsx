@@ -1,3 +1,4 @@
+import SettingsIcon from "lucide-react/icons/settings";
 import { ViewTransition } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
@@ -5,7 +6,6 @@ import { Link, useNavigate } from "react-router";
 import { forgetSession } from "@/features/agent";
 import { SessionList, useNewSessionDirectories } from "@/features/session";
 import {
-    SettingsIcon,
     SidebarContent,
     SidebarFooter,
     SidebarHeader,

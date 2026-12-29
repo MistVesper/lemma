@@ -1,9 +1,10 @@
+import XIcon from "lucide-react/icons/x";
 import { useTranslation } from "react-i18next";
 
 import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
 import type { ParamSpec } from "@/gen/wire/ParamSpec";
 import { BOOL_CHOICES } from "@/i18n/model-feature-keys";
-import { IconButton, Surface, WireValueSelect, XIcon } from "@/ui";
+import { IconButton, Surface, WireValueSelect } from "@/ui";
 
 import type { FeatureSummaryMeta } from "../model-features";
 import { ChoiceFeatureFields } from "./ChoiceFeatureFields";

@@ -1,3 +1,5 @@
+import CheckIcon from "lucide-react/icons/check";
+import XIcon from "lucide-react/icons/x";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -7,14 +9,12 @@ import { toFailure } from "@/rpc/errors";
 import { FailureLine } from "@/store/failure-notice";
 import {
     Button,
-    CheckIcon,
     Select,
     SelectContent,
     SelectItem,
     SelectTrigger,
     SelectValue,
     SettingsField,
-    XIcon,
 } from "@/ui";
 
 type CheckResult =

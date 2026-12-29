@@ -1,15 +1,9 @@
+import ChevronUpIcon from "lucide-react/icons/chevron-up";
+import FolderIcon from "lucide-react/icons/folder";
 import { useTranslation } from "react-i18next";
 
 import type { ListDirectoriesReply } from "@/gen/wire/ListDirectoriesReply";
-import {
-    Button,
-    ChevronUpIcon,
-    FolderIcon,
-    IconButton,
-    PaneSection,
-    ScrollArea,
-    Surface,
-} from "@/ui";
+import { Button, IconButton, PaneSection, ScrollArea, Surface } from "@/ui";
 
 interface DirectoryListingProps {
     listing: ListDirectoriesReply;

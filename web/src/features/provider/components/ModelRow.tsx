@@ -1,4 +1,13 @@
 import type { ParseKeys } from "i18next";
+import ClapperboardIcon from "lucide-react/icons/clapperboard";
+import EyeIcon from "lucide-react/icons/eye";
+import FileTextIcon from "lucide-react/icons/file-text";
+import GlobeIcon from "lucide-react/icons/globe";
+import HammerIcon from "lucide-react/icons/hammer";
+import LightbulbIcon from "lucide-react/icons/lightbulb";
+import MicIcon from "lucide-react/icons/mic";
+import PencilIcon from "lucide-react/icons/pencil";
+import Trash2Icon from "lucide-react/icons/trash";
 import type { ComponentType } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -6,21 +15,12 @@ import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import { FailureLines } from "@/store/failure-notice";
 import {
     Badge,
-    ClapperboardIcon,
-    EyeIcon,
     FieldError,
-    FileTextIcon,
-    GlobeIcon,
-    HammerIcon,
     IconButton,
     IconHint,
-    LightbulbIcon,
-    MicIcon,
     ModelBrandIcon,
-    PencilIcon,
     SettingsRow,
     Switch,
-    Trash2Icon,
     TruncatedText,
 } from "@/ui";
 

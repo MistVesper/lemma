@@ -39,32 +39,7 @@ export { WireValueSelect } from "./composites/WireValueSelect";
 export { Wordmark } from "./composites/Wordmark";
 export { copyText, useCopyText } from "./composites/useCopyText";
 export { useFollowScroll } from "./composites/useFollowScroll";
-export {
-    CheckIcon,
-    ChevronDownIcon,
-    ChevronUpIcon,
-    CircleQuestionMarkIcon,
-    ClapperboardIcon,
-    CornerDownLeftIcon,
-    EllipsisIcon,
-    EyeIcon,
-    FileTextIcon,
-    FolderIcon,
-    GlobeIcon,
-    HammerIcon,
-    LightbulbIcon,
-    ListPlusIcon,
-    LucideProvider,
-    MicIcon,
-    PencilIcon,
-    PlusIcon,
-    RefreshCwIcon,
-    RotateCcwIcon,
-    SettingsIcon,
-    SlidersHorizontalIcon,
-    Trash2Icon,
-    XIcon,
-} from "lucide-react";
+export { IconProvider } from "./primitives/icon-provider";
 export { Badge } from "./primitives/badge";
 export { Button } from "./primitives/button";
 export { Checkbox } from "./primitives/checkbox";

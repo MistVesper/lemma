@@ -126,6 +126,12 @@
         "no-restricted-imports": [
             "error",
             {
+                "paths": [
+                    {
+                        "name": "lucide-react",
+                        "message": "import individual icons from lucide-react/icons/<name>"
+                    }
+                ],
                 "patterns": [
                     {
                         "group": ["@/features/*/**"],
@@ -136,13 +142,16 @@
                         "message": "import UI building blocks through @/ui"
                     },
                     {
+                        "group": ["lucide-react/*", "!lucide-react/icons/*"],
+                        "message": "import individual icons from lucide-react/icons/<name>"
+                    },
+                    {
                         "group": [
                             "@base-ui/*",
                             "@lobehub/*",
                             "@streamdown/*",
                             "class-variance-authority",
                             "cn",
-                            "lucide-react",
                             "sonner",
                             "streamdown",
                             "use-stick-to-bottom"
@@ -164,12 +173,23 @@
                             {
                                 "name": "cn",
                                 "message": "import { cn } from @/ui/lib/cn (or relative ../lib/cn)"
+                            },
+                            {
+                                "name": "lucide-react",
+                                "message": "import individual icons from lucide-react/icons/<name>"
                             }
                         ],
                         "patterns": [
                             {
                                 "group": ["cn/*"],
                                 "message": "import { cn } from @/ui/lib/cn (or relative ../lib/cn)"
+                            },
+                            {
+                                "group": [
+                                    "lucide-react/*",
+                                    "!lucide-react/icons/*"
+                                ],
+                                "message": "import individual icons from lucide-react/icons/<name>"
                             },
                             {
                                 "group": [
@@ -197,12 +217,63 @@
                             {
                                 "name": "cn",
                                 "message": "import createCn from cn/config"
+                            },
+                            {
+                                "name": "lucide-react",
+                                "message": "import individual icons from lucide-react/icons/<name>"
                             }
                         ],
                         "patterns": [
                             {
                                 "group": ["cn/*", "!cn/config"],
                                 "message": "import createCn from cn/config"
+                            },
+                            {
+                                "group": [
+                                    "lucide-react/*",
+                                    "!lucide-react/icons/*"
+                                ],
+                                "message": "import individual icons from lucide-react/icons/<name>"
+                            },
+                            {
+                                "group": [
+                                    "@/platform/**",
+                                    "@/rpc/**",
+                                    "@/surface/**",
+                                    "@/store/**",
+                                    "@/features/**",
+                                    "@/app/**"
+                                ],
+                                "message": "ui sits at the bottom of the dependency graph"
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "files": ["src/ui/primitives/icon-provider.tsx"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "paths": [
+                            {
+                                "name": "cn",
+                                "message": "import { cn } from @/ui/lib/cn (or relative ../lib/cn)"
+                            }
+                        ],
+                        "patterns": [
+                            {
+                                "group": ["cn/*"],
+                                "message": "import { cn } from @/ui/lib/cn (or relative ../lib/cn)"
+                            },
+                            {
+                                "group": [
+                                    "lucide-react/*",
+                                    "!lucide-react/icons/*"
+                                ],
+                                "message": "import individual icons from lucide-react/icons/<name>"
                             },
                             {
                                 "group": [
@@ -241,6 +312,12 @@
                 "no-restricted-imports": [
                     "error",
                     {
+                        "paths": [
+                            {
+                                "name": "lucide-react",
+                                "message": "import individual icons from lucide-react/icons/<name>"
+                            }
+                        ],
                         "patterns": [
                             {
                                 "group": [
@@ -258,12 +335,18 @@
                             },
                             {
                                 "group": [
+                                    "lucide-react/*",
+                                    "!lucide-react/icons/*"
+                                ],
+                                "message": "import individual icons from lucide-react/icons/<name>"
+                            },
+                            {
+                                "group": [
                                     "@base-ui/*",
                                     "@lobehub/*",
                                     "@streamdown/*",
                                     "class-variance-authority",
                                     "cn",
-                                    "lucide-react",
                                     "sonner",
                                     "streamdown",
                                     "use-stick-to-bottom"
@@ -358,6 +441,12 @@
                 "no-restricted-imports": [
                     "error",
                     {
+                        "paths": [
+                            {
+                                "name": "lucide-react",
+                                "message": "import individual icons from lucide-react/icons/<name>"
+                            }
+                        ],
                         "patterns": [
                             {
                                 "group": ["@/features/**", "@/app/**"],
@@ -369,12 +458,18 @@
                             },
                             {
                                 "group": [
+                                    "lucide-react/*",
+                                    "!lucide-react/icons/*"
+                                ],
+                                "message": "import individual icons from lucide-react/icons/<name>"
+                            },
+                            {
+                                "group": [
                                     "@base-ui/*",
                                     "@lobehub/*",
                                     "@streamdown/*",
                                     "class-variance-authority",
                                     "cn",
-                                    "lucide-react",
                                     "sonner",
                                     "streamdown",
                                     "use-stick-to-bottom"
@@ -392,6 +487,12 @@
                 "no-restricted-imports": [
                     "error",
                     {
+                        "paths": [
+                            {
+                                "name": "lucide-react",
+                                "message": "import individual icons from lucide-react/icons/<name>"
+                            }
+                        ],
                         "patterns": [
                             {
                                 "group": ["@/features/*/**"],
@@ -403,12 +504,18 @@
                             },
                             {
                                 "group": [
+                                    "lucide-react/*",
+                                    "!lucide-react/icons/*"
+                                ],
+                                "message": "import individual icons from lucide-react/icons/<name>"
+                            },
+                            {
+                                "group": [
                                     "@base-ui/*",
                                     "@lobehub/*",
                                     "@streamdown/*",
                                     "class-variance-authority",
                                     "cn",
-                                    "lucide-react",
                                     "sonner",
                                     "streamdown",
                                     "use-stick-to-bottom"
@@ -430,6 +537,12 @@
                 "no-restricted-imports": [
                     "error",
                     {
+                        "paths": [
+                            {
+                                "name": "lucide-react",
+                                "message": "import individual icons from lucide-react/icons/<name>"
+                            }
+                        ],
                         "patterns": [
                             {
                                 "group": ["@/app/**"],
@@ -445,12 +558,18 @@
                             },
                             {
                                 "group": [
+                                    "lucide-react/*",
+                                    "!lucide-react/icons/*"
+                                ],
+                                "message": "import individual icons from lucide-react/icons/<name>"
+                            },
+                            {
+                                "group": [
                                     "@base-ui/*",
                                     "@lobehub/*",
                                     "@streamdown/*",
                                     "class-variance-authority",
                                     "cn",
-                                    "lucide-react",
                                     "sonner",
                                     "streamdown",
                                     "use-stick-to-bottom"
@@ -472,6 +591,12 @@
                 "no-restricted-imports": [
                     "error",
                     {
+                        "paths": [
+                            {
+                                "name": "lucide-react",
+                                "message": "import individual icons from lucide-react/icons/<name>"
+                            }
+                        ],
                         "patterns": [
                             {
                                 "group": ["@/app/**"],
@@ -487,12 +612,18 @@
                             },
                             {
                                 "group": [
+                                    "lucide-react/*",
+                                    "!lucide-react/icons/*"
+                                ],
+                                "message": "import individual icons from lucide-react/icons/<name>"
+                            },
+                            {
+                                "group": [
                                     "@base-ui/*",
                                     "@lobehub/*",
                                     "@streamdown/*",
                                     "class-variance-authority",
                                     "cn",
-                                    "lucide-react",
                                     "sonner",
                                     "streamdown",
                                     "use-stick-to-bottom"

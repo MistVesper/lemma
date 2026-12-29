@@ -1,4 +1,4 @@
-import { ArrowDownIcon } from "lucide-react";
+import ArrowDownIcon from "lucide-react/icons/arrow-down";
 import {
     useCallback,
     useEffect,

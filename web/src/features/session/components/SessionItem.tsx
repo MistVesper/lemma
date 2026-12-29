@@ -1,3 +1,6 @@
+import EllipsisIcon from "lucide-react/icons/ellipsis";
+import PencilIcon from "lucide-react/icons/pencil";
+import Trash2Icon from "lucide-react/icons/trash";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -9,8 +12,6 @@ import {
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuTrigger,
-    EllipsisIcon,
-    PencilIcon,
     SidebarMenuAction,
     SidebarMenuButton,
     SidebarMenuHint,
@@ -19,7 +20,6 @@ import {
     Tooltip,
     TooltipContent,
     TooltipTrigger,
-    Trash2Icon,
 } from "@/ui";
 
 import { formatSessionTime } from "../grouping";

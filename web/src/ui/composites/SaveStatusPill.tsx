@@ -1,4 +1,4 @@
-import { CircleAlertIcon } from "lucide-react";
+import CircleAlertIcon from "lucide-react/icons/circle-exclamation-point";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";

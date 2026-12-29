@@ -1,3 +1,5 @@
+import PlusIcon from "lucide-react/icons/plus";
+import SlidersHorizontalIcon from "lucide-react/icons/sliders-horizontal";
 import { useTranslation } from "react-i18next";
 
 import type { WebSearchMode } from "@/gen/wire/WebSearchMode";
@@ -12,8 +14,6 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
     IconButton,
-    PlusIcon,
-    SlidersHorizontalIcon,
 } from "@/ui";
 
 interface ComposerPlusMenuProps {

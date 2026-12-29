@@ -1,14 +1,9 @@
+import FolderIcon from "lucide-react/icons/folder";
+import XIcon from "lucide-react/icons/x";
 import { useTranslation } from "react-i18next";
 
 import type { Workspace } from "@/gen/wire/Workspace";
-import {
-    FolderIcon,
-    IconButton,
-    ListRow,
-    ScrollArea,
-    TruncatedText,
-    XIcon,
-} from "@/ui";
+import { IconButton, ListRow, ScrollArea, TruncatedText } from "@/ui";
 
 import { lastPathSegment } from "../path-segment";
 

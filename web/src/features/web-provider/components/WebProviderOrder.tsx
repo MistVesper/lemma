@@ -1,15 +1,10 @@
+import ChevronDownIcon from "lucide-react/icons/chevron-down";
+import ChevronUpIcon from "lucide-react/icons/chevron-up";
 import { useState } from "react";
 import type { DragEvent } from "react";
 import { useTranslation } from "react-i18next";
 
-import {
-    ChevronDownIcon,
-    ChevronUpIcon,
-    cn,
-    IconButton,
-    SettingsRow,
-    TruncatedText,
-} from "@/ui";
+import { cn, IconButton, SettingsRow, TruncatedText } from "@/ui";
 
 import { isWebProviderActive } from "../store";
 import type { WebFunction, WebProvider } from "../store";

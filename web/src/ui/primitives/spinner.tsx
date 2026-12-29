@@ -1,4 +1,4 @@
-import { LoaderCircleIcon } from "lucide-react";
+import LoaderCircleIcon from "lucide-react/icons/loader-circle";
 import type { ComponentProps } from "react";
 
 import { cn } from "@/ui/lib/cn";

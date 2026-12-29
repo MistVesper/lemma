@@ -1,3 +1,4 @@
+import Trash2Icon from "lucide-react/icons/trash";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -14,7 +15,6 @@ import {
     PaneSection,
     ScrollArea,
     Skeleton,
-    Trash2Icon,
     TruncatedText,
 } from "@/ui";
 

@@ -2,7 +2,7 @@ import { ThemeProvider } from "next-themes";
 import { RouterProvider } from "react-router/dom";
 
 import { DEFAULT_THEME, THEME_STORAGE_KEY } from "@/features/preferences";
-import { LucideProvider } from "@/ui";
+import { IconProvider } from "@/ui";
 
 import { router } from "./router";
 import { AppToaster } from "./shell/AppToaster";
@@ -18,13 +18,13 @@ export function App() {
             disableTransitionOnChange
             scriptProps={{ type: "application/json" }}
         >
-            <LucideProvider strokeWidth={1.75}>
+            <IconProvider>
                 <TitleBar />
                 <AppTooltipProvider>
                     <RouterProvider router={router} />
                     <AppToaster />
                 </AppTooltipProvider>
-            </LucideProvider>
+            </IconProvider>
         </ThemeProvider>
     );
 }

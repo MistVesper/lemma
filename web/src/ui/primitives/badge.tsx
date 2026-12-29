@@ -1,6 +1,6 @@
 import { cva } from "class-variance-authority";
 import type { VariantProps } from "class-variance-authority";
-import { XIcon } from "lucide-react";
+import XIcon from "lucide-react/icons/x";
 import type { ComponentProps } from "react";
 
 import { cn } from "@/ui/lib/cn";

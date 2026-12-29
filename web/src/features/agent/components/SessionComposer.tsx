@@ -1,3 +1,5 @@
+import CornerDownLeftIcon from "lucide-react/icons/corner-down-left";
+import ListPlusIcon from "lucide-react/icons/list-plus";
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -5,11 +7,9 @@ import { useTranslation } from "react-i18next";
 import {
     Button,
     ComposerFrame,
-    CornerDownLeftIcon,
     IconButton,
     IconSwap,
     isImeComposing,
-    ListPlusIcon,
     Textarea,
 } from "@/ui";
 

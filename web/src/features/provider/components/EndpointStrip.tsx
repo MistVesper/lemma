@@ -1,6 +1,7 @@
+import Trash2Icon from "lucide-react/icons/trash";
 import { useTranslation } from "react-i18next";
 
-import { Badge, Button, Surface, Switch, Trash2Icon } from "@/ui";
+import { Badge, Button, Surface, Switch } from "@/ui";
 
 import { API_FORMAT_I18N_KEYS } from "../api-format";
 import type { ProviderEndpoint } from "../store";

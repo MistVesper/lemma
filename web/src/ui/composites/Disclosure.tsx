@@ -1,4 +1,4 @@
-import { ChevronRightIcon } from "lucide-react";
+import ChevronRightIcon from "lucide-react/icons/chevron-right";
 import type { ReactNode } from "react";
 
 import { cn } from "@/ui/lib/cn";

@@ -54,7 +54,7 @@ class NewProviderViewModelTest {
         api.onCreateProvider = { stored }
         val viewModel = viewModel()
         viewModel.apiFormat = ApiFormat.ANTHROPIC_MESSAGES
-        viewModel.changeIdentifier(" my proxy ")
+        viewModel.changeIdentifier(" my-proxy ")
         viewModel.name = "  "
         viewModel.apiKey = " sk-1 "
         viewModel.changeBaseUrl(" https://api.example.com ")
@@ -66,12 +66,11 @@ class NewProviderViewModelTest {
         val expected =
             CreateProviderRequest(
                 apiFormat = ApiFormat.ANTHROPIC_MESSAGES,
-                identifier = "my proxy",
-                name = "my proxy",
+                id = "my-proxy",
+                name = "my-proxy",
                 baseUrl = "https://api.example.com",
                 apiKey = "sk-1",
                 apiPath = "/v1/messages",
-                modelsPath = "",
                 models = emptyList(),
             )
         assertEquals(listOf(Call("createProvider", expected)), api.calls)
@@ -93,12 +92,11 @@ class NewProviderViewModelTest {
         val expected =
             CreateProviderRequest(
                 apiFormat = ApiFormat.OPEN_AI_CHAT_COMPLETIONS,
-                identifier = "proxy",
+                id = "proxy",
                 name = "Proxy",
                 baseUrl = "https://api.example.com",
                 apiKey = "",
                 apiPath = "",
-                modelsPath = "",
                 models = emptyList(),
             )
         assertEquals(listOf(Call("createProvider", expected)), api.calls)

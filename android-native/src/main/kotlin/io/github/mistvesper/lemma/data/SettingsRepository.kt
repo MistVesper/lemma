@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-private const val KEY_DEFAULT_PROVIDER_ID = "lemma_default_provider_id"
+private const val KEY_DEFAULT_ENDPOINT_ID = "lemma_default_endpoint_id"
 private const val KEY_DEFAULT_MODEL = "lemma_default_model"
 private const val KEY_THEME = "lemma_theme"
 private const val KEY_LANGUAGE = "lemma_language"
@@ -43,13 +43,13 @@ class SettingsRepository(private val preferences: SharedPreferences) {
     }
 
     fun getModelChoice(): ModelChoice? {
-        val providerId = preferences.getString(KEY_DEFAULT_PROVIDER_ID, null) ?: return null
-        return ModelChoice(providerId, preferences.getString(KEY_DEFAULT_MODEL, null).orEmpty())
+        val endpointId = preferences.getString(KEY_DEFAULT_ENDPOINT_ID, null) ?: return null
+        return ModelChoice(endpointId, preferences.getString(KEY_DEFAULT_MODEL, null).orEmpty())
     }
 
     fun setModelChoice(choice: ModelChoice) {
         preferences.edit {
-            putString(KEY_DEFAULT_PROVIDER_ID, choice.providerId)
+            putString(KEY_DEFAULT_ENDPOINT_ID, choice.endpointId)
             putString(KEY_DEFAULT_MODEL, choice.model)
         }
     }

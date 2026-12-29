@@ -1,5 +1,6 @@
 package io.github.mistvesper.lemma.ui.agent
 
+import io.github.mistvesper.lemma.client.OPENAI_ENDPOINT
 import io.github.mistvesper.lemma.core.ContentBlock
 import io.github.mistvesper.lemma.core.Message
 import io.github.mistvesper.lemma.core.MessageRole
@@ -35,7 +36,7 @@ fun askOf(id: String, parentId: String? = null, text: String = id): Message =
         parentId = parentId,
         role = MessageRole.USER,
         blocks = listOf(textOf(text)),
-        providerId = null,
+        endpointId = null,
         model = null,
         usage = null,
         status = MessageStatus.DONE,
@@ -58,7 +59,7 @@ fun stepOf(
         parentId = parentId,
         role = MessageRole.ASSISTANT,
         blocks = blocks.toList(),
-        providerId = "openai",
+        endpointId = OPENAI_ENDPOINT,
         model = "gpt-4o",
         usage = null,
         status = status,
@@ -100,18 +101,18 @@ fun turnViewOf(key: String, state: TurnState, reply: ReplyView? = null): TurnVie
         summary = StepSummary(thinking = null, actions = emptyList()),
     )
 
-/** The reply [messageId] saying [text], from the model [model] of [providerId]. */
+/** The reply [messageId] saying [text], from the model [model] of the endpoint [endpointId]. */
 fun replyViewOf(
     messageId: String,
     text: String = "",
-    providerId: String? = null,
+    endpointId: String? = null,
     model: String? = null,
     elapsedMs: Long? = null,
 ): ReplyView =
     ReplyView(
         messageId = messageId,
         text = text,
-        providerId = providerId,
+        endpointId = endpointId,
         model = model,
         elapsedMs = elapsedMs,
         contentFiltered = false,

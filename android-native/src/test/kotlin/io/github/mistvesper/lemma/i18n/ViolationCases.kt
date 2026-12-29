@@ -19,11 +19,6 @@ internal val VIOLATION_CASES =
             violation(Field.ProviderBaseUrl, FieldRule.MALFORMED),
         ),
         Triple(
-            R.string.failure_rule_malformed,
-            R.string.failure_field_provider_api_format,
-            violation(Field.ProviderApiFormat, FieldRule.MALFORMED),
-        ),
-        Triple(
             R.string.failure_rule_out_of_range,
             R.string.failure_field_model_param,
             violation(Field.ModelParam(0, "temperature"), FieldRule.OUT_OF_RANGE),

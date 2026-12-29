@@ -11,6 +11,8 @@ import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.Field
 import io.github.mistvesper.lemma.core.Model
 import io.github.mistvesper.lemma.core.Provider
+import io.github.mistvesper.lemma.core.ProviderEndpoint
+import io.github.mistvesper.lemma.core.UpdateProviderRequest
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.failureNotice
@@ -45,11 +47,17 @@ internal class ProviderDetailViewModel(
     var provider by mutableStateOf(initial)
         private set
 
-    var apiKey: String by mutableStateOf(provider.apiKey)
-    var baseUrl: String by mutableStateOf(provider.baseUrl)
+    private var apiFormat by mutableStateOf(initial.initialFormat())
+
+    /** The endpoint the page shows and changes. */
+    val endpoint: ProviderEndpoint
+        get() = provider.endpointFor(apiFormat)
+
+    var apiKey: String by mutableStateOf(endpoint.apiKey)
+    var baseUrl: String by mutableStateOf(endpoint.baseUrl)
         private set
 
-    var apiPath: String by mutableStateOf(provider.apiPath)
+    var apiPath: String by mutableStateOf(endpoint.apiPath)
 
     /** Why the last request for models failed. */
     var error by mutableStateOf<FailureNotice?>(null)
@@ -78,9 +86,9 @@ internal class ProviderDetailViewModel(
     /** Whether the typed connection differs from the stored one. */
     val dirty: Boolean
         get() =
-            apiKey.trim() != provider.apiKey ||
-                baseUrl.trim() != provider.baseUrl ||
-                apiPath.trim() != provider.apiPath
+            apiKey.trim() != endpoint.apiKey ||
+                baseUrl.trim() != endpoint.baseUrl ||
+                apiPath.trim() != endpoint.apiPath
 
     val nameChanged: Boolean
         get() = draftName()?.let { it != provider.name } ?: false
@@ -89,11 +97,12 @@ internal class ProviderDetailViewModel(
         ProviderCheck(
             api,
             viewModelScope,
-            { provider },
+            { endpoint },
             { pickedCheckModel },
             writes::storeDrafts,
         ) {
-            listOf(!dirty, provider.apiKey, provider.baseUrl, provider.apiPath).joinToString("\n")
+            listOf(!dirty, endpoint.id, endpoint.apiKey, endpoint.baseUrl, endpoint.apiPath)
+                .joinToString("\n")
         }
 
     val checkModel: String?
@@ -110,23 +119,23 @@ internal class ProviderDetailViewModel(
         baseUrlError = null
         if (dirty) {
             val request =
-                emptyUpdate(provider.id)
+                emptyUpdate(endpoint.id)
                     .copy(
-                        baseUrl = baseUrl.trim().takeIf { it != provider.baseUrl },
-                        apiKey = apiKey.trim().takeIf { it != provider.apiKey },
-                        apiPath = apiPath.trim().takeIf { it != provider.apiPath },
+                        baseUrl = baseUrl.trim().takeIf { it != endpoint.baseUrl },
+                        apiKey = apiKey.trim().takeIf { it != endpoint.apiKey },
+                        apiPath = apiPath.trim().takeIf { it != endpoint.apiPath },
                     )
             try {
-                show(api.updateProvider(request))
+                show(api.updateProviderEndpoint(request))
             } catch (e: ServiceException) {
                 baseUrlError = fieldText(e.failure, Field.ProviderBaseUrl)
                 throw e
             }
             check.clear()
         }
-        if (apiKey == sent.first) apiKey = provider.apiKey
-        if (baseUrl == sent.second) baseUrl = provider.baseUrl
-        if (apiPath == sent.third) apiPath = provider.apiPath
+        if (apiKey == sent.first) apiKey = endpoint.apiKey
+        if (baseUrl == sent.second) baseUrl = endpoint.baseUrl
+        if (apiPath == sent.third) apiPath = endpoint.apiPath
     }
 
     fun changeBaseUrl(value: String) {
@@ -135,19 +144,16 @@ internal class ProviderDetailViewModel(
     }
 
     fun setEnabled(enabled: Boolean) = afterDrafts {
-        writes.update("enabled", { it.copy(enabled = enabled) }) { changed ->
+        writes.update("enabled", endpoint.id, { it.copy(enabled = enabled) }) { changed ->
             emptyUpdate(changed.id).copy(enabled = changed.enabled)
         }
     }
 
-    /**
-     * Switches to [apiFormat], whose stored endpoint and models take the place of the shown ones.
-     */
-    fun switchFormat(apiFormat: ApiFormat) = afterDrafts {
-        writes.switchFormat(apiFormat) {
-            check.clear()
-            showStored()
-        }
+    /** Opens the endpoint for [apiFormat], whose settings take the place of the shown ones. */
+    fun openEndpoint(apiFormat: ApiFormat) = afterDrafts {
+        this.apiFormat = apiFormat
+        check.clear()
+        showStored()
     }
 
     fun openSettings() {
@@ -168,7 +174,7 @@ internal class ProviderDetailViewModel(
         nameError = null
         autoSave.queue.commit(NAME) {
             try {
-                show(api.updateProvider(emptyUpdate(provider.id).copy(name = name)))
+                show(api.updateProvider(UpdateProviderRequest(provider.id, name)))
                 nameDraft = null
             } catch (e: ServiceException) {
                 nameError = failureNotice(e.failure)
@@ -190,7 +196,7 @@ internal class ProviderDetailViewModel(
 
     fun addModel(model: String) {
         val id = model.trim()
-        if (id.isNotEmpty() && provider.models.none { it.id == id }) {
+        if (id.isNotEmpty() && endpoint.models.none { it.id == id }) {
             addNewModels(listOf(id)) { current, added -> added + current }
         }
     }
@@ -215,7 +221,11 @@ internal class ProviderDetailViewModel(
         fetching = true
         requestModels {
             try {
-                if (writes.storeDrafts()) fetched = api.fetchModels(provider.id)
+                if (writes.storeDrafts()) {
+                    val asked = endpoint.id
+                    val remote = api.fetchModels(asked)
+                    if (endpoint.id == asked) fetched = remote
+                }
             } finally {
                 fetching = false
             }
@@ -225,7 +235,7 @@ internal class ProviderDetailViewModel(
     fun addFetched(picked: List<String>) {
         fetched = null
         error = null
-        val ids = picked.filterNot { id -> provider.models.any { it.id == id } }
+        val ids = picked.filterNot { id -> endpoint.models.any { it.id == id } }
         if (ids.isNotEmpty()) addNewModels(ids) { current, added -> current + added }
     }
 
@@ -236,14 +246,15 @@ internal class ProviderDetailViewModel(
     fun check() = check.run()
 
     /**
-     * Saves the models the engine builds for [ids] with [place], keeping only those the provider
+     * Saves the models the engine builds for [ids] with [place], keeping only those the endpoint
      * still lacks by the time the write runs.
      */
     private fun addNewModels(ids: List<String>, place: (List<Model>, List<Model>) -> List<Model>) {
         requestModels {
             if (writes.storeDrafts()) {
-                val created = api.newModels(provider.apiFormat, provider.baseUrl, ids)
-                saveModels("add:$ids") { current ->
+                val target = endpoint
+                val created = api.newModels(target.apiFormat, target.baseUrl, ids)
+                saveModels("add:$ids", target.id) { current ->
                     place(current, created.filterNot { model -> current.any { it.id == model.id } })
                 }
             }
@@ -261,9 +272,14 @@ internal class ProviderDetailViewModel(
         }
     }
 
-    private fun saveModels(key: String, transform: (List<Model>) -> List<Model>) = afterDrafts {
+    private fun saveModels(
+        key: String,
+        endpointId: String = endpoint.id,
+        transform: (List<Model>) -> List<Model>,
+    ) = afterDrafts {
         writes.update(
             "models:$key",
+            endpointId,
             { previous ->
                 val updated = transform(previous.models)
                 if (updated == previous.models) null else previous.copy(models = updated)
@@ -284,9 +300,9 @@ internal class ProviderDetailViewModel(
     }
 
     private fun showStored() {
-        apiKey = provider.apiKey
-        baseUrl = provider.baseUrl
-        apiPath = provider.apiPath
+        apiKey = endpoint.apiKey
+        baseUrl = endpoint.baseUrl
+        apiPath = endpoint.apiPath
         baseUrlError = null
     }
 
@@ -295,5 +311,5 @@ internal class ProviderDetailViewModel(
         onChange(changed)
     }
 
-    private fun draftName(): String? = nameDraft?.let { it.trim().ifEmpty { provider.identifier } }
+    private fun draftName(): String? = nameDraft?.let { it.trim().ifEmpty { provider.id } }
 }

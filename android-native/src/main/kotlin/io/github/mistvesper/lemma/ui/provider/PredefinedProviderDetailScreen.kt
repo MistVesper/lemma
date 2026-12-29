@@ -17,6 +17,7 @@ internal fun PredefinedProviderDetailScreen(
     modifier: Modifier = Modifier,
 ) {
     val provider = viewModel.provider
+    val endpoint = viewModel.endpoint
     ProviderDetailFrame(
         title = provider.name,
         autoSave = viewModel.autoSave,
@@ -37,18 +38,22 @@ internal fun PredefinedProviderDetailScreen(
             }
         }
         ProviderEnabledRow(
-            enabled = provider.enabled,
+            enabled = endpoint.enabled,
             onChange = viewModel::setEnabled,
             modifier = Modifier.settingsCard(),
-            interactionEnabled = provider.enabled || viewModel.canEnable,
+            interactionEnabled = endpoint.enabled || viewModel.canEnable,
             hint =
                 if (viewModel.canEnable) null
                 else stringResource(R.string.provider_enable_needs_key),
         )
         ProviderFormCard {
-            ProviderFormatField(provider = provider, onSwitch = viewModel::switchFormat)
+            ProviderFormatField(
+                provider = provider,
+                apiFormat = endpoint.apiFormat,
+                onOpen = viewModel::openEndpoint,
+            )
             ConnectionCheck(
-                models = provider.models.map { it.id },
+                models = endpoint.models.map { it.id },
                 model = viewModel.checkModel,
                 result = viewModel.checkResult,
                 enabled = viewModel.canEnable,
@@ -56,6 +61,6 @@ internal fun PredefinedProviderDetailScreen(
                 onCheck = viewModel::check,
             )
         }
-        PredefinedModelList(models = provider.models)
+        PredefinedModelList(models = endpoint.models)
     }
 }

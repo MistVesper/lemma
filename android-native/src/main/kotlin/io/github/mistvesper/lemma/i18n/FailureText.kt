@@ -59,7 +59,6 @@ private fun fieldId(field: Field): Int =
     when (field) {
         Field.ProviderIdentifier -> R.string.failure_field_provider_identifier
         Field.ProviderBaseUrl -> R.string.failure_field_provider_base_url
-        Field.ProviderApiFormat -> R.string.failure_field_provider_api_format
         is Field.ModelId -> R.string.failure_field_model_id
         is Field.ModelParam -> R.string.failure_field_model_param
         is Field.ModelContextWindow -> R.string.failure_field_model_context_window

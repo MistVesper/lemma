@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import io.github.mistvesper.lemma.client.OPENAI_ENDPOINT
 import io.github.mistvesper.lemma.client.answeredFailure
 import io.github.mistvesper.lemma.core.FailureReason
 import io.github.mistvesper.lemma.surface.DockView
@@ -38,7 +39,7 @@ class ComposerDockTest {
                 questionId = "q1",
                 failure = answeredFailure(FailureReason.ProviderFailure),
                 actions = actions.toList(),
-                model = ModelChoice("openai", model),
+                model = ModelChoice(OPENAI_ENDPOINT, model),
             )
         compose.setContent {
             LemmaTheme {
@@ -48,7 +49,7 @@ class ComposerDockTest {
                     onRestore = {},
                     onRetry = { calls += "retry $it" },
                     onSwitchModel = { calls += "switch" },
-                    onOpenProvider = { calls += "open $it" },
+                    onOpenEndpoint = { calls += "open $it" },
                     onNewSession = {},
                 )
             }
@@ -77,6 +78,6 @@ class ComposerDockTest {
             bounds.bottom - bounds.top
         }
         assertEquals(1, heights.distinct().size, "every action takes one line")
-        assertEquals(listOf("retry q1", "switch", "open openai"), calls)
+        assertEquals(listOf("retry q1", "switch", "open $OPENAI_ENDPOINT"), calls)
     }
 }

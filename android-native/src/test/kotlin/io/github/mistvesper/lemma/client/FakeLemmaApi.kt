@@ -20,6 +20,7 @@ import io.github.mistvesper.lemma.core.SendInputRequest
 import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.core.SessionFrame
 import io.github.mistvesper.lemma.core.SessionListFrame
+import io.github.mistvesper.lemma.core.UpdateProviderEndpointRequest
 import io.github.mistvesper.lemma.core.UpdateProviderRequest
 import io.github.mistvesper.lemma.core.UpdateWebProviderRequest
 import io.github.mistvesper.lemma.core.WatchSessionRequest
@@ -87,12 +88,15 @@ class FakeLemmaApi : LemmaApi {
     var onUpdateProvider: suspend (UpdateProviderRequest) -> Provider = { req ->
         sampleProvider(req.id)
     }
+    var onUpdateProviderEndpoint: suspend (UpdateProviderEndpointRequest) -> Provider = { req ->
+        sampleProvider(req.endpointId.substringBefore(':'))
+    }
     var onDeleteProvider: suspend (id: String) -> Unit = {}
     var onNewModels: suspend (ApiFormat, String, List<String>) -> List<Model> = { _, _, ids ->
         ids.map { sampleModel(it) }
     }
-    var onFetchModels: suspend (id: String) -> List<String> = { emptyList() }
-    var onCheckProvider: suspend (id: String, model: String) -> Unit = { _, _ -> }
+    var onFetchModels: suspend (endpointId: String) -> List<String> = { emptyList() }
+    var onCheckProvider: suspend (endpointId: String, model: String) -> Unit = { _, _ -> }
     var onListWebProviders: suspend () -> List<WebProvider> = { emptyList() }
     var onUpdateWebProvider: suspend (UpdateWebProviderRequest) -> WebProvider = { req ->
         sampleWebProvider(req.id, WebProviderKind.NATIVE, "Native")
@@ -228,6 +232,11 @@ class FakeLemmaApi : LemmaApi {
         return onUpdateProvider(request)
     }
 
+    override suspend fun updateProviderEndpoint(request: UpdateProviderEndpointRequest): Provider {
+        calls += Call("updateProviderEndpoint", request)
+        return onUpdateProviderEndpoint(request)
+    }
+
     override suspend fun deleteProvider(id: String) {
         calls += Call("deleteProvider", id)
         onDeleteProvider(id)
@@ -242,14 +251,14 @@ class FakeLemmaApi : LemmaApi {
         return onNewModels(apiFormat, baseUrl, ids)
     }
 
-    override suspend fun fetchModels(id: String): List<String> {
-        calls += Call("fetchModels", id)
-        return onFetchModels(id)
+    override suspend fun fetchModels(endpointId: String): List<String> {
+        calls += Call("fetchModels", endpointId)
+        return onFetchModels(endpointId)
     }
 
-    override suspend fun checkProvider(id: String, model: String) {
-        calls += Call("checkProvider", id, model)
-        onCheckProvider(id, model)
+    override suspend fun checkProvider(endpointId: String, model: String) {
+        calls += Call("checkProvider", endpointId, model)
+        onCheckProvider(endpointId, model)
     }
 
     override suspend fun listWebProviders(): List<WebProvider> {

@@ -252,13 +252,12 @@ class AndroidJourneysTest {
 
     private fun vendorProvider() =
         CreateProviderRequest(
-            identifier = "journey-vendor",
+            id = "journey-vendor",
             name = "Journey vendor",
             apiFormat = ApiFormat.OPEN_AI_CHAT_COMPLETIONS,
             baseUrl = vendor.baseUrl,
             apiKey = "sk-journey",
             apiPath = "",
-            modelsPath = "",
             models = listOf(sampleModel(MODEL_ID)),
         )
 

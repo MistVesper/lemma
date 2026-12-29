@@ -34,6 +34,7 @@ import io.github.mistvesper.lemma.core.SetSessionDirectoriesRequest
 import io.github.mistvesper.lemma.core.SetWebProviderOrderRequest
 import io.github.mistvesper.lemma.core.TakeControlRequest
 import io.github.mistvesper.lemma.core.UpdateEnvironmentRequest
+import io.github.mistvesper.lemma.core.UpdateProviderEndpointRequest
 import io.github.mistvesper.lemma.core.UpdateProviderRequest
 import io.github.mistvesper.lemma.core.UpdateWebProviderRequest
 import io.github.mistvesper.lemma.core.WatchSessionRequest
@@ -152,6 +153,9 @@ class UniffiLemmaApi(private val engine: LemmaEngine) : LemmaApi {
     override suspend fun updateProvider(request: UpdateProviderRequest): Provider =
         call(Request.UpdateProvider(request)).expect<Reply.UpdateProvider>().v1
 
+    override suspend fun updateProviderEndpoint(request: UpdateProviderEndpointRequest): Provider =
+        call(Request.UpdateProviderEndpoint(request)).expect<Reply.UpdateProviderEndpoint>().v1
+
     override suspend fun deleteProvider(id: String) {
         call(Request.DeleteProvider(DeleteProviderRequest(id)))
     }
@@ -165,11 +169,11 @@ class UniffiLemmaApi(private val engine: LemmaEngine) : LemmaApi {
             .expect<Reply.NewModels>()
             .v1
 
-    override suspend fun fetchModels(id: String): List<String> =
-        call(Request.FetchModels(FetchModelsRequest(id))).expect<Reply.FetchModels>().v1
+    override suspend fun fetchModels(endpointId: String): List<String> =
+        call(Request.FetchModels(FetchModelsRequest(endpointId))).expect<Reply.FetchModels>().v1
 
-    override suspend fun checkProvider(id: String, model: String) {
-        call(Request.CheckProvider(CheckProviderRequest(id, model)))
+    override suspend fun checkProvider(endpointId: String, model: String) {
+        call(Request.CheckProvider(CheckProviderRequest(endpointId, model)))
     }
 
     override suspend fun listWebProviders(): List<WebProvider> =

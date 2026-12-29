@@ -33,11 +33,13 @@ import io.github.mistvesper.lemma.ui.components.LemmaButton
 import io.github.mistvesper.lemma.ui.components.LemmaButtonVariant
 import io.github.mistvesper.lemma.ui.components.ModelBrand
 import io.github.mistvesper.lemma.ui.components.ModelBrandIcon
+import io.github.mistvesper.lemma.ui.components.label
 import io.github.mistvesper.lemma.ui.components.modelBrand
 
 /**
- * A sheet of the enabled [providers]' models grouped by provider, with [selection] checked, and a
- * button that leads to the provider settings.
+ * A sheet of the models of the enabled endpoints of [providers], grouped by endpoint, with
+ * [selection] checked, and a button that leads to the provider settings. A group names its API
+ * format when its provider has several enabled endpoints.
  */
 @Composable
 internal fun ModelPickerSheet(
@@ -55,21 +57,23 @@ internal fun ModelPickerSheet(
             modifier = Modifier.weight(1f, fill = false),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            providers
-                .filter { it.enabled }
-                .forEach { provider ->
-                    item(key = "header_${provider.id}") {
+            providers.forEach { provider ->
+                val enabled = provider.endpoints.filter { it.enabled }
+                enabled.forEach { endpoint ->
+                    item(key = "header_${endpoint.id}") {
                         Text(
-                            text = provider.name,
+                            text =
+                                if (enabled.size == 1) provider.name
+                                else "${provider.name} · ${endpoint.apiFormat.label()}",
                             style =
                                 LemmaTheme.typography.caption.copy(fontWeight = FontWeight.Medium),
                             color = LemmaTheme.colors.textTertiary,
                             modifier = Modifier.padding(vertical = 4.dp),
                         )
                     }
-                    val offered = provider.models.filter { it.enabled }
-                    items(offered, key = { "${provider.id}/${it.id}" }) { model ->
-                        val option = ModelChoice(provider.id, model.id)
+                    val offered = endpoint.models.filter { it.enabled }
+                    items(offered, key = { "${endpoint.id}/${it.id}" }) { model ->
+                        val option = ModelChoice(endpoint.id, model.id)
                         ModelRow(
                             brand = modelBrand(model.vendor, model.id),
                             name = model.id,
@@ -78,6 +82,7 @@ internal fun ModelPickerSheet(
                         )
                     }
                 }
+            }
         }
         Spacer(modifier = Modifier.height(12.dp))
         LemmaButton(

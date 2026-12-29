@@ -8,10 +8,11 @@ import androidx.lifecycle.viewModelScope
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.Provider
+import io.github.mistvesper.lemma.core.ProviderEndpoint
 import io.github.mistvesper.lemma.ui.components.AutoSave
 import kotlinx.coroutines.launch
 
-/** Edits the API key, enabled flag, and API format of one predefined provider. */
+/** Edits the API key and enabled flag of the open endpoint of one built-in provider. */
 internal class PredefinedProviderDetailViewModel(
     private val api: LemmaApi,
     initial: Provider,
@@ -26,12 +27,18 @@ internal class PredefinedProviderDetailViewModel(
     var provider by mutableStateOf(initial)
         private set
 
-    var apiKey: String by mutableStateOf(provider.apiKey)
+    private var apiFormat by mutableStateOf(initial.initialFormat())
+
+    /** The endpoint the page shows and changes. */
+    val endpoint: ProviderEndpoint
+        get() = provider.endpointFor(apiFormat)
+
+    var apiKey: String by mutableStateOf(endpoint.apiKey)
 
     var pickedCheckModel by mutableStateOf<String?>(null)
 
     val dirty: Boolean
-        get() = apiKey.trim() != provider.apiKey
+        get() = apiKey.trim() != endpoint.apiKey
 
     /** Whether there is a key to enable the provider with, which a typed one becomes first. */
     val canEnable: Boolean
@@ -41,11 +48,11 @@ internal class PredefinedProviderDetailViewModel(
         ProviderCheck(
             api,
             viewModelScope,
-            { provider },
+            { endpoint },
             { pickedCheckModel },
             writes::storeDrafts,
         ) {
-            listOf(!dirty, provider.apiKey, provider.apiFormat).joinToString("\n")
+            listOf(!dirty, endpoint.apiKey, endpoint.id).joinToString("\n")
         }
 
     val checkModel: String?
@@ -60,7 +67,7 @@ internal class PredefinedProviderDetailViewModel(
     private suspend fun saveKey() {
         val sent = apiKey
         if (dirty) {
-            show(api.updateProvider(emptyUpdate(provider.id).copy(apiKey = sent.trim())))
+            show(api.updateProviderEndpoint(emptyUpdate(endpoint.id).copy(apiKey = sent.trim())))
             check.clear()
         }
         if (apiKey == sent) showStored()
@@ -69,14 +76,17 @@ internal class PredefinedProviderDetailViewModel(
     fun setEnabled(enabled: Boolean) {
         if (enabled && !canEnable) return
         afterDrafts {
-            writes.update("enabled", { it.copy(enabled = enabled) }) { changed ->
+            writes.update("enabled", endpoint.id, { it.copy(enabled = enabled) }) { changed ->
                 emptyUpdate(changed.id).copy(enabled = changed.enabled)
             }
         }
     }
 
-    fun switchFormat(apiFormat: ApiFormat) = afterDrafts {
-        writes.switchFormat(apiFormat) { check.clear() }
+    /** Opens the endpoint for [apiFormat], which has its own key, enabled flag, and models. */
+    fun openEndpoint(apiFormat: ApiFormat) = afterDrafts {
+        this.apiFormat = apiFormat
+        check.clear()
+        showStored()
     }
 
     fun check() = check.run()
@@ -87,7 +97,7 @@ internal class PredefinedProviderDetailViewModel(
     }
 
     private fun showStored() {
-        apiKey = provider.apiKey
+        apiKey = endpoint.apiKey
     }
 
     private fun show(changed: Provider) {

@@ -7,6 +7,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
@@ -34,20 +35,21 @@ import androidx.navigation.compose.rememberNavController
 import androidx.test.espresso.Espresso
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
+import io.github.mistvesper.lemma.client.applied
 import io.github.mistvesper.lemma.client.engineDisconnectedFailure
 import io.github.mistvesper.lemma.client.fieldFailure
 import io.github.mistvesper.lemma.client.generalFailure
 import io.github.mistvesper.lemma.client.requestTimeoutFailure
+import io.github.mistvesper.lemma.client.sampleEndpointId
 import io.github.mistvesper.lemma.client.sampleModel
 import io.github.mistvesper.lemma.client.samplePredefinedProvider
 import io.github.mistvesper.lemma.client.sampleProvider
 import io.github.mistvesper.lemma.client.violation
+import io.github.mistvesper.lemma.client.withEndpoints
 import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.Field
 import io.github.mistvesper.lemma.core.FieldRule
 import io.github.mistvesper.lemma.core.Provider
-import io.github.mistvesper.lemma.core.ProviderSource
-import io.github.mistvesper.lemma.core.UpdateProviderRequest
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -56,9 +58,6 @@ import kotlinx.coroutines.CompletableDeferred
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-
-private const val SWITCH_DESCRIPTION =
-    "Each format keeps its own base URL, paths, and models. The API key is shared."
 
 @RunWith(RobolectricTestRunner::class)
 class ProviderPagesTest {
@@ -70,26 +69,26 @@ class ProviderPagesTest {
         FakeLemmaApi().apply {
             onListProviders = { stored.toList() }
             onCreateProvider = { req ->
-                Provider(
-                        id = "provider-${stored.size + 1}",
-                        source = ProviderSource.CUSTOM,
-                        formats = listOf(req.apiFormat),
-                        identifier = req.identifier,
-                        name = req.name,
-                        enabled = true,
-                        apiFormat = req.apiFormat,
-                        baseUrl = req.baseUrl,
-                        apiPath = req.apiPath,
-                        modelsPath = "",
-                        apiKey = req.apiKey,
-                        models = req.models,
-                        presetModified = false,
-                    )
+                sampleProvider(req.id, name = req.name)
+                    .withEndpoints {
+                        copy(
+                            id = sampleEndpointId(req.id, req.apiFormat),
+                            apiFormat = req.apiFormat,
+                            baseUrl = req.baseUrl,
+                            apiPath = req.apiPath,
+                            apiKey = req.apiKey,
+                            models = req.models,
+                        )
+                    }
                     .also { stored += it }
             }
             onUpdateProvider = { req ->
                 val index = stored.indexOfFirst { it.id == req.id }
-                stored[index].patched(req).also { stored[index] = it }
+                stored[index].copy(name = req.name).also { stored[index] = it }
+            }
+            onUpdateProviderEndpoint = { req ->
+                val index = stored.indexOfFirst { it.id == req.endpointId.substringBefore(':') }
+                stored[index].applied(req).also { stored[index] = it }
             }
             onDeleteProvider = { id -> stored.removeAll { it.id == id } }
         }
@@ -130,24 +129,24 @@ class ProviderPagesTest {
 
         compose.onNodeWithText("my-proxy").assertIsDisplayed()
         compose.onNodeWithText("Enable provider").assertIsDisplayed()
-        assertEquals("sk-test", stored.single().apiKey)
+        assertEquals("sk-test", stored.single().endpoints.single().apiKey)
 
         compose
             .onNode(hasText("https://api.example.com/v1") and hasSetTextAction())
             .performScrollTo()
             .performTextReplacement("https://proxy.example.com/v1")
-        val update = api.onUpdateProvider
-        api.onUpdateProvider = { throw ServiceException(engineDisconnectedFailure()) }
+        val update = api.onUpdateProviderEndpoint
+        api.onUpdateProviderEndpoint = { throw ServiceException(engineDisconnectedFailure()) }
         compose.waitForIdle()
         Espresso.pressBack()
         compose.onNodeWithText("Keep editing").performClick()
         compose.onNodeWithText("Save failed").assertIsDisplayed()
         Espresso.pressBack()
         compose.onNodeWithText("Discard").performClick()
-        api.onUpdateProvider = update
+        api.onUpdateProviderEndpoint = update
 
         compose.onNodeWithText("Custom").assertIsDisplayed()
-        assertEquals("https://api.example.com/v1", stored.single().baseUrl)
+        assertEquals("https://api.example.com/v1", stored.single().endpoints.single().baseUrl)
         compose.onNodeWithText("my-proxy").performClick()
         compose.onNodeWithContentDescription("More actions").performClick()
         compose.onNodeWithText("Delete provider").performClick()
@@ -169,7 +168,7 @@ class ProviderPagesTest {
         Espresso.pressBack()
 
         compose.onNodeWithText("Custom").assertIsDisplayed()
-        assertEquals("https://proxy.example.com/v1", stored.single().baseUrl)
+        assertEquals("https://proxy.example.com/v1", stored.single().endpoints.single().baseUrl)
     }
 
     @Test
@@ -181,15 +180,15 @@ class ProviderPagesTest {
             .performScrollTo()
             .performTextReplacement("https://a.dev")
         field("https://a.dev").performImeAction()
-        assertEquals("https://a.dev", stored.single().baseUrl)
+        assertEquals("https://a.dev", stored.single().endpoints.single().baseUrl)
         compose.onNodeWithText("Saved").assertIsDisplayed()
 
         field("https://a.dev").performTextReplacement("https://b.dev")
         compose.onAllNodes(hasSetTextAction())[0].performScrollTo().performClick()
-        assertEquals("https://a.dev", stored.single().baseUrl)
+        assertEquals("https://a.dev", stored.single().endpoints.single().baseUrl)
         compose.onNodeWithContentDescription("Add model").performScrollTo().performClick()
         compose.waitForIdle()
-        assertEquals("https://b.dev", stored.single().baseUrl)
+        assertEquals("https://b.dev", stored.single().endpoints.single().baseUrl)
     }
 
     @Test
@@ -234,15 +233,21 @@ class ProviderPagesTest {
         compose.onNodeWithText("Fetch models").performClick()
         inDialog(hasContentDescription("Back")).performClick()
         compose.onNode(isDialog()).assertDoesNotExist()
-        assertEquals(listOf("gpt-4o", "o3"), stored.single().models.map { it.id })
+        assertEquals(
+            listOf("gpt-4o", "o3"),
+            stored.single().endpoints.single().models.map { it.id },
+        )
 
         compose.onAllNodesWithContentDescription("Remove model")[0].performScrollTo().performClick()
         inDialog(hasText("Remove gpt-4o?")).assertIsDisplayed()
         inDialog(hasText("Cancel")).performClick()
-        assertEquals(listOf("gpt-4o", "o3"), stored.single().models.map { it.id })
+        assertEquals(
+            listOf("gpt-4o", "o3"),
+            stored.single().endpoints.single().models.map { it.id },
+        )
         compose.onAllNodesWithContentDescription("Remove model")[0].performScrollTo().performClick()
         inDialog(hasText("Remove model")).performClick()
-        assertEquals(listOf("o3"), stored.single().models.map { it.id })
+        assertEquals(listOf("o3"), stored.single().endpoints.single().models.map { it.id })
         compose.onNodeWithContentDescription("Add model").performScrollTo().performClick()
         compose.onAllNodes(hasSetTextAction()).onLast().performTextInput("custom")
         compose.onAllNodesWithContentDescription("Add model")[1].performScrollTo().performClick()
@@ -250,7 +255,10 @@ class ProviderPagesTest {
         compose.onNodeWithContentDescription("Cancel").performScrollTo().performClick()
 
         compose.onNodeWithContentDescription("Cancel").assertDoesNotExist()
-        assertEquals(listOf("custom", "o3"), stored.single().models.map { it.id })
+        assertEquals(
+            listOf("custom", "o3"),
+            stored.single().endpoints.single().models.map { it.id },
+        )
     }
 
     @Test
@@ -262,7 +270,7 @@ class ProviderPagesTest {
             .performScrollTo()
             .performClick()
 
-        assertFalse(stored.single().models.single().capabilities.tools)
+        assertFalse(stored.single().endpoints.single().models.single().capabilities.tools)
     }
 
     @Test
@@ -281,14 +289,14 @@ class ProviderPagesTest {
         compose.onNodeWithContentDescription("Copy details").assertExists()
         assertEquals("o3", api.calls.last().args[1])
 
-        api.onUpdateProvider = { throw ServiceException(requestTimeoutFailure()) }
+        api.onUpdateProviderEndpoint = { throw ServiceException(requestTimeoutFailure()) }
         api.calls.clear()
         compose
             .onNode(hasText("https://api.example.com/v1") and hasSetTextAction())
             .performScrollTo()
             .performTextReplacement("https://proxy.example.com/v1")
         compose.onNodeWithText("Check").performScrollTo().performClick()
-        assertEquals(listOf("updateProvider"), api.calls.map { it.name })
+        assertEquals(listOf("updateProviderEndpoint"), api.calls.map { it.name })
 
         compose.onNodeWithText("Save failed").performClick()
         compose.onNodeWithText("The request timed out. Try again.").assertIsDisplayed()
@@ -313,11 +321,14 @@ class ProviderPagesTest {
         compose
             .onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))[0]
             .performClick()
-        assertEquals("sk-draft" to true, stored.single().let { it.apiKey to it.enabled })
+        assertEquals(
+            "sk-draft" to true,
+            stored.single().endpoints.single().let { it.apiKey to it.enabled },
+        )
     }
 
     @Test
-    fun aPredefinedProviderSwitchesBetweenItsFormats() {
+    fun aPredefinedProviderShowsOneEndpointAtATime() {
         stored +=
             samplePredefinedProvider(
                 "deepseek",
@@ -327,19 +338,18 @@ class ProviderPagesTest {
         showProviders()
         compose.onNodeWithText("deepseek").performClick()
 
-        compose.onNodeWithText(SWITCH_DESCRIPTION).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("OpenAI Chat Completions").assertIsSelected()
         compose.onNodeWithText("Anthropic Messages").performScrollTo().performClick()
 
         compose.onNodeWithText("Anthropic Messages").assertIsSelected()
-        assertEquals(ApiFormat.ANTHROPIC_MESSAGES, stored.single().apiFormat)
+        compose.onNodeWithText("OpenAI Chat Completions").assertIsNotSelected()
+        assertFalse(api.calls.any { it.name.startsWith("update") }, "nothing is saved")
     }
 
     @Test
     fun aProviderWithOneFormatShowsItWithoutAChoice() {
         openStoredProvider("gpt-4o")
 
-        compose.onNodeWithText(SWITCH_DESCRIPTION).assertDoesNotExist()
         compose
             .onNodeWithText("OpenAI Chat Completions")
             .performScrollTo()
@@ -459,14 +469,3 @@ class ProviderPagesTest {
         compose.onNodeWithText("Base URL is not in a valid format").assertExists()
     }
 }
-
-private fun Provider.patched(req: UpdateProviderRequest): Provider =
-    copy(
-        apiFormat = req.apiFormat ?: apiFormat,
-        name = req.name ?: name,
-        baseUrl = req.baseUrl ?: baseUrl,
-        apiKey = req.apiKey ?: apiKey,
-        apiPath = req.apiPath ?: apiPath,
-        enabled = req.enabled ?: enabled,
-        models = req.models ?: models,
-    )

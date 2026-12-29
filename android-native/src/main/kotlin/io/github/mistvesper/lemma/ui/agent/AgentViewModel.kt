@@ -12,6 +12,7 @@ import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.core.FailureReason
 import io.github.mistvesper.lemma.core.Model
 import io.github.mistvesper.lemma.core.Provider
+import io.github.mistvesper.lemma.core.ProviderEndpoint
 import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.core.TurnParams
 import io.github.mistvesper.lemma.data.SettingsRepository
@@ -77,7 +78,7 @@ internal class AgentViewModel(
 
     /**
      * The model of the next turn: the picked one, else that of the latest reply, else the saved
-     * one, else the first one offered; null when no provider offers any.
+     * one, else the first one offered; null when no endpoint offers any.
      */
     val selection: ModelChoice? by derivedStateOf {
         pickModel(providers.orEmpty(), picked ?: openSession?.lastModel, settings.getModelChoice())
@@ -276,20 +277,21 @@ internal class AgentViewModel(
     }
 
     private fun turnTarget(): TurnTarget? {
-        val (provider, model) = selectedModel() ?: return null
+        val (endpoint, model) = selectedModel() ?: return null
         return TurnTarget(
-            choice = ModelChoice(provider.id, model.id),
+            choice = ModelChoice(endpoint.id, model.id),
             webSearchMode =
-                webSearchModeFor(null, provider.apiFormat, model.capabilities, model.params),
+                webSearchModeFor(null, endpoint.apiFormat, model.capabilities, model.params),
             params = TurnParams.ModelDefaults,
         )
     }
 
-    /** The provider and the model [selection] names, which it always picks from [providers]. */
-    private fun selectedModel(): Pair<Provider, Model>? {
+    /** The endpoint and the model [selection] names, which it always picks from [providers]. */
+    private fun selectedModel(): Pair<ProviderEndpoint, Model>? {
         val choice = selection ?: return null
-        val provider = providers.orEmpty().first { it.id == choice.providerId }
-        return provider to provider.models.first { it.id == choice.model }
+        val endpoint =
+            providers.orEmpty().flatMap { it.endpoints }.first { it.id == choice.endpointId }
+        return endpoint to endpoint.models.first { it.id == choice.model }
     }
 }
 

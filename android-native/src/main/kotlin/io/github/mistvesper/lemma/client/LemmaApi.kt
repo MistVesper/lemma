@@ -13,6 +13,7 @@ import io.github.mistvesper.lemma.core.Request
 import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.core.SessionFrame
 import io.github.mistvesper.lemma.core.SessionListFrame
+import io.github.mistvesper.lemma.core.UpdateProviderEndpointRequest
 import io.github.mistvesper.lemma.core.UpdateProviderRequest
 import io.github.mistvesper.lemma.core.UpdateWebProviderRequest
 import io.github.mistvesper.lemma.core.WatchSessionRequest
@@ -94,7 +95,11 @@ interface LemmaApi {
 
     suspend fun createProvider(request: CreateProviderRequest): Provider
 
+    /** Renames a provider. */
     suspend fun updateProvider(request: UpdateProviderRequest): Provider
+
+    /** Changes one endpoint and returns its provider. */
+    suspend fun updateProviderEndpoint(request: UpdateProviderEndpointRequest): Provider
 
     suspend fun deleteProvider(id: String)
 
@@ -104,11 +109,11 @@ interface LemmaApi {
      */
     suspend fun newModels(apiFormat: ApiFormat, baseUrl: String, ids: List<String>): List<Model>
 
-    /** Fetches the live model list with a stored custom provider's credentials. */
-    suspend fun fetchModels(id: String): List<String>
+    /** Fetches the live model list with the stored credentials of the endpoint [endpointId]. */
+    suspend fun fetchModels(endpointId: String): List<String>
 
-    /** Sends a test request for [model] through the stored provider [id]. */
-    suspend fun checkProvider(id: String, model: String)
+    /** Sends a test request for [model] through the stored endpoint [endpointId]. */
+    suspend fun checkProvider(endpointId: String, model: String)
 
     suspend fun listWebProviders(): List<WebProvider>
 

@@ -33,7 +33,7 @@ internal fun ComposerDock(
     onRestore: () -> Unit,
     onRetry: (questionId: String) -> Unit,
     onSwitchModel: () -> Unit,
-    onOpenProvider: (providerId: String) -> Unit,
+    onOpenEndpoint: (endpointId: String) -> Unit,
     onNewSession: () -> Unit,
 ) {
     when (dock) {
@@ -58,7 +58,7 @@ internal fun ComposerDock(
                                 FailureAction.RETRY -> turn.questionId?.let(onRetry)
                                 FailureAction.SWITCH_MODEL -> onSwitchModel()
                                 FailureAction.OPEN_PROVIDER_SETTINGS ->
-                                    turn.model?.let { onOpenProvider(it.providerId) }
+                                    turn.model?.let { onOpenEndpoint(it.endpointId) }
                                 FailureAction.NEW_SESSION -> onNewSession()
                             }
                         },

@@ -27,7 +27,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.core.Provider
-import io.github.mistvesper.lemma.core.ProviderSource
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.theme.rowTitle
 import io.github.mistvesper.lemma.ui.components.FailureNoticeText
@@ -97,8 +96,7 @@ internal fun ProviderListScreen(
                             modifier = Modifier.align(Alignment.CenterHorizontally),
                         )
                     } else {
-                        val (predefined, custom) =
-                            viewModel.matches.partition { it.source == ProviderSource.PREDEFINED }
+                        val (predefined, custom) = viewModel.matches.partition { it.builtin }
                         ProviderGroup(
                             label = stringResource(R.string.provider_predefined_group),
                             providers = predefined,
@@ -146,12 +144,12 @@ private fun ProviderRow(provider: Provider, index: Int, count: Int, onClick: () 
         modifier = Modifier.fillMaxWidth(),
         leadingContent = {
             ModelBrandIcon(
-                brand = providerBrand(provider.identifier, provider.name),
-                fallback = provider.name.ifEmpty { provider.identifier },
+                brand = providerBrand(provider.id, provider.name),
+                fallback = provider.name.ifEmpty { provider.id },
                 size = 24.dp,
             )
         },
-        trailingContent = { ProviderStatus(provider.enabled) },
+        trailingContent = { ProviderStatus(provider.endpoints.any { it.enabled }) },
         colors = settingsRowColors(),
     ) {
         Text(

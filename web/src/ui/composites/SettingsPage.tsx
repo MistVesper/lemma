@@ -7,17 +7,20 @@ import { TruncatedText } from "./TruncatedText";
 /**
  * A scrolling settings page: one centered 840px column, or a 1040px two-pane
  * workbench when `index` supplies a 220px sticky directory before the detail
- * canvas. `description` stands under the title.
+ * canvas. `titleBadge` follows the title outside the heading, and `description`
+ * stands under both.
  */
 export function SettingsPage({
     index,
     title,
+    titleBadge,
     actions,
     description,
     children,
 }: {
     index?: ReactNode;
     title?: ReactNode;
+    titleBadge?: ReactNode;
     actions?: ReactNode;
     description?: ReactNode;
     children: ReactNode;
@@ -30,13 +33,16 @@ export function SettingsPage({
                 <header className="mb-6 flex min-h-9 flex-col justify-center gap-2">
                     <div className="flex items-center gap-4">
                         {title !== undefined && (
-                            <h1 className="min-w-0 truncate text-display">
-                                {typeof title === "string" ? (
-                                    <TruncatedText>{title}</TruncatedText>
-                                ) : (
-                                    title
-                                )}
-                            </h1>
+                            <div className="flex min-w-0 items-center gap-2">
+                                <h1 className="min-w-0 truncate text-display">
+                                    {typeof title === "string" ? (
+                                        <TruncatedText>{title}</TruncatedText>
+                                    ) : (
+                                        title
+                                    )}
+                                </h1>
+                                {titleBadge}
+                            </div>
                         )}
                         {actions !== undefined && (
                             <div className="ml-auto flex shrink-0 items-center gap-2">

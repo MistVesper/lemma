@@ -173,7 +173,6 @@ export function NewProviderForm({
                 <SettingsField
                     label={t("provider.apiFormat")}
                     htmlFor={formatId}
-                    description={t("provider.apiFormatDesc")}
                 >
                     <ApiFormatSelect
                         id={formatId}

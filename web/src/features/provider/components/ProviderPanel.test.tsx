@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
+import type { AddProviderEndpointRequest } from "@/gen/wire/AddProviderEndpointRequest";
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import type { CapabilityCatalogItem } from "@/gen/wire/CapabilityCatalogItem";
 import type { Model } from "@/gen/wire/Model";
@@ -46,6 +47,10 @@ const rpc = vi.hoisted(() => ({
         vi.fn<(req: { id: string; name: string }) => Promise<Provider>>(),
     updateProviderEndpoint:
         vi.fn<(req: UpdateProviderEndpointRequest) => Promise<Provider>>(),
+    addProviderEndpoint:
+        vi.fn<(req: AddProviderEndpointRequest) => Promise<Provider>>(),
+    removeProviderEndpoint:
+        vi.fn<(req: { endpointId: string }) => Promise<Provider>>(),
     resetProvider: vi.fn<(req: { id: string }) => Promise<Provider>>(),
     deleteProvider: vi.fn<(req: { id: string }) => Promise<void>>(),
     fetchModels: vi.fn<(req: { endpointId: string }) => Promise<string[]>>(),
@@ -793,47 +798,49 @@ const listMultiFormatProvider = () =>
         paramCatalog: [],
     });
 
-const formatSelect = () => screen.getByRole("combobox", { name: "API format" });
+const openTab = () => screen.getByRole("tab", { selected: true }).textContent;
 
-const pickFormat = async (name: string) => {
-    const user = userEvent.setup();
-    await user.click(formatSelect());
-    await user.click(await screen.findByRole("option", { name }));
-};
+const tabNames = () =>
+    screen.getAllByRole("tab").map(({ textContent }) => textContent);
 
-it("opens the first enabled endpoint and shows another one without saving anything", async () => {
+const pickFormat = (name: string) =>
+    userEvent.setup().click(screen.getByRole("tab", { name }));
+
+it("opens the first endpoint and shows another one without saving anything", async () => {
     const user = userEvent.setup();
     listMultiFormatProvider();
     rpc.checkProvider.mockResolvedValue();
     renderPanel();
     await screen.findByRole("heading", { name: "DeepSeek" });
-    expect(formatSelect().textContent).toBe("Anthropic Messages");
-    await user.click(check());
-    await screen.findByText("Provider responded");
-
-    await pickFormat("OpenAI Chat Completions");
-
-    expect(
-        await screen.findByRole("switch", { name: "Enable deepseek-chat" }),
-    ).toBeDefined();
-    expect(formatSelect().textContent).toBe("OpenAI Chat Completions");
-    expect(screen.getByLabelText("Base URL")).toHaveProperty(
-        "value",
-        "https://api.deepseek.com",
-    );
+    expect(tabNames()).toEqual(["Chat Completions", "Anthropic"]);
+    expect(openTab()).toBe("Chat Completions");
+    expect(screen.queryByRole("button", { name: "Add format" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove format" })).toBeNull();
     expect(screen.getByLabelText("Request path")).toHaveProperty(
         "value",
         "/beta/chat",
     );
-    expect(screen.getByLabelText("API key")).toHaveProperty("value", "");
     expect(
         screen
             .getByRole("switch", { name: "Enable provider" })
             .getAttribute("aria-disabled"),
     ).toBe("true");
-    expect(screen.queryByText("Provider responded")).toBeNull();
+    expect(screen.getByText("Disabled")).toBeDefined();
+
+    await pickFormat("Anthropic");
+    expect(
+        await screen.findByRole("switch", { name: "Enable deepseek-flash" }),
+    ).toBeDefined();
+    expect(screen.getByText("Anthropic Messages")).toBeDefined();
+    expect(screen.getByText(DEEPSEEK)).toBeDefined();
+    expect(screen.getByText("Enabled")).toBeDefined();
+    expect(screen.getByLabelText("API key")).toHaveProperty("value", "sk-ds");
+    await user.click(check());
+    await screen.findByText("Provider responded");
     expect(rpc.updateProviderEndpoint).not.toHaveBeenCalled();
 
+    await pickFormat("Chat Completions");
+    expect(screen.queryByText("Provider responded")).toBeNull();
     await user.click(
         screen.getByRole("switch", { name: "Enable deepseek-chat" }),
     );
@@ -841,6 +848,19 @@ it("opens the first enabled endpoint and shows another one without saving anythi
         endpointId: "deepseek:openai-chat-completions",
         models: [chatModel("deepseek-chat", false)],
     });
+});
+
+it("returns to the first endpoint from the directory", async () => {
+    const user = userEvent.setup();
+    listMultiFormatProvider();
+    renderPanel();
+    await screen.findByRole("heading", { name: "DeepSeek" });
+    await pickFormat("Anthropic");
+    await vi.waitFor(() => expect(openTab()).toBe("Anthropic"));
+
+    await user.click(screen.getByRole("button", { name: /^DeepSeek/u }));
+
+    expect(openTab()).toBe("Chat Completions");
 });
 
 it("saves pending edits of an endpoint before another one opens", async () => {
@@ -851,19 +871,18 @@ it("saves pending edits of an endpoint before another one opens", async () => {
     );
     renderPanel();
     await screen.findByRole("heading", { name: "DeepSeek" });
+    await pickFormat("Anthropic");
 
     await user.type(screen.getByLabelText("API key"), "-new");
-    await pickFormat("OpenAI Chat Completions");
+    await pickFormat("Chat Completions");
 
-    await vi.waitFor(() => {
-        expect(formatSelect().textContent).toBe("OpenAI Chat Completions");
-    });
+    await vi.waitFor(() => expect(openTab()).toBe("Chat Completions"));
     expect(screen.getByLabelText("API key")).toHaveProperty("value", "");
     expect(rpc.updateProviderEndpoint).toHaveBeenCalledExactlyOnceWith({
         endpointId: DEEPSEEK,
         apiKey: "sk-ds-new",
     });
-    await pickFormat("Anthropic Messages");
+    await pickFormat("Anthropic");
     await vi.waitFor(() => {
         expect(screen.getByLabelText("API key")).toHaveProperty(
             "value",
@@ -879,15 +898,12 @@ it("keeps an endpoint open while its edits cannot be saved", async () => {
     renderPanel();
     await screen.findByRole("heading", { name: "DeepSeek" });
 
-    await user.type(screen.getByLabelText("API key"), "-new");
-    await pickFormat("OpenAI Chat Completions");
+    await user.type(screen.getByLabelText("API key"), "sk-new");
+    await pickFormat("Anthropic");
     await failedSave();
 
-    expect(formatSelect().textContent).toBe("Anthropic Messages");
-    expect(screen.getByLabelText("API key")).toHaveProperty(
-        "value",
-        "sk-ds-new",
-    );
+    expect(openTab()).toBe("Chat Completions");
+    expect(screen.getByLabelText("API key")).toHaveProperty("value", "sk-new");
 });
 
 it("retries a failed toggle on the endpoint it was made on", async () => {
@@ -898,10 +914,11 @@ it("retries a failed toggle on the endpoint it was made on", async () => {
         .mockResolvedValue(multiFormatProvider({ enabled: false }));
     renderPanel();
     await screen.findByRole("heading", { name: "DeepSeek" });
+    await pickFormat("Anthropic");
 
     await user.click(screen.getByRole("switch", { name: "Enable provider" }));
     await failedSave();
-    await pickFormat("OpenAI Chat Completions");
+    await pickFormat("Chat Completions");
     await answerFailure("Retry");
 
     await vi.waitFor(() => {
@@ -912,13 +929,219 @@ it("retries a failed toggle on the endpoint it was made on", async () => {
     });
 });
 
-it("shows the format of a single-format provider as text", async () => {
+it("shows a predefined provider with a single format without tabs", async () => {
+    rpc.listProviders.mockResolvedValue({
+        providers: [predefinedProvider()],
+        capabilityCatalog: [],
+        paramCatalog: [],
+    });
     renderPanel();
-    await screen.findByRole("heading", { name: "Acme" });
+    await screen.findByRole("heading", { name: "DeepSeek" });
 
-    expect(screen.getByText("OpenAI Chat Completions")).toBeDefined();
-    expect(screen.queryByText("Can't be changed after creation.")).toBeNull();
-    expect(screen.queryByRole("combobox", { name: "API format" })).toBeNull();
+    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add format" })).toBeNull();
+    expect(screen.getByText("Anthropic Messages")).toBeDefined();
+});
+
+const relay = (
+    formats: readonly ApiFormat[],
+    enabled: readonly ApiFormat[] = [],
+) =>
+    wireProvider({
+        id: "relay",
+        name: "Relay",
+        endpoints: formats.map((apiFormat) =>
+            wireEndpoint("relay", {
+                apiFormat,
+                enabled: enabled.includes(apiFormat),
+                baseUrl: "https://relay.dev/v1",
+            }),
+        ),
+    });
+
+const FORMATS = [
+    "openai-responses",
+    "openai-chat-completions",
+    "anthropic-messages",
+    "google-generative-ai",
+] as const;
+
+/** Lists `formats` on one custom provider and adds and removes them there. */
+const renderRelay = async (formats: readonly ApiFormat[]) => {
+    let current = formats;
+    rpc.listProviders.mockResolvedValue({
+        providers: [relay(formats)],
+        capabilityCatalog: [],
+        paramCatalog: [],
+    });
+    rpc.addProviderEndpoint.mockImplementation(({ apiFormat }) => {
+        current = FORMATS.filter(
+            (format) => format === apiFormat || current.includes(format),
+        );
+        return Promise.resolve(relay(current));
+    });
+    rpc.removeProviderEndpoint.mockImplementation(({ endpointId }) => {
+        current = current.filter((format) => endpointId !== `relay:${format}`);
+        return Promise.resolve(relay(current));
+    });
+    renderPanel();
+    await screen.findByRole("heading", { name: "Relay" });
+};
+
+const openFormatMenu = () =>
+    userEvent.setup().click(screen.getByRole("button", { name: "Add format" }));
+
+const addFormat = async (name: string) => {
+    await openFormatMenu();
+    await userEvent
+        .setup()
+        .click(await screen.findByRole("menuitem", { name }));
+};
+
+const removeFormat = async (name: string) => {
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Remove format" }));
+    const dialog = await confirmation(`Remove ${name}?`);
+    expect(
+        dialog.getByText(
+            "The API key and models for this format will be deleted.",
+        ),
+    ).toBeDefined();
+    await user.click(dialog.getByRole("button", { name: "Remove format" }));
+};
+
+it("counts the enabled endpoints of a provider with several in the directory", async () => {
+    rpc.listProviders.mockResolvedValue({
+        providers: [
+            { ...relay(FORMATS.slice(0, 2)), id: "none", name: "None" },
+            {
+                ...relay(FORMATS.slice(0, 2), ["openai-responses"]),
+                id: "one",
+                name: "One",
+            },
+            {
+                ...relay(FORMATS.slice(0, 1), ["openai-responses"]),
+                id: "single",
+                name: "Single",
+            },
+        ],
+        capabilityCatalog: [],
+        paramCatalog: [],
+    });
+    renderPanel();
+    await screen.findByRole("heading", { name: "None" });
+
+    expect(
+        ["None", "One", "Single"].map(
+            (name) =>
+                screen.getByRole("button", {
+                    name: new RegExp(`^${name}`, "u"),
+                }).textContent,
+        ),
+    ).toEqual(["None", "One1/2", "Single"]);
+});
+
+it("adds formats to a custom provider in canonical order until it has all of them", async () => {
+    await renderRelay(["openai-chat-completions"]);
+    expect(tabNames()).toEqual(["Chat Completions"]);
+    expect(screen.queryByRole("button", { name: "Remove format" })).toBeNull();
+
+    await openFormatMenu();
+    expect(
+        (await screen.findAllByRole("menuitem")).map(
+            ({ textContent }) => textContent,
+        ),
+    ).toEqual([
+        "OpenAI Responses",
+        "Anthropic Messages",
+        "Google Generative AI",
+    ]);
+    await userEvent.setup().keyboard("{Escape}");
+
+    await addFormat("Google Generative AI");
+    await vi.waitFor(() => expect(openTab()).toBe("Google"));
+    expect(rpc.addProviderEndpoint).toHaveBeenCalledExactlyOnceWith({
+        providerId: "relay",
+        apiFormat: "google-generative-ai",
+        baseUrl: "https://relay.dev/v1",
+    });
+    expect(screen.getByRole("tab", { selected: true }).dataset.entering).toBe(
+        "",
+    );
+    await addFormat("OpenAI Responses");
+    await vi.waitFor(() => expect(openTab()).toBe("Responses"));
+    await addFormat("Anthropic Messages");
+    await vi.waitFor(() => expect(openTab()).toBe("Anthropic"));
+
+    expect(tabNames()).toEqual([
+        "Responses",
+        "Chat Completions",
+        "Anthropic",
+        "Google",
+    ]);
+    expect(screen.queryByRole("button", { name: "Add format" })).toBeNull();
+});
+
+it.each([
+    ["Google", "Google Generative AI", "Anthropic"],
+    ["Anthropic", "Anthropic Messages", "Chat Completions"],
+    ["Responses", "OpenAI Responses", "Chat Completions"],
+])("opens the neighbor of the removed %s tab", async (tab, name, next) => {
+    await renderRelay(FORMATS);
+    await pickFormat(tab);
+    await vi.waitFor(() => expect(openTab()).toBe(tab));
+
+    await removeFormat(name);
+
+    await vi.waitFor(() => expect(tabNames()).not.toContain(tab));
+    expect(openTab()).toBe(next);
+});
+
+it("adds no format while an edit is refused, and drops that edit with its endpoint", async () => {
+    const user = userEvent.setup();
+    await renderRelay(["openai-responses", "openai-chat-completions"]);
+    rpc.updateProviderEndpoint.mockRejectedValue(offline());
+
+    await user.click(screen.getByRole("switch", { name: "Enable provider" }));
+    await failedSave();
+    await user.type(screen.getByLabelText("API key"), "sk-lost");
+    await addFormat("Anthropic Messages");
+    await failedSave();
+    expect(rpc.addProviderEndpoint).not.toHaveBeenCalled();
+    expect(openTab()).toBe("Responses");
+
+    await removeFormat("OpenAI Responses");
+    await vi.waitFor(() => expect(tabNames()).toEqual(["Chat Completions"]));
+    expect(screen.getByLabelText("API key")).toHaveProperty("value", "");
+    await saved();
+    expect(screen.queryByRole("button", { name: "Save failed" })).toBeNull();
+});
+
+it("keeps the open format when adding another one fails, also once it is retried", async () => {
+    await renderRelay(["openai-responses"]);
+    rpc.addProviderEndpoint.mockRejectedValueOnce(offline());
+
+    await addFormat("Anthropic Messages");
+    await failedSave();
+    expect(tabNames()).toEqual(["Responses"]);
+
+    await answerFailure("Retry");
+    await vi.waitFor(() =>
+        expect(tabNames()).toEqual(["Responses", "Anthropic"]),
+    );
+    expect(openTab()).toBe("Responses");
+});
+
+it("keeps the fields mounted while switches change", async () => {
+    const user = userEvent.setup();
+    renderPanel();
+    const apiKey = await screen.findByLabelText("API key");
+
+    await user.click(screen.getByRole("switch", { name: "Enable provider" }));
+    await user.click(screen.getByRole("switch", { name: "Enable m1" }));
+    await saved();
+
+    expect(screen.getByLabelText("API key")).toBe(apiKey);
 });
 
 it("resets a modified predefined provider after confirming, discarding unsaved edits", async () => {

@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
+import type { AddProviderEndpointRequest } from "@/gen/wire/AddProviderEndpointRequest";
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import type { CapabilityCatalogItem } from "@/gen/wire/CapabilityCatalogItem";
 import type { Model } from "@/gen/wire/Model";
@@ -32,6 +33,10 @@ const rpc = vi.hoisted(() => ({
         vi.fn<(req: { id: string; name: string }) => Promise<Provider>>(),
     updateProviderEndpoint:
         vi.fn<(req: UpdateProviderEndpointRequest) => Promise<Provider>>(),
+    addProviderEndpoint:
+        vi.fn<(req: AddProviderEndpointRequest) => Promise<Provider>>(),
+    removeProviderEndpoint:
+        vi.fn<(req: { endpointId: string }) => Promise<Provider>>(),
     resetProvider: vi.fn<(req: { id: string }) => Promise<Provider>>(),
     deleteProvider: vi.fn<(req: { id: string }) => Promise<void>>(),
     fetchModels: vi.fn<(req: { endpointId: string }) => Promise<string[]>>(),
@@ -227,6 +232,32 @@ it("renames a provider, updates its endpoint, and resets it", async () => {
     await state().reset("anthropic");
     expect(state().list.at(-1)).toBe(restored);
     expect(state().list).toHaveLength(4);
+});
+
+it("adds and removes an endpoint of a custom provider", async () => {
+    const extended = customProvider("o", "openai-chat-completions", {
+        name: "Extended",
+    });
+    rpc.addProviderEndpoint.mockResolvedValue(extended);
+    await expect(
+        state().addEndpoint("o", "anthropic-messages", "https://a.dev"),
+    ).resolves.toBe(extended);
+    expect(rpc.addProviderEndpoint).toHaveBeenCalledExactlyOnceWith({
+        providerId: "o",
+        apiFormat: "anthropic-messages",
+        baseUrl: "https://a.dev",
+    });
+    expect(state().list[2]).toBe(extended);
+
+    const reduced = customProvider("o", "openai-chat-completions");
+    rpc.removeProviderEndpoint.mockResolvedValue(reduced);
+    await expect(state().removeEndpoint("o:anthropic-messages")).resolves.toBe(
+        reduced,
+    );
+    expect(rpc.removeProviderEndpoint).toHaveBeenCalledExactlyOnceWith({
+        endpointId: "o:anthropic-messages",
+    });
+    expect(state().list[2]).toBe(reduced);
 });
 
 it("removes a deleted custom provider", async () => {

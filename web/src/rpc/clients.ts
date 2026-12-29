@@ -1,3 +1,4 @@
+import type { AddProviderEndpointRequest } from "@/gen/wire/AddProviderEndpointRequest";
 import type { CheckProviderRequest } from "@/gen/wire/CheckProviderRequest";
 import type { CreateProviderRequest } from "@/gen/wire/CreateProviderRequest";
 import type { CreateSessionRequest } from "@/gen/wire/CreateSessionRequest";
@@ -10,6 +11,7 @@ import type { GetDraftRequest } from "@/gen/wire/GetDraftRequest";
 import type { ListDirectoriesRequest } from "@/gen/wire/ListDirectoriesRequest";
 import type { NewModelsRequest } from "@/gen/wire/NewModelsRequest";
 import type { ReleaseControlRequest } from "@/gen/wire/ReleaseControlRequest";
+import type { RemoveProviderEndpointRequest } from "@/gen/wire/RemoveProviderEndpointRequest";
 import type { RenameSessionRequest } from "@/gen/wire/RenameSessionRequest";
 import type { ResetProviderRequest } from "@/gen/wire/ResetProviderRequest";
 import type { SetDraftRequest } from "@/gen/wire/SetDraftRequest";
@@ -69,6 +71,10 @@ export const providerClient = {
         call({ method: "updateProvider", params }),
     updateProviderEndpoint: (params: UpdateProviderEndpointRequest) =>
         call({ method: "updateProviderEndpoint", params }),
+    addProviderEndpoint: (params: AddProviderEndpointRequest) =>
+        call({ method: "addProviderEndpoint", params }),
+    removeProviderEndpoint: (params: RemoveProviderEndpointRequest) =>
+        call({ method: "removeProviderEndpoint", params }),
     resetProvider: (params: ResetProviderRequest) =>
         call({ method: "resetProvider", params }),
     deleteProvider: (params: DeleteProviderRequest) =>

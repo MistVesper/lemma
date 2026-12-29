@@ -17,8 +17,10 @@ import {
 } from "@/ui";
 import type { GuardLeave } from "@/ui";
 
-import { createProviderDrafts, providerEdits } from "../provider-edits";
-import type { ProviderDrafts } from "../provider-edits";
+import type { FormatSelection } from "../open-endpoint";
+import { createProviderDrafts } from "../provider-drafts";
+import type { ProviderDrafts } from "../provider-drafts";
+import { providerEdits } from "../provider-edits";
 import type { NewProvider } from "../store";
 import { useProviders } from "../useProviders";
 import { NewProviderForm } from "./NewProviderForm";
@@ -70,6 +72,7 @@ function ProviderPage({
     const { t } = useTranslation();
     const store = useProviders();
     const [selectedId, setSelectedId] = useState(initialSelectedId);
+    const [selection, setSelection] = useState<FormatSelection>();
     const [creating, setCreating] = useState(false);
 
     const effectiveSelectedId = store.list.some((p) => p.id === selectedId)
@@ -77,10 +80,13 @@ function ProviderPage({
         : (store.list[0]?.id ?? null);
     const selected =
         store.list.find((p) => p.id === effectiveSelectedId) ?? null;
+    const openSelection =
+        selection?.providerId === effectiveSelectedId ? selection : undefined;
 
     const handleSaveNew = async (data: NewProvider) => {
         const provider = await store.create(data);
         setSelectedId(provider.id);
+        setSelection(undefined);
         setCreating(false);
     };
 
@@ -91,10 +97,15 @@ function ProviderPage({
             creating={creating}
             selectedId={creating ? null : effectiveSelectedId}
             onSelect={(id) => {
-                if (creating || id !== effectiveSelectedId) {
+                if (
+                    creating ||
+                    id !== effectiveSelectedId ||
+                    openSelection !== undefined
+                ) {
                     guardLeave(() => {
                         setCreating(false);
                         setSelectedId(id);
+                        setSelection(undefined);
                     });
                 }
             }}
@@ -163,19 +174,19 @@ function ProviderPage({
             key={selected.id}
             renderIndex={renderListPane}
             provider={selected}
-            capabilityCatalog={store.capabilityCatalog}
-            paramCatalog={store.paramCatalog}
-            onNewModels={(apiFormat, baseUrl, ids) =>
-                store.newModels(apiFormat, baseUrl, ids)
-            }
+            selection={openSelection}
+            onSelect={setSelection}
             editsOf={(endpointId) =>
                 providerEdits(selected.id, endpointId, queue, drafts)
             }
             drafts={drafts}
-            onFetchModels={(endpointId) => store.fetchModels(endpointId)}
-            onCheck={(endpointId, model) =>
-                store.checkEndpoint(endpointId, model)
-            }
+            requests={{
+                capabilityCatalog: store.capabilityCatalog,
+                paramCatalog: store.paramCatalog,
+                onNewModels: store.newModels,
+                onFetchModels: store.fetchModels,
+                onCheck: store.checkEndpoint,
+            }}
         />
     );
 }

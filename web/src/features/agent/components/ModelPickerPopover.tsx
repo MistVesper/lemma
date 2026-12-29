@@ -1,11 +1,10 @@
 import { useTranslation } from "react-i18next";
 
-import { API_FORMAT_I18N_KEYS } from "@/features/provider";
+import { API_FORMAT_SHORT_I18N_KEYS } from "@/features/provider";
 import type { ModelChoice } from "@/gen/surface/ModelChoice";
 import type { ParamState } from "@/gen/surface/ParamState";
 import type { Provider } from "@/gen/wire/Provider";
-import type { ProviderEndpoint } from "@/gen/wire/ProviderEndpoint";
-import { AnchoredPicker, PickerTrigger } from "@/ui";
+import { AnchoredPicker, Badge, PickerTrigger } from "@/ui";
 import type { AnchoredPickerGroup } from "@/ui";
 
 import { pillLevel, pillParams } from "../param-surfaces";
@@ -23,19 +22,12 @@ interface ModelPickerPopoverProps {
     onOpenProviders: () => void;
 }
 
-/** The endpoints of `provider` that offer a model. */
-const usableEndpoints = ({ endpoints }: Provider): ProviderEndpoint[] =>
-    endpoints.filter(
-        ({ enabled, models }) =>
-            enabled && models.some((model) => model.enabled),
-    );
-
 /**
- * The composer's model capsule: a searchable model picker grouped by endpoint,
- * whose group names its API format when its provider offers models through
- * several, then links to disabled providers, with the selected model's thinking
- * and service levels above the search; the trigger names the model and its
- * first switched-on level.
+ * The composer's model capsule: a searchable picker of the enabled models
+ * grouped by the endpoint that offers them, with the selected model's thinking
+ * and service levels above the search and the provider settings below. The
+ * trigger names the model and its first switched-on level, and the API format
+ * once another enabled model shares the name or ID.
  */
 export function ModelPickerPopover({
     open,
@@ -50,60 +42,52 @@ export function ModelPickerPopover({
     const { t } = useTranslation();
     const pills = pillParams(params);
     const level = pillLevel(pills);
-    const name =
-        providers
-            .flatMap(({ endpoints }) => endpoints)
-            .find(({ id }) => id === model?.endpointId)
-            ?.models.find((entry) => entry.id === model?.model)?.name ??
-        t("session.selectModel");
+    const selectedEndpoint = providers
+        .flatMap(({ endpoints }) => endpoints)
+        .find(({ id }) => id === model?.endpointId);
+    const selectedModel = selectedEndpoint?.models.find(
+        ({ id }) => id === model?.model,
+    );
+    const name = selectedModel?.name ?? t("session.selectModel");
 
-    const modelGroups = providers.flatMap((provider) => {
-        const usable = usableEndpoints(provider);
-        return usable.map((endpoint): AnchoredPickerGroup => ({
+    const offers = providers.flatMap((provider) =>
+        provider.endpoints
+            .filter(({ enabled }) => enabled)
+            .map((endpoint) => ({
+                provider,
+                endpoint,
+                models: endpoint.models.filter(({ enabled }) => enabled),
+            }))
+            .filter(({ models }) => models.length > 0),
+    );
+    const sharesName =
+        offers
+            .flatMap(({ models }) => models)
+            .filter(
+                (entry) =>
+                    entry.name === selectedModel?.name ||
+                    entry.id === selectedModel?.id,
+            ).length > 1;
+
+    const groups = offers.map(
+        ({ provider, endpoint, models }): AnchoredPickerGroup => ({
             id: endpoint.id,
-            label:
-                usable.length === 1
-                    ? provider.name
-                    : `${provider.name} · ${t(API_FORMAT_I18N_KEYS[endpoint.apiFormat])}`,
-            items: endpoint.models
-                .filter(({ enabled }) => enabled)
-                .map((entry) => ({
-                    id: `${endpoint.id}/${entry.id}`,
-                    label: entry.name,
-                    sublabel: entry.name === entry.id ? undefined : entry.id,
-                    mono: true,
-                    selected:
-                        model?.endpointId === endpoint.id &&
-                        model.model === entry.id,
-                    onSelect: () => {
-                        onSelectModel({
-                            endpointId: endpoint.id,
-                            model: entry.id,
-                        });
-                    },
-                })),
-        }));
-    });
-    const disabledGroups = providers
-        .filter(({ endpoints }) => endpoints.every(({ enabled }) => !enabled))
-        .map((provider): AnchoredPickerGroup => ({
-            id: provider.id,
             label: provider.name,
-            actionLabel: t("session.providerDisabledGoSettings"),
-            onAction: () => {
-                onOpenChange(false);
-                onOpenProviders();
-            },
-            items: [],
-        }));
-    const hasEnabledModels = modelGroups.length > 0;
-
-    const footerAction = hasEnabledModels
-        ? undefined
-        : {
-              label: t("session.openProviderSettings"),
-              onSelect: onOpenProviders,
-          };
+            meta: t(API_FORMAT_SHORT_I18N_KEYS[endpoint.apiFormat]),
+            items: models.map((entry) => ({
+                id: `${endpoint.id}/${entry.id}`,
+                label: entry.name,
+                sublabel: entry.name === entry.id ? undefined : entry.id,
+                mono: true,
+                selected:
+                    model?.endpointId === endpoint.id &&
+                    model.model === entry.id,
+                onSelect: () => {
+                    onSelectModel({ endpointId: endpoint.id, model: entry.id });
+                },
+            })),
+        }),
+    );
 
     return (
         <AnchoredPicker
@@ -121,18 +105,32 @@ export function ModelPickerPopover({
             emptyText={
                 providers.length === 0
                     ? t("provider.emptyList")
-                    : hasEnabledModels
+                    : groups.length > 0
                       ? t("provider.noModels")
                       : t("session.noEnabledModels")
             }
-            groups={[...modelGroups, ...disabledGroups]}
-            footerAction={footerAction}
+            groups={groups}
+            footerAction={{
+                label: t("session.manageProviders"),
+                onSelect: onOpenProviders,
+            }}
             trigger={
                 <PickerTrigger
                     label={
                         level === undefined
                             ? name
                             : t("session.modelLevel", { model: name, level })
+                    }
+                    badge={
+                        sharesName && selectedEndpoint !== undefined ? (
+                            <Badge>
+                                {t(
+                                    API_FORMAT_SHORT_I18N_KEYS[
+                                        selectedEndpoint.apiFormat
+                                    ],
+                                )}
+                            </Badge>
+                        ) : undefined
                     }
                     chevron
                 />

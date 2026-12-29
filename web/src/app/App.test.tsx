@@ -404,7 +404,7 @@ it("opens provider settings from the empty model picker", async () => {
 
     await user.click(screen.getByRole("button", { name: "Select model" }));
     await user.click(
-        await screen.findByRole("button", { name: "Open provider settings" }),
+        await screen.findByRole("button", { name: "Manage providers" }),
     );
     await atPath("/settings/providers");
     expect(

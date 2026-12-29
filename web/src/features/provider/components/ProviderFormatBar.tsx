@@ -1,21 +1,18 @@
+import PlusIcon from "lucide-react/icons/plus";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import { API_FORMAT_SHORT_I18N_KEYS } from "@/i18n/api-format-keys";
+import { IconButton } from "@/ui/composites/IconButton";
 import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuTrigger,
-    IconButton,
-    PlusIcon,
-    StatusDot,
-    Tabs,
-    TabsList,
-    TabsPanel,
-    TabsTab,
-} from "@/ui";
+} from "@/ui/primitives/dropdown-menu";
+import { StatusDot } from "@/ui/primitives/status-dot";
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@/ui/primitives/tabs";
 
 import { API_FORMAT_I18N_KEYS, API_FORMATS } from "../api-format";
 import type { Provider } from "../store";

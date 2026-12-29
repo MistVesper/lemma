@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import type { Provider } from "@/gen/wire/Provider";
 import { showFailureToast } from "@/store/failure-toast";
-import { Wordmark } from "@/ui";
+import { Wordmark } from "@/ui/composites/Wordmark";
 
 import { useActiveSessionStore } from "../store";
 import type { FollowSession } from "../store";

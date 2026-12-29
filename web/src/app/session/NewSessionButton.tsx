@@ -1,11 +1,11 @@
 import { useTranslation } from "react-i18next";
 
+import { formatModShortcut } from "@/ui/lib/shortcut";
 import {
-    formatModShortcut,
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
-} from "@/ui";
+} from "@/ui/primitives/sidebar-menu";
 
 import { useStartSession } from "./useStartSession";
 

@@ -1,3 +1,6 @@
+import EllipsisIcon from "lucide-react/icons/ellipsis";
+import PencilIcon from "lucide-react/icons/pencil";
+import Trash2Icon from "lucide-react/icons/trash";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -9,18 +12,19 @@ import {
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuTrigger,
-    EllipsisIcon,
-    PencilIcon,
+} from "@/ui/primitives/dropdown-menu";
+import {
     SidebarMenuAction,
     SidebarMenuButton,
     SidebarMenuHint,
     SidebarMenuItem,
-    StatusDot,
+} from "@/ui/primitives/sidebar-menu";
+import { StatusDot } from "@/ui/primitives/status-dot";
+import {
     Tooltip,
     TooltipContent,
     TooltipTrigger,
-    Trash2Icon,
-} from "@/ui";
+} from "@/ui/primitives/tooltip";
 
 import { formatSessionTime } from "../grouping";
 

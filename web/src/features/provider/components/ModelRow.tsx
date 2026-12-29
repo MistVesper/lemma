@@ -1,28 +1,26 @@
 import type { ParseKeys } from "i18next";
+import ClapperboardIcon from "lucide-react/icons/clapperboard";
+import EyeIcon from "lucide-react/icons/eye";
+import FileTextIcon from "lucide-react/icons/file-text";
+import GlobeIcon from "lucide-react/icons/globe";
+import HammerIcon from "lucide-react/icons/hammer";
+import LightbulbIcon from "lucide-react/icons/lightbulb";
+import MicIcon from "lucide-react/icons/mic";
+import PencilIcon from "lucide-react/icons/pencil";
+import Trash2Icon from "lucide-react/icons/trash";
 import type { ComponentType } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import { FailureLines } from "@/store/failure-notice";
-import {
-    Badge,
-    ClapperboardIcon,
-    EyeIcon,
-    FieldError,
-    FileTextIcon,
-    GlobeIcon,
-    HammerIcon,
-    IconButton,
-    IconHint,
-    LightbulbIcon,
-    MicIcon,
-    ModelBrandIcon,
-    PencilIcon,
-    SettingsRow,
-    Switch,
-    Trash2Icon,
-    TruncatedText,
-} from "@/ui";
+import { IconButton } from "@/ui/composites/IconButton";
+import { IconHint } from "@/ui/composites/IconHint";
+import { ModelBrandIcon } from "@/ui/composites/ModelBrandIcon";
+import { SettingsRow } from "@/ui/composites/SettingsField";
+import { TruncatedText } from "@/ui/composites/TruncatedText";
+import { Badge } from "@/ui/primitives/badge";
+import { FieldError } from "@/ui/primitives/field";
+import { Switch } from "@/ui/primitives/switch";
 
 import { modelBrand } from "../model-brand";
 import { formatContextWindow, modelCapabilities } from "../model-capabilities";

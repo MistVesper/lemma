@@ -7,7 +7,7 @@ import type { Environment } from "@/gen/wire/Environment";
 import type { UpdateEnvironmentRequest } from "@/gen/wire/UpdateEnvironmentRequest";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
 import { rpcFailure } from "@/testing/engine";
-import { TooltipProvider } from "@/ui";
+import { TooltipProvider } from "@/ui/primitives/tooltip";
 
 import { useEnvironmentStore } from "../store";
 import { EnvironmentPanel } from "./EnvironmentPanel";

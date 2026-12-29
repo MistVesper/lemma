@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { toast } from "sonner";
+
+import { toast } from "@/ui/primitives/sonner";
 
 const COPIED_MS = 1500;
 

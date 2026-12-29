@@ -8,7 +8,8 @@ import type { WebProvider } from "@/gen/wire/WebProvider";
 import type { WebProviderKind } from "@/gen/wire/WebProviderKind";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
 import { wireWebProvider } from "@/testing/wire";
-import { Toaster, TooltipProvider } from "@/ui";
+import { Toaster } from "@/ui/primitives/sonner";
+import { TooltipProvider } from "@/ui/primitives/tooltip";
 
 import { useWebProviderStore } from "../store";
 import { WebProviderPanel } from "./WebProviderPanel";

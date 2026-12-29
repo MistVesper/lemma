@@ -6,7 +6,7 @@ import type { TreeRow } from "@/gen/surface/TreeRow";
 import type { ListMessagesReply } from "@/gen/wire/ListMessagesReply";
 import type { Message } from "@/gen/wire/Message";
 import { wireMessage, wireMessages } from "@/testing/wire";
-import { DrawerLayout } from "@/ui";
+import { DrawerLayout } from "@/ui/composites/DrawerLayout";
 
 import { useActiveSessionStore } from "../store";
 import { SessionTreePane } from "./SessionTreePane";

@@ -1,7 +1,10 @@
 import { useTranslation } from "react-i18next";
 
 import type { RunView } from "@/gen/surface/RunView";
-import { Button, formatDuration, ShimmerText, StatusDot } from "@/ui";
+import { formatDuration } from "@/ui/lib/format-duration";
+import { Button } from "@/ui/primitives/button";
+import { ShimmerText } from "@/ui/primitives/shimmer-text";
+import { StatusDot } from "@/ui/primitives/status-dot";
 
 import { runLabel } from "../active-session-chrome";
 import { useStopwatch } from "../useStopwatch";

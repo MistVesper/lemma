@@ -7,7 +7,7 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
-} from "@/ui";
+} from "@/ui/primitives/select";
 
 import { API_FORMAT_I18N_KEYS } from "../api-format";
 

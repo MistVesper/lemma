@@ -2,7 +2,8 @@ import { useTranslation } from "react-i18next";
 
 import { FailureNotice } from "@/store/failure-notice";
 import { LoadFailure } from "@/store/LoadFailure";
-import { SettingsPage, Skeleton } from "@/ui";
+import { SettingsPage } from "@/ui/composites/SettingsPage";
+import { Skeleton } from "@/ui/primitives/skeleton";
 
 import { useEnvironment } from "../useEnvironment";
 import { EnvironmentForm } from "./EnvironmentForm";

@@ -3,7 +3,9 @@ import { useTranslation } from "react-i18next";
 
 import type { ListDirectoriesReply } from "@/gen/wire/ListDirectoriesReply";
 import { showFailureToast } from "@/store/failure-toast";
-import { Button, PaneSection, Skeleton } from "@/ui";
+import { PaneSection } from "@/ui/composites/PaneSection";
+import { Button } from "@/ui/primitives/button";
+import { Skeleton } from "@/ui/primitives/skeleton";
 
 import { listDirectories } from "../store";
 import { DirectoryListing } from "./DirectoryListing";

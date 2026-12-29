@@ -1,19 +1,22 @@
+import SettingsIcon from "lucide-react/icons/settings";
 import { ViewTransition } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 
-import { forgetSession } from "@/features/agent";
-import { SessionList, useNewSessionDirectories } from "@/features/session";
+import { forgetSession } from "@/features/agent/store";
+import { SessionList } from "@/features/session/components/SessionList";
+import { useNewSessionDirectories } from "@/features/session/useSessionDirectories";
+import { useSidebar } from "@/ui/hooks/useSidebar";
 import {
-    SettingsIcon,
     SidebarContent,
     SidebarFooter,
     SidebarHeader,
+} from "@/ui/primitives/sidebar";
+import {
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
-    useSidebar,
-} from "@/ui";
+} from "@/ui/primitives/sidebar-menu";
 
 import { paths, rememberSessionPath, sessionPath } from "../route-paths";
 import { AppBrand } from "../shell/AppBrand";

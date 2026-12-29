@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
-import { Input, SettingsField } from "@/ui";
+import { SettingsField } from "@/ui/composites/SettingsField";
+import { Input } from "@/ui/primitives/input";
 
 import { CONNECTION_PLACEHOLDERS } from "../connection";
 import type { ConnectionValues } from "../connection";

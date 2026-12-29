@@ -159,6 +159,20 @@ void test("checkSourceFile rejects className and style props on feature and comp
     );
 });
 
+void test("checkSourceFile rejects re-export-only barrels in web/src/ui and web/src/features", () => {
+    const barrel = 'export { Button } from "./primitives/button";\n';
+    for (const file of [
+        "web/src/ui/index.ts",
+        "web/src/features/agent/index.ts",
+    ]) {
+        assert.ok(
+            runCheck(file, barrel).some((p) =>
+                p.includes("re-export-only module"),
+            ),
+        );
+    }
+});
+
 void test("checkSourceFile enforces Kotlin lowercase package names and private backing properties", () => {
     const badPkg =
         "package io.github.mistvesper.lemma.ui_session\nclass Sample\n";

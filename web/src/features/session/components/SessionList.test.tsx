@@ -11,7 +11,9 @@ import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
 import { frameSource, rpcFailure } from "@/testing/engine";
 import type { FrameSource } from "@/testing/engine";
 import { wireSession, wireSessionListFrame } from "@/testing/wire";
-import { SidebarProvider, Toaster, TooltipProvider } from "@/ui";
+import { SidebarProvider } from "@/ui/primitives/sidebar";
+import { Toaster } from "@/ui/primitives/sonner";
+import { TooltipProvider } from "@/ui/primitives/tooltip";
 
 import { stopSessionWatch, useSessionStore, useWorkspaceStore } from "../store";
 import { SessionList } from "./SessionList";

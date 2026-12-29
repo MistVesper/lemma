@@ -38,8 +38,9 @@ import {
     wireProvider,
     wireSession,
 } from "@/testing/wire";
-import * as ui from "@/ui";
-import { toast, Toaster, TooltipProvider } from "@/ui";
+import * as formatDurationModule from "@/ui/lib/format-duration";
+import { toast, Toaster } from "@/ui/primitives/sonner";
+import { TooltipProvider } from "@/ui/primitives/tooltip";
 
 import { useActiveSessionStore } from "../store";
 import type { FollowSession } from "../store";
@@ -269,7 +270,7 @@ it("keeps settled turns from re-rendering and a timeline expanded while a turn s
     const user = userEvent.setup();
     const source = watchNext();
     await renderAnswered();
-    const clockSpy = vi.spyOn(ui, "formatClockTime");
+    const clockSpy = vi.spyOn(formatDurationModule, "formatClockTime");
 
     await user.type(composer(), "Second{Enter}");
     await push(

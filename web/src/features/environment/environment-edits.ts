@@ -3,7 +3,7 @@ import type { StoreApi } from "zustand";
 
 import { fieldFailure } from "@/store/save-queue";
 import type { SaveQueue } from "@/store/save-queue";
-import type { UnsavedEdits } from "@/ui";
+import type { UnsavedEdits } from "@/ui/hooks/useUnsavedGuard";
 
 import {
     draftOf,

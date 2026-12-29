@@ -1,20 +1,20 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { ListRow } from "@/ui/composites/ListRow";
+import { SearchInput } from "@/ui/composites/SearchInput";
+import { Button } from "@/ui/primitives/button";
+import { Checkbox } from "@/ui/primitives/checkbox";
 import {
-    Button,
-    Checkbox,
     Dialog,
     DialogClose,
     DialogContent,
     DialogFooter,
     DialogHeader,
     DialogTitle,
-    Label,
-    ListRow,
-    ScrollArea,
-    SearchInput,
-} from "@/ui";
+} from "@/ui/primitives/dialog";
+import { Label } from "@/ui/primitives/label";
+import { ScrollArea } from "@/ui/primitives/scroll-area";
 
 interface FetchModelsDialogProps {
     /** Upstream models of the last fetch; `null` keeps the dialog closed. */

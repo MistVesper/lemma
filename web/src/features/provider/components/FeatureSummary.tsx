@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 
-import { Badge } from "@/ui";
+import { Badge } from "@/ui/primitives/badge";
 
 import type { FeatureSummaryMeta } from "../model-features";
 import { VendorBadges } from "./VendorBadges";

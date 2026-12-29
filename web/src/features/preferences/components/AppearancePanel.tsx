@@ -2,16 +2,16 @@ import { useTheme } from "next-themes";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { SettingsField } from "@/ui/composites/SettingsField";
+import { SettingsPage } from "@/ui/composites/SettingsPage";
+import { SettingsSection } from "@/ui/composites/SettingsSection";
 import {
     Select,
     SelectContent,
     SelectItem,
     SelectTrigger,
     SelectValue,
-    SettingsField,
-    SettingsPage,
-    SettingsSection,
-} from "@/ui";
+} from "@/ui/primitives/select";
 
 import { languagePreference, setLanguagePreference } from "../language";
 import type { LanguagePreference } from "../language";

@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 
-import { PasswordInput, SettingsField } from "@/ui";
+import { PasswordInput } from "@/ui/composites/PasswordInput";
+import { SettingsField } from "@/ui/composites/SettingsField";
 
 interface ApiKeyFieldProps {
     value: string;

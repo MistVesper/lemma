@@ -1,15 +1,13 @@
+import PlusIcon from "lucide-react/icons/plus";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { LoadState } from "@/store/loaded-hook";
-import {
-    Badge,
-    Button,
-    PlusIcon,
-    SearchInput,
-    Skeleton,
-    StatusDot,
-} from "@/ui";
+import { SearchInput } from "@/ui/composites/SearchInput";
+import { Badge } from "@/ui/primitives/badge";
+import { Button } from "@/ui/primitives/button";
+import { Skeleton } from "@/ui/primitives/skeleton";
+import { StatusDot } from "@/ui/primitives/status-dot";
 
 import type { Provider } from "../store";
 

@@ -17,7 +17,8 @@ import {
     wireModel,
     wireProvider,
 } from "@/testing/wire";
-import { Toaster, TooltipProvider } from "@/ui";
+import { Toaster } from "@/ui/primitives/sonner";
+import { TooltipProvider } from "@/ui/primitives/tooltip";
 
 import { useProviderStore } from "../store";
 import { ProviderPanel } from "./ProviderPanel";

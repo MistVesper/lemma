@@ -2,7 +2,8 @@ import { useTranslation } from "react-i18next";
 
 import type { DockView } from "@/gen/surface/DockView";
 import type { FailureAction } from "@/gen/surface/FailureAction";
-import { Button, TruncatedText } from "@/ui";
+import { TruncatedText } from "@/ui/composites/TruncatedText";
+import { Button } from "@/ui/primitives/button";
 
 interface ComposerDockProps {
     dock: DockView;

@@ -3,7 +3,7 @@
 Follow these steps in order when a component, snippet, or motion recipe comes from outside the repository.
 
 1. **Admit the license.** Read the SPDX identifier of the exact source commit. Continue only with MIT, Apache-2.0, BSD, or ISC, and preserve the notice the license requires for copied code. Stop and report on a copyleft, proprietary, or missing license.
-2. **Compare before adding.** Check the installed `@base-ui/react` types and the current exports and callers of `@/ui`. Extend an existing component when it covers the behavior, and stop when no caller needs the addition.
+2. **Compare before adding.** Check the installed `@base-ui/react` types and the existing components under `web/src/ui/` and their callers. Extend an existing component when it covers the behavior, and stop when no caller needs the addition.
 3. **Extract the minimum.** Take only the element structure, keyboard and pointer behavior, and motion recipe the caller needs. Leave out unused variants, wrapper components, and new dependencies.
 4. **Translate the styling.** Bind every color, radius, and text size to a Lemma role from [design/README.md](../../../../design/README.md), and every width and gap to [Page widths and spacing](web-base-ui.md#page-widths-and-spacing). Remove:
    - borders on resting controls and card frames around page sections

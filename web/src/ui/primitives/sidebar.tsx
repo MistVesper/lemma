@@ -1,4 +1,4 @@
-import { PanelLeftIcon } from "lucide-react";
+import PanelLeftIcon from "lucide-react/icons/panel-left";
 import * as React from "react";
 
 import { useIsMobile } from "@/ui/hooks/useIsMobile";

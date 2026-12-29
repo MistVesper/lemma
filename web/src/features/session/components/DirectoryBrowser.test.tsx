@@ -6,7 +6,7 @@ import type { ListDirectoriesReply } from "@/gen/wire/ListDirectoriesReply";
 import type { ListDirectoriesRequest } from "@/gen/wire/ListDirectoriesRequest";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
 import { listHostDirectories } from "@/testing/host-directories";
-import { toast, Toaster } from "@/ui";
+import { toast, Toaster } from "@/ui/primitives/sonner";
 
 import { DirectoryBrowser } from "./DirectoryBrowser";
 

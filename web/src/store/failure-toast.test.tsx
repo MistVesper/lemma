@@ -5,7 +5,7 @@ import { beforeEach, expect, it } from "vitest";
 import { i18n } from "@/i18n";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
 import { rpcFailure } from "@/testing/engine";
-import { Toaster, toast } from "@/ui";
+import { Toaster, toast } from "@/ui/primitives/sonner";
 
 import { showFailureTextToast, showFailureToast } from "./failure-toast";
 

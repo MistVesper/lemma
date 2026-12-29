@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { isShortcutIgnored } from "@/ui";
+import { isShortcutIgnored } from "@/ui/lib/shortcut";
 
 import { selectInspectedStep } from "./session-view";
 import { useActiveSessionStore } from "./store";

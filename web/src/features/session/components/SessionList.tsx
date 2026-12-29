@@ -11,18 +11,18 @@ import {
 import { toFailure } from "@/rpc/errors";
 import { FailureLines } from "@/store/failure-notice";
 import { showFailureTextToast, showFailureToast } from "@/store/failure-toast";
+import { ConfirmDialog } from "@/ui/composites/ConfirmDialog";
+import { Button } from "@/ui/primitives/button";
 import {
-    Button,
-    ConfirmDialog,
     Dialog,
     DialogClose,
     DialogContent,
     DialogFooter,
     DialogHeader,
     DialogTitle,
-    FieldError,
-    Input,
-} from "@/ui";
+} from "@/ui/primitives/dialog";
+import { FieldError } from "@/ui/primitives/field";
+import { Input } from "@/ui/primitives/input";
 
 import { useSessionStore } from "../store";
 import { SessionGroups } from "./SessionGroups";

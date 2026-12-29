@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 
-import { ComposerOverlay } from "@/ui";
+import { ComposerOverlay } from "@/ui/composites/ComposerOverlay";
 
 export interface ComposerLock {
     /** Whether this client has asked for control and awaits the answer. */

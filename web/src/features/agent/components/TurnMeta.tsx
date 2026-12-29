@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 
 import type { ReplyView } from "@/gen/surface/ReplyView";
 import type { Usage } from "@/gen/wire/Usage";
-import { formatDuration } from "@/ui";
+import { formatDuration } from "@/ui/lib/format-duration";
 
 import { formatTokenCount } from "../format-token-count";
 import { UsagePopover } from "./UsagePopover";

@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 
 import { toFailure } from "@/rpc/errors";
-import { SaveStatusPill } from "@/ui";
+import { SaveStatusPill } from "@/ui/composites/SaveStatusPill";
 
 import { FailureLine } from "./failure-notice";
 import { fieldFailure } from "./save-queue";

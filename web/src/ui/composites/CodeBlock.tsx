@@ -1,4 +1,4 @@
-import { WrapTextIcon } from "lucide-react";
+import WrapTextIcon from "lucide-react/icons/text-wrap";
 import { createContext, useContext, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { Streamdown, CodeBlock as StreamdownCodeBlock } from "streamdown";

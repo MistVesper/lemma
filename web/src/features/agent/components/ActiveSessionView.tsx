@@ -6,7 +6,8 @@ import { useShallow } from "zustand/react/shallow";
 import type { ModelChoice } from "@/gen/surface/ModelChoice";
 import type { TreeRow } from "@/gen/surface/TreeRow";
 import type { Provider } from "@/gen/wire/Provider";
-import { PickerTrigger, StatusDot } from "@/ui";
+import { PickerTrigger } from "@/ui/composites/PickerTrigger";
+import { StatusDot } from "@/ui/primitives/status-dot";
 
 import { visibleDock } from "../active-session-chrome";
 import { paneParams } from "../param-surfaces";

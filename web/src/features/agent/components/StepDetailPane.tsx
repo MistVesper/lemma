@@ -2,17 +2,15 @@ import { memo } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { StepDetail } from "@/gen/surface/StepDetail";
-import {
-    CodeBlock,
-    CodeOutput,
-    CopyButton,
-    DrawerHeader,
-    ExternalLink,
-    Markdown,
-    ScrollArea,
-    Surface,
-    TruncatedText,
-} from "@/ui";
+import { CodeBlock } from "@/ui/composites/CodeBlock";
+import { CodeOutput } from "@/ui/composites/CodeOutput";
+import { CopyButton } from "@/ui/composites/CopyButton";
+import { DrawerHeader } from "@/ui/composites/DrawerLayout";
+import { Markdown } from "@/ui/composites/Markdown";
+import { TruncatedText } from "@/ui/composites/TruncatedText";
+import { ExternalLink } from "@/ui/primitives/external-link";
+import { ScrollArea } from "@/ui/primitives/scroll-area";
+import { Surface } from "@/ui/primitives/surface";
 
 /** Memoized, so frames that leave the detail alone do not render it again. */
 const DetailBody = memo(function DetailBody({

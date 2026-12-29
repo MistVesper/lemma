@@ -1,4 +1,5 @@
-import { NumberField, Slider } from "@/ui";
+import { NumberField } from "@/ui/primitives/number-field";
+import { Slider } from "@/ui/primitives/slider";
 
 interface NumberParamFieldProps {
     min: number | undefined;

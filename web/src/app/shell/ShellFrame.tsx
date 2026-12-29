@@ -2,7 +2,10 @@ import { ViewTransition } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { cn, Sidebar, SidebarInset, Surface, useSidebar } from "@/ui";
+import { useSidebar } from "@/ui/hooks/useSidebar";
+import { cn } from "@/ui/lib/cn";
+import { Sidebar, SidebarInset } from "@/ui/primitives/sidebar";
+import { Surface } from "@/ui/primitives/surface";
 
 import { SidebarToggleButton } from "./SidebarToggleButton";
 

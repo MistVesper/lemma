@@ -2,7 +2,10 @@ import { useId } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { WebProviderKind } from "@/gen/wire/WebProviderKind";
-import { CommitUnit, PasswordInput, SettingsField, Switch } from "@/ui";
+import { CommitUnit } from "@/ui/composites/CommitUnit";
+import { PasswordInput } from "@/ui/composites/PasswordInput";
+import { SettingsField } from "@/ui/composites/SettingsField";
+import { Switch } from "@/ui/primitives/switch";
 
 import type { WebProvider } from "../store";
 

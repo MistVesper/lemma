@@ -2,7 +2,7 @@ import { createStore } from "zustand";
 import type { StoreApi } from "zustand";
 
 import type { SaveQueue } from "@/store/save-queue";
-import type { UnsavedEdits } from "@/ui";
+import type { UnsavedEdits } from "@/ui/hooks/useUnsavedGuard";
 
 import { useWebProviderStore } from "./store";
 import type { WebFunction, WebProvider } from "./store";

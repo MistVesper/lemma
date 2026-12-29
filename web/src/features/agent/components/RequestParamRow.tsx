@@ -1,16 +1,16 @@
+import CircleQuestionMarkIcon from "lucide-react/icons/circle-question-mark";
 import { useTranslation } from "react-i18next";
 
 import type { ParamState } from "@/gen/surface/ParamState";
+import { PaneSection } from "@/ui/composites/PaneSection";
+import { Badge } from "@/ui/primitives/badge";
+import { Button } from "@/ui/primitives/button";
+import { Switch } from "@/ui/primitives/switch";
 import {
-    Badge,
-    Button,
-    CircleQuestionMarkIcon,
-    PaneSection,
-    Switch,
     Tooltip,
     TooltipContent,
     TooltipTrigger,
-} from "@/ui";
+} from "@/ui/primitives/tooltip";
 
 import type { RequestParam } from "../param-surfaces";
 import { NumberParamField } from "./NumberParamField";

@@ -1,7 +1,12 @@
 import { useTranslation } from "react-i18next";
 
 import type { Usage } from "@/gen/wire/Usage";
-import { Button, Popover, PopoverContent, PopoverTrigger } from "@/ui";
+import { Button } from "@/ui/primitives/button";
+import {
+    Popover,
+    PopoverContent,
+    PopoverTrigger,
+} from "@/ui/primitives/popover";
 
 import { UsageBreakdown } from "./UsageBreakdown";
 

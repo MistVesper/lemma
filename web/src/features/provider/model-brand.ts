@@ -1,4 +1,4 @@
-import type { ModelBrand } from "@/ui";
+import type { ModelBrand } from "@/ui/composites/ModelBrandIcon";
 
 import type { Model } from "./store";
 

@@ -1,8 +1,11 @@
+import RefreshCwIcon from "lucide-react/icons/refresh-cw";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { CopyButton, IconButton, RefreshCwIcon, SpinOnce } from "@/ui";
+import { CopyButton } from "@/ui/composites/CopyButton";
+import { IconButton } from "@/ui/composites/IconButton";
+import { SpinOnce } from "@/ui/primitives/spin-once";
 
 import { useActiveSessionStore } from "../store";
 

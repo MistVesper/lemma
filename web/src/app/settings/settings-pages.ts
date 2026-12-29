@@ -1,7 +1,7 @@
 import type { ParseKeys } from "i18next";
 import type { ComponentType } from "react";
 
-import { AppearancePanel } from "@/features/preferences";
+import { AppearancePanel } from "@/features/preferences/components/AppearancePanel";
 
 import type { SettingsSegment } from "../route-paths";
 
@@ -49,13 +49,17 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
                 segment: "web",
                 titleKey: "settings.web",
                 loadPage: async () =>
-                    (await import("@/features/web-provider")).WebProviderPanel,
+                    (
+                        await import("@/features/web-provider/components/WebProviderPanel")
+                    ).WebProviderPanel,
             },
             {
                 segment: "environment",
                 titleKey: "settings.environment",
                 loadPage: async () =>
-                    (await import("@/features/environment")).EnvironmentPanel,
+                    (
+                        await import("@/features/environment/components/EnvironmentPanel")
+                    ).EnvironmentPanel,
             },
         ],
     },

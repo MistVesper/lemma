@@ -6,13 +6,11 @@ import { useTranslation } from "react-i18next";
 import type { TreeRow } from "@/gen/surface/TreeRow";
 import type { TreeTitle } from "@/gen/surface/TreeTitle";
 import { failureText } from "@/i18n/failure-text";
-import {
-    DrawerHeader,
-    PaneSection,
-    ScrollArea,
-    SearchInput,
-    ToggleGroup,
-} from "@/ui";
+import { DrawerHeader } from "@/ui/composites/DrawerLayout";
+import { PaneSection } from "@/ui/composites/PaneSection";
+import { SearchInput } from "@/ui/composites/SearchInput";
+import { ScrollArea } from "@/ui/primitives/scroll-area";
+import { ToggleGroup } from "@/ui/primitives/toggle-group";
 
 import { useActiveSessionStore } from "../store";
 import { TreePaneRow } from "./TreePaneRow";

@@ -7,7 +7,9 @@ import { fieldViolationTexts } from "@/i18n/failure-text";
 import { toFailure } from "@/rpc/errors";
 import { failureLinesNode } from "@/store/failure-lines-node";
 import { showFailureToast } from "@/store/failure-toast";
-import { Button, FieldError, Input } from "@/ui";
+import { Button } from "@/ui/primitives/button";
+import { FieldError } from "@/ui/primitives/field";
+import { Input } from "@/ui/primitives/input";
 
 import { createWorkspace } from "../useWorkspaces";
 

@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
-import { toast } from "sonner";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+import { toast } from "@/ui/primitives/sonner";
 
 import { useCopyText } from "./useCopyText";
 

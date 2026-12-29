@@ -1,4 +1,4 @@
-import { SearchIcon } from "lucide-react";
+import SearchIcon from "lucide-react/icons/search";
 import type { ComponentProps, Ref } from "react";
 
 import { cn } from "@/ui/lib/cn";

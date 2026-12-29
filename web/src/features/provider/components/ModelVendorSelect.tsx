@@ -2,14 +2,14 @@ import type { ParseKeys } from "i18next";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { ModelBrandIcon } from "@/ui/composites/ModelBrandIcon";
 import {
-    ModelBrandIcon,
     Select,
     SelectContent,
     SelectItem,
     SelectTrigger,
     SelectValue,
-} from "@/ui";
+} from "@/ui/primitives/select";
 
 import { modelBrand } from "../model-brand";
 

@@ -1,5 +1,5 @@
 import { Select as SelectPrimitive } from "@base-ui/react/select";
-import { ChevronsUpDownIcon } from "lucide-react";
+import ChevronsUpDownIcon from "lucide-react/icons/chevrons-up-down";
 
 import { cn } from "@/ui/lib/cn";
 import { DrawnCheck } from "@/ui/primitives/drawn-check";

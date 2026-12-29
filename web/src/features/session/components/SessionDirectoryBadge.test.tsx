@@ -18,7 +18,8 @@ import type { Workspace } from "@/gen/wire/Workspace";
 import { frameSource, rpcFailure } from "@/testing/engine";
 import { listHostDirectories } from "@/testing/host-directories";
 import { wireSession, wireSessionListFrame } from "@/testing/wire";
-import { toast, Toaster, TooltipProvider } from "@/ui";
+import { toast, Toaster } from "@/ui/primitives/sonner";
+import { TooltipProvider } from "@/ui/primitives/tooltip";
 
 import { refreshSessions } from "../useSessions";
 import { useWorkspaces } from "../useWorkspaces";

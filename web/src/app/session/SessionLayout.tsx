@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { Outlet, useNavigate, useParams } from "react-router";
 
-import { isShortcutIgnored } from "@/ui";
+import { isShortcutIgnored } from "@/ui/lib/shortcut";
 
 import { paths } from "../route-paths";
 import { ShellFrame } from "../shell/ShellFrame";

@@ -1,4 +1,4 @@
-import { CopyIcon } from "lucide-react";
+import CopyIcon from "lucide-react/icons/copy";
 
 import { DrawnCheck } from "@/ui/primitives/drawn-check";
 

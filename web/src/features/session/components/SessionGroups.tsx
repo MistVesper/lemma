@@ -5,15 +5,15 @@ import { useTranslation } from "react-i18next";
 import type { Session } from "@/gen/wire/Session";
 import { FailureNotice } from "@/store/failure-notice";
 import { LoadFailure } from "@/store/LoadFailure";
+import { useSidebar } from "@/ui/hooks/useSidebar";
 import {
     SidebarGroup,
     SidebarGroupContent,
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
-    Skeleton,
-    useSidebar,
-} from "@/ui";
+} from "@/ui/primitives/sidebar-menu";
+import { Skeleton } from "@/ui/primitives/skeleton";
 
 import {
     directoryBasename,

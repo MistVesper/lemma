@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Button, Empty, EmptyContent, EmptyDescription } from "@/ui";
+import { Button } from "@/ui/primitives/button";
+import { Empty, EmptyContent, EmptyDescription } from "@/ui/primitives/empty";
 
 /**
  * A failed load with a retry button; `children` names the failure, usually as a

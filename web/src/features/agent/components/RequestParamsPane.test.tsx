@@ -7,7 +7,7 @@ import { expect, it, vi } from "vitest";
 import type { ParamState } from "@/gen/surface/ParamState";
 import type { ParamSpec } from "@/gen/wire/ParamSpec";
 import { paramControls } from "@/surface/surface";
-import { TooltipProvider } from "@/ui";
+import { TooltipProvider } from "@/ui/primitives/tooltip";
 
 import { isRequestParam, paneParams } from "../param-surfaces";
 import { RequestParamsPane } from "./RequestParamsPane";

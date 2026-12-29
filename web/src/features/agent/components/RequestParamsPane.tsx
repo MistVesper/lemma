@@ -1,7 +1,8 @@
 import { useTranslation } from "react-i18next";
 
 import type { ParamState } from "@/gen/surface/ParamState";
-import { DrawerHeader, ScrollArea } from "@/ui";
+import { DrawerHeader } from "@/ui/composites/DrawerLayout";
+import { ScrollArea } from "@/ui/primitives/scroll-area";
 
 import type { RequestParam } from "../param-surfaces";
 import { RequestParamRow } from "./RequestParamRow";

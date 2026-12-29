@@ -7,12 +7,10 @@ import { AutoSaveStatus } from "@/store/AutoSaveStatus";
 import { FailureNotice } from "@/store/failure-notice";
 import { LoadFailure } from "@/store/LoadFailure";
 import { useAutoSave } from "@/store/useAutoSave";
-import {
-    SettingsPage,
-    SettingsSection,
-    Skeleton,
-    UnsavedChangesGuard,
-} from "@/ui";
+import { SettingsPage } from "@/ui/composites/SettingsPage";
+import { SettingsSection } from "@/ui/composites/SettingsSection";
+import { UnsavedChangesGuard } from "@/ui/composites/UnsavedChangesGuard";
+import { Skeleton } from "@/ui/primitives/skeleton";
 
 import { isWebProviderActive } from "../store";
 import type { WebProvider } from "../store";

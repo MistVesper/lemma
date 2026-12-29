@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Button, ConfirmDialog } from "@/ui";
+import { ConfirmDialog } from "@/ui/composites/ConfirmDialog";
+import { Button } from "@/ui/primitives/button";
 
 interface ConfirmedActionProps {
     label: string;

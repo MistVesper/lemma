@@ -2,7 +2,7 @@ import { useTheme } from "next-themes";
 import { useEffect } from "react";
 
 import { getPlatform } from "@/platform/platform";
-import { useScrimOpen } from "@/ui";
+import { useScrimOpen } from "@/ui/hooks/useScrimOpen";
 
 /**
  * Transparent desktop drag strip; syncs Electron's native window control

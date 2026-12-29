@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 
 import type { ParamDomain } from "@/gen/wire/ParamDomain";
 import type { ParamSpec } from "@/gen/wire/ParamSpec";
-import { WireValueSelect } from "@/ui";
+import { WireValueSelect } from "@/ui/composites/WireValueSelect";
 
 import { AllowedValues } from "./AllowedValues";
 import { ConfigLine } from "./ConfigLine";

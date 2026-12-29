@@ -7,15 +7,15 @@ import { FailureNotice } from "@/store/failure-notice";
 import { LoadFailure } from "@/store/LoadFailure";
 import type { SaveQueue } from "@/store/save-queue";
 import { useAutoSave } from "@/store/useAutoSave";
+import { SettingsPage } from "@/ui/composites/SettingsPage";
+import type { GuardLeave } from "@/ui/hooks/useUnsavedGuard";
+import { Button } from "@/ui/primitives/button";
 import {
-    Button,
     Empty,
     EmptyContent,
     EmptyHeader,
     EmptyTitle,
-    SettingsPage,
-} from "@/ui";
-import type { GuardLeave } from "@/ui";
+} from "@/ui/primitives/empty";
 
 import type { FormatSelection } from "../open-endpoint";
 import { createProviderDrafts } from "../provider-drafts";

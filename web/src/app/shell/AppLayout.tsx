@@ -1,6 +1,6 @@
 import { Outlet, useMatch } from "react-router";
 
-import { SidebarProvider } from "@/ui";
+import { SidebarProvider } from "@/ui/primitives/sidebar";
 
 import { useStoredSidebar } from "./useStoredSidebar";
 

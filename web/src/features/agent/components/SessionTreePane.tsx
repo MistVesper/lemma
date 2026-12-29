@@ -9,8 +9,8 @@ import { failureText } from "@/i18n/failure-text";
 import { DrawerHeader } from "@/ui/composites/DrawerLayout";
 import { PaneSection } from "@/ui/composites/PaneSection";
 import { SearchInput } from "@/ui/composites/SearchInput";
+import { ToggleGroup } from "@/ui/composites/ToggleGroup";
 import { ScrollArea } from "@/ui/primitives/scroll-area";
-import { ToggleGroup } from "@/ui/primitives/toggle-group";
 
 import { useActiveSessionStore } from "../store";
 import { TreePaneRow } from "./TreePaneRow";

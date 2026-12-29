@@ -12,7 +12,7 @@ function InputGroup({ className, ...props }: React.ComponentProps<"div">) {
             data-slot="input-group"
             role="group"
             className={cn(
-                "group/input-group relative flex h-8 w-full min-w-0 items-center rounded-lg border border-transparent bg-fill transition-colors has-[[data-slot=input-group-control]:disabled]:opacity-50 has-[[data-slot=input-group-control]:focus]:bg-hover has-[[data-slot=input-group-control]:focus-visible]:outline-hidden has-[[data-slot=input-group-control]:hover]:bg-hover has-[[data-slot][aria-invalid=true]]:border-danger has-[>textarea]:h-auto contrast-more:has-[[data-slot=input-group-control]:focus-visible]:outline-2 contrast-more:has-[[data-slot=input-group-control]:focus-visible]:outline-offset-2 contrast-more:has-[[data-slot=input-group-control]:focus-visible]:outline-text contrast-more:has-[[data-slot=input-group-control]:focus-visible]:outline-solid has-[>[data-align=inline-end]]:[&>input]:pr-1.5 has-[>[data-align=inline-start]]:[&>input]:pl-1.5",
+                "relative flex h-8 w-full min-w-0 items-center rounded-lg border border-transparent bg-fill transition-colors has-[[data-slot=input-group-control]:disabled]:opacity-50 has-[[data-slot=input-group-control]:focus]:bg-hover has-[[data-slot=input-group-control]:focus-visible]:outline-hidden has-[[data-slot=input-group-control]:hover]:bg-hover has-[[data-slot][aria-invalid=true]]:border-danger contrast-more:has-[[data-slot=input-group-control]:focus-visible]:outline-2 contrast-more:has-[[data-slot=input-group-control]:focus-visible]:outline-offset-2 contrast-more:has-[[data-slot=input-group-control]:focus-visible]:outline-text contrast-more:has-[[data-slot=input-group-control]:focus-visible]:outline-solid has-[>[data-align=inline-end]]:[&>input]:pr-1.5 has-[>[data-align=inline-start]]:[&>input]:pl-1.5",
                 className,
             )}
             {...props}
@@ -21,14 +21,12 @@ function InputGroup({ className, ...props }: React.ComponentProps<"div">) {
 }
 
 const inputGroupAddonVariants = cva(
-    "flex h-auto cursor-text items-center justify-center gap-2 py-1.5 text-body font-medium text-text-secondary select-none group-data-[disabled=true]/input-group:opacity-50 [&>kbd]:rounded-sm [&>svg:not([class*='size-'])]:size-4",
+    "flex h-auto cursor-text items-center justify-center gap-2 py-1.5 text-body font-medium text-text-secondary select-none [&>svg:not([class*='size-'])]:size-4",
     {
         variants: {
             align: {
-                "inline-start":
-                    "order-first pl-2 has-[>button]:ml-[-0.3rem] has-[>kbd]:ml-[-0.15rem]",
-                "inline-end":
-                    "order-last pr-2 has-[>button]:mr-[-0.3rem] has-[>kbd]:mr-[-0.15rem]",
+                "inline-start": "order-first pl-2 has-[>button]:ml-[-0.3rem]",
+                "inline-end": "order-last pr-2 has-[>button]:mr-[-0.3rem]",
             },
         },
         defaultVariants: { align: "inline-start" },
@@ -78,16 +76,28 @@ const inputGroupButtonVariants = cva(
     },
 );
 
+type InputGroupButtonProps = Pick<
+    React.ComponentProps<typeof Button>,
+    | "ref"
+    | "className"
+    | "variant"
+    | "loading"
+    | "disabled"
+    | "onClick"
+    | "aria-label"
+    | "children"
+> &
+    VariantProps<typeof inputGroupButtonVariants> & {
+        type?: "button" | "submit" | "reset";
+    };
+
 function InputGroupButton({
     className,
     type = "button",
     variant = "ghost",
     size = "xs",
     ...props
-}: Omit<React.ComponentProps<typeof Button>, "size" | "type"> &
-    VariantProps<typeof inputGroupButtonVariants> & {
-        type?: "button" | "submit" | "reset";
-    }) {
+}: InputGroupButtonProps) {
     return (
         <Button
             type={type}

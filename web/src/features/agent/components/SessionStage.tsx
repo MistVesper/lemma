@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { DrawerLayout } from "@/ui/composites/DrawerLayout";
 import { FollowScroll } from "@/ui/composites/FollowScroll";
 import { ScrollOutline } from "@/ui/composites/ScrollOutline";
-import { useFollowScroll } from "@/ui/composites/useFollowScroll";
+import { useFollowScroll } from "@/ui/hooks/useFollowScroll";
 
 interface StageTurn {
     id: string;

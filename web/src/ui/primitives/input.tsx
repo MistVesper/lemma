@@ -18,16 +18,35 @@ const inputVariants = cva(
     },
 );
 
+type InputProps = Pick<
+    React.ComponentProps<"input">,
+    | "ref"
+    | "className"
+    | "id"
+    | "type"
+    | "value"
+    | "onChange"
+    | "onKeyDown"
+    | "placeholder"
+    | "disabled"
+    | "readOnly"
+    | "autoComplete"
+    | "spellCheck"
+    | "aria-label"
+    | "aria-invalid"
+> &
+    VariantProps<typeof inputVariants> & { "data-slot"?: string | undefined };
+
 /** Single-line text field; `xs` fits inside a list row. */
 function Input({
     className,
     size,
+    "data-slot": dataSlot = "input",
     ...props
-}: Omit<React.ComponentProps<"input">, "size"> &
-    VariantProps<typeof inputVariants>) {
+}: InputProps) {
     return (
         <InputPrimitive
-            data-slot="input"
+            data-slot={dataSlot}
             className={cn(inputVariants({ size }), className)}
             {...props}
         />

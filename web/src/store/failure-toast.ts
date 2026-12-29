@@ -3,7 +3,7 @@ import type { TFunction } from "i18next";
 import type { ClientFailure } from "@/gen/surface/ClientFailure";
 import { failureDetail, failureText } from "@/i18n/failure-text";
 import { toFailure } from "@/rpc/errors";
-import { copyText } from "@/ui/composites/useCopyText";
+import { copyText } from "@/ui/hooks/useCopyText";
 import { toast } from "@/ui/primitives/sonner";
 
 /**

@@ -86,7 +86,7 @@ function NavItem({
     return (
         <SidebarMenuItem>
             <SidebarMenuButton
-                isActive={active}
+                active={active}
                 className="justify-between"
                 render={<NavLink to={to} />}
                 onClick={() => setOpenMobile(false)}

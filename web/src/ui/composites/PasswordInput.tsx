@@ -1,7 +1,7 @@
 import EyeIcon from "lucide-react/icons/eye";
 import EyeOffIcon from "lucide-react/icons/eye-off";
 import { useState } from "react";
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps } from "react";
 
 import {
     InputGroup,
@@ -27,26 +27,17 @@ type PasswordInputFieldProps = Pick<
     | "aria-invalid"
 >;
 
-/**
- * Password field with a show/hide toggle named by `showLabel` and `hideLabel`;
- * `children` adds leading addons.
- */
+/** Password field with a show/hide toggle named by `showLabel` and `hideLabel`. */
 export function PasswordInput({
-    children,
     showLabel,
     hideLabel,
     ...props
-}: PasswordInputFieldProps & {
-    children?: ReactNode;
-    showLabel: string;
-    hideLabel: string;
-}) {
+}: PasswordInputFieldProps & { showLabel: string; hideLabel: string }) {
     const [visible, setVisible] = useState(false);
     const label = visible ? hideLabel : showLabel;
 
     return (
         <InputGroup>
-            {children}
             <InputGroupInput
                 type={visible ? "text" : "password"}
                 {...props}

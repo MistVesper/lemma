@@ -6,7 +6,7 @@ import { failureDetail, failureText } from "@/i18n/failure-text";
 import { toFailure } from "@/rpc/errors";
 import { CodeOutput } from "@/ui/composites/CodeOutput";
 import { Disclosure } from "@/ui/composites/Disclosure";
-import { useCopyText } from "@/ui/composites/useCopyText";
+import { useCopyText } from "@/ui/hooks/useCopyText";
 import { Button } from "@/ui/primitives/button";
 
 /**

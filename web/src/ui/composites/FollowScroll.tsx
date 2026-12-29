@@ -9,14 +9,13 @@ import {
 import type { ReactNode } from "react";
 import { StickToBottom, useStickToBottomContext } from "use-stick-to-bottom";
 
+import { FollowScrollContext } from "@/ui/hooks/useFollowScroll";
 import { Button } from "@/ui/primitives/button";
 import {
     Tooltip,
     TooltipContent,
     TooltipTrigger,
 } from "@/ui/primitives/tooltip";
-
-import { FollowScrollContext } from "./useFollowScroll";
 
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 

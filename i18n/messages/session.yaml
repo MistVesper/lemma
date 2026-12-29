@@ -134,8 +134,7 @@ session:
     en: "Workspace name"
     zh: "工作区名称"
   noEnabledModels:
-    platforms: [web]
-    surface: desktop-shell
+    platforms: [web, android]
     en: "No enabled models"
     zh: "暂无已启用的模型"
   noMatchingDirectories:

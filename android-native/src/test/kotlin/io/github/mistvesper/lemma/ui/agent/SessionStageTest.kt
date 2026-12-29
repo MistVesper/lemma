@@ -12,6 +12,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasAnySibling
@@ -141,7 +143,7 @@ class SessionStageTest {
             }
         }
     private var providerRequests = 0
-    private val openedProviders = mutableListOf<String>()
+    private val openedEndpoints = mutableListOf<String>()
     private val unreachable = "Connection failed. Try again."
     private val interrupted = failure(FailureReason.ReplyInterrupted, "upstream closed")
     private val providerFailure = failure(FailureReason.ProviderFailure, "upstream 500")
@@ -169,7 +171,7 @@ class SessionStageTest {
                     createSession = api::createSession,
                     onOpenDrawer = {},
                     onManageProviders = { providerRequests++ },
-                    onOpenProvider = { openedProviders += it },
+                    onOpenEndpoint = { openedEndpoints += it },
                 )
             }
         }
@@ -537,7 +539,7 @@ class SessionStageTest {
     }
 
     @Test
-    fun aKeyFailureOpensItsProviderAndOffersNoRetry() {
+    fun aKeyFailureOpensItsEndpointAndOffersNoRetry() {
         api.onListMessages = {
             sampleMessageTree(
                 listOf(
@@ -554,7 +556,7 @@ class SessionStageTest {
         compose.onNodeWithText("Retry with gpt-4o").assertDoesNotExist()
         compose.onNodeWithText("Open provider settings").performClick()
 
-        assertEquals(listOf("openai"), openedProviders)
+        assertEquals(listOf(OPENAI_ENDPOINT), openedEndpoints)
     }
 
     @Test
@@ -573,7 +575,7 @@ class SessionStageTest {
 
         compose.onNodeWithText("Open provider settings").performClick()
 
-        assertEquals(emptyList(), openedProviders)
+        assertEquals(emptyList(), openedEndpoints)
         assertEquals(1, providerRequests)
     }
 
@@ -859,10 +861,15 @@ class SessionStageTest {
         assertEquals(1, providerRequests)
     }
 
+    private fun inSheet(text: String) = compose.onNode(hasText(text) and hasAnyAncestor(isDialog()))
+
+    private fun ofComposer(text: String) =
+        compose.onNode(hasText(text) and !hasAnyAncestor(isDialog()))
+
     @Test
-    fun theModelPickerNamesTheFormatOfAProviderWithSeveralEnabledEndpoints() {
+    fun theModelPickerListsEveryEndpointThatOffersAModel() {
         val relay =
-            sampleProvider("relay")
+            sampleProvider("relay", name = "Relay")
                 .copy(
                     endpoints =
                         listOf(
@@ -880,13 +887,27 @@ class SessionStageTest {
                             ),
                         )
                 )
-        api.onListProviders = { listOf(relay) }
+        val idle =
+            sampleProvider("idle", "o3").withEndpoints {
+                copy(models = models.map { it.copy(enabled = false) })
+            }
+        api.onListProviders = { listOf(relay, idle, sampleProvider("bare")) }
         val viewModel = showStage()
 
-        compose.onNodeWithText("gpt-4o").performClick()
-        compose.onNodeWithText("relay · OpenAI Responses").assertIsDisplayed()
-        compose.onNodeWithText("relay · OpenAI Chat Completions").assertIsDisplayed()
-        compose.onNodeWithText("claude").assertDoesNotExist()
+        ofComposer("gpt-4o").performClick()
+        compose
+            .onAllNodes(hasText("Relay") and hasAnyAncestor(isDialog()))
+            .assertCountEquals(2)[0]
+            .assertIsDisplayed()
+        val provider =
+            compose.onAllNodes(hasText("Relay") and hasAnyAncestor(isDialog()))[0].getBoundsInRoot()
+        val format = inSheet("Responses").assertIsDisplayed().getBoundsInRoot()
+        assertTrue(provider.right <= format.left)
+        assertEquals(provider.top, format.top)
+        inSheet("Chat Completions").assertIsDisplayed()
+        for (absent in listOf("claude", "Anthropic", "idle", "o3", "bare")) {
+            compose.onNodeWithText(absent).assertDoesNotExist()
+        }
         compose
             .onAllNodes(hasText("gpt-4o") and hasAnyAncestor(isDialog()) and isSelectable())[1]
             .performClick()
@@ -897,6 +918,47 @@ class SessionStageTest {
                 viewModel.selection,
             )
         }
+    }
+
+    @Test
+    fun aModelIsNamedWithItsIdOnlyInThePicker() {
+        api.onListProviders = {
+            listOf(
+                sampleProvider("openai", "gpt-4o").withEndpoints {
+                    copy(models = models.map { it.copy(name = "Omni") })
+                }
+            )
+        }
+        showStage()
+        compose.onNodeWithText("gpt-4o").assertDoesNotExist()
+        compose.onNodeWithText("Chat Completions").assertDoesNotExist()
+
+        ofComposer("Omni").performClick()
+
+        compose
+            .onNode(hasText("Omni") and hasText("gpt-4o") and isSelectable())
+            .assertIsDisplayed()
+            .assertIsSelected()
+    }
+
+    @Test
+    fun thePickerSaysThatNoModelIsEnabled() {
+        compose.setContent {
+            LemmaTheme {
+                ModelPickerSheet(
+                    providers = listOf(sampleProvider("bare")),
+                    selection = null,
+                    onSelect = {},
+                    onManageProviders = { providerRequests++ },
+                    onDismiss = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("No enabled models").assertIsDisplayed()
+        compose.onNodeWithText("bare").assertDoesNotExist()
+        compose.onNodeWithText("Manage providers").performClick()
+        assertEquals(1, providerRequests)
     }
 
     @Test

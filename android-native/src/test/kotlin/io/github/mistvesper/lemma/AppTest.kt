@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -21,9 +22,19 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import io.github.mistvesper.lemma.client.FakeEngineOpener
 import io.github.mistvesper.lemma.client.FakeLemmaApi
+import io.github.mistvesper.lemma.client.OPENAI_ENDPOINT
 import io.github.mistvesper.lemma.client.ServiceException
+import io.github.mistvesper.lemma.client.failure
 import io.github.mistvesper.lemma.client.generalFailure
+import io.github.mistvesper.lemma.client.sampleMessage
+import io.github.mistvesper.lemma.client.sampleMessageTree
 import io.github.mistvesper.lemma.client.sampleProvider
+import io.github.mistvesper.lemma.client.sampleSession
+import io.github.mistvesper.lemma.client.sampleSessionListFrame
+import io.github.mistvesper.lemma.client.withText
+import io.github.mistvesper.lemma.core.FailureReason
+import io.github.mistvesper.lemma.core.MessageRole
+import io.github.mistvesper.lemma.core.MessageStatus
 import io.github.mistvesper.lemma.data.LanguagePreference
 import io.github.mistvesper.lemma.data.SettingsRepository
 import io.github.mistvesper.lemma.data.ThemePreference
@@ -197,6 +208,37 @@ class AppTest {
         compose.onNodeWithText("Appearance").assertDoesNotExist()
         compose.onNodeWithContentDescription("Show sessions").assertIsDisplayed()
         assertEquals(0, backsAtRoot)
+    }
+
+    @Test
+    fun aKeyFailureOpensThePageOfItsEndpointAndBackReturnsToTheSession() {
+        client.onListProviders = { listOf(sampleProvider("openai", "gpt-4o")) }
+        client.onListMessages = {
+            sampleMessageTree(
+                listOf(
+                    sampleMessage("q1", MessageRole.USER).withText("Hi"),
+                    sampleMessage("a1", MessageRole.ASSISTANT, OPENAI_ENDPOINT, "gpt-4o", "q1")
+                        .copy(
+                            status = MessageStatus.ERROR,
+                            failure = failure(FailureReason.ApiKeyInvalid),
+                        ),
+                ),
+                leafId = "a1",
+            )
+        }
+        client.sessionFrames.trySend(sampleSessionListFrame(sampleSession("trip", "Trip")))
+        compose.setContent { App(settings, FakeEngineOpener(client)) }
+        compose.onNodeWithContentDescription("Show sessions").performClick()
+        compose.onNodeWithText("Trip").performClick()
+        compose.waitUntil {
+            compose.onAllNodesWithText("Open provider settings").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        compose.onNodeWithText("Open provider settings").performClick()
+        compose.onNodeWithText(OPENAI_ENDPOINT).assertIsDisplayed()
+
+        Espresso.pressBack()
+        compose.onNodeWithText("Open provider settings").assertIsDisplayed()
     }
 
     @Test

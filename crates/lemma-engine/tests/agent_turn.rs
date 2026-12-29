@@ -106,7 +106,7 @@ fn provider_model(id: &str) -> ProviderModel {
 }
 
 struct Setup {
-    provider_id: Uuid,
+    endpoint_id: String,
     sessions: SessionService,
     workspaces: WorkspaceService,
     providers: Arc<ProviderService>,
@@ -130,16 +130,14 @@ impl Setup {
                 call,
             },
         )?;
-        providers.seed_defaults().await?;
-        let provider_id = providers
+        let endpoint_id = providers
             .create(CreateProviderInput {
                 api_format: ApiFormat::OpenAiChatCompletions,
-                identifier: "main".to_owned(),
+                id: "main".to_owned(),
                 name: "Main".to_owned(),
                 base_url: "https://api.example.com/v1".to_owned(),
                 api_key: "sk-test".to_owned(),
                 api_path: String::new(),
-                models_path: String::new(),
                 models: vec![ProviderModel {
                     capabilities: ModelCapabilities {
                         tools: tool_calling,
@@ -156,9 +154,11 @@ impl Setup {
                 }],
             })
             .await?
+            .endpoints
+            .remove(0)
             .id;
         Ok(Self {
-            provider_id,
+            endpoint_id,
             sessions: SessionService::open(&data.0).await?,
             workspaces: WorkspaceService::open(&data.0).await?,
             providers,
@@ -181,7 +181,7 @@ impl Setup {
     fn request(&self, session_id: Uuid) -> SendInputRequest {
         SendInputRequest {
             session_id,
-            provider_id: self.provider_id,
+            endpoint_id: self.endpoint_id.clone(),
             model: "model-a".to_owned(),
             content: "look around".to_owned(),
             delivery: InputDelivery::Start,
@@ -343,7 +343,7 @@ async fn web_tools_follow_the_enabled_backends() -> Result<(), Box<dyn Error>> {
             setup
                 .providers
                 .update_web(
-                    provider.id,
+                    provider.kind,
                     UpdateWebInput {
                         api_key: Some("web-test-key".to_owned()),
                         enabled: Some(true),
@@ -382,7 +382,7 @@ async fn web_tools_follow_the_enabled_backends() -> Result<(), Box<dyn Error>> {
         setup
             .providers
             .update_web(
-                provider.id,
+                provider.kind,
                 UpdateWebInput {
                     api_key: None,
                     enabled: Some(false),
@@ -484,7 +484,7 @@ async fn send_input_and_watch_validate_inputs_missing_entities_and_bad_scratch_d
     assert!(matches!(
         agent
             .send_input(SendInputRequest {
-                provider_id: Uuid::new_v4(),
+                endpoint_id: "missing:openai-chat-completions".to_owned(),
                 ..setup.request(session_id)
             })
             .await,
@@ -518,18 +518,19 @@ async fn watch_session_replays_by_after_seq_until_its_watchers_leave_and_rejects
     let data = TempDir::new("live")?;
     let sessions = SessionService::open(&data.0).await?;
     let providers = scripted_providers(&data.0, StalledAdapter)?;
-    let provider_id = providers
+    let endpoint_id = providers
         .create(CreateProviderInput {
             api_format: ApiFormat::OpenAiChatCompletions,
-            identifier: "stalled".to_owned(),
+            id: "stalled".to_owned(),
             name: "Stalled".to_owned(),
             base_url: "https://api.example.com/v1".to_owned(),
             api_key: "sk-test".to_owned(),
             api_path: String::new(),
-            models_path: String::new(),
             models: vec![provider_model("model-a")],
         })
         .await?
+        .endpoints
+        .remove(0)
         .id;
     let session_id = sessions.create(Vec::new()).await?.id;
     let agent = open_agent(&data.0, sessions, providers).await?;
@@ -537,7 +538,7 @@ async fn watch_session_replays_by_after_seq_until_its_watchers_leave_and_rejects
     let started = agent
         .send_input(SendInputRequest {
             session_id,
-            provider_id,
+            endpoint_id: endpoint_id.clone(),
             model: "model-a".to_owned(),
             content: "wait".to_owned(),
             delivery: InputDelivery::Steer,
@@ -604,18 +605,19 @@ async fn an_abort_mid_turn_clears_queued_items_and_logs_the_aborted_turn()
     let data = TempDir::new("mid-turn-abort")?;
     let sessions = SessionService::open(&data.0).await?;
     let providers = scripted_providers(&data.0, StalledAdapter)?;
-    let provider_id = providers
+    let endpoint_id = providers
         .create(CreateProviderInput {
             api_format: ApiFormat::OpenAiChatCompletions,
-            identifier: "stalled".to_owned(),
+            id: "stalled".to_owned(),
             name: "Stalled".to_owned(),
             base_url: "https://api.example.com/v1".to_owned(),
             api_key: "sk-test".to_owned(),
             api_path: String::new(),
-            models_path: String::new(),
             models: vec![provider_model("model-a")],
         })
         .await?
+        .endpoints
+        .remove(0)
         .id;
     let session_id = sessions.create(Vec::new()).await?.id;
     let agent = open_agent(&data.0, sessions.clone(), providers).await?;
@@ -623,7 +625,7 @@ async fn an_abort_mid_turn_clears_queued_items_and_logs_the_aborted_turn()
     agent
         .send_input(SendInputRequest {
             session_id,
-            provider_id,
+            endpoint_id: endpoint_id.clone(),
             model: "model-a".to_owned(),
             content: "start".to_owned(),
             delivery: InputDelivery::FollowUp,
@@ -640,7 +642,7 @@ async fn an_abort_mid_turn_clears_queued_items_and_logs_the_aborted_turn()
             agent
                 .send_input(SendInputRequest {
                     session_id,
-                    provider_id,
+                    endpoint_id: endpoint_id.clone(),
                     model: "model-a".to_owned(),
                     content: "queued".to_owned(),
                     delivery: InputDelivery::FollowUp,
@@ -689,18 +691,19 @@ async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_messag
     let data = TempDir::new("busy")?;
     let sessions = SessionService::open(&data.0).await?;
     let providers = scripted_providers(&data.0, StalledAdapter)?;
-    let provider_id = providers
+    let endpoint_id = providers
         .create(CreateProviderInput {
             api_format: ApiFormat::OpenAiChatCompletions,
-            identifier: "stalled".to_owned(),
+            id: "stalled".to_owned(),
             name: "Stalled".to_owned(),
             base_url: "https://api.example.com/v1".to_owned(),
             api_key: "sk-test".to_owned(),
             api_path: String::new(),
-            models_path: String::new(),
             models: vec![provider_model("model-a")],
         })
         .await?
+        .endpoints
+        .remove(0)
         .id;
     let session_id = sessions.create(Vec::new()).await?.id;
     let agent = open_agent(&data.0, sessions, providers).await?;
@@ -710,7 +713,7 @@ async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_messag
     let failed = agent
         .send_input(SendInputRequest {
             session_id,
-            provider_id: Uuid::new_v4(),
+            endpoint_id: "missing:openai-chat-completions".to_owned(),
             model: "model-a".to_owned(),
             content: "first".to_owned(),
             delivery: InputDelivery::Start,
@@ -725,7 +728,7 @@ async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_messag
     let started = agent
         .send_input(SendInputRequest {
             session_id,
-            provider_id,
+            endpoint_id: endpoint_id.clone(),
             model: "model-a".to_owned(),
             content: "running".to_owned(),
             delivery: InputDelivery::Start,
@@ -751,7 +754,7 @@ async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_messag
     let busy_start = agent
         .send_input(SendInputRequest {
             session_id,
-            provider_id,
+            endpoint_id: endpoint_id.clone(),
             model: "model-a".to_owned(),
             content: "second".to_owned(),
             delivery: InputDelivery::Start,
@@ -765,7 +768,7 @@ async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_messag
     let busy_branch = agent
         .send_input(SendInputRequest {
             session_id,
-            provider_id,
+            endpoint_id: endpoint_id.clone(),
             model: "model-a".to_owned(),
             content: "branched steer".to_owned(),
             delivery: InputDelivery::Steer,
@@ -872,18 +875,19 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
     };
     let sessions = SessionService::open(&data.0).await?;
     let providers = scripted_providers(&data.0, adapter)?;
-    let provider_id = providers
+    let endpoint_id = providers
         .create(CreateProviderInput {
             api_format: ApiFormat::OpenAiChatCompletions,
-            identifier: "steer-p".to_owned(),
+            id: "steer-p".to_owned(),
             name: "SteerP".to_owned(),
             base_url: "https://api.example.com/v1".to_owned(),
             api_key: "sk-test".to_owned(),
             api_path: String::new(),
-            models_path: String::new(),
             models: vec![provider_model("m")],
         })
         .await?
+        .endpoints
+        .remove(0)
         .id;
     let session_id = sessions.create(Vec::new()).await?.id;
     let workspaces = WorkspaceService::open(&data.0).await?;
@@ -893,7 +897,7 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
     agent
         .send_input(SendInputRequest {
             session_id,
-            provider_id,
+            endpoint_id: endpoint_id.clone(),
             model: "m".to_owned(),
             content: "initial task".to_owned(),
             delivery: InputDelivery::Start,
@@ -916,7 +920,7 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
             let follow = agent
                 .send_input(SendInputRequest {
                     session_id,
-                    provider_id,
+                    endpoint_id: endpoint_id.clone(),
                     model: "m".to_owned(),
                     content: "run after".to_owned(),
                     delivery: InputDelivery::FollowUp,
@@ -928,7 +932,7 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
             let steer = agent
                 .send_input(SendInputRequest {
                     session_id,
-                    provider_id,
+                    endpoint_id: endpoint_id.clone(),
                     model: "m".to_owned(),
                     content: "pivot now".to_owned(),
                     delivery: InputDelivery::Steer,
@@ -948,7 +952,7 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
             agent
                 .send_input(SendInputRequest {
                     session_id,
-                    provider_id,
+                    endpoint_id: endpoint_id.clone(),
                     model: "m".to_owned(),
                     content: "one more steer".to_owned(),
                     delivery: InputDelivery::Steer,

@@ -365,7 +365,7 @@ mod tests {
             let turn = Arc::new(Turn {
                 message_id,
                 content: "hello".to_owned(),
-                provider_id: Uuid::new_v4(),
+                endpoint_id: "vendor:anthropic-messages".to_owned(),
                 model: "m".to_owned(),
                 adapter: ModelAdapter::scripted(|_| future::pending()),
                 api_format: ApiFormat::AnthropicMessages,

@@ -6,6 +6,7 @@ use std::error::Error;
 use std::fs;
 
 use common::DataDir;
+use lemma_core::wire::{Reply, Request};
 use lemma_engine::{Engine, EngineOpenError};
 use lemma_fs::DataDirLockError;
 
@@ -67,15 +68,27 @@ async fn an_unparsable_settings_file_stops_startup_by_name_and_is_kept()
 }
 
 #[tokio::test]
-async fn built_in_providers_that_cannot_be_stored_fail_the_providers_step()
--> Result<(), Box<dyn Error>> {
+async fn a_new_data_dir_lists_built_in_providers_without_storing_them() -> Result<(), Box<dyn Error>>
+{
     let dir = DataDir::new();
-    fs::create_dir_all(dir.0.join("providers.json.tmp"))?;
 
-    let error = open_error(Engine::open(&dir.0).await);
+    let engine = Engine::open(&dir.0).await?;
+    let models = engine.call(Request::ListProviders).await;
+    let web = engine.call(Request::ListWebProviders).await;
+    engine.close().await;
 
-    assert!(matches!(error, EngineOpenError::Providers(_)), "{error:?}");
-    assert!(error.to_string().contains("providers.json"), "{error}");
+    assert!(
+        matches!(&models, Ok(Reply::ListProviders(listed))
+            if !listed.providers.is_empty() && listed.providers.iter().all(|p| p.builtin)),
+        "{models:?}"
+    );
+    assert!(
+        matches!(&web, Ok(Reply::ListWebProviders(listed)) if listed.len() == 3),
+        "{web:?}"
+    );
+    for name in ["providers.json", "auth.db"] {
+        assert!(!dir.0.join(name).exists(), "{name} is not created");
+    }
     Ok(())
 }
 

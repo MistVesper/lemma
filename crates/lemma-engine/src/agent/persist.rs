@@ -21,7 +21,7 @@ pub(crate) fn settled(
         status: MessageStatus::Done,
         failure: None,
         model: None,
-        provider_id: None,
+        endpoint_id: None,
         api_format: None,
         label: None,
         created_at,
@@ -50,7 +50,7 @@ pub(crate) fn assistant(
         status,
         failure,
         model: turn.map(|turn| turn.model.clone()),
-        provider_id: turn.map(|turn| turn.provider_id),
+        endpoint_id: turn.map(|turn| turn.endpoint_id.clone()),
         api_format: turn.map(|turn| turn.api_format),
         ..settled(id, parent_id, body, created_at)
     }

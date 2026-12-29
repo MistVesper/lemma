@@ -15,8 +15,7 @@ pub enum EngineOpenError {
     /// The HTTP client for provider calls could not be built.
     #[error("{0}")]
     HttpClient(TransportError),
-    /// `providers.json` or `auth.db` could not be read, parsed, or seeded with the built-in
-    /// providers.
+    /// `providers.json` or `auth.db` could not be read or parsed.
     #[error("open providers: {0}")]
     Providers(ProviderError),
     /// `environment.json` could not be read or parsed.

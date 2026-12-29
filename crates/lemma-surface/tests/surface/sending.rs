@@ -6,7 +6,7 @@ use lemma_surface::{
 
 use crate::host::{Host, NOW, target};
 use crate::messages::{
-    MODEL, PROVIDER, answer, failed, failure, settled, snapshot, step_started, text_delta,
+    ENDPOINT, MODEL, answer, failed, failure, settled, snapshot, step_started, text_delta,
     turn_started, user,
 };
 
@@ -28,8 +28,8 @@ fn a_question_is_shown_at_once_without_entering_the_session_tree() {
     let (_, sent) = host.sent();
     assert_eq!(sent.session_id, "s1");
     assert_eq!(
-        (sent.provider_id, sent.model),
-        (PROVIDER.into(), MODEL.into())
+        (sent.endpoint_id, sent.model),
+        (ENDPOINT.into(), MODEL.into())
     );
     assert_eq!(sent.branch, BranchTarget::ActiveLeaf);
     let turn = host.last_turn();

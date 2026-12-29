@@ -4,7 +4,7 @@ use lemma_surface::{ClientFailure, ReplyView, TurnState};
 
 use crate::host::Host;
 use crate::messages::{
-    MODEL, PROVIDER, aborted, answer, assistant, call, failed, failure, result, settled, snapshot,
+    ENDPOINT, MODEL, aborted, answer, assistant, call, failed, failure, result, settled, snapshot,
     step_started, text, text_delta, thinking, thinking_delta, tool_output, tool_started,
     turn_started, user,
 };
@@ -200,7 +200,7 @@ fn a_reply_shows_its_last_message_with_its_model_and_duration() {
         Some(ReplyView {
             message_id: "a2".to_owned(),
             text: "Part one.\n\nPart two.".to_owned(),
-            provider_id: Some(PROVIDER.to_owned()),
+            endpoint_id: Some(ENDPOINT.to_owned()),
             model: Some(MODEL.to_owned()),
             elapsed_ms: Some(4_000),
             content_filtered: true,

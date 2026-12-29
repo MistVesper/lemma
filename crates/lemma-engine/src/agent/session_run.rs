@@ -87,7 +87,7 @@ impl<E: ExecEnv> SessionRun<E> {
     ) -> Result<Input, Failure> {
         let messages = history::for_model(
             context,
-            turn.provider_id,
+            &turn.endpoint_id,
             &turn.model,
             turn.plan.tool_calling,
             turn.plan.thinking_enabled,
@@ -111,7 +111,7 @@ impl<E: ExecEnv> SessionRun<E> {
             SessionEventKind::StepStarted {
                 message_id,
                 parent_id,
-                provider_id: turn.provider_id,
+                endpoint_id: turn.endpoint_id.clone(),
                 model: turn.model.clone(),
             },
         );

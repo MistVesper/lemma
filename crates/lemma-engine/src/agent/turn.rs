@@ -4,12 +4,12 @@ use uuid::Uuid;
 
 use crate::agent::tool_runtime::WebToolFilter;
 
-/// One user input and the provider, model, and parameters it was sent with.
+/// One user input and the endpoint, model, and parameters it was sent with.
 #[derive(Debug)]
 pub(crate) struct Turn {
     pub(crate) message_id: Uuid,
     pub(crate) content: String,
-    pub(crate) provider_id: Uuid,
+    pub(crate) endpoint_id: String,
     pub(crate) model: String,
     pub(crate) adapter: ModelAdapter,
     pub(crate) api_format: ApiFormat,

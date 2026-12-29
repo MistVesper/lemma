@@ -3,14 +3,15 @@ use std::sync::Arc;
 
 use lemma_core::{ContentBlock, Message, ThinkingContent, ToolCall};
 use lemma_session::Message as StoredMessage;
-use uuid::Uuid;
 
-/// The messages `entries` contribute to a model request. An assistant message is left out
+/// The messages `entries` contribute to a request to `target_model` on the endpoint
+/// `target_endpoint_id`. Replay data is kept only on messages that the same model generated through
+/// the same endpoint, because it is specific to the API format. An assistant message is left out
 /// unless it holds visible text or an answered tool call, so a turn stopped while the model was
 /// still thinking stays in the session log only.
 pub(crate) fn for_model(
     entries: &[Arc<StoredMessage>],
-    target_provider_id: Uuid,
+    target_endpoint_id: &str,
     target_model: &str,
     tool_calling: bool,
     thinking_enabled: bool,
@@ -30,7 +31,7 @@ pub(crate) fn for_model(
     entries
         .iter()
         .filter_map(|entry| {
-            let same_origin = entry.provider_id == Some(target_provider_id)
+            let same_origin = entry.endpoint_id.as_deref() == Some(target_endpoint_id)
                 && entry.model.as_deref() == Some(target_model);
             match &entry.body {
                 Message::Assistant {
@@ -101,6 +102,7 @@ mod tests {
     use chrono::Utc;
     use lemma_core::{
         ContentBlock, Message, StopReason, TextContent, ThinkingContent, ThinkingReplay, ToolCall,
+        ToolCallReplay,
     };
     use lemma_session::{Message as StoredMessage, MessageStatus};
     use serde_json::json;
@@ -108,7 +110,7 @@ mod tests {
 
     use super::for_model;
 
-    const PROVIDER: Uuid = Uuid::from_u128(1);
+    const ENDPOINT: &str = "vendor:anthropic-messages";
 
     fn stored(body: Message) -> Arc<StoredMessage> {
         Arc::new(StoredMessage {
@@ -118,7 +120,7 @@ mod tests {
             context_update: None,
             status: MessageStatus::Aborted,
             failure: None,
-            provider_id: Some(PROVIDER),
+            endpoint_id: Some(ENDPOINT.to_owned()),
             model: Some("m".to_owned()),
             api_format: None,
             label: None,
@@ -184,7 +186,7 @@ mod tests {
         ] {
             let entries = [user("first"), assistant(content.clone()), user("second")].map(stored);
 
-            let sent = for_model(&entries, PROVIDER, "m", true, true);
+            let sent = for_model(&entries, ENDPOINT, "m", true, true);
 
             assert_eq!(sent, [user("first"), user("second")], "{content:?}");
         }
@@ -196,8 +198,56 @@ mod tests {
         let visible = assistant(vec![signed_thinking(), text("Done.")]);
         let entries = [answered, tool_result("a"), visible];
 
-        let sent = for_model(&entries.clone().map(stored), PROVIDER, "m", true, true);
+        let sent = for_model(&entries.clone().map(stored), ENDPOINT, "m", true, true);
 
         assert_eq!(sent, entries);
+    }
+
+    #[test]
+    fn replay_data_stays_with_the_endpoint_and_model_that_generated_it() {
+        let responses = "openai:openai-responses";
+        let completions = "openai:openai-chat-completions";
+        let blocks = |thinking_replay, call_replay| {
+            vec![
+                ContentBlock::Thinking(ThinkingContent {
+                    thinking: "plan".to_owned(),
+                    replay: thinking_replay,
+                    started_at: None,
+                    finished_at: None,
+                }),
+                ContentBlock::ToolCall(ToolCall::from_value("a", "shell", json!({}), call_replay)),
+            ]
+        };
+        let original = blocks(
+            Some(ThinkingReplay::OpenAiResponses {
+                id: "rs_1".to_owned(),
+                encrypted_content: Some("sealed".to_owned()),
+            }),
+            Some(ToolCallReplay::OpenAiResponses {
+                item_id: "fc_1".to_owned(),
+            }),
+        );
+        let stripped = blocks(None, None);
+
+        for origin in [responses, completions] {
+            let mut entries = [assistant(original.clone()), tool_result("a")].map(stored);
+            Arc::make_mut(&mut entries[0]).endpoint_id = Some(origin.to_owned());
+            Arc::make_mut(&mut entries[0]).model = Some("gpt-5.4".to_owned());
+
+            for (target, model, expected) in [
+                (responses, "gpt-5.4", origin == responses),
+                (completions, "gpt-5.4", origin == completions),
+                (origin, "gpt-5.4-mini", false),
+            ] {
+                let sent = for_model(&entries, target, model, true, true);
+
+                let content = if expected { &original } else { &stripped };
+                assert_eq!(
+                    sent,
+                    [assistant(content.clone()), tool_result("a")],
+                    "{origin} to {target} with {model}"
+                );
+            }
+        }
     }
 }

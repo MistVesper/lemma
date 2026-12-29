@@ -7,7 +7,7 @@ use lemma_core::wire::{
 };
 use lemma_core::{Failure, FailureReason, Usage};
 
-pub(crate) const PROVIDER: &str = "p1";
+pub(crate) const ENDPOINT: &str = "p1:openai-responses";
 pub(crate) const MODEL: &str = "m1";
 
 fn message(id: &str, parent_id: Option<&str>, role: MessageRole) -> Message {
@@ -16,7 +16,7 @@ fn message(id: &str, parent_id: Option<&str>, role: MessageRole) -> Message {
         parent_id: parent_id.map(str::to_owned),
         role,
         blocks: Vec::new(),
-        provider_id: None,
+        endpoint_id: None,
         model: None,
         usage: None,
         status: MessageStatus::Done,
@@ -62,7 +62,7 @@ pub(crate) fn user(id: &str, parent_id: Option<&str>, question: &str) -> Message
 pub(crate) fn assistant(id: &str, parent_id: &str, blocks: Vec<ContentBlock>) -> Message {
     Message {
         blocks,
-        provider_id: Some(PROVIDER.to_owned()),
+        endpoint_id: Some(ENDPOINT.to_owned()),
         model: Some(MODEL.to_owned()),
         ..message(id, Some(parent_id), MessageRole::Assistant)
     }
@@ -163,7 +163,7 @@ pub(crate) fn turn_started(id: &str, parent_id: Option<&str>, question: &str) ->
         message_id: id.to_owned(),
         parent_id: parent_id.map(str::to_owned),
         content: question.to_owned(),
-        provider_id: PROVIDER.to_owned(),
+        endpoint_id: ENDPOINT.to_owned(),
         model: MODEL.to_owned(),
     })
 }
@@ -172,7 +172,7 @@ pub(crate) fn step_started(id: &str, parent_id: &str) -> SessionEventKind {
     SessionEventKind::StepStarted(StepStart {
         message_id: id.to_owned(),
         parent_id: parent_id.to_owned(),
-        provider_id: PROVIDER.to_owned(),
+        endpoint_id: ENDPOINT.to_owned(),
         model: MODEL.to_owned(),
     })
 }

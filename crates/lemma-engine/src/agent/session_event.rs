@@ -68,8 +68,8 @@ pub enum SessionEventKind {
         parent_id: Option<Uuid>,
         /// User message text.
         content: String,
-        /// Provider ID bound for this turn.
-        provider_id: Uuid,
+        /// Endpoint ID bound for this turn.
+        endpoint_id: String,
         /// Model ID bound for this turn.
         model: String,
     },
@@ -79,8 +79,8 @@ pub enum SessionEventKind {
         message_id: Uuid,
         /// Parent message ID of this assistant step in the session tree.
         parent_id: Uuid,
-        /// Provider ID bound for this step.
-        provider_id: Uuid,
+        /// Endpoint ID bound for this step.
+        endpoint_id: String,
         /// Model ID bound for this step.
         model: String,
     },

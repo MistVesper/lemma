@@ -199,7 +199,7 @@ impl SessionSurface {
         Request::SendInput(SendInputRequest {
             session_id: self.session_id.clone(),
             content,
-            provider_id: target.choice.provider_id,
+            endpoint_id: target.choice.endpoint_id,
             model: target.choice.model,
             delivery,
             branch,

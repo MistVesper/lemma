@@ -115,7 +115,7 @@ impl SessionSurface {
 
 fn reply_model(reply: &ReplyView) -> Option<ModelChoice> {
     Some(ModelChoice {
-        provider_id: reply.provider_id.clone()?,
+        endpoint_id: reply.endpoint_id.clone()?,
         model: reply.model.clone()?,
     })
 }

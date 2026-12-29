@@ -64,10 +64,10 @@ pub struct ReplyView {
     pub message_id: String,
     /// Markdown text; empty when the reply has none.
     pub text: String,
-    /// Provider that answered.
+    /// Endpoint that answered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub provider_id: Option<String>,
-    /// Model id on that provider.
+    pub endpoint_id: Option<String>,
+    /// Model id on that endpoint.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     /// Milliseconds from the question to the end of the reply's last thinking, or to its start

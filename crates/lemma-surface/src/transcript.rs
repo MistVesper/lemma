@@ -148,13 +148,13 @@ impl Transcript {
     pub(crate) fn last_model(&self) -> Option<ModelChoice> {
         if let Some(step) = &self.tail.step {
             return Some(ModelChoice {
-                provider_id: step.provider_id.clone(),
+                endpoint_id: step.endpoint_id.clone(),
                 model: step.model.clone(),
             });
         }
         self.settled_replies().find_map(|reply| {
             Some(ModelChoice {
-                provider_id: reply.provider_id.clone()?,
+                endpoint_id: reply.endpoint_id.clone()?,
                 model: reply.model.clone()?,
             })
         })

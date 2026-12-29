@@ -350,7 +350,7 @@ mod tests {
         Arc::new(Turn {
             message_id: Uuid::from_u128(number),
             content: format!("input {number}"),
-            provider_id: Uuid::from_u128(100 + number),
+            endpoint_id: format!("vendor-{number}:anthropic-messages"),
             model: format!("model-{number}"),
             adapter: ModelAdapter::scripted(|_| future::pending()),
             api_format: ApiFormat::AnthropicMessages,
@@ -685,7 +685,7 @@ mod tests {
         let queued = |number: u128, delivery| QueuedInput {
             message_id: Uuid::from_u128(number),
             content: format!("input {number}"),
-            provider_id: Uuid::from_u128(100 + number),
+            endpoint_id: format!("vendor-{number}:anthropic-messages"),
             model: format!("model-{number}"),
             delivery,
         };
@@ -764,7 +764,7 @@ mod tests {
         assert_eq!(parents(&change.messages), [Some(1), Some(11)]);
         assert_eq!(run_state(change.run.as_ref()), Some((2, vec![])));
         let active = change.run.ok_or("run ended")?.turn;
-        assert_eq!(active.provider_id, Uuid::from_u128(102));
+        assert_eq!(active.endpoint_id, "vendor-2:anthropic-messages");
         assert_eq!(active.model, "model-2");
         Ok(())
     }
@@ -1017,7 +1017,10 @@ mod tests {
             [Some(11), Some(9001), Some(9002)]
         );
         let reply = change.messages.last().ok_or("no reply")?;
-        assert_eq!(reply.provider_id, Some(Uuid::from_u128(101)));
+        assert_eq!(
+            reply.endpoint_id.as_deref(),
+            Some("vendor-1:anthropic-messages")
+        );
         assert_eq!(reply.model.as_deref(), Some("model-1"));
         assert_eq!(reply.api_format, Some(ApiFormat::AnthropicMessages));
         assert_eq!(run_state(change.run.as_ref()), None);
@@ -1092,7 +1095,7 @@ mod tests {
             reply.failure.as_ref().map(|failure| &failure.reason),
             Some(&FailureReason::ReplyInterrupted)
         );
-        assert_eq!(reply.provider_id, None);
+        assert_eq!(reply.endpoint_id, None);
         assert_eq!(reply.model, None);
         Ok(())
     }

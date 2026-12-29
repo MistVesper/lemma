@@ -24,7 +24,7 @@ impl RequestHandler {
         };
         let input = SendInputRequest {
             session_id: parse_id(&request.session_id)?,
-            provider_id: parse_id(&request.provider_id)?,
+            endpoint_id: request.endpoint_id,
             model: request.model,
             content: request.content,
             delivery,

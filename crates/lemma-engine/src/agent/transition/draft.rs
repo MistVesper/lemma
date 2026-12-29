@@ -111,7 +111,7 @@ impl<'tree, I: FnMut() -> Uuid> Draft<'tree, I> {
                 message_id: turn.message_id,
                 parent_id: self.leaf_id,
                 content: turn.content.clone(),
-                provider_id: turn.provider_id,
+                endpoint_id: turn.endpoint_id.clone(),
                 model: turn.model.clone(),
             },
         );

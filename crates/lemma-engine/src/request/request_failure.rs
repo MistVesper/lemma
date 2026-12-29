@@ -28,9 +28,10 @@ pub(super) fn from_provider(error: ProviderError) -> Failure {
         ProviderError::ModelRequired => broken_field(Field::Model, FieldRule::Required),
         ProviderError::ModelNotFound => rejected(FailureReason::ModelNotFound),
         ProviderError::NotFound => rejected(FailureReason::ProviderNotFound),
-        ProviderError::ModelParamsInvalid(_) | ProviderError::Store(_) => {
-            internal(error.to_string())
-        }
+        ProviderError::EndpointExists
+        | ProviderError::LastEndpoint
+        | ProviderError::ModelParamsInvalid(_)
+        | ProviderError::Store(_) => internal(error.to_string()),
         ProviderError::Fetch(failure) | ProviderError::Check(failure) => {
             failure_log::log(&failure, "request failed on a provider failure");
             failure

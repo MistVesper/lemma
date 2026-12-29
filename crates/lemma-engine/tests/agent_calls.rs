@@ -19,7 +19,7 @@ use lemma_core::wire::{
     DeleteSessionRequest, InputDelivery, InputDisposition, Message, MessageRole, MessageStatus,
     Model, Reply, Request, SendInputRequest, SessionEvent, SessionEventKind, SessionFrame,
     SetMessageLabelRequest, SetSessionDirectoriesRequest, SetSessionLeafRequest, TurnOutcome,
-    UpdateProviderRequest, WatchRequest, WatchSessionRequest,
+    UpdateProviderEndpointRequest, WatchRequest, WatchSessionRequest,
 };
 use lemma_core::{
     ApiFormat, Failure, FailureReason, Field, FieldRule, ModelCapabilities, ParamDomain, ParamSpec,
@@ -92,19 +92,16 @@ fn set_leaf(chat: &Chat, leaf_id: Option<&str>) -> Request {
     })
 }
 
-/// Replaces the models of the chat's provider with `models`.
+/// Replaces the models of the chat's endpoint with `models`.
 async fn replace_models(chat: &Chat, models: Vec<Model>) {
     call!(
         chat.engine,
-        UpdateProvider(UpdateProviderRequest {
-            id: chat.provider_id.clone(),
-            api_format: None,
-            name: None,
+        UpdateProviderEndpoint(UpdateProviderEndpointRequest {
+            endpoint_id: chat.endpoint_id.clone(),
             base_url: None,
             api_key: None,
             enabled: None,
             api_path: None,
-            models_path: None,
             models: Some(models),
         })
     );
@@ -153,12 +150,12 @@ async fn a_turn_streams_indexed_blocks_and_stores_them_in_order() -> Result<(), 
         (&question.id, question.blocks.as_slice()),
         (&sent.message_id, [text("hi")].as_slice())
     );
-    assert_eq!((&question.model, &question.provider_id), (&None, &None));
+    assert_eq!((&question.model, &question.endpoint_id), (&None, &None));
     assert_eq!(
-        (&answer.model, &answer.provider_id, answer.status),
+        (&answer.model, &answer.endpoint_id, answer.status),
         (
             &Some("answer".to_owned()),
-            &Some(chat.provider_id.clone()),
+            &Some(chat.endpoint_id.clone()),
             MessageStatus::Done
         )
     );
@@ -486,7 +483,7 @@ async fn a_follow_up_on_an_idle_session_starts_and_the_next_one_waits_for_it()
             input.message_id == queued.message_id
                 && input.content == "after"
                 && input.model == "answer"
-                && input.provider_id == chat.provider_id
+                && input.endpoint_id == chat.endpoint_id
         }),
         "{waiting:?}"
     );
@@ -609,10 +606,6 @@ async fn invalid_inputs_carry_their_failures() -> Result<(), Box<dyn Error>> {
             ..input()
         },
         SendInputRequest {
-            provider_id: "x".to_owned(),
-            ..input()
-        },
-        SendInputRequest {
             branch: BranchTarget::Message("x".to_owned()),
             ..input()
         },
@@ -645,7 +638,7 @@ async fn invalid_inputs_carry_their_failures() -> Result<(), Box<dyn Error>> {
         ),
         (
             SendInputRequest {
-                provider_id: UNKNOWN.to_owned(),
+                endpoint_id: UNKNOWN.to_owned(),
                 ..input()
             },
             rejected(FailureReason::ProviderNotFound),
@@ -864,13 +857,12 @@ async fn run_with_defaults(
     let provider = call!(
         chat.engine,
         CreateProvider(CreateProviderRequest {
-            identifier: api_format.as_str().to_owned(),
+            id: api_format.as_str().to_owned(),
             name: String::new(),
             api_format,
             base_url,
             api_key: "sk-1".to_owned(),
             api_path: String::new(),
-            models_path: String::new(),
             models: vec![Model {
                 capabilities,
                 params,
@@ -886,7 +878,7 @@ async fn run_with_defaults(
     );
     chat.send(SendInputRequest {
         session_id: session.id.clone(),
-        provider_id: provider.id,
+        endpoint_id: provider.endpoints[0].id.clone(),
         web_search_mode: WebSearchMode::Builtin,
         ..chat.input(model, "go")
     })

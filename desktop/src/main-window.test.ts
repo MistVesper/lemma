@@ -1,8 +1,8 @@
-import fs from "node:fs";
 import path from "node:path";
 import type { BrowserWindowConstructorOptions } from "electron";
 import { beforeEach, expect, it, vi } from "vitest";
 
+import { themeColors } from "./gen/theme-colors";
 import type { EngineFailure } from "./main-window";
 
 type Handler = (event: { preventDefault: () => void }, url: string) => void;
@@ -168,19 +168,25 @@ it("paints the fatal page and its title bar in the last theme of the app", async
     expect(loadedPage()).toContain("background:#121212;color:#f2f2f2");
 });
 
-it("dims the title bar as much as the scrim tokens dim the page", async () => {
-    const { SCRIM_OPACITY } = await open();
-    const tokens = fs.readFileSync(
-        path.join(__dirname, "../../design/tokens.json"),
-        "utf8",
-    );
+it("dims the title bar using the generated scrim opacity of each theme", async () => {
+    const { paintTitleBar, window } = await open();
 
-    const scrims = [
-        ...tokens.matchAll(
-            /"scrim": \{ "\$value": "\{palette\.black-alpha\.(\d+)\}"/gu,
-        ),
-    ].map(([, percent]) => Number(percent) / 100);
-    expect(scrims).toEqual([SCRIM_OPACITY.light, SCRIM_OPACITY.dark]);
+    expect(themeColors.light.scrimOpacity).toBe(0.32);
+    expect(themeColors.dark.scrimOpacity).toBe(0.5);
+
+    paintTitleBar(window, "light-dimmed");
+    expect(mocks.setTitleBarOverlay).toHaveBeenLastCalledWith({
+        color: "#adadad",
+        symbolColor: "#101010",
+        height: 40,
+    });
+
+    paintTitleBar(window, "dark-dimmed");
+    expect(mocks.setTitleBarOverlay).toHaveBeenLastCalledWith({
+        color: "#090909",
+        symbolColor: "#797979",
+        height: 40,
+    });
 });
 
 it("asks before closing over unsaved edits unless the page is lost anyway", async () => {

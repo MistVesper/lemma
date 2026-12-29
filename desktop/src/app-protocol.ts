@@ -17,7 +17,14 @@ export const serveApp = () => {
     protocol.handle("app", serveWebFile);
 };
 
-export const serveWebFile = (request: Request): Promise<Response> => {
+export const isAppUrl = (url: string): boolean => {
+    const target = URL.parse(url);
+    return (
+        target !== null && target.protocol === "app:" && target.host === "lemma"
+    );
+};
+
+const serveWebFile = (request: Request): Promise<Response> => {
     if (!isAppUrl(request.url)) {
         return Promise.resolve(new Response(null, { status: 404 }));
     }
@@ -35,11 +42,4 @@ export const serveWebFile = (request: Request): Promise<Response> => {
     const target =
         path.extname(file) === "" ? path.join(WEB_ROOT, "index.html") : file;
     return net.fetch(pathToFileURL(target).href);
-};
-
-export const isAppUrl = (url: string): boolean => {
-    const target = URL.parse(url);
-    return (
-        target !== null && target.protocol === "app:" && target.host === "lemma"
-    );
 };

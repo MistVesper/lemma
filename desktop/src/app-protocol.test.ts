@@ -4,12 +4,7 @@ import type { CustomScheme } from "electron";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import { APP_ORIGIN } from "./app-origin";
-import {
-    isAppUrl,
-    registerAppScheme,
-    serveApp,
-    serveWebFile,
-} from "./app-protocol";
+import { isAppUrl, registerAppScheme, serveApp } from "./app-protocol";
 
 const mocks = vi.hoisted(() => ({
     fetch: vi.fn<(url: string) => Promise<Response>>(),
@@ -48,10 +43,19 @@ it("registers the app scheme as standard, secure, and open to fetch", () => {
     ]);
 });
 
-it("serves app protocol requests through the web file handler", () => {
+const registeredAppHandler = () => {
+    serveApp();
+    const handler = mocks.handle.mock.lastCall?.[1];
+    if (handler === undefined) {
+        throw new Error("expected app protocol handler");
+    }
+    return handler;
+};
+
+it("serves app protocol requests through the registered handler", () => {
     serveApp();
 
-    expect(mocks.handle).toHaveBeenCalledWith("app", serveWebFile);
+    expect(mocks.handle).toHaveBeenCalledWith("app", expect.any(Function));
 });
 
 it("recognizes only well-formed URLs on the lemma app origin", () => {
@@ -65,9 +69,8 @@ it("serves a file from web-dist", async () => {
     const response = new Response("app code");
     mocks.fetch.mockResolvedValue(response);
 
-    const result = await serveWebFile(
-        new Request(`${APP_ORIGIN}/assets/app.js`),
-    );
+    const handle = registeredAppHandler();
+    const result = await handle(new Request(`${APP_ORIGIN}/assets/app.js`));
 
     const target = path.join(__dirname, "../../web-dist/assets/app.js");
     expect(mocks.fetch).toHaveBeenCalledWith(pathToFileURL(target).href);
@@ -78,7 +81,8 @@ it("serves index.html for a path without an extension", async () => {
     const response = new Response("app page");
     mocks.fetch.mockResolvedValue(response);
 
-    const result = await serveWebFile(new Request(`${APP_ORIGIN}/sessions/1`));
+    const handle = registeredAppHandler();
+    const result = await handle(new Request(`${APP_ORIGIN}/sessions/1`));
 
     const target = path.join(__dirname, "../../web-dist/index.html");
     expect(mocks.fetch).toHaveBeenCalledWith(pathToFileURL(target).href);
@@ -86,27 +90,25 @@ it("serves index.html for a path without an extension", async () => {
 });
 
 it("rejects non-lemma hosts, malformed URLs, bad percent encodings, and directory escapes", async () => {
-    const wrongHost = await serveWebFile(
-        new Request("app://other/assets/app.js"),
-    );
+    const handle = registeredAppHandler();
+
+    const wrongHost = await handle(new Request("app://other/assets/app.js"));
     expect(wrongHost.status).toBe(404);
 
-    const wrongScheme = await serveWebFile(
+    const wrongScheme = await handle(
         new Request("https://lemma/assets/app.js"),
     );
     expect(wrongScheme.status).toBe(404);
 
     const badRequest = new Request(`${APP_ORIGIN}/`);
     Object.defineProperty(badRequest, "url", { value: ":::invalid" });
-    const badUrl = await serveWebFile(badRequest);
+    const badUrl = await handle(badRequest);
     expect(badUrl.status).toBe(404);
 
-    const badPercent = await serveWebFile(
-        new Request(`${APP_ORIGIN}/%E0%A4%A`),
-    );
+    const badPercent = await handle(new Request(`${APP_ORIGIN}/%E0%A4%A`));
     expect(badPercent.status).toBe(400);
 
-    const escaped = await serveWebFile(
+    const escaped = await handle(
         new Request(`${APP_ORIGIN}/%2E%2E%2Foutside.txt`),
     );
     expect(escaped.status).toBe(404);

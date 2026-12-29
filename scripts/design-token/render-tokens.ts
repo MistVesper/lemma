@@ -80,10 +80,24 @@ ${cssBlock(':root, [data-theme-preview="light"]', themes.light)}
 ${cssBlock('.dark, [data-theme-preview="dark"]', themes.dark)}`;
 }
 
+function scrimOpacity(theme: Theme, themeName: ThemeName): number {
+    const hex = theme.get("scrim");
+    if (hex === undefined) {
+        throw new Error(`${themeName}.scrim must be defined`);
+    }
+    const digits = hex.slice(1);
+    const alpha =
+        digits.length === 8 ? Number.parseInt(digits.slice(6), 16) : 255;
+    return Math.round((alpha / 255) * 100) / 100;
+}
+
 export function generateDesktopTs(themes: Record<ThemeName, Theme>): string {
     const entry = (themeName: ThemeName): string => {
         const colors = WINDOW_ROLES.map(
             (role) => `${camelCase(role)}: "${themes[themeName].get(role)}"`,
+        );
+        colors.push(
+            `scrimOpacity: ${scrimOpacity(themes[themeName], themeName)}`,
         );
         return `    ${themeName}: { ${colors.join(", ")} },`;
     };

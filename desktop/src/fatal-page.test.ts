@@ -1,13 +1,27 @@
 import { expect, it } from "vitest";
 
-import { escapeHtml, fatalPageDataUrl, RESTART_URL } from "./fatal-page";
+import { fatalPageDataUrl, RESTART_URL } from "./fatal-page";
 
 const PREFIX = "data:text/html;charset=utf-8,";
 
 it("escapes HTML metacharacters in error details", () => {
-    expect(escapeHtml(`<script>alert("x" & 'y')</script>`)).toBe(
+    const url = fatalPageDataUrl(
+        {
+            language: "en",
+            title: "Failed",
+            hint: "Restart.",
+            detail: `<script>alert("x" & 'y')</script>`,
+            logLabel: "Logs",
+            logDirectory: "/logs",
+            restartLabel: "Restart",
+        },
+        { canvas: "#111111", text: "#eeeeee" },
+    );
+    const decoded = decodeURIComponent(url.slice(PREFIX.length));
+    expect(decoded).toContain(
         "&lt;script&gt;alert(&quot;x&quot; &amp; &#39;y&#39;)&lt;/script&gt;",
     );
+    expect(decoded).not.toContain("<script>");
 });
 
 it("encodes a themed fatal data URL with escaped texts and a restart link", () => {

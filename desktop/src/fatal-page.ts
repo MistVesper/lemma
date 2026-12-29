@@ -20,15 +20,6 @@ export interface FatalPageTexts {
     readonly restartLabel: string;
 }
 
-export function escapeHtml(value: string): string {
-    return value
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;")
-        .replaceAll("'", "&#39;");
-}
-
 /**
  * The page a window shows when the engine cannot run, as a `data:` URL that
  * holds no script. Its top edge drags the window.
@@ -57,4 +48,13 @@ a:focus-visible{outline:2px solid ${text};outline-offset:2px}
 <a href="${RESTART_URL}">${escapeHtml(texts.restartLabel)}</a>
 </main></body></html>`;
     return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
+}
+
+function escapeHtml(value: string): string {
+    return value
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#39;");
 }

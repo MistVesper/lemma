@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
 
-import { cn, TYPE_ROLES } from "./cn";
+import { cn } from "./cn";
 
 describe("cn", () => {
     it("preserves text color utilities alongside every typography role", () => {
-        for (const role of TYPE_ROLES) {
+        for (const role of [
+            "caption",
+            "small",
+            "body",
+            "reading",
+            "title",
+            "display",
+        ]) {
             expect(cn("text-text", `text-${role}`)).toBe(
                 `text-text text-${role}`,
             );

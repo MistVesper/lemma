@@ -116,7 +116,7 @@ function checkThemesMatch(light: Theme, dark: Theme): void {
             `light and dark must define the same roles; mismatched: ${missing.join(", ")}`,
         );
     }
-    for (const role of WINDOW_ROLES) {
+    for (const role of [...WINDOW_ROLES, "scrim"]) {
         if (!light.has(role)) {
             throw new Error(`light and dark must define ${role}`);
         }

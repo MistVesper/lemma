@@ -76,10 +76,24 @@ for (const [name, themeName, role, color, message] of VIOLATIONS) {
     });
 }
 
-void test("generateDesktopTs names window roles as plain identifiers", () => {
+void test("generateDesktopTs emits window roles and derived scrim opacity", () => {
+    const output = generateDesktopTs(repositoryThemes());
     assert.match(
-        generateDesktopTs(repositoryThemes()),
-        /light: \{ canvas: "#\w{6}", surfaceLow: "#\w{6}", text: "#\w{6}" \}/u,
+        output,
+        /light: \{ canvas: "#\w{6}", surfaceLow: "#\w{6}", text: "#\w{6}", scrimOpacity: 0\.32 \}/u,
+    );
+    assert.match(
+        output,
+        /dark: \{ canvas: "#\w{6}", surfaceLow: "#\w{6}", text: "#\w{6}", scrimOpacity: 0\.5 \}/u,
+    );
+});
+
+void test("generateDesktopTs treats opaque scrim hex as opacity 1", () => {
+    const themes = repositoryThemes();
+    themes.light.set("scrim", "#000000");
+    assert.match(
+        generateDesktopTs(themes),
+        /light: \{[^}]*scrimOpacity: 1 \}/u,
     );
 });
 

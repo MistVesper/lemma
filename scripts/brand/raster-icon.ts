@@ -11,6 +11,7 @@ import {
     sampleMeshColor,
     sdPolygon,
     sdRoundBox,
+    writeOpaqueRgb,
 } from "./vector-raster.ts";
 import type { ResolvedOrb, Rgb } from "./vector-raster.ts";
 
@@ -126,11 +127,7 @@ export function renderAvatarRgba(
                 baseBlue,
                 orbs,
             );
-            const idx = (py * size + px) * 4;
-            out[idx] = Math.round(clamp01(col.r) * 255);
-            out[idx + 1] = Math.round(clamp01(col.g) * 255);
-            out[idx + 2] = Math.round(clamp01(col.b) * 255);
-            out[idx + 3] = 255;
+            writeOpaqueRgb(out, (py * size + px) * 4, col);
         }
     }
     return out;

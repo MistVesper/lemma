@@ -31,6 +31,17 @@ export function clamp01(value: number): number {
     return Math.min(1, Math.max(0, value));
 }
 
+export function writeOpaqueRgb(
+    out: Uint8Array,
+    offset: number,
+    col: Rgb,
+): void {
+    out[offset] = Math.round(clamp01(col.r) * 255);
+    out[offset + 1] = Math.round(clamp01(col.g) * 255);
+    out[offset + 2] = Math.round(clamp01(col.b) * 255);
+    out[offset + 3] = 255;
+}
+
 export function lerpRgb(a: Rgb, b: Rgb, t: number): Rgb {
     return {
         r: a.r + (b.r - a.r) * t,

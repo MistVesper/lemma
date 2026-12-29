@@ -1,6 +1,4 @@
-import fs from "node:fs";
-import path from "node:path";
-
+import { syncGeneratedFiles } from "../shared/generated-files.ts";
 import { ROOT_DIR } from "../shared/repository.ts";
 import {
     BRAND_COLORS,
@@ -106,28 +104,15 @@ function buildAllTargets(colors: BrandColors): Map<string, Buffer> {
 
 function main(): void {
     const checkOnly = process.argv.includes("--check");
-    const targets = buildAllTargets(BRAND_COLORS);
-    const stale: string[] = [];
-
-    for (const [rel, expected] of targets) {
-        const abs = path.join(ROOT_DIR, rel);
-        if (checkOnly) {
-            const current = fs.existsSync(abs) ? fs.readFileSync(abs) : null;
-            if (current === null || !current.equals(expected)) {
-                stale.push(rel);
-            }
-        } else {
-            fs.mkdirSync(path.dirname(abs), { recursive: true });
-            fs.writeFileSync(abs, expected);
-            console.log(`Generated ${rel}`);
-        }
-    }
-
-    if (checkOnly && stale.length > 0) {
-        throw new Error(
-            `Out-of-date brand assets (run 'just brand-gen'):\n  ${stale.join("\n  ")}`,
-        );
-    }
+    const targets = [...buildAllTargets(BRAND_COLORS)].map(
+        ([rel, content]) => ({ path: rel, content }),
+    );
+    syncGeneratedFiles(targets, {
+        checkOnly,
+        label: "brand assets",
+        recipe: "brand-gen",
+        rootDir: ROOT_DIR,
+    });
 }
 
 main();

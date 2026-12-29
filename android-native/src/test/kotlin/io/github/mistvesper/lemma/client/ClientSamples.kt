@@ -149,6 +149,13 @@ fun samplePredefinedProvider(
 fun Provider.withEndpoints(change: ProviderEndpoint.() -> ProviderEndpoint): Provider =
     copy(endpoints = endpoints.map(change))
 
+/** This provider with a copy of its first endpoint for each of [formats]. */
+fun Provider.withFormats(vararg formats: ApiFormat): Provider =
+    copy(
+        endpoints =
+            formats.map { endpoints.first().copy(id = sampleEndpointId(id, it), apiFormat = it) }
+    )
+
 /** This provider after the engine stored [request], which names one of its endpoints. */
 fun Provider.applied(request: UpdateProviderEndpointRequest): Provider = withEndpoints {
     if (id != request.endpointId) {

@@ -20,6 +20,7 @@ export const ANDROID_ICONS: readonly string[] = [
     "pencil",
     "plus",
     "refresh-cw",
+    "rotate-ccw",
     "search",
     "settings",
     "sun",

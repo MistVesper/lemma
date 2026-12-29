@@ -1,5 +1,6 @@
 package io.github.mistvesper.lemma.client
 
+import io.github.mistvesper.lemma.core.AddProviderEndpointRequest
 import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.CreateProviderRequest
 import io.github.mistvesper.lemma.core.EnvVar
@@ -91,6 +92,13 @@ class FakeLemmaApi : LemmaApi {
     var onUpdateProviderEndpoint: suspend (UpdateProviderEndpointRequest) -> Provider = { req ->
         sampleProvider(req.endpointId.substringBefore(':'))
     }
+    var onAddProviderEndpoint: suspend (AddProviderEndpointRequest) -> Provider = { req ->
+        sampleProvider(req.providerId)
+    }
+    var onRemoveProviderEndpoint: suspend (endpointId: String) -> Provider = {
+        sampleProvider(it.substringBefore(':'))
+    }
+    var onResetProvider: suspend (id: String) -> Provider = { samplePredefinedProvider(it) }
     var onDeleteProvider: suspend (id: String) -> Unit = {}
     var onNewModels: suspend (ApiFormat, String, List<String>) -> List<Model> = { _, _, ids ->
         ids.map { sampleModel(it) }
@@ -235,6 +243,21 @@ class FakeLemmaApi : LemmaApi {
     override suspend fun updateProviderEndpoint(request: UpdateProviderEndpointRequest): Provider {
         calls += Call("updateProviderEndpoint", request)
         return onUpdateProviderEndpoint(request)
+    }
+
+    override suspend fun addProviderEndpoint(request: AddProviderEndpointRequest): Provider {
+        calls += Call("addProviderEndpoint", request)
+        return onAddProviderEndpoint(request)
+    }
+
+    override suspend fun removeProviderEndpoint(endpointId: String): Provider {
+        calls += Call("removeProviderEndpoint", endpointId)
+        return onRemoveProviderEndpoint(endpointId)
+    }
+
+    override suspend fun resetProvider(id: String): Provider {
+        calls += Call("resetProvider", id)
+        return onResetProvider(id)
     }
 
     override suspend fun deleteProvider(id: String) {

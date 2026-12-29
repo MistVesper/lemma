@@ -1,5 +1,6 @@
 package io.github.mistvesper.lemma.client
 
+import io.github.mistvesper.lemma.core.AddProviderEndpointRequest
 import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.CreateProviderRequest
 import io.github.mistvesper.lemma.core.EnvVar
@@ -95,12 +96,28 @@ interface LemmaApi {
 
     suspend fun createProvider(request: CreateProviderRequest): Provider
 
-    /** Renames a provider. */
+    /** Renames a provider; a blank name restores the preset name, or the ID of a custom one. */
     suspend fun updateProvider(request: UpdateProviderRequest): Provider
 
     /** Changes one endpoint and returns its provider. */
     suspend fun updateProviderEndpoint(request: UpdateProviderEndpointRequest): Provider
 
+    /** Adds a disabled endpoint without models to a custom provider and returns the provider. */
+    suspend fun addProviderEndpoint(request: AddProviderEndpointRequest): Provider
+
+    /**
+     * Removes the endpoint [endpointId] of a custom provider that has others, with its API key and
+     * models, and returns the provider.
+     */
+    suspend fun removeProviderEndpoint(endpointId: String): Provider
+
+    /**
+     * Restores the preset settings of the built-in provider [id] and deletes the API keys of all
+     * its endpoints.
+     */
+    suspend fun resetProvider(id: String): Provider
+
+    /** Deletes the custom provider [id] with the API keys and models of all its endpoints. */
     suspend fun deleteProvider(id: String)
 
     /**

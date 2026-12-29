@@ -385,14 +385,6 @@ pub(crate) async fn setup(
     script: impl Script,
     tool_calling: bool,
 ) -> Result<TestEnv, Box<dyn Error>> {
-    setup_with_window(script, tool_calling, Some(128_000)).await
-}
-
-pub(crate) async fn setup_with_window(
-    script: impl Script,
-    tool_calling: bool,
-    context_window: Option<u32>,
-) -> Result<TestEnv, Box<dyn Error>> {
     let data_dir = TempDir::new()?;
     let sessions = SessionService::open(&data_dir.0).await?;
     let session_id = sessions.create(Vec::new()).await?.id;
@@ -410,7 +402,7 @@ pub(crate) async fn setup_with_window(
                 id: "m".to_owned(),
                 name: "m".to_owned(),
                 enabled: true,
-                context_window,
+                context_window: Some(128_000),
                 vendor: String::new(),
                 release_date: String::new(),
                 capabilities: ModelCapabilities {

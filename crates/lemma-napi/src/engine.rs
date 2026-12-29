@@ -68,7 +68,8 @@ impl Engine {
         self.engine.shutdown();
     }
 
-    /// Waits for calls and runs to finish and releases `lemma.lock`.
+    /// Waits up to 3 seconds for calls and runs to finish, and releases `lemma.lock` once they
+    /// have.
     #[napi]
     pub async fn close(&self) {
         self.engine.close().await;

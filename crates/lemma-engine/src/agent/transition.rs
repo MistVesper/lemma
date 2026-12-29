@@ -354,7 +354,6 @@ mod tests {
             model: format!("model-{number}"),
             adapter: ModelAdapter::scripted(|_| future::pending()),
             api_format: ApiFormat::AnthropicMessages,
-            context_window: Some(1000),
             plan,
         })
     }

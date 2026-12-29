@@ -116,7 +116,8 @@ impl LemmaEngine {
             .map_err(|failure| EngineError::Failed { failure })
     }
 
-    /// Stops every run and watch, rejects later calls, and releases `lemma.lock`.
+    /// Stops every run and watch, rejects later calls, and closes the engine
+    /// ([`Engine::close`]).
     pub async fn shutdown(&self) {
         let engine = self
             .engine

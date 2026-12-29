@@ -170,15 +170,28 @@ impl Engine {
         self.inner.agent.shutdown_token().clone()
     }
 
-    /// Signals shutdown, waits up to 3 seconds for local calls and active runs to finish, and
-    /// releases `lemma.lock` even while other clones remain. Closing again is harmless.
+    /// Signals shutdown and waits up to 3 seconds for local calls and active runs to finish.
+    /// `lemma.lock` is released once they have, even while other clones remain. Those still
+    /// running after the wait keep it held in the background, even once every clone has dropped,
+    /// so that no other engine opens a data directory still being written. Closing again is
+    /// harmless.
     pub async fn close(&self) {
         self.shutdown();
-        let drained = time::timeout(SHUTDOWN_WAIT, self.inner.drain()).await;
-        if drained.is_err() {
-            tracing::warn!("calls or runs did not finish within {SHUTDOWN_WAIT:?}; closing anyway");
+        if time::timeout(SHUTDOWN_WAIT, self.inner.drain())
+            .await
+            .is_ok()
+        {
+            self.inner.data_dir_lock.release();
+        } else {
+            tracing::warn!(
+                "calls or runs did not finish within {SHUTDOWN_WAIT:?}; keeping lemma.lock until they do"
+            );
+            let inner = Arc::clone(&self.inner);
+            task::spawn(async move {
+                inner.drain().await;
+                inner.data_dir_lock.release();
+            });
         }
-        self.inner.data_dir_lock.release();
     }
 }
 
@@ -250,16 +263,17 @@ mod tests {
     use std::error::Error;
     use std::fmt::{Debug, Write};
     use std::sync::{Arc, Mutex, PoisonError};
+    use std::time::Duration;
     use std::{env, fs};
 
-    use tokio::time::Instant;
+    use tokio::time::{self, Instant};
     use tracing::field::{Field, Visit};
     use tracing::subscriber::set_default;
     use tracing::{Event, Subscriber};
     use tracing_subscriber::layer::{Context, SubscriberExt};
     use uuid::Uuid;
 
-    use super::{Engine, SHUTDOWN_WAIT};
+    use super::{Engine, EngineOpenError, SHUTDOWN_WAIT};
 
     #[derive(Debug, Clone)]
     struct CapturedEvents(Arc<Mutex<Vec<String>>>);
@@ -285,7 +299,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_call_that_never_finishes_delays_closing_by_three_seconds()
+    async fn a_call_that_never_finishes_delays_closing_by_three_seconds_and_keeps_the_lock()
     -> Result<(), Box<dyn Error>> {
         let events = Arc::new(Mutex::new(Vec::new()));
         let subscriber = tracing_subscriber::registry().with(CapturedEvents(Arc::clone(&events)));
@@ -299,6 +313,14 @@ mod tests {
         engine.close().await;
 
         assert_eq!(started.elapsed(), SHUTDOWN_WAIT);
+        drop(engine);
+        let refused = Engine::open(&dir).await;
+        assert!(
+            matches!(refused, Err(EngineOpenError::DataDirLock(_))),
+            "{refused:?}"
+        );
+        drop(stuck);
+        time::sleep(Duration::from_millis(1)).await;
         let reopened = Engine::open(&dir).await?;
         reopened.close().await;
         let _ = fs::remove_dir_all(&dir);

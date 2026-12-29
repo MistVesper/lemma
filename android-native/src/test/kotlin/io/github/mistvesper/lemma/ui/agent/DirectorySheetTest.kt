@@ -85,7 +85,7 @@ class DirectorySheetTest {
                     createSession = api::createSession,
                     onOpenDrawer = {},
                     onManageProviders = {},
-                    onOpenProvider = {},
+                    onOpenEndpoint = {},
                 )
             }
         }

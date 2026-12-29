@@ -2,6 +2,7 @@ package io.github.mistvesper.lemma.ui.agent
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +16,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -23,23 +25,26 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.R
+import io.github.mistvesper.lemma.core.Model
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.surface.ModelChoice
+import io.github.mistvesper.lemma.theme.LemmaMonoFontFamily
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.LemmaBottomSheet
 import io.github.mistvesper.lemma.ui.components.LemmaButton
 import io.github.mistvesper.lemma.ui.components.LemmaButtonVariant
-import io.github.mistvesper.lemma.ui.components.ModelBrand
 import io.github.mistvesper.lemma.ui.components.ModelBrandIcon
-import io.github.mistvesper.lemma.ui.components.label
 import io.github.mistvesper.lemma.ui.components.modelBrand
+import io.github.mistvesper.lemma.ui.components.shortLabel
 
 /**
- * A sheet of the models of the enabled endpoints of [providers], grouped by endpoint, with
- * [selection] checked, and a button that leads to the provider settings. A group names its API
- * format when its provider has several enabled endpoints.
+ * A sheet of the enabled models of the enabled endpoints of [providers], grouped by endpoint under
+ * the names of its provider and API format, with [selection] checked, and a button that leads to
+ * the provider settings.
  */
 @Composable
 internal fun ModelPickerSheet(
@@ -49,38 +54,39 @@ internal fun ModelPickerSheet(
     onManageProviders: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val offers = remember(providers) { providers.modelOffers() }
     LemmaBottomSheet(
         onDismiss = onDismiss,
         title = stringResource(R.string.session_select_model),
     ) {
+        if (offers.isEmpty()) {
+            Text(
+                text = stringResource(R.string.session_no_enabled_models),
+                style = LemmaTheme.typography.body,
+                color = LemmaTheme.colors.textSecondary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
+            )
+        }
         LazyColumn(
             modifier = Modifier.weight(1f, fill = false),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            providers.forEach { provider ->
-                val enabled = provider.endpoints.filter { it.enabled }
-                enabled.forEach { endpoint ->
-                    item(key = "header_${endpoint.id}") {
-                        Text(
-                            text =
-                                if (enabled.size == 1) provider.name
-                                else "${provider.name} · ${endpoint.apiFormat.label()}",
-                            style =
-                                LemmaTheme.typography.caption.copy(fontWeight = FontWeight.Medium),
-                            color = LemmaTheme.colors.textTertiary,
-                            modifier = Modifier.padding(vertical = 4.dp),
-                        )
-                    }
-                    val offered = endpoint.models.filter { it.enabled }
-                    items(offered, key = { "${endpoint.id}/${it.id}" }) { model ->
-                        val option = ModelChoice(endpoint.id, model.id)
-                        ModelRow(
-                            brand = modelBrand(model.vendor, model.id),
-                            name = model.id,
-                            selected = option == selection,
-                            onClick = { onSelect(option) },
-                        )
-                    }
+            offers.forEach { offer ->
+                val endpointId = offer.endpoint.id
+                item(key = "header_$endpointId") {
+                    OfferHeader(
+                        provider = offer.provider.name,
+                        apiFormat = offer.endpoint.apiFormat.shortLabel(),
+                    )
+                }
+                items(offer.models, key = { "$endpointId/${it.id}" }) { model ->
+                    val option = ModelChoice(endpointId, model.id)
+                    ModelRow(
+                        model = model,
+                        selected = option == selection,
+                        onClick = { onSelect(option) },
+                    )
                 }
             }
         }
@@ -94,13 +100,32 @@ internal fun ModelPickerSheet(
     }
 }
 
+/** The name of a [provider] with the [apiFormat] of its endpoint at the end of the line. */
 @Composable
-private fun ModelRow(
-    brand: ModelBrand?,
-    name: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
+private fun OfferHeader(provider: String, apiFormat: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = provider,
+            style = LemmaTheme.typography.caption.copy(fontWeight = FontWeight.Medium),
+            color = LemmaTheme.colors.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = apiFormat,
+            style = LemmaTheme.typography.caption,
+            color = LemmaTheme.colors.textTertiary,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun ModelRow(model: Model, selected: Boolean, onClick: () -> Unit) {
     Row(
         modifier =
             Modifier.fillMaxWidth()
@@ -112,13 +137,25 @@ private fun ModelRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ModelBrandIcon(brand = brand, fallback = name, size = 20.dp)
-        Text(
-            text = name,
-            style = LemmaTheme.typography.body,
-            color = LemmaTheme.colors.text,
-            modifier = Modifier.weight(1f),
+        ModelBrandIcon(
+            brand = modelBrand(model.vendor, model.id),
+            fallback = model.name,
+            size = 20.dp,
         )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = model.name,
+                style = LemmaTheme.typography.body,
+                color = LemmaTheme.colors.text,
+            )
+            if (model.name != model.id) {
+                Text(
+                    text = model.id,
+                    style = LemmaTheme.typography.caption.copy(fontFamily = LemmaMonoFontFamily),
+                    color = LemmaTheme.colors.textTertiary,
+                )
+            }
+        }
         if (selected) {
             Icon(
                 painter = painterResource(R.drawable.icon_check),

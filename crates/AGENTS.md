@@ -20,7 +20,7 @@ Supplements [AGENTS.md](../AGENTS.md) (`Cargo.toml` workspace lints, enforced wi
 - **Session directories:** treat `directories` as a flat list of equal peers without a primary one, and normalize every list to bind with `WorkspaceService::normalize_directories`, which refuses the data directory except directories inside `workspaces/`. Only a session with an empty `directories` list uses `scratch/<session id>`.
 - **Execution environment:** apply `environment.json` (`shell`, `extra_path`, and `variables`) only to `shell` child processes in `LocalExecEnv`; name only the resolved shell id in `<environment_context>`, and keep `extra_path` and `variables` out of it and of `wire` messages; clients read and change it only through `GetEnvironment` and `UpdateEnvironment`.
 - **Context updates:** keep the system prompt static, record values that can change during a session in the `ContextUpdate` of a user message, and leave it out of `wire` messages.
-- **Provider presets:** keep one file per vendor in `crates/lemma-provider/presets/`, listing its API formats with the default one first. `NewModels` prefers an exact preset match, then `ModelRegistry` metadata, then the defaults of the API format.
+- **Provider presets:** keep one file per vendor in `crates/lemma-provider/presets/`, listing its API formats in the canonical order of `ApiFormat`, which `build.rs` enforces. `NewModels` prefers an exact preset match, then `ModelRegistry` metadata, then the defaults of the API format.
 
 ## Doc comments
 

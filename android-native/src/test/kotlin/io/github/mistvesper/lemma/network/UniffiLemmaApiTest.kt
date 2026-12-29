@@ -3,6 +3,7 @@ package io.github.mistvesper.lemma.network
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.sampleModel
 import io.github.mistvesper.lemma.core.AbortSessionRequest
+import io.github.mistvesper.lemma.core.AddProviderEndpointRequest
 import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.BranchTarget
 import io.github.mistvesper.lemma.core.ContentBlock
@@ -180,6 +181,54 @@ class UniffiLemmaApiTest {
         assertEquals(emptyList(), api.listProviders().providers.filterNot { it.builtin })
         val missing = assertFailsWith<ServiceException> { api.deleteProvider(created.id) }
         assertEquals(FailureReason.ProviderNotFound, missing.answered().reason)
+    }
+
+    @Test
+    fun aCustomProviderGainsAndLosesEndpoints() = runTest {
+        val api = api()
+        val created = api.createProvider(vendorRequest("answer"))
+        val responses =
+            AddProviderEndpointRequest(
+                "vendor",
+                ApiFormat.OPEN_AI_RESPONSES,
+                "https://b.example/v1",
+            )
+
+        val extended = api.addProviderEndpoint(responses)
+        val repeated = assertFailsWith<ServiceException> { api.addProviderEndpoint(responses) }
+        val removed = api.removeProviderEndpoint("vendor:openai-responses")
+        val last = assertFailsWith<ServiceException> { api.removeProviderEndpoint(VENDOR_ENDPOINT) }
+
+        assertEquals(
+            listOf("vendor:openai-responses", VENDOR_ENDPOINT),
+            extended.endpoints.map { it.id },
+        )
+        val added = extended.endpoints.first()
+        assertEquals("https://b.example/v1", added.baseUrl)
+        assertFalse(added.enabled)
+        assertEquals("" to emptyList(), added.apiKey to added.models)
+        assertIs<ClientFailure.Answered>(repeated.failure)
+        assertEquals(created, removed)
+        assertIs<ClientFailure.Answered>(last.failure)
+        assertEquals(created, api.listProviders().providers.last())
+    }
+
+    @Test
+    fun resettingABuiltInProviderRestoresItsNameSettingsAndKeys() = runTest {
+        val api = api()
+        val initial = api.listProviders().providers.first { it.id == "deepseek" }
+        val chat = initial.endpoints.first()
+        api.updateProvider(UpdateProviderRequest("deepseek", "Work"))
+        val changed =
+            api.updateProviderEndpoint(
+                patch(chat.id, apiKey = "sk-1", enabled = true, models = emptyList())
+            )
+
+        val restored = api.resetProvider("deepseek")
+
+        assertTrue(changed.resettable)
+        assertEquals(initial, restored)
+        assertEquals(initial, api.listProviders().providers.first { it.id == "deepseek" })
     }
 
     @Test

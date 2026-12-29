@@ -2,11 +2,13 @@ package io.github.mistvesper.lemma.ui.agent
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
@@ -17,7 +19,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -34,13 +38,13 @@ import io.github.mistvesper.lemma.ui.components.controlSurface
 
 /**
  * The composer box: the [header] sections that take over its top, the message field, and a footer
- * holding the [modelLabel] button, hidden when null, that opens the model picker, a steer action
- * while [turnRunning] with non-blank text, and the send button, which queues a follow-up while
- * [turnRunning]; both need a model, told by [hasModel]. A set [onStop] turns the send button into
- * one that stops the turn. While no provider offers a model, a set [onSetUpProvider] leads to the
- * provider settings from a button in place of the model. Without [control] everything below the
- * [header] is locked until a tap calls [onTakeControl], and the field takes the focus once the
- * control arrives.
+ * holding the [modelLabel] button, hidden when null, that opens the model picker and shows any
+ * [modelProtocolBadge] after the label, a steer action while [turnRunning] with non-blank text, and
+ * the send button, which queues a follow-up while [turnRunning]; both need a model, told by
+ * [hasModel]. A set [onStop] turns the send button into one that stops the turn. While no provider
+ * offers a model, a set [onSetUpProvider] leads to the provider settings from a button in place of
+ * the model. Without [control] everything below the [header] is locked until a tap calls
+ * [onTakeControl], and the field takes the focus once the control arrives.
  */
 @Composable
 internal fun MessageComposer(
@@ -54,6 +58,7 @@ internal fun MessageComposer(
     onSteer: () -> Unit,
     onStop: (() -> Unit)?,
     modelLabel: String?,
+    modelProtocolBadge: String?,
     onOpenModelPicker: () -> Unit,
     onSetUpProvider: (() -> Unit)?,
     focusRequester: FocusRequester,
@@ -96,14 +101,17 @@ internal fun MessageComposer(
         header = header,
         modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp),
     ) {
-        modelLabel?.let { ModelButton(label = it, onClick = onOpenModelPicker) }
-        onSetUpProvider?.let {
-            ProviderSetupButton(
-                label = stringResource(R.string.session_open_provider_settings),
-                onClick = it,
-            )
+        Box(modifier = Modifier.weight(1f)) {
+            modelLabel?.let {
+                ModelButton(label = it, badge = modelProtocolBadge, onClick = onOpenModelPicker)
+            }
+            onSetUpProvider?.let {
+                ProviderSetupButton(
+                    label = stringResource(R.string.session_open_provider_settings),
+                    onClick = it,
+                )
+            }
         }
-        Spacer(modifier = Modifier.weight(1f))
         if (turnRunning && canSend) {
             ComposerAction(
                 text = stringResource(R.string.agent_steer),
@@ -126,13 +134,14 @@ private fun actionLabel(stops: Boolean, turnRunning: Boolean): Int =
         else -> R.string.session_send
     }
 
+/** The button that opens the model picker; a long [label] is cut before the [badge]. */
 @Composable
-private fun ModelButton(label: String, onClick: () -> Unit) {
+private fun ModelButton(label: String, badge: String?, onClick: () -> Unit) {
     val interactionSource = remember { MutableInteractionSource() }
-    Box(
+    Row(
         modifier =
             Modifier.minimumInteractiveComponentSize()
-                .widthIn(max = 160.dp)
+                .widthIn(max = if (badge == null) 160.dp else 240.dp)
                 .controlSurface(interactionSource, LemmaTheme.shapes.sm)
                 .clickable(
                     interactionSource = interactionSource,
@@ -141,7 +150,9 @@ private fun ModelButton(label: String, onClick: () -> Unit) {
                     onClickLabel = stringResource(R.string.session_select_model),
                     onClick = onClick,
                 )
-                .padding(horizontal = 8.dp, vertical = 2.dp)
+                .padding(horizontal = 8.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = label,
@@ -149,7 +160,20 @@ private fun ModelButton(label: String, onClick: () -> Unit) {
             color = LemmaTheme.colors.textSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
         )
+        badge?.let {
+            Text(
+                text = it,
+                style = LemmaTheme.typography.caption,
+                color = LemmaTheme.colors.textSecondary,
+                maxLines = 1,
+                modifier =
+                    Modifier.clip(LemmaTheme.shapes.sm)
+                        .background(LemmaTheme.colors.surface)
+                        .padding(horizontal = 6.dp),
+            )
+        }
     }
 }
 

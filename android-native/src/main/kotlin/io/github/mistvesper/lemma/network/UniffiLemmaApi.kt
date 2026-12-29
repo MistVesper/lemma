@@ -2,6 +2,7 @@ package io.github.mistvesper.lemma.network
 
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
+import io.github.mistvesper.lemma.core.AddProviderEndpointRequest
 import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.CheckProviderRequest
 import io.github.mistvesper.lemma.core.CreateProviderRequest
@@ -23,9 +24,11 @@ import io.github.mistvesper.lemma.core.Model
 import io.github.mistvesper.lemma.core.NewModelsRequest
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.core.ReleaseControlRequest
+import io.github.mistvesper.lemma.core.RemoveProviderEndpointRequest
 import io.github.mistvesper.lemma.core.RenameSessionRequest
 import io.github.mistvesper.lemma.core.Reply
 import io.github.mistvesper.lemma.core.Request
+import io.github.mistvesper.lemma.core.ResetProviderRequest
 import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.core.SessionFrame
 import io.github.mistvesper.lemma.core.SessionListFrame
@@ -155,6 +158,17 @@ class UniffiLemmaApi(private val engine: LemmaEngine) : LemmaApi {
 
     override suspend fun updateProviderEndpoint(request: UpdateProviderEndpointRequest): Provider =
         call(Request.UpdateProviderEndpoint(request)).expect<Reply.UpdateProviderEndpoint>().v1
+
+    override suspend fun addProviderEndpoint(request: AddProviderEndpointRequest): Provider =
+        call(Request.AddProviderEndpoint(request)).expect<Reply.AddProviderEndpoint>().v1
+
+    override suspend fun removeProviderEndpoint(endpointId: String): Provider =
+        call(Request.RemoveProviderEndpoint(RemoveProviderEndpointRequest(endpointId)))
+            .expect<Reply.RemoveProviderEndpoint>()
+            .v1
+
+    override suspend fun resetProvider(id: String): Provider =
+        call(Request.ResetProvider(ResetProviderRequest(id))).expect<Reply.ResetProvider>().v1
 
     override suspend fun deleteProvider(id: String) {
         call(Request.DeleteProvider(DeleteProviderRequest(id)))

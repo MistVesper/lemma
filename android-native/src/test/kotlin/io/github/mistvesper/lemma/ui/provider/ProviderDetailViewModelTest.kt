@@ -11,10 +11,12 @@ import io.github.mistvesper.lemma.client.notFoundFailure
 import io.github.mistvesper.lemma.client.requestTimeoutFailure
 import io.github.mistvesper.lemma.client.sampleEndpoint
 import io.github.mistvesper.lemma.client.sampleModel
+import io.github.mistvesper.lemma.client.samplePredefinedProvider
 import io.github.mistvesper.lemma.client.sampleProvider
 import io.github.mistvesper.lemma.client.unauthenticatedFailure
 import io.github.mistvesper.lemma.client.violation
 import io.github.mistvesper.lemma.client.withEndpoints
+import io.github.mistvesper.lemma.core.AddProviderEndpointRequest
 import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.FailureReason
 import io.github.mistvesper.lemma.core.Field
@@ -61,8 +63,14 @@ class ProviderDetailViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun viewModel() =
-        ProviderDetailViewModel(api, stored, { changes += it }, { deletions += it })
+    private fun viewModel(provider: Provider = stored, endpointId: String = OPENAI_ENDPOINT) =
+        ProviderDetailViewModel(
+            api,
+            provider,
+            endpointId,
+            { changes += it },
+            { deletions += it },
+        )
 
     @Test
     fun savingSendsOnlyTheChangedConnectionFieldsAndClearsKeys() = runTest {
@@ -398,15 +406,16 @@ class ProviderDetailViewModelTest {
     }
 
     @Test
-    fun toolCallingTogglePreservesExistingModelParams() = runTest {
+    fun disablingAModelKeepsItsOtherSettings() = runTest {
         var current = stored
         api.onUpdateProviderEndpoint = { req -> current.applied(req).also { current = it } }
         val viewModel = viewModel()
 
-        viewModel.setToolCalling("gpt-4o", false)
+        viewModel.setModelEnabled("gpt-4o", false)
         advanceUntilIdle()
 
-        val expected = listOf(sampleModel("gpt-4o", tools = false), sampleModel("gpt-4o-mini"))
+        val expected =
+            listOf(sampleModel("gpt-4o").copy(enabled = false), sampleModel("gpt-4o-mini"))
         assertEquals(expected, viewModel.endpoint.models)
         assertEquals(
             listOf(
@@ -420,14 +429,14 @@ class ProviderDetailViewModelTest {
     }
 
     @Test
-    fun aRejectedToolCallingChangeRestoresTheModels() = runTest {
+    fun aRejectedModelToggleRestoresTheModels() = runTest {
         api.onUpdateProviderEndpoint = { throw ServiceException(engineDisconnectedFailure()) }
         val viewModel = viewModel()
 
-        viewModel.setToolCalling("gpt-4o", false)
+        viewModel.setModelEnabled("gpt-4o", false)
         advanceUntilIdle()
 
-        assertTrue(viewModel.endpoint.models.all { it.capabilities.tools })
+        assertTrue(viewModel.endpoint.models.all { it.enabled })
         assertEquals(listOf(engineDisconnectedFailure()), viewModel.failures())
     }
 
@@ -600,18 +609,18 @@ class ProviderDetailViewModelTest {
         api.onUpdateProvider = { req -> stored.copy(name = req.name) }
         val viewModel = viewModel()
 
-        viewModel.openSettings()
-        assertFalse(viewModel.nameChanged)
-        viewModel.nameDraft = "Work"
-        viewModel.saveName()
+        viewModel.rename.open()
+        assertFalse(viewModel.rename.changed)
+        viewModel.rename.draft = "Work"
+        viewModel.rename.save()
         advanceUntilIdle()
-        viewModel.openSettings()
-        viewModel.nameDraft = "  "
-        assertTrue(viewModel.nameChanged)
-        viewModel.saveName()
+        viewModel.rename.open()
+        viewModel.rename.draft = "  "
+        assertTrue(viewModel.rename.changed)
+        viewModel.rename.save()
         advanceUntilIdle()
 
-        assertNull(viewModel.nameDraft)
+        assertNull(viewModel.rename.draft)
         assertEquals(listOf("Work", "openai"), changes.map { it.name })
         assertEquals(
             listOf("Work", "openai").map {
@@ -684,14 +693,14 @@ class ProviderDetailViewModelTest {
             viewModel.checkResult,
         )
 
-        viewModel.openSettings()
-        viewModel.nameDraft = "Work"
-        viewModel.saveName()
+        viewModel.rename.open()
+        viewModel.rename.draft = "Work"
+        viewModel.rename.save()
         advanceUntilIdle()
-        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.nameError)
-        assertEquals("Work", viewModel.nameDraft)
+        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.rename.error)
+        assertEquals("Work", viewModel.rename.draft)
         assertEquals(listOf(engineDisconnectedFailure()), viewModel.failures())
-        viewModel.closeSettings()
+        viewModel.rename.close()
         advanceUntilIdle()
         assertEquals(SaveStatus.Idle, viewModel.autoSave.queue.status)
     }
@@ -701,15 +710,15 @@ class ProviderDetailViewModelTest {
         api.onFetchModels = { listOf("o3") }
         val viewModel = viewModel()
 
-        viewModel.openSettings()
-        viewModel.nameDraft = "Work"
-        viewModel.closeSettings()
-        viewModel.saveName()
+        viewModel.rename.open()
+        viewModel.rename.draft = "Work"
+        viewModel.rename.close()
+        viewModel.rename.save()
         viewModel.fetchModels()
         advanceUntilIdle()
         viewModel.dismissFetched()
 
-        assertFalse(viewModel.nameChanged)
+        assertFalse(viewModel.rename.changed)
         assertNull(viewModel.fetched)
         assertEquals(listOf(Call("fetchModels", OPENAI_ENDPOINT)), api.calls)
     }
@@ -763,6 +772,167 @@ class ProviderDetailViewModelTest {
         assertEquals(CheckResult.Failed(failureNotice(rejected)), viewModel.checkResult)
     }
 
+    @Test
+    fun aBlankNameLetsTheEngineRestoreThePresetNameOfABuiltInProvider() = runTest {
+        val renamed = builtin().copy(name = "Work", resettable = true)
+        api.onUpdateProvider = { builtin() }
+        val viewModel = viewModel(renamed)
+
+        viewModel.rename.open()
+        viewModel.rename.draft = " "
+        assertTrue(viewModel.rename.changed)
+        viewModel.rename.save()
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(Call("updateProvider", UpdateProviderRequest("openai", ""))),
+            api.calls,
+        )
+        assertEquals("openai", viewModel.provider.name)
+    }
+
+    @Test
+    fun aBuiltInEndpointIsEnabledOnlyWithAKeyWhichIsSavedFirst() = runTest {
+        var current = builtin()
+        api.onUpdateProviderEndpoint = { req -> current.applied(req).also { current = it } }
+        val viewModel = viewModel(current)
+        assertFalse(viewModel.canEnable)
+        viewModel.setEnabled(true)
+        advanceUntilIdle()
+        assertEquals(emptyList(), api.calls)
+
+        viewModel.apiKey = " sk-draft "
+        assertTrue(viewModel.canEnable)
+        viewModel.setEnabled(true)
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(updateRequest(apiKey = "sk-draft"), updateRequest(enabled = true)).map {
+                Call("updateProviderEndpoint", it)
+            },
+            api.calls,
+        )
+        assertEquals("sk-draft" to true, viewModel.endpoint.apiKey to viewModel.endpoint.enabled)
+    }
+
+    @Test
+    fun aCustomEndpointNeedsNoKeyToBeEnabled() = runTest {
+        val viewModel = viewModel(stored.withEndpoints { copy(apiKey = "", enabled = false) })
+
+        assertTrue(viewModel.canEnable)
+        viewModel.setEnabled(true)
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(Call("updateProviderEndpoint", updateRequest(enabled = true))),
+            api.calls,
+        )
+    }
+
+    @Test
+    fun onlyTheOpenEndpointIsShownAndChanged() = runTest {
+        var current = relay
+        api.onUpdateProviderEndpoint = { req -> current.applied(req).also { current = it } }
+        val viewModel = viewModel(relay, messages.id)
+        assertEquals(
+            listOf("sk-messages", "https://api.example.com/anthropic", "/messages"),
+            listOf(viewModel.apiKey, viewModel.baseUrl, viewModel.apiPath),
+        )
+
+        viewModel.apiKey = "sk-2"
+        viewModel.addModel("claude-2")
+        viewModel.fetchModels()
+        viewModel.check()
+        advanceUntilIdle()
+
+        assertEquals(stored.endpoints.single(), viewModel.provider.endpoints.first())
+        assertEquals("sk-2", viewModel.endpoint.apiKey)
+        assertEquals(listOf("claude-2", "claude"), viewModel.endpoint.models.map { it.id })
+        assertTrue(Call("fetchModels", messages.id) in api.calls)
+        assertTrue(api.calls.any { it.name == "checkProvider" && it.args.first() == messages.id })
+    }
+
+    @Test
+    fun formatsAreOfferedOnceTheTypedConnectionIsStored() = runTest {
+        var current = stored
+        api.onUpdateProviderEndpoint = { throw ServiceException(engineDisconnectedFailure()) }
+        val viewModel = viewModel()
+        viewModel.changeBaseUrl("https://proxy.example.com/v1")
+
+        viewModel.offerFormats()
+        advanceUntilIdle()
+        assertNull(viewModel.formats.provider)
+        assertEquals(listOf(engineDisconnectedFailure()), viewModel.failures())
+
+        api.onUpdateProviderEndpoint = { req -> current.applied(req).also { current = it } }
+        api.onAddProviderEndpoint = { current.copy(endpoints = current.endpoints + messages) }
+        viewModel.offerFormats()
+        advanceUntilIdle()
+        viewModel.formats.add(ApiFormat.ANTHROPIC_MESSAGES)
+        viewModel.formats.add(ApiFormat.ANTHROPIC_MESSAGES)
+        advanceUntilIdle()
+
+        val request =
+            AddProviderEndpointRequest(
+                "openai",
+                ApiFormat.ANTHROPIC_MESSAGES,
+                "https://proxy.example.com/v1",
+            )
+        assertEquals(
+            listOf(Call("addProviderEndpoint", request)),
+            api.calls.filter { it.name == "addProviderEndpoint" },
+        )
+        assertEquals(messages.id, viewModel.formats.addedEndpointId)
+        assertNull(viewModel.formats.provider)
+        assertEquals(viewModel.provider, changes.last())
+        assertEquals(2, viewModel.provider.endpoints.size)
+    }
+
+    @Test
+    fun resettingGivesUpTheDraftsAndShowsThePresetSettings() = runTest {
+        val preset = builtin()
+        api.onResetProvider = { preset }
+        val viewModel =
+            viewModel(preset.copy(resettable = true).withEndpoints { copy(apiKey = "sk-saved") })
+        viewModel.changeBaseUrl("not stored")
+
+        viewModel.reset()
+        advanceUntilIdle()
+
+        assertEquals(listOf(Call("resetProvider", "openai")), api.calls)
+        assertEquals(preset, viewModel.provider)
+        assertEquals(
+            listOf("", preset.endpoints.single().baseUrl),
+            listOf(viewModel.apiKey, viewModel.baseUrl),
+        )
+        assertFalse(viewModel.autoSave.hasUnsaved)
+        assertEquals(listOf(preset), changes)
+    }
+
+    @Test
+    fun removingTheFormatReportsTheRestOfTheProviderOnlyOnceTheServiceRemovesIt() = runTest {
+        api.onRemoveProviderEndpoint = { throw ServiceException(engineDisconnectedFailure()) }
+        val viewModel = viewModel(relay, messages.id)
+        viewModel.apiKey = "sk-typed"
+
+        viewModel.removeFormat()
+        advanceUntilIdle()
+        assertEquals(emptyList(), changes)
+        assertEquals("sk-messages", viewModel.apiKey)
+        assertEquals(listOf(engineDisconnectedFailure()), viewModel.failures())
+
+        api.onRemoveProviderEndpoint = { stored }
+        viewModel.removeFormat()
+        advanceUntilIdle()
+
+        assertEquals(listOf(stored), changes)
+        assertEquals(messages, viewModel.endpoint, "the leaving page keeps its content")
+        assertEquals(
+            List(2) { Call("removeProviderEndpoint", messages.id) },
+            api.calls,
+        )
+    }
+
     private val messages =
         sampleEndpoint(
                 "openai",
@@ -774,53 +944,12 @@ class ProviderDetailViewModelTest {
             .copy(baseUrl = "https://api.example.com/anthropic", apiPath = "/messages")
     private val relay = stored.copy(endpoints = stored.endpoints + messages)
 
-    @Test
-    fun typedEditsAreSavedOnTheirEndpointBeforeAnotherOneOpens() = runTest {
-        api.onUpdateProviderEndpoint = { req -> relay.applied(req) }
-        val viewModel = ProviderDetailViewModel(api, relay, {}, {})
-        viewModel.apiKey = "sk-typed"
-
-        viewModel.openEndpoint(ApiFormat.ANTHROPIC_MESSAGES)
-        advanceUntilIdle()
-
-        assertEquals(
-            listOf(Call("updateProviderEndpoint", updateRequest(apiKey = "sk-typed"))),
-            api.calls,
+    private fun builtin() =
+        samplePredefinedProvider(
+            "openai",
+            "gpt-4o",
+            formats = listOf(ApiFormat.OPEN_AI_CHAT_COMPLETIONS),
         )
-        assertEquals("sk-typed", viewModel.provider.endpoints.first().apiKey)
-        assertEquals(messages, viewModel.endpoint)
-        assertEquals(
-            listOf("sk-messages", "https://api.example.com/anthropic", "/messages"),
-            listOf(viewModel.apiKey, viewModel.baseUrl, viewModel.apiPath),
-        )
-        assertFalse(viewModel.dirty)
-    }
-
-    @Test
-    fun modelsRequestedForAnEndpointStayOnItWhenAnotherOneOpensMeanwhile() = runTest {
-        var current = relay
-        api.onUpdateProviderEndpoint = { req -> current.applied(req).also { current = it } }
-        val built = CompletableDeferred<List<Model>>()
-        val fetched = CompletableDeferred<List<String>>()
-        api.onNewModels = { _, _, _ -> built.await() }
-        api.onFetchModels = { fetched.await() }
-        val viewModel = ProviderDetailViewModel(api, relay, {}, {})
-
-        viewModel.addModel("o3")
-        viewModel.fetchModels()
-        advanceUntilIdle()
-        viewModel.openEndpoint(ApiFormat.ANTHROPIC_MESSAGES)
-        built.complete(listOf(sampleModel("o3")))
-        fetched.complete(listOf("o4"))
-        advanceUntilIdle()
-
-        assertEquals(
-            listOf(listOf("o3", "gpt-4o", "gpt-4o-mini"), listOf("claude")),
-            current.endpoints.map { endpoint -> endpoint.models.map { it.id } },
-        )
-        assertNull(viewModel.fetched)
-        assertFalse(viewModel.fetching)
-    }
 }
 
 /** Why the last saves failed. */

@@ -7,30 +7,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.R
-import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.ui.components.FailureNoticeText
 import io.github.mistvesper.lemma.ui.components.LemmaDialog
 import io.github.mistvesper.lemma.ui.components.LemmaField
 import io.github.mistvesper.lemma.ui.components.LemmaTextField
 
-/** The dialog showing a provider's fixed [identifier] and editing its [name]. */
+/** The dialog showing the fixed [identifier] of a provider and editing its name over [rename]. */
 @Composable
-internal fun ProviderSettingsDialog(
-    identifier: String,
-    name: String,
-    onNameChange: (String) -> Unit,
-    error: FailureNotice?,
-    saveEnabled: Boolean,
-    onSave: () -> Unit,
-    onDismiss: () -> Unit,
-) {
+internal fun RenameProviderDialog(identifier: String, rename: ProviderRename) {
+    val name = rename.draft ?: return
     LemmaDialog(
-        title = stringResource(R.string.provider_settings_title),
+        title = stringResource(R.string.provider_rename),
         dismissLabel = stringResource(R.string.common_cancel),
         confirmLabel = stringResource(R.string.common_save),
-        onConfirm = onSave,
-        onDismiss = onDismiss,
-        confirmEnabled = saveEnabled,
+        onConfirm = rename::save,
+        onDismiss = rename::close,
+        confirmEnabled = rename.changed && !rename.saving,
     ) {
         Spacer(modifier = Modifier.height(16.dp))
         LemmaField(
@@ -41,8 +33,12 @@ internal fun ProviderSettingsDialog(
         }
         Spacer(modifier = Modifier.height(16.dp))
         LemmaField(label = stringResource(R.string.provider_name)) {
-            LemmaTextField(value = name, onValueChange = onNameChange, placeholder = identifier)
+            LemmaTextField(
+                value = name,
+                onValueChange = { rename.draft = it },
+                placeholder = identifier,
+            )
         }
-        FailureNoticeText(error)
+        FailureNoticeText(rename.error)
     }
 }

@@ -5,19 +5,29 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTouchHeightIsEqualTo
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.client.sampleModel
 import io.github.mistvesper.lemma.core.Model
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import kotlin.test.Test
+import kotlin.test.assertTrue
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 private const val EMPTY = "No models yet"
 private const val NO_MATCH = "No matching models"
@@ -38,7 +48,9 @@ class ModelListTest {
                     onFetch = {},
                     onAdd = {},
                     onRemove = { id -> models = models.filter { it.id != id } },
-                    onToolCallingChange = { _, _ -> },
+                    onEnabledChange = { id, enabled ->
+                        models = models.map { if (it.id == id) it.copy(enabled = enabled) else it }
+                    },
                 )
             }
         }
@@ -76,6 +88,40 @@ class ModelListTest {
         compose.onNodeWithText("Remove gpt-4o?").assertDoesNotExist()
         compose.onNodeWithText("gpt-4o").assertDoesNotExist()
         compose.onNodeWithText(EMPTY).assertIsDisplayed()
+    }
+
+    @Test
+    fun aRenamedModelShowsItsIdAndIsFoundByEither() {
+        models = listOf(sampleModel("gpt-4o").copy(name = "Omni"), sampleModel("o3"))
+        showList()
+        compose.onNodeWithText("Omni").assertIsDisplayed()
+        compose.onNodeWithText("gpt-4o").assertIsDisplayed()
+
+        compose.onNode(hasSetTextAction()).performTextInput("GPT")
+        compose.onNodeWithText("Omni").assertIsDisplayed()
+        compose.onNodeWithText("o3").assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).performTextReplacement("omni")
+        compose.onNodeWithText("gpt-4o").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp", fontScale = 1.25f)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aNarrowRowKeepsItsRemovalAndSwitchInViewAndTappable() {
+        val id = "accounts/vendor/models/a-model-with-a-very-long-identifier"
+        models = listOf(sampleModel(id).copy(name = "A model with a long display name"))
+        showList()
+        val root = compose.onRoot().getBoundsInRoot()
+
+        val removal = compose.onNodeWithContentDescription("Remove model")
+        val switch = compose.onNodeWithContentDescription("Enable $id").assertIsOn()
+        for (control in listOf(removal, switch)) {
+            control.assertIsDisplayed().assertTouchHeightIsEqualTo(48.dp)
+            assertTrue(control.getBoundsInRoot().right <= root.right)
+        }
+        assertTrue(removal.getBoundsInRoot().right <= switch.getBoundsInRoot().left)
+
+        switch.performClick().assertIsOff()
     }
 
     @Test

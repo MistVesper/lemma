@@ -37,7 +37,7 @@ class ProviderViewModelTest {
     }
 
     @Test
-    fun theQueryMatchesNamesIgnoringCase() = runTest {
+    fun theQueryMatchesNamesAndIdsIgnoringCase() = runTest {
         val viewModel = ProviderViewModel(api)
         assertEquals(ProviderListState.Loading, viewModel.state)
         assertEquals(emptyList(), viewModel.providers)
@@ -50,6 +50,11 @@ class ProviderViewModelTest {
             viewModel.state,
         )
         assertEquals(listOf(openai), viewModel.matches)
+
+        val relay = sampleProvider("my-relay", name = "Work")
+        viewModel.store(relay)
+        viewModel.query = "RELAY"
+        assertEquals(listOf(relay), viewModel.matches)
     }
 
     @Test

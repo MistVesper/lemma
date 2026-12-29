@@ -28,15 +28,18 @@ import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.i18n.failureNotice
 import io.github.mistvesper.lemma.surface.ComposerControl
+import io.github.mistvesper.lemma.surface.ModelChoice
 import io.github.mistvesper.lemma.surface.SurfacePhase
 import io.github.mistvesper.lemma.surface.TreeRowKind
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.LemmaSnackbarHost
 import io.github.mistvesper.lemma.ui.components.LoadFailure
+import io.github.mistvesper.lemma.ui.components.shortLabel
 
 /**
  * The open session under its top bar: its turns, the state of its run, the composer, and one
- * mutually exclusive [SessionSheet] at a time.
+ * mutually exclusive [SessionSheet] at a time. [onOpenEndpoint] receives the ID of an endpoint
+ * whose settings to open, and [onManageProviders] opens the provider list instead once it is gone.
  */
 @Composable
 internal fun SessionStage(
@@ -45,7 +48,7 @@ internal fun SessionStage(
     createSession: suspend (directories: List<String>) -> Session,
     onOpenDrawer: () -> Unit,
     onManageProviders: () -> Unit,
-    onOpenProvider: (String) -> Unit,
+    onOpenEndpoint: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val composerFocus = remember { FocusRequester() }
@@ -62,6 +65,7 @@ internal fun SessionStage(
     val directories = viewModel.directories
     val providers = viewModel.providers
     val offersModel = providers?.any { it.offersModel }
+    val selection = viewModel.selection
     SideEffect(Unit) { viewModel.loadProviders() }
     FailureSnackbar(viewModel.error, snackbar, viewModel::dismissError)
 
@@ -121,16 +125,12 @@ internal fun SessionStage(
             control = viewModel.control,
             onTakeControl = viewModel::takeControl,
             turnRunning = viewModel.turnRunning,
-            hasModel = viewModel.selection != null,
+            hasModel = selection != null,
             onSend = { viewModel.send(createSession) },
             onSteer = viewModel::steer,
             onStop = viewModel::stop.takeIf { viewModel.stopsInComposer },
-            modelLabel =
-                if (offersModel == true) {
-                    viewModel.selection?.model ?: stringResource(R.string.session_select_model)
-                } else {
-                    null
-                },
+            modelLabel = if (offersModel == true) providers.nameOf(selection) else null,
+            modelProtocolBadge = providers.orEmpty().protocolBadgeOf(selection),
             onOpenModelPicker = openModelPicker,
             onSetUpProvider = onManageProviders.takeIf { offersModel == false },
             focusRequester = composerFocus,
@@ -138,12 +138,12 @@ internal fun SessionStage(
             status?.dock?.let {
                 ComposerDock(
                     dock = it,
-                    model = viewModel.selection?.model,
+                    model = selection?.model,
                     onRestore = viewModel::cancelRewind,
                     onRetry = viewModel::regenerate,
                     onSwitchModel = openModelPicker,
                     onOpenEndpoint = { endpointId ->
-                        providers.openProviderOf(endpointId, onOpenProvider, onManageProviders)
+                        providers.openEndpoint(endpointId, onOpenEndpoint, onManageProviders)
                     },
                     onNewSession = viewModel::newSession,
                 )
@@ -168,7 +168,7 @@ internal fun SessionStage(
         SessionSheet.ModelPicker ->
             ModelPickerSheet(
                 providers = providers.orEmpty(),
-                selection = viewModel.selection,
+                selection = selection,
                 onSelect = { choice ->
                     viewModel.selectModel(choice)
                     closeSheet()
@@ -215,15 +215,26 @@ internal fun SessionStage(
     }
 }
 
-/** Opens the provider that has the endpoint [endpointId], or the list when it was deleted. */
-private fun List<Provider>?.openProviderOf(
+/** Opens the endpoint [endpointId], or the provider list when it was deleted. */
+private fun List<Provider>?.openEndpoint(
     endpointId: String,
-    onOpenProvider: (String) -> Unit,
+    onOpenEndpoint: (String) -> Unit,
     onManageProviders: () -> Unit,
 ) {
-    val provider = orEmpty().find { it.hasEndpoint(endpointId) }
-    if (provider == null) onManageProviders() else onOpenProvider(provider.id)
+    if (orEmpty().any { it.hasEndpoint(endpointId) }) onOpenEndpoint(endpointId)
+    else onManageProviders()
 }
+
+/** The display name of the model [choice] names, or the request to select one. */
+@Composable
+@ReadOnlyComposable
+private fun List<Provider>.nameOf(choice: ModelChoice?): String =
+    choice?.let { modelOf(it)?.name ?: it.model } ?: stringResource(R.string.session_select_model)
+
+@Composable
+@ReadOnlyComposable
+private fun List<Provider>.protocolBadgeOf(choice: ModelChoice?): String? =
+    choice?.let { distinguishingFormat(it) }?.shortLabel()
 
 /** Whether the button of the composer stops the running turn, since there is no text to send. */
 private val AgentViewModel.stopsInComposer: Boolean

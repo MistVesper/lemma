@@ -7,6 +7,6 @@ import kotlinx.serialization.Serializable
 
 @Serializable internal data object ProviderListRoute
 
-@Serializable internal data class ProviderDetailRoute(val id: String)
+@Serializable internal data class ProviderDetailRoute(val endpointId: String)
 
 @Serializable internal data object NewProviderRoute

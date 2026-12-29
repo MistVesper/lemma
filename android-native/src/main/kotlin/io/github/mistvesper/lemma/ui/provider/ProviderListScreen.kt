@@ -3,7 +3,6 @@ package io.github.mistvesper.lemma.ui.provider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,33 +13,33 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.theme.LemmaTheme
-import io.github.mistvesper.lemma.theme.rowTitle
 import io.github.mistvesper.lemma.ui.components.FailureNoticeText
 import io.github.mistvesper.lemma.ui.components.LemmaButton
 import io.github.mistvesper.lemma.ui.components.LemmaIconButton
 import io.github.mistvesper.lemma.ui.components.LemmaSettingsGroup
 import io.github.mistvesper.lemma.ui.components.LemmaTextField
 import io.github.mistvesper.lemma.ui.components.LemmaTopBar
-import io.github.mistvesper.lemma.ui.components.ModelBrandIcon
 import io.github.mistvesper.lemma.ui.components.pageInsets
-import io.github.mistvesper.lemma.ui.components.providerBrand
 import io.github.mistvesper.lemma.ui.components.settingsCard
-import io.github.mistvesper.lemma.ui.components.settingsRowColors
 
+/**
+ * The providers by source, with every endpoint in view until the user collapses its provider;
+ * [onOpen] receives the ID of an endpoint.
+ */
 @Composable
 internal fun ProviderListScreen(
     viewModel: ProviderViewModel,
@@ -49,6 +48,13 @@ internal fun ProviderListScreen(
     onNew: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var collapsed by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val toggle: (String) -> Unit = { id ->
+        collapsed = if (id in collapsed) collapsed - id else collapsed + id
+    }
+    val addFormat: (Provider) -> Unit = { provider ->
+        viewModel.formats.open(provider, provider.endpoints.first().baseUrl)
+    }
     Column(
         modifier = modifier.fillMaxSize().background(LemmaTheme.colors.surfaceLow).pageInsets()
     ) {
@@ -100,7 +106,10 @@ internal fun ProviderListScreen(
                         ProviderGroup(
                             label = stringResource(R.string.provider_predefined_group),
                             providers = predefined,
+                            collapsed = collapsed,
+                            onToggle = toggle,
                             onOpen = onOpen,
+                            onAddFormat = addFormat,
                         )
                         if (predefined.isNotEmpty() && custom.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(24.dp))
@@ -108,7 +117,10 @@ internal fun ProviderListScreen(
                         ProviderGroup(
                             label = stringResource(R.string.provider_custom_group),
                             providers = custom,
+                            collapsed = collapsed,
+                            onToggle = toggle,
                             onOpen = onOpen,
+                            onAddFormat = addFormat,
                         )
                     }
                 else ->
@@ -119,70 +131,33 @@ internal fun ProviderListScreen(
             }
         }
     }
+    AddFormatSheet(addition = viewModel.formats, onOpenEndpoint = onOpen)
 }
 
+/** The cards of [providers], each expanded unless its ID is in [collapsed]. */
 @Composable
-private fun ProviderGroup(label: String, providers: List<Provider>, onOpen: (String) -> Unit) {
+private fun ProviderGroup(
+    label: String,
+    providers: List<Provider>,
+    collapsed: List<String>,
+    onToggle: (String) -> Unit,
+    onOpen: (String) -> Unit,
+    onAddFormat: (Provider) -> Unit,
+) {
     if (providers.isEmpty()) return
     LemmaSettingsGroup(label = label) {
-        providers.forEachIndexed { index, provider ->
-            ProviderRow(
-                provider = provider,
-                index = index,
-                count = providers.size,
-                onClick = { onOpen(provider.id) },
-            )
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            providers.forEach { provider ->
+                key(provider.id) {
+                    ProviderCard(
+                        provider = provider,
+                        expanded = provider.id !in collapsed,
+                        onToggle = { onToggle(provider.id) },
+                        onOpenEndpoint = onOpen,
+                        onAddFormat = { onAddFormat(provider) },
+                    )
+                }
+            }
         }
-    }
-}
-
-@Composable
-private fun ProviderRow(provider: Provider, index: Int, count: Int, onClick: () -> Unit) {
-    SegmentedListItem(
-        onClick = onClick,
-        shapes = ListItemDefaults.segmentedShapes(index = index, count = count),
-        modifier = Modifier.fillMaxWidth(),
-        leadingContent = {
-            ModelBrandIcon(
-                brand = providerBrand(provider.id, provider.name),
-                fallback = provider.name.ifEmpty { provider.id },
-                size = 24.dp,
-            )
-        },
-        trailingContent = { ProviderStatus(provider.endpoints.any { it.enabled }) },
-        colors = settingsRowColors(),
-    ) {
-        Text(
-            text = provider.name,
-            style = LemmaTheme.typography.rowTitle,
-            color = LemmaTheme.colors.text,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-private fun ProviderStatus(enabled: Boolean) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text =
-                stringResource(
-                    if (enabled) R.string.provider_status_enabled
-                    else R.string.provider_status_disabled
-                ),
-            style = LemmaTheme.typography.caption,
-            color = if (enabled) LemmaTheme.colors.success else LemmaTheme.colors.textTertiary,
-            maxLines = 1,
-        )
-        Icon(
-            painter = painterResource(R.drawable.icon_chevron_right),
-            contentDescription = null,
-            tint = LemmaTheme.colors.textTertiary,
-            modifier = Modifier.size(20.dp),
-        )
     }
 }

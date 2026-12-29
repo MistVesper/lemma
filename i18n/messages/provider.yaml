@@ -1,7 +1,6 @@
 provider:
   addFormat:
-    platforms: [web]
-    gap: 306
+    platforms: [web, android]
     en: "Add format"
     zh: "添加协议格式"
   addModel:
@@ -26,11 +25,6 @@ provider:
     platforms: [web, android]
     en: "API format"
     zh: "API 格式"
-  apiFormatDesc:
-    platforms: [android]
-    gap: 306
-    en: "Can't be changed after creation."
-    zh: "创建后不可修改。"
   apiFormatAnthropicMessages:
     platforms: [web, android]
     en: "Anthropic Messages"
@@ -48,23 +42,19 @@ provider:
     en: "OpenAI Responses"
     zh: "OpenAI Responses"
   apiFormatShortAnthropicMessages:
-    platforms: [web]
-    gap: 306
+    platforms: [web, android]
     en: "Anthropic"
     zh: "Anthropic"
   apiFormatShortGoogleGenerativeAi:
-    platforms: [web]
-    gap: 306
+    platforms: [web, android]
     en: "Google"
     zh: "Google"
   apiFormatShortOpenaiChatCompletions:
-    platforms: [web]
-    gap: 306
+    platforms: [web, android]
     en: "Chat Completions"
     zh: "Chat Completions"
   apiFormatShortOpenaiResponses:
-    platforms: [web]
-    gap: 306
+    platforms: [web, android]
     en: "Responses"
     zh: "Responses"
   apiKey:
@@ -266,11 +256,6 @@ provider:
     platforms: [web, android]
     en: "Search models…"
     zh: "搜索模型…"
-  modelsReadOnly:
-    platforms: [android]
-    gap: 232
-    en: "Built into Lemma and can't be edited"
-    zh: "随 Lemma 预置，不可修改"
   name:
     platforms: [web, android]
     en: "Provider name"
@@ -343,18 +328,15 @@ provider:
     en: "Release date"
     zh: "发布日期"
   removeFormat:
-    platforms: [web]
-    gap: 306
+    platforms: [web, android]
     en: "Remove format"
     zh: "移除此格式"
   removeFormatDesc:
-    platforms: [web]
-    gap: 306
+    platforms: [web, android]
     en: "The API key and models for this format will be deleted."
     zh: "该格式的 API 密钥和模型会一并删除。"
   removeFormatTitle:
-    platforms: [web]
-    gap: 306
+    platforms: [web, android]
     params: { name: string }
     en: "Remove {name}?"
     zh: "移除 {name}？"
@@ -371,19 +353,21 @@ provider:
     params: { name: string }
     en: "Remove {name}?"
     zh: "移除 {name}？"
+  rename:
+    platforms: [android]
+    surface: mobile-shell
+    en: "Rename provider"
+    zh: "重命名服务商"
   resetDescription:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "The name, connection settings, and models return to their defaults. The API keys will be deleted."
     zh: "名称、连接设置和模型会恢复为预置内容，API 密钥会一并删除。"
   resetPreset:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "Reset"
     zh: "重置"
   resetTitle:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "Reset provider?"
     zh: "重置服务商？"
   searchPlaceholder:
@@ -399,11 +383,6 @@ provider:
     gap: 232
     en: "New session default"
     zh: "新会话默认值"
-  settingsTitle:
-    platforms: [android]
-    gap: 232
-    en: "Provider settings"
-    zh: "服务商设置"
   statusDisabled:
     platforms: [web, android]
     en: "Disabled"
@@ -412,16 +391,6 @@ provider:
     platforms: [web, android]
     en: "Enabled"
     zh: "已启用"
-  toolCalling:
-    platforms: [android]
-    gap: 232
-    en: "Tool calling"
-    zh: "工具调用"
-  toolCallingDesc:
-    platforms: [android]
-    gap: 232
-    en: "When off, requests carry no tools and omit earlier tool calls."
-    zh: "关闭后，请求不带工具，也不包含之前的工具调用。"
   unmountFeature:
     platforms: [web]
     gap: 232

@@ -22,7 +22,14 @@ import io.github.mistvesper.lemma.theme.LemmaTheme
 
 /** Makes the element a button that shows or hides content, announcing whether it is [expanded]. */
 fun Modifier.lemmaDisclosure(expanded: Boolean, onToggle: () -> Unit): Modifier =
-    clickable(role = Role.Button, onClick = onToggle).semantics {
+    clickable(role = Role.Button, onClick = onToggle).disclosureSemantics(expanded, onToggle)
+
+/**
+ * Announces an element that calls [onToggle] on its own clicks as one that shows or hides content,
+ * and whether it is [expanded].
+ */
+internal fun Modifier.disclosureSemantics(expanded: Boolean, onToggle: () -> Unit): Modifier =
+    semantics {
         if (expanded) {
             collapse {
                 onToggle()

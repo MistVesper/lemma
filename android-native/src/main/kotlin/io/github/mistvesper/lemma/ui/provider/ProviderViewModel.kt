@@ -41,9 +41,16 @@ internal class ProviderViewModel(private val api: LemmaApi) : ViewModel() {
                 is ProviderListState.Error -> emptyList()
             }
 
-    /** The providers whose name contains [query], ignoring case. */
+    /** The providers whose name or ID contains [query], ignoring case. */
     val matches: List<Provider>
-        get() = providers.filter { it.name.contains(query.trim(), ignoreCase = true) }
+        get() {
+            val text = query.trim()
+            return providers.filter {
+                it.name.contains(text, ignoreCase = true) || it.id.contains(text, ignoreCase = true)
+            }
+        }
+
+    val formats = FormatAddition(api, viewModelScope, ::store)
 
     init {
         load()

@@ -35,18 +35,18 @@ import io.github.mistvesper.lemma.ui.components.LemmaTopBar
 import io.github.mistvesper.lemma.ui.components.pageInsets
 
 /**
- * The page creating a provider; [onOpenProvider] receives the ID of the stored provider. A save the
- * engine refuses scrolls to the first field it reported.
+ * The page creating a provider; [onOpenEndpoint] receives the ID of the endpoint of the stored
+ * provider. A save the engine refuses scrolls to the first field it reported.
  */
 @Composable
 internal fun NewProviderScreen(
     viewModel: NewProviderViewModel,
     onBack: () -> Unit,
-    onOpenProvider: (String) -> Unit,
+    onOpenEndpoint: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val created = viewModel.created
-    SideEffect(created) { created?.let { onOpenProvider(it.id) } }
+    SideEffect(created) { created?.let { onOpenEndpoint(it.endpoints.first().id) } }
     val identifierView = remember { BringIntoViewRequester() }
     val baseUrlView = remember { BringIntoViewRequester() }
     LaunchedEffect(viewModel.failedSaves) {
@@ -69,10 +69,7 @@ internal fun NewProviderScreen(
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             ProviderFormCard {
-                LemmaField(
-                    label = stringResource(R.string.provider_api_format),
-                    description = stringResource(R.string.provider_api_format_desc),
-                ) {
+                LemmaField(label = stringResource(R.string.provider_api_format)) {
                     ApiFormatPicker(
                         apiFormat = viewModel.apiFormat,
                         options = SUPPORTED_API_FORMATS,

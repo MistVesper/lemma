@@ -2,7 +2,7 @@
 
 [English](architecture.md) | 中文
 
-修改 `crates/` 下的任何内容之前先读本文。术语以[术语表](glossary/README.zh.md)为准；单个 crate 的契约（含多步骤循环、会话事件流监听、steer/follow-up 队列、工具路径限制、网页搜索与抓取回退顺序以及预置服务商补齐与重置）写在对应 crate 的 `//!` 与 `///` 文档注释中。
+修改 `crates/` 下的任何内容之前先读本文。术语以[术语表](glossary/README.zh.md)为准；单个 crate 的契约（含多步骤循环、会话事件流监听、steer/follow-up 队列、工具路径限制、网页搜索与抓取回退顺序以及预置服务商合并与重置）写在对应 crate 的 `//!` 与 `///` 文档注释中。
 
 ## Crate 分层
 
@@ -13,7 +13,7 @@
 | 基础设施 | `lemma-fs` | 以原子替换方式写入的 JSON 文件与数据目录独占锁 |
 | 基础设施 | `lemma-http` | HTTP 传输及其超时、服务器发送事件（SSE）分帧、将传输错误归类为 `Failure`，以及凭据脱敏 |
 | 领域 | `lemma-ai` | 四种 API 格式的厂商线上格式适配器、将模型参数解析为请求字段，以及模型列举 |
-| 领域 | `lemma-provider` | 存于 `providers.json` 的服务商与模型目录、存于 `auth.db` 的服务商 API 密钥、编译期多格式厂商预置、取自在内存中缓存一天的 `ModelRegistry` 的新模型元数据，以及连接检查 |
+| 领域 | `lemma-provider` | 存于 `providers.json` 的模型服务商与网页搜索与抓取服务商设置、存于 `auth.db` 的上述服务商 API 密钥、编译期写入且每个 API 格式对应一个端点的厂商预置、取自在内存中缓存一天的 `ModelRegistry` 的新模型元数据，以及连接检查 |
 | 领域 | `lemma-session` | 只增不改的 JSONL 会话树、内存会话列表与存于 `drafts.json` 的草稿 |
 | 领域 | `lemma-workspace` | 命名工作区目录 `workspaces/` 与按会话生成的 `scratch/` 目录、绑定目录的规范化、宿主机目录列举、终端检测、`environment.json`，以及受路径限制的文件访问与注入执行环境、可取消的 `shell` 子进程 |
 | 领域 | `lemma-tool` | 工具接口与注册表、在 `lemma-workspace` 中执行的文件与 `shell` 工具，以及网页搜索与抓取工具及其后端 |
@@ -65,9 +65,9 @@
 
 - **只增不改的 JSONL 会话树与内存会话列表**：`lemma-session` 将每个会话存储为只增不改的 `sessions/<session id>.jsonl` 日志（仅写入已落定的消息与元数据，不写流式占位数据），并在启动时读取全部日志，在内存中列出会话（截断残缺尾部字节，将损坏日志与头部版本不同的日志改名隔离并记录一条错误日志，跳过无法读取的日志）；`lemma-engine` 是每个会话唯一的写入者与校验者：在按会话的单一锁内先将日志截断到最后一条有效记录，以一次写入和一次同步追加一批记录，再将其应用到内存中的会话树、更新会话列表并发布事件，因此追加失败时三者均不改变，已开始的变更在请求被丢弃后仍会完成；会话在首次使用时从日志读入，在没有运行、监听者或调用使用它时离开内存，但已结束且尚无人监听过的运行会保留到首个监听者离开；分支在 `Root` 或更早一轮边界下追加节点而不改写历史，模型请求只折叠从根到叶子的上下文路径，省略兄弟分支、未获回应的工具调用以及仅面向 UI 的工具 `details`。
 - **以原子替换方式写入的 JSON 文件**：`providers.json`、`environment.json` 与 `drafts.json` 先写入同目录下的临时文件（在 Unix 上仅所有者可访问）并同步到磁盘，再改名覆盖目标文件；每次更新从读取当前值到替换文件始终持有同一把锁，最后才更改内存，因此写入失败时内存保持不变。文件无法解析时，启动失败，错误信息指明该文件，文件保持原样。
-- **API 密钥更新**：`ProviderService` 以同一把锁覆盖对 `providers.json` 与 `auth.db` 的每次读取与更新。更改密钥的更新先写入 `auth.db`，再写入 `providers.json`，最后更改内存；`providers.json` 无法写入时，在 `auth.db` 中恢复原密钥。`auth.db` 无法打开或读取时，启动失败，错误信息指明该文件，文件内容保持原样。
+- **API 密钥更新**：`ProviderService` 以同一把锁覆盖对 `providers.json` 与 `auth.db` 的每次读取与更新。每次更新先以一个立即（immediate）SQLite 事务将更改的全部密钥写入 `auth.db`，再替换 `providers.json`，最后更改内存；`providers.json` 无法写入时，以第二个事务在 `auth.db` 中恢复全部原密钥。`auth.db` 无法打开或读取时，启动失败，错误信息指明该文件，文件内容保持原样。
 - **会话删除**：删除会话时先拒绝新的输入并中止其运行，再依次删除其草稿、`scratch/<session id>` 目录（如有）与日志；某一步失败时会话仍在列表中且可继续使用，再次删除即可完成。绑定目录与 `workspaces/` 中的命名工作区会保留。
-- **解耦的服务商引用**：消息条目只记录 `provider_id`，删除服务商不会破坏历史会话与消息。
-- **预置补齐与 API 密钥**：预置服务商与网页搜索与抓取服务商由内置预置在编译期写入 `lemma-provider`，并在引擎启动时补齐缺少的部分（`seed_defaults`），已有设置保持不变。`providers.json` 不含 API 密钥：模型服务商与网页搜索与抓取服务商的 API 密钥以明文存储在 `auth.db` 中，该文件是本地 SQLite 文件，在 Unix 上仅所有者可访问（权限 `0600`）；服务商相关应答以明文将密钥返回本地客户端。`auth.db` 在首次设置密钥时创建，通过 SQLite `secure_delete` 将删除或覆盖的密钥清零，且两次更新之间不保留附属文件。
-- **多格式厂商预置**：一个预置服务商对应一个厂商，其预置中的各 API 格式共用 API 密钥与启用状态。`providers.json` 在 `active` 中保存请求所用的格式及其接口地址与模型，在 `inactive` 中保存用户切换离开的格式；`UpdateProvider` 切换格式，两处均未存储的格式采用其预置设置。
+- **解耦的服务商引用**：回复消息记录生成它的 `endpoint_id`（`<provider id>:<API format>`）与 `model`，因此删除服务商或端点后，历史会话与消息保持完整。仅当消息的 `endpoint_id` 与 `model` 均与当前请求相同时，模型请求才包含该消息中推理与工具调用的格式专属回放数据。
+- **服务商设置与 API 密钥**：预置服务商与网页搜索与抓取服务商在编译期写入 `lemma-provider`，`providers.json` 只存储自定义服务商，以及设置已更改的预置服务商和网页搜索与抓取服务商；首次更改时，将预置设置复制到新条目中。`providers.json` 不含 API 密钥：`auth.db` 以明文为模型服务商的每个端点（`endpoint:<provider id>:<API format>`）和每个网页搜索与抓取服务商（`web:<kind>`）各存储一个密钥，该文件是本地 SQLite 文件，在 Unix 上仅所有者可访问（权限 `0600`）；服务商相关应答以明文将密钥返回本地客户端。`auth.db` 在首次设置密钥时创建，通过 SQLite `secure_delete` 将删除或覆盖的密钥清零，且两次更新之间不保留附属文件。
+- **多格式服务商**：服务商支持的每个 API 格式对应一个端点，按 `ApiFormat` 的规范顺序排列，各有启用状态、接口地址、请求路径覆盖、模型与 API 密钥。预置服务商的端点与其预置完全一致，`providers.json` 未存储的端点采用预置设置，启用端点需要其 API 密钥；`ResetProvider` 从 `providers.json` 删除该服务商的条目，并从 `auth.db` 删除其全部密钥。`AddProviderEndpoint` 与 `RemoveProviderEndpoint` 增删自定义服务商的端点，自定义服务商至少保留一个端点。
 - **新模型的元数据**：预置在相同 API 格式与主机下收录某个模型 id 时，`NewModels` 直接复制该预置模型；其他模型按 `ModelRegistry` 构建，该注册表由 `lemma-provider` 从 models.dev v2 API 下载；注册表不可用或未收录该 id 时，采用 API 格式的默认值，`context_window` 保持未设置（`None`）。

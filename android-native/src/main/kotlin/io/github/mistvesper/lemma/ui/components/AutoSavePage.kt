@@ -40,9 +40,10 @@ import kotlinx.coroutines.launch
 private val STATUS_TOP = 2.dp
 
 /**
- * A settings page titled [title] whose edits save themselves through [autoSave], with their status
- * floating over [content] below the top bar and its [actions]. Leaving the page or the app saves
- * the pending edits; the page asks to discard them only when the engine refused them.
+ * A settings page titled [title], over an optional [subtitle], whose edits save themselves through
+ * [autoSave], with their status floating over [content] below the top bar and its [actions].
+ * Leaving the page or the app saves the pending edits; the page asks to discard them only when the
+ * engine refused them.
  */
 @Composable
 internal fun AutoSavePage(
@@ -50,6 +51,7 @@ internal fun AutoSavePage(
     autoSave: AutoSave,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -80,7 +82,7 @@ internal fun AutoSavePage(
     Column(
         modifier = modifier.fillMaxSize().background(LemmaTheme.colors.surfaceLow).pageInsets()
     ) {
-        LemmaTopBar(title = title, onBack = leave, actions = actions)
+        LemmaTopBar(title = title, onBack = leave, subtitle = subtitle, actions = actions)
         Box(
             modifier =
                 Modifier.weight(1f).fillMaxWidth().pointerInput(focusManager) {

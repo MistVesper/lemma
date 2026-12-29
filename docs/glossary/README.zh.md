@@ -30,10 +30,10 @@
 
 | 术语 | 英文 | 定义 | 代码锚点 |
 | --- | --- | --- | --- |
-| **预置服务商** | predefined provider | 由 `lemma-provider` 内置预置自动补齐的厂商：一个或多个 API 格式共用一个 API 密钥，每个格式各自保存接口地址与模型列表。请求使用当前启用的格式；其存储的设置支持自定义编辑，也可重置回预置默认值。 | `crates/lemma-provider/src/preset.rs`, `crates/lemma-provider/src/stored_provider.rs` |
-| **自定义服务商** | custom provider | 用户自建的服务商行，自行保存标识符、显示名称、单一 API 格式、接口地址、API 密钥、路径覆盖与模型记录。 | `crates/lemma-provider/src/stored_provider.rs` |
+| **预置服务商** | predefined provider | 由 `presets/*.json` 编译进 `lemma-provider` 的厂商，提供固定的一个或多个 `ApiFormat` 端点。设置更改后，`providers.json` 才存储其条目，并以该条目覆盖预置设置。每个端点各有启用状态、接口地址、请求路径覆盖、模型，以及存于 `auth.db` 的 API 密钥（`endpoint:<provider id>:<API format>`），设置密钥后才能启用。`ResetProvider` 从 `providers.json` 删除该条目，并从 `auth.db` 删除该服务商的全部密钥。 | `crates/lemma-provider/src/preset.rs`, `crates/lemma-provider/src/stored_provider.rs` |
+| **自定义服务商** | custom provider | 用户在 `providers.json` 中创建的服务商，包含不可修改的标识符（`[a-z0-9._-]+`）、显示名称，以及一个或多个 `ApiFormat` 端点，端点经 `AddProviderEndpoint` 与 `RemoveProviderEndpoint` 增删。每个端点各有启用状态、接口地址、请求路径覆盖、模型，以及存于 `auth.db` 的可选 API 密钥。 | `crates/lemma-provider/src/stored_provider.rs` |
 | **网页搜索与抓取服务商** | web provider | 网页搜索与抓取的后端配置（`native`、`exa` 或 `deepseek`），包含启用状态、可选的 API 密钥以及在搜索与抓取回退链中的顺序。 | `crates/lemma-provider/src/web_provider_kind.rs` |
-| **API 格式** | API format | 模型请求的线上协议（`openai-chat-completions`、`openai-responses`、`anthropic-messages` 或 `google-generative-ai`），由 `lemma_core::ApiFormat` 定义。 | `crates/lemma-core/src/api_format.rs` |
+| **API 格式** | API format | 模型请求的线上协议，由 `lemma_core::ApiFormat` 按规范顺序定义：`openai-responses`、`openai-chat-completions`、`anthropic-messages` 与 `google-generative-ai`。服务商的端点按此顺序排列，每个端点以 `<provider id>:<API format>` 标识。 | `crates/lemma-core/src/api_format.rs`, `crates/lemma-core/src/endpoint_id.rs` |
 | **模型特性** | model feature | 在模型上按 API 格式声明并与每轮请求参数共同解析的线上参数规格（`ParamSpec`）或静态布尔开关（`ModelCapabilities`）。 | `crates/lemma-provider/src/provider_model.rs`, `crates/lemma-core/src/model_param.rs` |
 | **模型注册表** | model registry | `lemma-provider` 中的 `ModelRegistry`：models.dev v2 API 发布的模型元数据。`NewModels` 对与预置精确匹配的模型直接复制预置，对注册表收录的其他模型按该元数据构建，其余模型采用 API 格式的默认值。 | `crates/lemma-provider/src/model_registry.rs`, `crates/lemma-provider/src/models_dev.rs`, `crates/lemma-provider/src/published_model.rs` |
 | **适配器** | adapter | `lemma-ai` 中 `ModelAdapter` 的一个变体，负责规范请求/事件与特定厂商线上格式之间的转换。 | `crates/lemma-ai/src/model_adapter.rs` |

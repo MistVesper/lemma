@@ -3,11 +3,11 @@
 # After bringing both sides to the same meaning, re-record with:
 #   just docs-pairing docs/architecture.md
 /lemma-architecture:
-  en: a41b54e8d4986397
-  zh: 480bd5435ce51b02
+  en: 00478e1662a0fa6a
+  zh: ca1cf922a104cbc4
 /lemma-architecture/crate-layers:
-  en: 96848d162f56e6d6
-  zh: ae4bbff6f1770c5b
+  en: 412f8136c23a8e30
+  zh: 9edbb99a06e6c776
 /lemma-architecture/runtimes:
   en: 9b5eac6a607296ef
   zh: a757958ef39aa518
@@ -18,5 +18,5 @@
   en: a291fc1a886616f6
   zh: cef2129c16f7bd8b
 /lemma-architecture/persistence:
-  en: 1db16d42782261ed
-  zh: 7737df7133fc7194
+  en: 453877a815319057
+  zh: 9f3c834c7aea3313

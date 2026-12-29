@@ -118,15 +118,15 @@ sections:
           - crates/lemma-provider/src/preset.rs
           - crates/lemma-provider/src/stored_provider.rs
         def:
-          en: A vendor seeded from `lemma-provider`'s built-in presets with one API key shared by one or more API formats, each keeping its own endpoint and models. Requests use the active format; stored settings remain editable and can be reset to preset defaults.
-          zh: 由 `lemma-provider` 内置预置自动补齐的厂商：一个或多个 API 格式共用一个 API 密钥，每个格式各自保存接口地址与模型列表。请求使用当前启用的格式；其存储的设置支持自定义编辑，也可重置回预置默认值。
+          en: "A vendor compiled into `lemma-provider` from `presets/*.json`, offering a fixed set of one or more `ApiFormat` endpoints. `providers.json` stores an entry only once its settings change, and the stored entry is merged over the preset. Each endpoint has its own enabled flag, base URL, request path override, models, and API key in `auth.db` (`endpoint:<provider id>:<API format>`), which it needs to be enabled. `ResetProvider` removes the entry from `providers.json` and all keys of the provider from `auth.db`."
+          zh: "由 `presets/*.json` 编译进 `lemma-provider` 的厂商，提供固定的一个或多个 `ApiFormat` 端点。设置更改后，`providers.json` 才存储其条目，并以该条目覆盖预置设置。每个端点各有启用状态、接口地址、请求路径覆盖、模型，以及存于 `auth.db` 的 API 密钥（`endpoint:<provider id>:<API format>`），设置密钥后才能启用。`ResetProvider` 从 `providers.json` 删除该条目，并从 `auth.db` 删除该服务商的全部密钥。"
       - en: custom provider
         zh: 自定义服务商
         anchors:
           - crates/lemma-provider/src/stored_provider.rs
         def:
-          en: A user-defined provider row storing its own identifier, display name, single API format, base URL, API key, path overrides, and model records.
-          zh: 用户自建的服务商行，自行保存标识符、显示名称、单一 API 格式、接口地址、API 密钥、路径覆盖与模型记录。
+          en: "A provider the user creates in `providers.json` with an immutable slug (`[a-z0-9._-]+`), a display name, and one or more `ApiFormat` endpoints, which `AddProviderEndpoint` and `RemoveProviderEndpoint` change. Each endpoint has its own enabled flag, base URL, request path override, models, and optional API key in `auth.db`."
+          zh: "用户在 `providers.json` 中创建的服务商，包含不可修改的标识符（`[a-z0-9._-]+`）、显示名称，以及一个或多个 `ApiFormat` 端点，端点经 `AddProviderEndpoint` 与 `RemoveProviderEndpoint` 增删。每个端点各有启用状态、接口地址、请求路径覆盖、模型，以及存于 `auth.db` 的可选 API 密钥。"
       - en: web provider
         zh: 网页搜索与抓取服务商
         forbid_zh: ["Web provider", "Web 服务商"]
@@ -140,9 +140,10 @@ sections:
         forbid_zh: ["API 方言", "API 协议"]
         anchors:
           - crates/lemma-core/src/api_format.rs
+          - crates/lemma-core/src/endpoint_id.rs
         def:
-          en: The wire protocol of a model request (`openai-chat-completions`, `openai-responses`, `anthropic-messages`, or `google-generative-ai`), defined by `lemma_core::ApiFormat`.
-          zh: 模型请求的线上协议（`openai-chat-completions`、`openai-responses`、`anthropic-messages` 或 `google-generative-ai`），由 `lemma_core::ApiFormat` 定义。
+          en: "The wire protocol of a model request, defined by `lemma_core::ApiFormat` in canonical order: `openai-responses`, `openai-chat-completions`, `anthropic-messages`, and `google-generative-ai`. The endpoints of a provider follow this order, and `<provider id>:<API format>` identifies each endpoint."
+          zh: "模型请求的线上协议，由 `lemma_core::ApiFormat` 按规范顺序定义：`openai-responses`、`openai-chat-completions`、`anthropic-messages` 与 `google-generative-ai`。服务商的端点按此顺序排列，每个端点以 `<provider id>:<API format>` 标识。"
       - en: model feature
         zh: 模型特性
         forbid_zh: ["模型能力", "模型功能"]

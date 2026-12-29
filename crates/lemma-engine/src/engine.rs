@@ -4,7 +4,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use lemma_ai::LlmClient;
-use lemma_core::wire::{Reply, Request, WatchRequest};
+use lemma_core::wire::{
+    Reply, Request, SessionFrame, SessionListFrame, WatchRequest, WatchSessionRequest,
+};
 use lemma_core::{Failure, FailureReason};
 use lemma_fs::DataDirLock;
 use lemma_http::HttpTransport;
@@ -133,16 +135,42 @@ impl Engine {
         self.watch_as(ConnectionId::ENGINE, request)
     }
 
+    /// Starts a watch of the events of the session `request` names.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`Self::watch`].
+    pub fn watch_session(
+        &self,
+        request: WatchSessionRequest,
+    ) -> Result<Watch<SessionFrame>, Failure> {
+        self.watching(ConnectionId::ENGINE)?.watch_session(request)
+    }
+
+    /// Starts a watch of the session list.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`Self::watch`].
+    pub fn watch_sessions(&self) -> Result<Watch<SessionListFrame>, Failure> {
+        Ok(self.watching(ConnectionId::ENGINE)?.watch_sessions())
+    }
+
     /// Starts a watch of `caller` like [`Self::watch`].
     pub(crate) fn watch_as(
         &self,
         caller: ConnectionId,
         request: WatchRequest,
     ) -> Result<Watch, Failure> {
+        self.watching(caller)?.watch(request)
+    }
+
+    /// The handler that starts the watches of `caller`, unless shutdown has begun.
+    fn watching(&self, caller: ConnectionId) -> Result<RequestHandler, Failure> {
         if self.inner.agent.shutdown_token().is_cancelled() {
             return Err(shut_down());
         }
-        self.inner.handler.of(caller).watch(request)
+        Ok(self.inner.handler.of(caller))
     }
 
     pub(crate) fn connect(&self) -> ConnectionId {

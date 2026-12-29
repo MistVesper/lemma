@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use chat::{Chat, events_until, next_frame, started};
 use common::{assert_internal, next_list};
-use lemma_core::wire::{SessionEventKind, WatchRequest};
+use lemma_core::wire::{SessionEventKind, WatchRequest, WatchSessionRequest};
 use lemma_engine::Watch;
 use tokio::time;
 
@@ -60,6 +60,37 @@ async fn dropping_a_watch_that_waits_leaves_the_run_alone() -> Result<(), Box<dy
     drop(watch);
 
     assert!(chat.tree().await.active_message_id.is_some());
+    chat.engine.close().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_typed_watch_delivers_the_frames_of_its_request_until_shutdown()
+-> Result<(), Box<dyn Error>> {
+    let chat = Chat::open().await?;
+    let held = watch_finished_run(&chat).await;
+    let request = || WatchSessionRequest {
+        session_id: chat.session_id.clone(),
+        after_seq: 0,
+        epoch: 0,
+    };
+
+    let run = chat.engine.watch_session(request());
+    let run = run.map_err(|failure| format!("{failure:?}"))?;
+    let frame = run.next().await;
+    assert!(frame.is_some(), "the finished run is replayed");
+    assert_eq!(frame, next_frame(&chat.watch(0, 0)).await);
+
+    let list = chat.engine.watch_sessions();
+    let list = list.map_err(|failure| format!("{failure:?}"))?;
+    let any_list = started(chat.engine.watch(WatchRequest::WatchSessions));
+    assert_eq!(list.next().await, Some(next_list(&any_list).await));
+
+    chat.engine.shutdown();
+    assert_eq!(list.next().await, None);
+    assert_internal(&chat.engine.watch_session(request()), SHUT_DOWN);
+    assert_internal(&chat.engine.watch_sessions(), SHUT_DOWN);
+    drop(held);
     chat.engine.close().await;
     Ok(())
 }

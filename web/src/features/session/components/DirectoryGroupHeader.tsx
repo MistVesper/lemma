@@ -2,7 +2,7 @@ import PlusIcon from "lucide-react/icons/plus";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { SidebarGroupHeader } from "@/ui";
+import { SidebarGroupHeader } from "@/ui/composites/SidebarGroupHeader";
 
 import { useShownPath } from "../useWorkspaces";
 

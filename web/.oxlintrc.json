@@ -25,7 +25,7 @@
             "lookupTablePatterns": ["_TONES$"]
         },
         "shadcn": {
-            "componentImports": ["^@/ui$"],
+            "ui": ["@/ui/primitives", "@/ui/composites"],
             "themeImports": ["^@/ui/"]
         }
     },
@@ -130,16 +130,44 @@
                     {
                         "name": "lucide-react",
                         "message": "import individual icons from lucide-react/icons/<name>"
+                    },
+                    {
+                        "name": "class-variance-authority",
+                        "message": "import UI building blocks from @/ui/*"
+                    },
+                    {
+                        "name": "cn",
+                        "message": "import { cn } from @/ui/lib/cn"
+                    },
+                    {
+                        "name": "sonner",
+                        "message": "import Toaster or toast from @/ui/primitives/sonner"
+                    },
+                    {
+                        "name": "streamdown",
+                        "message": "import UI building blocks from @/ui/*"
+                    },
+                    {
+                        "name": "use-stick-to-bottom",
+                        "message": "import UI building blocks from @/ui/*"
                     }
                 ],
                 "patterns": [
                     {
-                        "group": ["@/features/*/**"],
-                        "message": "import a feature through its index, @/features/<name>"
-                    },
-                    {
-                        "group": ["@/ui/*/**"],
-                        "message": "import UI building blocks through @/ui"
+                        "group": [
+                            "@/ui/primitives/alert-dialog",
+                            "@/ui/primitives/collapsible",
+                            "@/ui/primitives/drawn-check",
+                            "@/ui/primitives/kbd",
+                            "@/ui/primitives/list-row",
+                            "@/ui/primitives/sheet",
+                            "@/ui/primitives/spinner",
+                            "@/ui/composites/AnchoredPickerGroupView",
+                            "@/ui/hooks/useIsMobile",
+                            "@/ui/hooks/useSaveStatusSlot",
+                            "@/ui/lib/code-highlighter"
+                        ],
+                        "message": "internal UI primitive or helper; compose the public @/ui/* component instead"
                     },
                     {
                         "group": ["lucide-react/*", "!lucide-react/icons/*"],
@@ -150,13 +178,13 @@
                             "@base-ui/*",
                             "@lobehub/*",
                             "@streamdown/*",
-                            "class-variance-authority",
-                            "cn",
-                            "sonner",
-                            "streamdown",
-                            "use-stick-to-bottom"
+                            "class-variance-authority/*",
+                            "cn/*",
+                            "sonner/*",
+                            "streamdown/*",
+                            "use-stick-to-bottom/*"
                         ],
-                        "message": "import UI building blocks through @/ui"
+                        "message": "import UI building blocks from @/ui/*"
                     }
                 ]
             }
@@ -177,6 +205,10 @@
                             {
                                 "name": "lucide-react",
                                 "message": "import individual icons from lucide-react/icons/<name>"
+                            },
+                            {
+                                "name": "sonner",
+                                "message": "import Toaster or toast from @/ui/primitives/sonner"
                             }
                         ],
                         "patterns": [
@@ -190,6 +222,10 @@
                                     "!lucide-react/icons/*"
                                 ],
                                 "message": "import individual icons from lucide-react/icons/<name>"
+                            },
+                            {
+                                "group": ["sonner/*"],
+                                "message": "import Toaster or toast from @/ui/primitives/sonner"
                             },
                             {
                                 "group": [
@@ -221,6 +257,10 @@
                             {
                                 "name": "lucide-react",
                                 "message": "import individual icons from lucide-react/icons/<name>"
+                            },
+                            {
+                                "name": "sonner",
+                                "message": "import Toaster or toast from @/ui/primitives/sonner"
                             }
                         ],
                         "patterns": [
@@ -234,6 +274,10 @@
                                     "!lucide-react/icons/*"
                                 ],
                                 "message": "import individual icons from lucide-react/icons/<name>"
+                            },
+                            {
+                                "group": ["sonner/*"],
+                                "message": "import Toaster or toast from @/ui/primitives/sonner"
                             },
                             {
                                 "group": [
@@ -261,6 +305,61 @@
                             {
                                 "name": "cn",
                                 "message": "import { cn } from @/ui/lib/cn (or relative ../lib/cn)"
+                            },
+                            {
+                                "name": "sonner",
+                                "message": "import Toaster or toast from @/ui/primitives/sonner"
+                            }
+                        ],
+                        "patterns": [
+                            {
+                                "group": ["cn/*"],
+                                "message": "import { cn } from @/ui/lib/cn (or relative ../lib/cn)"
+                            },
+                            {
+                                "group": [
+                                    "lucide-react/*",
+                                    "!lucide-react/icons/*"
+                                ],
+                                "message": "import individual icons from lucide-react/icons/<name>"
+                            },
+                            {
+                                "group": ["sonner/*"],
+                                "message": "import Toaster or toast from @/ui/primitives/sonner"
+                            },
+                            {
+                                "group": [
+                                    "@/platform/**",
+                                    "@/rpc/**",
+                                    "@/surface/**",
+                                    "@/store/**",
+                                    "@/features/**",
+                                    "@/app/**"
+                                ],
+                                "message": "ui sits at the bottom of the dependency graph"
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "files": [
+                "src/ui/primitives/sonner.tsx",
+                "src/ui/primitives/sonner.test.tsx"
+            ],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "paths": [
+                            {
+                                "name": "cn",
+                                "message": "import { cn } from @/ui/lib/cn (or relative ../lib/cn)"
+                            },
+                            {
+                                "name": "lucide-react",
+                                "message": "import individual icons from lucide-react/icons/<name>"
                             }
                         ],
                         "patterns": [
@@ -316,6 +415,26 @@
                             {
                                 "name": "lucide-react",
                                 "message": "import individual icons from lucide-react/icons/<name>"
+                            },
+                            {
+                                "name": "class-variance-authority",
+                                "message": "import UI building blocks from @/ui/*"
+                            },
+                            {
+                                "name": "cn",
+                                "message": "import { cn } from @/ui/lib/cn"
+                            },
+                            {
+                                "name": "sonner",
+                                "message": "import Toaster or toast from @/ui/primitives/sonner"
+                            },
+                            {
+                                "name": "streamdown",
+                                "message": "import UI building blocks from @/ui/*"
+                            },
+                            {
+                                "name": "use-stick-to-bottom",
+                                "message": "import UI building blocks from @/ui/*"
                             }
                         ],
                         "patterns": [
@@ -330,8 +449,20 @@
                                 "message": "platform sits at the bottom of the dependency graph"
                             },
                             {
-                                "group": ["@/ui/*/**"],
-                                "message": "import UI building blocks through @/ui"
+                                "group": [
+                                    "@/ui/primitives/alert-dialog",
+                                    "@/ui/primitives/collapsible",
+                                    "@/ui/primitives/drawn-check",
+                                    "@/ui/primitives/kbd",
+                                    "@/ui/primitives/list-row",
+                                    "@/ui/primitives/sheet",
+                                    "@/ui/primitives/spinner",
+                                    "@/ui/composites/AnchoredPickerGroupView",
+                                    "@/ui/hooks/useIsMobile",
+                                    "@/ui/hooks/useSaveStatusSlot",
+                                    "@/ui/lib/code-highlighter"
+                                ],
+                                "message": "internal UI primitive or helper; compose the public @/ui/* component instead"
                             },
                             {
                                 "group": [
@@ -345,13 +476,13 @@
                                     "@base-ui/*",
                                     "@lobehub/*",
                                     "@streamdown/*",
-                                    "class-variance-authority",
-                                    "cn",
-                                    "sonner",
-                                    "streamdown",
-                                    "use-stick-to-bottom"
+                                    "class-variance-authority/*",
+                                    "cn/*",
+                                    "sonner/*",
+                                    "streamdown/*",
+                                    "use-stick-to-bottom/*"
                                 ],
-                                "message": "import UI building blocks through @/ui"
+                                "message": "import UI building blocks from @/ui/*"
                             }
                         ]
                     }
@@ -364,6 +495,32 @@
                 "no-restricted-imports": [
                     "error",
                     {
+                        "paths": [
+                            {
+                                "name": "class-variance-authority",
+                                "message": "import UI building blocks from @/ui/*"
+                            },
+                            {
+                                "name": "cn",
+                                "message": "import UI building blocks from @/ui/*"
+                            },
+                            {
+                                "name": "lucide-react",
+                                "message": "import UI building blocks from @/ui/*"
+                            },
+                            {
+                                "name": "sonner",
+                                "message": "import UI building blocks from @/ui/*"
+                            },
+                            {
+                                "name": "streamdown",
+                                "message": "import UI building blocks from @/ui/*"
+                            },
+                            {
+                                "name": "use-stick-to-bottom",
+                                "message": "import UI building blocks from @/ui/*"
+                            }
+                        ],
                         "patterns": [
                             {
                                 "group": [
@@ -384,14 +541,14 @@
                                     "@base-ui/*",
                                     "@lobehub/*",
                                     "@streamdown/*",
-                                    "class-variance-authority",
-                                    "cn",
-                                    "lucide-react",
-                                    "sonner",
-                                    "streamdown",
-                                    "use-stick-to-bottom"
+                                    "class-variance-authority/*",
+                                    "cn/*",
+                                    "lucide-react/*",
+                                    "sonner/*",
+                                    "streamdown/*",
+                                    "use-stick-to-bottom/*"
                                 ],
-                                "message": "import UI building blocks through @/ui"
+                                "message": "import UI building blocks from @/ui/*"
                             }
                         ]
                     }
@@ -404,6 +561,32 @@
                 "no-restricted-imports": [
                     "error",
                     {
+                        "paths": [
+                            {
+                                "name": "class-variance-authority",
+                                "message": "import UI building blocks from @/ui/*"
+                            },
+                            {
+                                "name": "cn",
+                                "message": "import UI building blocks from @/ui/*"
+                            },
+                            {
+                                "name": "lucide-react",
+                                "message": "import UI building blocks from @/ui/*"
+                            },
+                            {
+                                "name": "sonner",
+                                "message": "import UI building blocks from @/ui/*"
+                            },
+                            {
+                                "name": "streamdown",
+                                "message": "import UI building blocks from @/ui/*"
+                            },
+                            {
+                                "name": "use-stick-to-bottom",
+                                "message": "import UI building blocks from @/ui/*"
+                            }
+                        ],
                         "patterns": [
                             {
                                 "group": [
@@ -421,14 +604,14 @@
                                     "@base-ui/*",
                                     "@lobehub/*",
                                     "@streamdown/*",
-                                    "class-variance-authority",
-                                    "cn",
-                                    "lucide-react",
-                                    "sonner",
-                                    "streamdown",
-                                    "use-stick-to-bottom"
+                                    "class-variance-authority/*",
+                                    "cn/*",
+                                    "lucide-react/*",
+                                    "sonner/*",
+                                    "streamdown/*",
+                                    "use-stick-to-bottom/*"
                                 ],
-                                "message": "import UI building blocks through @/ui"
+                                "message": "import UI building blocks from @/ui/*"
                             }
                         ]
                     }
@@ -445,6 +628,26 @@
                             {
                                 "name": "lucide-react",
                                 "message": "import individual icons from lucide-react/icons/<name>"
+                            },
+                            {
+                                "name": "class-variance-authority",
+                                "message": "import UI building blocks from @/ui/*"
+                            },
+                            {
+                                "name": "cn",
+                                "message": "import { cn } from @/ui/lib/cn"
+                            },
+                            {
+                                "name": "sonner",
+                                "message": "import Toaster or toast from @/ui/primitives/sonner"
+                            },
+                            {
+                                "name": "streamdown",
+                                "message": "import UI building blocks from @/ui/*"
+                            },
+                            {
+                                "name": "use-stick-to-bottom",
+                                "message": "import UI building blocks from @/ui/*"
                             }
                         ],
                         "patterns": [
@@ -453,8 +656,20 @@
                                 "message": "shared store utilities cannot import features or app"
                             },
                             {
-                                "group": ["@/ui/*/**"],
-                                "message": "import UI building blocks through @/ui"
+                                "group": [
+                                    "@/ui/primitives/alert-dialog",
+                                    "@/ui/primitives/collapsible",
+                                    "@/ui/primitives/drawn-check",
+                                    "@/ui/primitives/kbd",
+                                    "@/ui/primitives/list-row",
+                                    "@/ui/primitives/sheet",
+                                    "@/ui/primitives/spinner",
+                                    "@/ui/composites/AnchoredPickerGroupView",
+                                    "@/ui/hooks/useIsMobile",
+                                    "@/ui/hooks/useSaveStatusSlot",
+                                    "@/ui/lib/code-highlighter"
+                                ],
+                                "message": "internal UI primitive or helper; compose the public @/ui/* component instead"
                             },
                             {
                                 "group": [
@@ -468,13 +683,13 @@
                                     "@base-ui/*",
                                     "@lobehub/*",
                                     "@streamdown/*",
-                                    "class-variance-authority",
-                                    "cn",
-                                    "sonner",
-                                    "streamdown",
-                                    "use-stick-to-bottom"
+                                    "class-variance-authority/*",
+                                    "cn/*",
+                                    "sonner/*",
+                                    "streamdown/*",
+                                    "use-stick-to-bottom/*"
                                 ],
-                                "message": "import UI building blocks through @/ui"
+                                "message": "import UI building blocks from @/ui/*"
                             }
                         ]
                     }
@@ -491,16 +706,44 @@
                             {
                                 "name": "lucide-react",
                                 "message": "import individual icons from lucide-react/icons/<name>"
+                            },
+                            {
+                                "name": "class-variance-authority",
+                                "message": "import UI building blocks from @/ui/*"
+                            },
+                            {
+                                "name": "cn",
+                                "message": "import { cn } from @/ui/lib/cn"
+                            },
+                            {
+                                "name": "sonner",
+                                "message": "import Toaster or toast from @/ui/primitives/sonner"
+                            },
+                            {
+                                "name": "streamdown",
+                                "message": "import UI building blocks from @/ui/*"
+                            },
+                            {
+                                "name": "use-stick-to-bottom",
+                                "message": "import UI building blocks from @/ui/*"
                             }
                         ],
                         "patterns": [
                             {
-                                "group": ["@/features/*/**"],
-                                "message": "import a feature through its index, @/features/<name>"
-                            },
-                            {
-                                "group": ["@/ui/*/**"],
-                                "message": "import UI building blocks through @/ui"
+                                "group": [
+                                    "@/ui/primitives/alert-dialog",
+                                    "@/ui/primitives/collapsible",
+                                    "@/ui/primitives/drawn-check",
+                                    "@/ui/primitives/kbd",
+                                    "@/ui/primitives/list-row",
+                                    "@/ui/primitives/sheet",
+                                    "@/ui/primitives/spinner",
+                                    "@/ui/composites/AnchoredPickerGroupView",
+                                    "@/ui/hooks/useIsMobile",
+                                    "@/ui/hooks/useSaveStatusSlot",
+                                    "@/ui/lib/code-highlighter"
+                                ],
+                                "message": "internal UI primitive or helper; compose the public @/ui/* component instead"
                             },
                             {
                                 "group": [
@@ -514,13 +757,13 @@
                                     "@base-ui/*",
                                     "@lobehub/*",
                                     "@streamdown/*",
-                                    "class-variance-authority",
-                                    "cn",
-                                    "sonner",
-                                    "streamdown",
-                                    "use-stick-to-bottom"
+                                    "class-variance-authority/*",
+                                    "cn/*",
+                                    "sonner/*",
+                                    "streamdown/*",
+                                    "use-stick-to-bottom/*"
                                 ],
-                                "message": "import UI building blocks through @/ui"
+                                "message": "import UI building blocks from @/ui/*"
                             },
                             {
                                 "group": ["@/rpc/*", "!@/rpc/errors"],
@@ -541,6 +784,26 @@
                             {
                                 "name": "lucide-react",
                                 "message": "import individual icons from lucide-react/icons/<name>"
+                            },
+                            {
+                                "name": "class-variance-authority",
+                                "message": "import UI building blocks from @/ui/*"
+                            },
+                            {
+                                "name": "cn",
+                                "message": "import { cn } from @/ui/lib/cn"
+                            },
+                            {
+                                "name": "sonner",
+                                "message": "import Toaster or toast from @/ui/primitives/sonner"
+                            },
+                            {
+                                "name": "streamdown",
+                                "message": "import UI building blocks from @/ui/*"
+                            },
+                            {
+                                "name": "use-stick-to-bottom",
+                                "message": "import UI building blocks from @/ui/*"
                             }
                         ],
                         "patterns": [
@@ -553,8 +816,20 @@
                                 "message": "features cannot import sibling features; compose in app or share via ui, i18n, or store"
                             },
                             {
-                                "group": ["@/ui/*/**"],
-                                "message": "import UI building blocks through @/ui"
+                                "group": [
+                                    "@/ui/primitives/alert-dialog",
+                                    "@/ui/primitives/collapsible",
+                                    "@/ui/primitives/drawn-check",
+                                    "@/ui/primitives/kbd",
+                                    "@/ui/primitives/list-row",
+                                    "@/ui/primitives/sheet",
+                                    "@/ui/primitives/spinner",
+                                    "@/ui/composites/AnchoredPickerGroupView",
+                                    "@/ui/hooks/useIsMobile",
+                                    "@/ui/hooks/useSaveStatusSlot",
+                                    "@/ui/lib/code-highlighter"
+                                ],
+                                "message": "internal UI primitive or helper; compose the public @/ui/* component instead"
                             },
                             {
                                 "group": [
@@ -568,13 +843,13 @@
                                     "@base-ui/*",
                                     "@lobehub/*",
                                     "@streamdown/*",
-                                    "class-variance-authority",
-                                    "cn",
-                                    "sonner",
-                                    "streamdown",
-                                    "use-stick-to-bottom"
+                                    "class-variance-authority/*",
+                                    "cn/*",
+                                    "sonner/*",
+                                    "streamdown/*",
+                                    "use-stick-to-bottom/*"
                                 ],
-                                "message": "import UI building blocks through @/ui"
+                                "message": "import UI building blocks from @/ui/*"
                             },
                             {
                                 "group": ["@/rpc/*", "!@/rpc/errors"],
@@ -595,6 +870,26 @@
                             {
                                 "name": "lucide-react",
                                 "message": "import individual icons from lucide-react/icons/<name>"
+                            },
+                            {
+                                "name": "class-variance-authority",
+                                "message": "import UI building blocks from @/ui/*"
+                            },
+                            {
+                                "name": "cn",
+                                "message": "import { cn } from @/ui/lib/cn"
+                            },
+                            {
+                                "name": "sonner",
+                                "message": "import Toaster or toast from @/ui/primitives/sonner"
+                            },
+                            {
+                                "name": "streamdown",
+                                "message": "import UI building blocks from @/ui/*"
+                            },
+                            {
+                                "name": "use-stick-to-bottom",
+                                "message": "import UI building blocks from @/ui/*"
                             }
                         ],
                         "patterns": [
@@ -607,8 +902,20 @@
                                 "message": "features cannot import sibling features; compose in app or share via ui, i18n, or store"
                             },
                             {
-                                "group": ["@/ui/*/**"],
-                                "message": "import UI building blocks through @/ui"
+                                "group": [
+                                    "@/ui/primitives/alert-dialog",
+                                    "@/ui/primitives/collapsible",
+                                    "@/ui/primitives/drawn-check",
+                                    "@/ui/primitives/kbd",
+                                    "@/ui/primitives/list-row",
+                                    "@/ui/primitives/sheet",
+                                    "@/ui/primitives/spinner",
+                                    "@/ui/composites/AnchoredPickerGroupView",
+                                    "@/ui/hooks/useIsMobile",
+                                    "@/ui/hooks/useSaveStatusSlot",
+                                    "@/ui/lib/code-highlighter"
+                                ],
+                                "message": "internal UI primitive or helper; compose the public @/ui/* component instead"
                             },
                             {
                                 "group": [
@@ -622,13 +929,13 @@
                                     "@base-ui/*",
                                     "@lobehub/*",
                                     "@streamdown/*",
-                                    "class-variance-authority",
-                                    "cn",
-                                    "sonner",
-                                    "streamdown",
-                                    "use-stick-to-bottom"
+                                    "class-variance-authority/*",
+                                    "cn/*",
+                                    "sonner/*",
+                                    "streamdown/*",
+                                    "use-stick-to-bottom/*"
                                 ],
-                                "message": "import UI building blocks through @/ui"
+                                "message": "import UI building blocks from @/ui/*"
                             }
                         ]
                     }

@@ -1,12 +1,12 @@
 import { useTranslation } from "react-i18next";
 
+import { useSidebar } from "@/ui/hooks/useSidebar";
+import { SidebarTrigger } from "@/ui/primitives/sidebar";
 import {
-    SidebarTrigger,
     Tooltip,
     TooltipContent,
     TooltipTrigger,
-    useSidebar,
-} from "@/ui";
+} from "@/ui/primitives/tooltip";
 
 /** Collapses or expands the sidebar, labeled with the action it takes next. */
 export function SidebarToggleButton() {

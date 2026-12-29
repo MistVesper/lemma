@@ -1,14 +1,14 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { SettingsSection } from "@/ui/composites/SettingsSection";
 import {
     Select,
     SelectContent,
     SelectItem,
     SelectTrigger,
     SelectValue,
-    SettingsSection,
-} from "@/ui";
+} from "@/ui/primitives/select";
 
 import type { Environment } from "../store";
 

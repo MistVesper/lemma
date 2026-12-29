@@ -5,8 +5,10 @@ import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import type { CapabilityCatalogItem } from "@/gen/wire/CapabilityCatalogItem";
 import type { Model } from "@/gen/wire/Model";
 import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
+import { PaneSection } from "@/ui/composites/PaneSection";
+import { SettingsRow } from "@/ui/composites/SettingsField";
+import { Button } from "@/ui/primitives/button";
 import {
-    Button,
     Dialog,
     DialogClose,
     DialogContent,
@@ -14,11 +16,9 @@ import {
     DialogFooter,
     DialogHeader,
     DialogTitle,
-    PaneSection,
-    ScrollArea,
-    SettingsRow,
-    Switch,
-} from "@/ui";
+} from "@/ui/primitives/dialog";
+import { ScrollArea } from "@/ui/primitives/scroll-area";
+import { Switch } from "@/ui/primitives/switch";
 
 import { API_FORMAT_I18N_KEYS } from "../api-format";
 import {

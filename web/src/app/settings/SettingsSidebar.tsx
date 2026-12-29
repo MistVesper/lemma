@@ -1,6 +1,6 @@
 import { ViewTransition } from "react";
 
-import { SidebarContent, SidebarHeader } from "@/ui";
+import { SidebarContent, SidebarHeader } from "@/ui/primitives/sidebar";
 
 import { AppBrand } from "../shell/AppBrand";
 import { BackHomeButton } from "./BackHomeButton";

@@ -7,15 +7,15 @@ import { useTranslation } from "react-i18next";
 import type { ClientFailure } from "@/gen/surface/ClientFailure";
 import { toFailure } from "@/rpc/errors";
 import { FailureLine } from "@/store/failure-notice";
+import { SettingsField } from "@/ui/composites/SettingsField";
+import { Button } from "@/ui/primitives/button";
 import {
-    Button,
     Select,
     SelectContent,
     SelectItem,
     SelectTrigger,
     SelectValue,
-    SettingsField,
-} from "@/ui";
+} from "@/ui/primitives/select";
 
 type CheckResult =
     | { status: "checking" }

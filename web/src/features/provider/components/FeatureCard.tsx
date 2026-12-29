@@ -4,7 +4,9 @@ import { useTranslation } from "react-i18next";
 import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
 import type { ParamSpec } from "@/gen/wire/ParamSpec";
 import { BOOL_CHOICES } from "@/i18n/model-feature-keys";
-import { IconButton, Surface, WireValueSelect } from "@/ui";
+import { IconButton } from "@/ui/composites/IconButton";
+import { WireValueSelect } from "@/ui/composites/WireValueSelect";
+import { Surface } from "@/ui/primitives/surface";
 
 import type { FeatureSummaryMeta } from "../model-features";
 import { ChoiceFeatureFields } from "./ChoiceFeatureFields";

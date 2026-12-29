@@ -7,7 +7,8 @@ import type { ListDirectoriesReply } from "@/gen/wire/ListDirectoriesReply";
 import type { ListDirectoriesRequest } from "@/gen/wire/ListDirectoriesRequest";
 import type { Workspace } from "@/gen/wire/Workspace";
 import { listHostDirectories } from "@/testing/host-directories";
-import { Toaster, TooltipProvider } from "@/ui";
+import { Toaster } from "@/ui/primitives/sonner";
+import { TooltipProvider } from "@/ui/primitives/tooltip";
 
 import { useNewSessionDirectories } from "../useSessionDirectories";
 import { useWorkspaces } from "../useWorkspaces";

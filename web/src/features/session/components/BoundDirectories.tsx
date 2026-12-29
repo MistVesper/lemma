@@ -3,7 +3,10 @@ import XIcon from "lucide-react/icons/x";
 import { useTranslation } from "react-i18next";
 
 import type { Workspace } from "@/gen/wire/Workspace";
-import { IconButton, ListRow, ScrollArea, TruncatedText } from "@/ui";
+import { IconButton } from "@/ui/composites/IconButton";
+import { ListRow } from "@/ui/composites/ListRow";
+import { TruncatedText } from "@/ui/composites/TruncatedText";
+import { ScrollArea } from "@/ui/primitives/scroll-area";
 
 import { lastPathSegment } from "../path-segment";
 

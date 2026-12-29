@@ -3,6 +3,7 @@ import SlidersHorizontalIcon from "lucide-react/icons/sliders-horizontal";
 import { useTranslation } from "react-i18next";
 
 import type { WebSearchMode } from "@/gen/wire/WebSearchMode";
+import { IconButton } from "@/ui/composites/IconButton";
 import {
     DropdownMenu,
     DropdownMenuCheckboxItem,
@@ -13,8 +14,7 @@ import {
     DropdownMenuRadioItem,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
-    IconButton,
-} from "@/ui";
+} from "@/ui/primitives/dropdown-menu";
 
 interface ComposerPlusMenuProps {
     webSearchMode: WebSearchMode;

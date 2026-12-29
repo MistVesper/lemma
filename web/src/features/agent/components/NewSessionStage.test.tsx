@@ -20,7 +20,8 @@ import {
     wireModel,
     wireProvider,
 } from "@/testing/wire";
-import { Toaster, TooltipProvider } from "@/ui";
+import { Toaster } from "@/ui/primitives/sonner";
+import { TooltipProvider } from "@/ui/primitives/tooltip";
 
 import { useActiveSessionStore } from "../store";
 import type { FollowSession } from "../store";

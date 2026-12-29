@@ -2,7 +2,7 @@ import type { ParseKeys } from "i18next";
 import type { ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Badge } from "@/ui";
+import { Badge } from "@/ui/primitives/badge";
 
 const VENDOR_TAGS: Readonly<
     Record<

@@ -1,12 +1,12 @@
 import { useTranslation } from "react-i18next";
 import { NavLink } from "react-router";
 
+import { useSidebar } from "@/ui/hooks/useSidebar";
 import {
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
-    useSidebar,
-} from "@/ui";
+} from "@/ui/primitives/sidebar-menu";
 
 import { getLastSessionPath } from "../route-paths";
 

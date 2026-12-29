@@ -5,19 +5,17 @@ import { useStore } from "zustand";
 import type { StoreApi } from "zustand";
 
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
-import {
-    Badge,
-    CommitUnit,
-    ConfirmDialog,
-    ContentDissolve,
-    Input,
-    SettingsField,
-    SettingsPage,
-    SettingsSection,
-    UnsavedChangesGuard,
-    useUnsavedGuard,
-} from "@/ui";
-import type { GuardLeave } from "@/ui";
+import { CommitUnit } from "@/ui/composites/CommitUnit";
+import { ConfirmDialog } from "@/ui/composites/ConfirmDialog";
+import { ContentDissolve } from "@/ui/composites/ContentDissolve";
+import { SettingsField } from "@/ui/composites/SettingsField";
+import { SettingsPage } from "@/ui/composites/SettingsPage";
+import { SettingsSection } from "@/ui/composites/SettingsSection";
+import { UnsavedChangesGuard } from "@/ui/composites/UnsavedChangesGuard";
+import { useUnsavedGuard } from "@/ui/hooks/useUnsavedGuard";
+import type { GuardLeave } from "@/ui/hooks/useUnsavedGuard";
+import { Badge } from "@/ui/primitives/badge";
+import { Input } from "@/ui/primitives/input";
 
 import { API_FORMAT_I18N_KEYS } from "../api-format";
 import { openEndpoint } from "../open-endpoint";

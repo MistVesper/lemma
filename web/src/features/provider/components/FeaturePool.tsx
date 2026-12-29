@@ -1,7 +1,13 @@
 import PlusIcon from "lucide-react/icons/plus";
 import { useTranslation } from "react-i18next";
 
-import { Badge, Button, Tooltip, TooltipContent, TooltipTrigger } from "@/ui";
+import { Badge } from "@/ui/primitives/badge";
+import { Button } from "@/ui/primitives/button";
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from "@/ui/primitives/tooltip";
 
 import type { ExtendedFeatureEntry } from "../model-features";
 import { VendorBadges } from "./VendorBadges";

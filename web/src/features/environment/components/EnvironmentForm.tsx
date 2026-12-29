@@ -11,7 +11,8 @@ import type { EnvironmentRowField, FieldName } from "@/i18n/failure-text";
 import { AutoSaveStatus } from "@/store/AutoSaveStatus";
 import { failureLinesNode } from "@/store/failure-lines-node";
 import { useAutoSave } from "@/store/useAutoSave";
-import { FieldError, UnsavedChangesGuard } from "@/ui";
+import { UnsavedChangesGuard } from "@/ui/composites/UnsavedChangesGuard";
+import { FieldError } from "@/ui/primitives/field";
 
 import type { PathRow, VariableRow } from "../environment-draft";
 import { createEnvironmentForm, environmentEdits } from "../environment-edits";

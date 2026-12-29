@@ -13,16 +13,14 @@ import { useTranslation } from "react-i18next";
 
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import { FailureLines } from "@/store/failure-notice";
-import {
-    Badge,
-    FieldError,
-    IconButton,
-    IconHint,
-    ModelBrandIcon,
-    SettingsRow,
-    Switch,
-    TruncatedText,
-} from "@/ui";
+import { IconButton } from "@/ui/composites/IconButton";
+import { IconHint } from "@/ui/composites/IconHint";
+import { ModelBrandIcon } from "@/ui/composites/ModelBrandIcon";
+import { SettingsRow } from "@/ui/composites/SettingsField";
+import { TruncatedText } from "@/ui/composites/TruncatedText";
+import { Badge } from "@/ui/primitives/badge";
+import { FieldError } from "@/ui/primitives/field";
+import { Switch } from "@/ui/primitives/switch";
 
 import { modelBrand } from "../model-brand";
 import { formatContextWindow, modelCapabilities } from "../model-capabilities";

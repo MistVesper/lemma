@@ -17,9 +17,6 @@ const UNIT_TEST_FILE = /\.test\.[cm]?[jt]sx?$/u;
 const SPEC_TEST_FILE = /\.spec\.[cm]?[jt]sx?$/u;
 const ANDROID_TEST_SRC = /\/src\/test\//u;
 const TEST_FILES = [TEST_DIR, UNIT_TEST_FILE, SPEC_TEST_FILE, ANDROID_TEST_SRC];
-const FEATURE_BARREL_ENTRY = /^web\/src\/features\/[^/]+\/index\.ts$/u;
-const UI_BARREL_ENTRY = /^web\/src\/ui\/index\.ts$/u;
-const BARREL_ENTRIES = [FEATURE_BARREL_ENTRY, UI_BARREL_ENTRY];
 const UI_PRIMITIVE_COMPONENT = /^web\/src\/ui\/primitives\/.+\.tsx$/u;
 const COMMENT = /\/\*[\s\S]*?\*\/|\/\/.*$/gmu;
 const RE_EXPORT =
@@ -44,8 +41,6 @@ const E2E_JOURNEY_SPEC = /^e2e\/journeys\/.+\.spec\.ts$/u;
 const STYLE_PROP = /\b(?:className|style)\s*\??\s*:/u;
 
 export const SOURCE_PATH_RULES: readonly PathRule[] = [
-    { name: "FEATURE_BARREL_ENTRY", pattern: FEATURE_BARREL_ENTRY },
-    { name: "UI_BARREL_ENTRY", pattern: UI_BARREL_ENTRY },
     { name: "UI_PRIMITIVE_COMPONENT", pattern: UI_PRIMITIVE_COMPONENT },
     { name: "RUST_INTEGRATION_COMMON", pattern: RUST_INTEGRATION_COMMON },
     { name: "ENCAPSULATED_COMPONENT", pattern: ENCAPSULATED_COMPONENT },
@@ -176,8 +171,7 @@ function checkReExport(
     if (
         code.trim() !== "" &&
         code.replaceAll(RE_EXPORT, "").trim() === "" &&
-        !packageEntries.has(file) &&
-        !matches(BARREL_ENTRIES, file)
+        !packageEntries.has(file)
     ) {
         problems.push(
             `${file}: re-export-only module; import from the defining modules instead`,

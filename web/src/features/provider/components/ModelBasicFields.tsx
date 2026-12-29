@@ -2,7 +2,8 @@ import { useId } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Model } from "@/gen/wire/Model";
-import { Input, SettingsField } from "@/ui";
+import { SettingsField } from "@/ui/composites/SettingsField";
+import { Input } from "@/ui/primitives/input";
 
 import { ContextWindowField } from "./ContextWindowField";
 import { ModelVendorSelect } from "./ModelVendorSelect";

@@ -3,7 +3,11 @@ import { useTranslation } from "react-i18next";
 
 import type { StepSummary } from "@/gen/surface/StepSummary";
 import type { StepView } from "@/gen/surface/StepView";
-import { cn, Disclosure, formatDuration, ListRow, ShimmerText } from "@/ui";
+import { Disclosure } from "@/ui/composites/Disclosure";
+import { ListRow } from "@/ui/composites/ListRow";
+import { cn } from "@/ui/lib/cn";
+import { formatDuration } from "@/ui/lib/format-duration";
+import { ShimmerText } from "@/ui/primitives/shimmer-text";
 
 import { stepFailure, stepsSummary, stepVerb } from "../step-labels";
 

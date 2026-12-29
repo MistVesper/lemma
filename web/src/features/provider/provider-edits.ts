@@ -3,7 +3,7 @@ import type { StoreApi } from "zustand";
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import { fieldFailure } from "@/store/save-queue";
 import type { SaveQueue } from "@/store/save-queue";
-import type { UnsavedEdits } from "@/ui";
+import type { UnsavedEdits } from "@/ui/hooks/useUnsavedGuard";
 
 import { changedFields } from "./connection";
 import type { ModelsChange } from "./models-change";

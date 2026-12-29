@@ -5,7 +5,8 @@ import type { StoreApi } from "zustand";
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import { fieldViolationTexts, formFailureTexts } from "@/i18n/failure-text";
 import { failureLinesNode } from "@/store/failure-lines-node";
-import { CommitUnit, SettingsSection } from "@/ui";
+import { CommitUnit } from "@/ui/composites/CommitUnit";
+import { SettingsSection } from "@/ui/composites/SettingsSection";
 
 import { clearFieldViolations } from "../clear-field-violations";
 import { changedFields, connectionOf } from "../connection";

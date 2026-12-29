@@ -2,7 +2,12 @@ import type { KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { TreeRow } from "@/gen/surface/TreeRow";
-import { Badge, Button, cn, formatClockTime, Input, TreeItem } from "@/ui";
+import { TreeItem } from "@/ui/composites/TreeItem";
+import { cn } from "@/ui/lib/cn";
+import { formatClockTime } from "@/ui/lib/format-duration";
+import { Badge } from "@/ui/primitives/badge";
+import { Button } from "@/ui/primitives/button";
+import { Input } from "@/ui/primitives/input";
 
 import { TreeRowRail } from "./TreeRowRail";
 

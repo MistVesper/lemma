@@ -2,7 +2,7 @@ import CircleCheckIcon from "lucide-react/icons/circle-check";
 import CircleAlertIcon from "lucide-react/icons/circle-exclamation-point";
 import InfoIcon from "lucide-react/icons/info";
 import TriangleAlertIcon from "lucide-react/icons/triangle-exclamation-point";
-import { Toaster as Sonner } from "sonner";
+import { Toaster as Sonner, toast } from "sonner";
 import type { ToasterProps } from "sonner";
 
 import { Spinner } from "@/ui/primitives/spinner";
@@ -46,4 +46,5 @@ function Toaster(props: ToasterProps) {
     );
 }
 
-export { Toaster };
+// oxlint-disable-next-line react/only-export-components -- sonner.tsx is the sole sonner wrapper exposing both Toaster and toast
+export { Toaster, toast };

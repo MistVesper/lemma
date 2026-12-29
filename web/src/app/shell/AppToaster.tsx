@@ -1,6 +1,6 @@
 import { useTheme } from "next-themes";
 
-import { Toaster } from "@/ui";
+import { Toaster } from "@/ui/primitives/sonner";
 
 const TOAST_OFFSET = { bottom: 24, right: 24 };
 const TOAST_MOBILE_OFFSET = { bottom: 16 };

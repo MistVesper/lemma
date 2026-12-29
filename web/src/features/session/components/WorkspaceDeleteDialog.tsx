@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 
-import { ConfirmDialog } from "@/ui";
+import { ConfirmDialog } from "@/ui/composites/ConfirmDialog";
 
 interface WorkspaceDeleteDialogProps {
     name: string;

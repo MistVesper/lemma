@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { getPlatform } from "@/platform/platform";
-import { TooltipProvider } from "@/ui";
+import { TooltipProvider } from "@/ui/primitives/tooltip";
 
 const TOOLTIP_EDGE_PADDING = 5;
 const TOOLTIP_TITLEBAR_GAP = 4;

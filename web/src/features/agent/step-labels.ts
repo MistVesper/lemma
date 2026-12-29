@@ -5,7 +5,7 @@ import type { StepSummary } from "@/gen/surface/StepSummary";
 import type { StepView } from "@/gen/surface/StepView";
 import type { ThinkingSummary } from "@/gen/surface/ThinkingSummary";
 import type { ToolAction } from "@/gen/surface/ToolAction";
-import { formatDuration } from "@/ui";
+import { formatDuration } from "@/ui/lib/format-duration";
 
 /** Localized short verb badge for a timeline step or detail-pane header. */
 export function stepVerb(label: StepLabel, t: TFunction): string {

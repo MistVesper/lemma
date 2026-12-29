@@ -4,7 +4,10 @@ import { useState } from "react";
 import type { ClientFailure } from "@/gen/surface/ClientFailure";
 import { failureDetail, failureText } from "@/i18n/failure-text";
 import { toFailure } from "@/rpc/errors";
-import { Button, CodeOutput, Disclosure, useCopyText } from "@/ui";
+import { CodeOutput } from "@/ui/composites/CodeOutput";
+import { Disclosure } from "@/ui/composites/Disclosure";
+import { useCopyText } from "@/ui/composites/useCopyText";
+import { Button } from "@/ui/primitives/button";
 
 /**
  * `lines` beside a toggle that expands `detail` and a button that copies it; a

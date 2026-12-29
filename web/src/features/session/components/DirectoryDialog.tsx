@@ -1,17 +1,17 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Button } from "@/ui/primitives/button";
 import {
-    Button,
     Dialog,
     DialogClose,
     DialogContent,
     DialogFooter,
     DialogHeader,
     DialogTitle,
-    ScrollArea,
-    Skeleton,
-} from "@/ui";
+} from "@/ui/primitives/dialog";
+import { ScrollArea } from "@/ui/primitives/scroll-area";
+import { Skeleton } from "@/ui/primitives/skeleton";
 
 import { useWorkspaces } from "../useWorkspaces";
 import { BoundDirectories } from "./BoundDirectories";

@@ -7,16 +7,14 @@ import { FailureNotice } from "@/store/failure-notice";
 import { showFailureToast } from "@/store/failure-toast";
 import type { LoadState } from "@/store/loaded-hook";
 import { LoadFailure } from "@/store/LoadFailure";
-import {
-    Checkbox,
-    IconButton,
-    Label,
-    ListRow,
-    PaneSection,
-    ScrollArea,
-    Skeleton,
-    TruncatedText,
-} from "@/ui";
+import { IconButton } from "@/ui/composites/IconButton";
+import { ListRow } from "@/ui/composites/ListRow";
+import { PaneSection } from "@/ui/composites/PaneSection";
+import { TruncatedText } from "@/ui/composites/TruncatedText";
+import { Checkbox } from "@/ui/primitives/checkbox";
+import { Label } from "@/ui/primitives/label";
+import { ScrollArea } from "@/ui/primitives/scroll-area";
+import { Skeleton } from "@/ui/primitives/skeleton";
 
 import { deleteWorkspace } from "../useWorkspaces";
 import { WorkspaceCreateForm } from "./WorkspaceCreateForm";

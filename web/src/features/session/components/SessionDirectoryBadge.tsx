@@ -2,7 +2,12 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { showFailureToast } from "@/store/failure-toast";
-import { PickerTrigger, Tooltip, TooltipContent, TooltipTrigger } from "@/ui";
+import { PickerTrigger } from "@/ui/composites/PickerTrigger";
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from "@/ui/primitives/tooltip";
 
 import { directoriesLabel } from "../directories-label";
 import { lastPathSegment } from "../path-segment";

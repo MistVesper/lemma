@@ -4,7 +4,8 @@ import type { ComponentProps } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
-import { toast, Toaster, TooltipProvider } from "@/ui";
+import { toast, Toaster } from "@/ui/primitives/sonner";
+import { TooltipProvider } from "@/ui/primitives/tooltip";
 
 import { useActiveSessionStore } from "../store";
 import { RunBar } from "./RunBar";

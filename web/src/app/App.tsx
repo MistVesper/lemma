@@ -1,8 +1,8 @@
 import { ThemeProvider } from "next-themes";
 import { RouterProvider } from "react-router/dom";
 
-import { DEFAULT_THEME, THEME_STORAGE_KEY } from "@/features/preferences";
-import { IconProvider } from "@/ui";
+import { DEFAULT_THEME, THEME_STORAGE_KEY } from "@/features/preferences/theme";
+import { IconProvider } from "@/ui/primitives/icon-provider";
 
 import { router } from "./router";
 import { AppToaster } from "./shell/AppToaster";

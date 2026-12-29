@@ -2,13 +2,13 @@ import CheckIcon from "lucide-react/icons/check";
 import XIcon from "lucide-react/icons/x";
 import { useTranslation } from "react-i18next";
 
+import { isImeComposing } from "@/ui/lib/shortcut";
 import {
     InputGroup,
     InputGroupAddon,
     InputGroupButton,
     InputGroupInput,
-    isImeComposing,
-} from "@/ui";
+} from "@/ui/primitives/input-group";
 
 interface AddModelFieldProps {
     value: string;

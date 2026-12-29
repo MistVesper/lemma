@@ -7,16 +7,14 @@ import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import { fieldViolationTexts, formFailureTexts } from "@/i18n/failure-text";
 import { toFailure } from "@/rpc/errors";
 import { failureLinesNode } from "@/store/failure-lines-node";
-import {
-    Button,
-    Input,
-    SettingsField,
-    SettingsPage,
-    SettingsSection,
-    UnsavedChangesGuard,
-    useUnsavedGuard,
-} from "@/ui";
-import type { GuardLeave } from "@/ui";
+import { SettingsField } from "@/ui/composites/SettingsField";
+import { SettingsPage } from "@/ui/composites/SettingsPage";
+import { SettingsSection } from "@/ui/composites/SettingsSection";
+import { UnsavedChangesGuard } from "@/ui/composites/UnsavedChangesGuard";
+import { useUnsavedGuard } from "@/ui/hooks/useUnsavedGuard";
+import type { GuardLeave } from "@/ui/hooks/useUnsavedGuard";
+import { Button } from "@/ui/primitives/button";
+import { Input } from "@/ui/primitives/input";
 
 import { API_FORMATS } from "../api-format";
 import { clearFieldViolations } from "../clear-field-violations";

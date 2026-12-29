@@ -12,15 +12,19 @@ import {
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuTrigger,
+} from "@/ui/primitives/dropdown-menu";
+import {
     SidebarMenuAction,
     SidebarMenuButton,
     SidebarMenuHint,
     SidebarMenuItem,
-    StatusDot,
+} from "@/ui/primitives/sidebar-menu";
+import { StatusDot } from "@/ui/primitives/status-dot";
+import {
     Tooltip,
     TooltipContent,
     TooltipTrigger,
-} from "@/ui";
+} from "@/ui/primitives/tooltip";
 
 import { formatSessionTime } from "../grouping";
 

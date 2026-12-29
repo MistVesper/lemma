@@ -1,8 +1,10 @@
 import { useTranslation } from "react-i18next";
 import { NavLink, useMatch } from "react-router";
 
-import { useProviders } from "@/features/provider";
-import { isWebProviderActive, useWebProviders } from "@/features/web-provider";
+import { useProviders } from "@/features/provider/useProviders";
+import { isWebProviderActive } from "@/features/web-provider/store";
+import { useWebProviders } from "@/features/web-provider/useWebProviders";
+import { useSidebar } from "@/ui/hooks/useSidebar";
 import {
     SidebarGroup,
     SidebarGroupContent,
@@ -10,8 +12,7 @@ import {
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
-    useSidebar,
-} from "@/ui";
+} from "@/ui/primitives/sidebar-menu";
 
 import { paths } from "../route-paths";
 import type { SettingsSegment } from "../route-paths";

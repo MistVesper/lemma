@@ -3,14 +3,12 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import {
-    Button,
-    CommitUnit,
-    FieldError,
-    IconButton,
-    Input,
-    SettingsSection,
-} from "@/ui";
+import { CommitUnit } from "@/ui/composites/CommitUnit";
+import { IconButton } from "@/ui/composites/IconButton";
+import { SettingsSection } from "@/ui/composites/SettingsSection";
+import { Button } from "@/ui/primitives/button";
+import { FieldError } from "@/ui/primitives/field";
+import { Input } from "@/ui/primitives/input";
 
 import { newVariableRow } from "../environment-draft";
 import type { VariableRow } from "../environment-draft";

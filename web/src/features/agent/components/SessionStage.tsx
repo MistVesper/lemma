@@ -1,12 +1,10 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import {
-    DrawerLayout,
-    FollowScroll,
-    ScrollOutline,
-    useFollowScroll,
-} from "@/ui";
+import { DrawerLayout } from "@/ui/composites/DrawerLayout";
+import { FollowScroll } from "@/ui/composites/FollowScroll";
+import { ScrollOutline } from "@/ui/composites/ScrollOutline";
+import { useFollowScroll } from "@/ui/composites/useFollowScroll";
 
 interface StageTurn {
     id: string;

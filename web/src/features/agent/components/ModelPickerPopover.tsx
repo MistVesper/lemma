@@ -4,8 +4,10 @@ import type { ModelChoice } from "@/gen/surface/ModelChoice";
 import type { ParamState } from "@/gen/surface/ParamState";
 import type { Provider } from "@/gen/wire/Provider";
 import { API_FORMAT_SHORT_I18N_KEYS } from "@/i18n/api-format-keys";
-import { AnchoredPicker, Badge, PickerTrigger } from "@/ui";
-import type { AnchoredPickerGroup } from "@/ui";
+import { AnchoredPicker } from "@/ui/composites/AnchoredPicker";
+import type { AnchoredPickerGroup } from "@/ui/composites/AnchoredPicker";
+import { PickerTrigger } from "@/ui/composites/PickerTrigger";
+import { Badge } from "@/ui/primitives/badge";
 
 import { pillLevel, pillParams } from "../param-surfaces";
 import type { RequestParam } from "../param-surfaces";

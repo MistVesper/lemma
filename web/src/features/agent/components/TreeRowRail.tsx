@@ -1,5 +1,5 @@
 import type { TreeRow } from "@/gen/surface/TreeRow";
-import { cn } from "@/ui";
+import { cn } from "@/ui/lib/cn";
 
 /** Branch lines and node mark of a session tree row, 16px per level. */
 export function TreeRowRail({ row }: { row: TreeRow }) {

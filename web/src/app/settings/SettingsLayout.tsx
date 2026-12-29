@@ -1,6 +1,6 @@
 import { Outlet } from "react-router";
 
-import { SaveStatusHost } from "@/ui";
+import { SaveStatusHost } from "@/ui/composites/SaveStatusHost";
 
 import { ShellFrame } from "../shell/ShellFrame";
 import { SettingsSidebar } from "./SettingsSidebar";

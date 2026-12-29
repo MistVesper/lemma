@@ -1,7 +1,7 @@
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 
-import { cn } from "@/ui";
+import { cn } from "@/ui/lib/cn";
 
 import type { ThemePreference } from "../theme";
 

@@ -1,6 +1,6 @@
 import { useSearchParams } from "react-router";
 
-import { ProviderPanel } from "@/features/provider";
+import { ProviderPanel } from "@/features/provider/components/ProviderPanel";
 
 import { PROVIDER_PARAM } from "../route-paths";
 

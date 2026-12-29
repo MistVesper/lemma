@@ -10,7 +10,7 @@ import type { Workspace } from "@/gen/wire/Workspace";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
 import { rpcFailure } from "@/testing/engine";
 import { listHostDirectories } from "@/testing/host-directories";
-import { toast, Toaster } from "@/ui";
+import { toast, Toaster } from "@/ui/primitives/sonner";
 
 import { DirectoryDialog } from "./DirectoryDialog";
 

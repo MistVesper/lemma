@@ -12,9 +12,9 @@ Applies to `web/src/`, which the desktop renderer also uses. Read [web/AGENTS.md
 
 - Edit a primitive when every caller needs the change, add a composite when callers repeat an arrangement, and keep one-off layout in the page.
 - `just source-check` rejects `className` and `style` props outside `web/src/ui/primitives/` (`ENCAPSULATED_COMPONENT`).
-- `web/.oxlintrc.json` rejects fills, borders, corners, shadows, focus and interaction styles, motion, raw controls, and gaps outside the four steps in `web/src/features/` and `web/src/app/`. Compose or extend a component of `@/ui` for them.
+- `web/.oxlintrc.json` rejects fills, borders, corners, shadows, focus and interaction styles, motion, raw controls, and gaps outside the four steps in `web/src/features/` and `web/src/app/`. Compose or extend a shared component from `@/ui/primitives/*` or `@/ui/composites/*` for them.
 - Compose triggers and polymorphic elements with the Base UI `render` prop, such as `render={<Button variant="outline" />}`, and never introduce an `asChild` prop.
-- Export a component from `web/src/ui/index.ts` in the change that adds its first caller; `just deadcode-check` rejects unused exports.
+- Import shared UI controls directly from `@/ui/{primitives,composites,hooks,lib}/*` (avoiding internal primitives restricted by `web/.oxlintrc.json`) and individual icons as default exports from `lucide-react/icons/<name>` (root `lucide-react` stays confined to `web/src/ui/primitives/icon-provider.tsx`). Export a component in the change that adds its first caller; `just deadcode-check` rejects unused exports.
 
 ## Choosing a component
 

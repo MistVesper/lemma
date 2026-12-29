@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
 import type { ParamDomain } from "@/gen/wire/ParamDomain";
 import type { ParamSpec } from "@/gen/wire/ParamSpec";
-import { NumberField } from "@/ui";
+import { NumberField } from "@/ui/primitives/number-field";
 
 import { ConfigLine } from "./ConfigLine";
 

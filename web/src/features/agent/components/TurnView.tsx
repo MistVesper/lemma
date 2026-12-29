@@ -4,7 +4,11 @@ import { useTranslation } from "react-i18next";
 
 import type { TurnView as Turn } from "@/gen/surface/TurnView";
 import { FailureLine } from "@/store/failure-notice";
-import { Button, formatClockTime, Markdown, Message, StatusDot } from "@/ui";
+import { Markdown } from "@/ui/composites/Markdown";
+import { Message } from "@/ui/composites/Message";
+import { formatClockTime } from "@/ui/lib/format-duration";
+import { Button } from "@/ui/primitives/button";
+import { StatusDot } from "@/ui/primitives/status-dot";
 
 import { StepTimeline } from "./StepTimeline";
 import { TurnMeta } from "./TurnMeta";

@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { AnchoredPicker, PickerTrigger } from "@/ui";
-import type { AnchoredPickerItem } from "@/ui";
+import { AnchoredPicker } from "@/ui/composites/AnchoredPicker";
+import type { AnchoredPickerItem } from "@/ui/composites/AnchoredPicker";
+import { PickerTrigger } from "@/ui/composites/PickerTrigger";
 
 import { directoriesLabel } from "../directories-label";
 import { lastPathSegment } from "../path-segment";

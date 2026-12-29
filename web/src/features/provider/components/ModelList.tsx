@@ -15,7 +15,10 @@ import {
 } from "@/i18n/failure-text";
 import { toFailure } from "@/rpc/errors";
 import { FailureLines } from "@/store/failure-notice";
-import { Button, ConfirmDialog, SearchInput, SettingsSection } from "@/ui";
+import { ConfirmDialog } from "@/ui/composites/ConfirmDialog";
+import { SearchInput } from "@/ui/composites/SearchInput";
+import { SettingsSection } from "@/ui/composites/SettingsSection";
+import { Button } from "@/ui/primitives/button";
 
 import {
     addModels,

@@ -2,7 +2,9 @@ import { useState } from "react";
 import type { KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Badge, Input, isImeComposing } from "@/ui";
+import { isImeComposing } from "@/ui/lib/shortcut";
+import { Badge } from "@/ui/primitives/badge";
+import { Input } from "@/ui/primitives/input";
 
 interface StopSequencesFieldProps {
     label: string;

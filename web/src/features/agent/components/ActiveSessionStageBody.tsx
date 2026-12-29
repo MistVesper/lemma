@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 
 import { FailureLine } from "@/store/failure-notice";
 import { LoadFailure } from "@/store/LoadFailure";
-import { Skeleton } from "@/ui";
+import { Skeleton } from "@/ui/primitives/skeleton";
 
 import { useActiveSessionStore } from "../store";
 import { TurnView } from "./TurnView";

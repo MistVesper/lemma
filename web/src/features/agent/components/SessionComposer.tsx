@@ -4,14 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import {
-    Button,
-    ComposerFrame,
-    IconButton,
-    IconSwap,
-    isImeComposing,
-    Textarea,
-} from "@/ui";
+import { ComposerFrame } from "@/ui/composites/ComposerFrame";
+import { IconButton } from "@/ui/composites/IconButton";
+import { IconSwap } from "@/ui/composites/IconSwap";
+import { isImeComposing } from "@/ui/lib/shortcut";
+import { Button } from "@/ui/primitives/button";
+import { Textarea } from "@/ui/primitives/textarea";
 
 import { useActiveSessionStore } from "../store";
 import { ComposerLockOverlay } from "./ComposerLockOverlay";

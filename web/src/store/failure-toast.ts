@@ -3,7 +3,8 @@ import type { TFunction } from "i18next";
 import type { ClientFailure } from "@/gen/surface/ClientFailure";
 import { failureDetail, failureText } from "@/i18n/failure-text";
 import { toFailure } from "@/rpc/errors";
-import { copyText, toast } from "@/ui";
+import { copyText } from "@/ui/composites/useCopyText";
+import { toast } from "@/ui/primitives/sonner";
 
 /**
  * Shows the failure a request answered with as an error toast; a canceled

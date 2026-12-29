@@ -78,6 +78,8 @@ pull request 与 `main` push 运行时每个 job 只使用一个 Ubuntu runner�
 
 每个 job 只安装其 `install_args` 列出的 mise 工具：所有工作流都设置 `MISE_AUTO_INSTALL: false`，任何命令都不会按需安装 `mise.toml` 中的其余工具；需要其他工具的 job 须将其加入 `install_args`。
 
+[Repo CI](../.github/workflows/repo-ci.yml) 在合并前执行 `just actions-lint-check`，对 `.github/` 运行 `actionlint`（使用 `shellcheck` 检查 `run:` 脚本）以及按 [.github/zizmor.yml](../.github/zizmor.yml) 配置的 `zizmor --offline`；当 `.github/` 或 `mise.toml` 变更时，`just check-plan` 会选中该 recipe。
+
 ### 数据文件格式
 
 由生成器或构建读取的仓库自有数据按内容选用 YAML 或 JSON；第三方工具配置使用该工具读取的格式。

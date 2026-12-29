@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import { Disclosure } from "./Disclosure";
 
@@ -35,4 +35,30 @@ it("reveals its children from the keyboard and removes them again", async () => 
     await user.keyboard("{Enter}");
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByRole("textbox")).toBeNull();
+});
+
+it("keeps an inline action usable beside the trigger while collapsed", async () => {
+    const user = userEvent.setup();
+    const onAction = vi.fn<() => void>();
+    render(
+        <Disclosure
+            label="Show details"
+            open={false}
+            onOpenChange={() => {}}
+            action={
+                <button
+                    type="button"
+                    onClick={onAction}
+                >
+                    Copy details
+                </button>
+            }
+        >
+            <p>Diagnostic detail</p>
+        </Disclosure>,
+    );
+
+    expect(screen.queryByText("Diagnostic detail")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Copy details" }));
+    expect(onAction).toHaveBeenCalledOnce();
 });

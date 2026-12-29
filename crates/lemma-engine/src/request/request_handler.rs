@@ -90,6 +90,9 @@ impl RequestHandler {
             | Request::ListProviders
             | Request::CreateProvider(_)
             | Request::UpdateProvider(_)
+            | Request::UpdateProviderEndpoint(_)
+            | Request::AddProviderEndpoint(_)
+            | Request::RemoveProviderEndpoint(_)
             | Request::ResetProvider(_)
             | Request::DeleteProvider(_)
             | Request::FetchModels(_)
@@ -120,9 +123,21 @@ impl RequestHandler {
                 .await
                 .map(Reply::CreateProvider),
             Request::UpdateProvider(request) => self
-                .update_provider(request)
+                .update_provider(&request)
                 .await
                 .map(Reply::UpdateProvider),
+            Request::UpdateProviderEndpoint(request) => self
+                .update_provider_endpoint(request)
+                .await
+                .map(Reply::UpdateProviderEndpoint),
+            Request::AddProviderEndpoint(request) => self
+                .add_provider_endpoint(&request)
+                .await
+                .map(Reply::AddProviderEndpoint),
+            Request::RemoveProviderEndpoint(request) => self
+                .remove_provider_endpoint(&request.endpoint_id)
+                .await
+                .map(Reply::RemoveProviderEndpoint),
             Request::ResetProvider(request) => self
                 .reset_provider(&request.id)
                 .await
@@ -131,9 +146,10 @@ impl RequestHandler {
                 .delete_provider(&request.id)
                 .await
                 .map(|()| Reply::DeleteProvider),
-            Request::FetchModels(request) => {
-                self.fetch_models(&request.id).await.map(Reply::FetchModels)
-            }
+            Request::FetchModels(request) => self
+                .fetch_models(&request.endpoint_id)
+                .await
+                .map(Reply::FetchModels),
             Request::NewModels(request) => Ok(Reply::NewModels(self.new_models(&request).await)),
             Request::CheckProvider(request) => self
                 .check_provider(&request)

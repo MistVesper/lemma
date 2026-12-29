@@ -17,13 +17,12 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.controlSurface
+import io.github.mistvesper.lemma.ui.components.label
 
 /** Chips choosing one of [options], or displaying the immutable format when [enabled] is false. */
 @Composable
@@ -75,16 +74,3 @@ internal fun ApiFormatPicker(
 private fun Modifier.selectedChip(): Modifier =
     background(LemmaTheme.colors.selected)
         .border(1.dp, LemmaTheme.colors.outline, LemmaTheme.shapes.md)
-
-@Composable
-@ReadOnlyComposable
-private fun ApiFormat.label(): String =
-    stringResource(
-        when (this) {
-            ApiFormat.OPEN_AI_RESPONSES -> R.string.provider_api_format_openai_responses
-            ApiFormat.ANTHROPIC_MESSAGES -> R.string.provider_api_format_anthropic_messages
-            ApiFormat.GOOGLE_GENERATIVE_AI -> R.string.provider_api_format_google_generative_ai
-            ApiFormat.OPEN_AI_CHAT_COMPLETIONS ->
-                R.string.provider_api_format_openai_chat_completions
-        }
-    )

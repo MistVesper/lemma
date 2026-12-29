@@ -130,7 +130,7 @@ fn settled_reply(reply: &Message, asked_at: i64) -> ReplyView {
     ReplyView {
         message_id: reply.id.clone(),
         text: block_text::message_text(&reply.blocks),
-        provider_id: reply.provider_id.clone(),
+        endpoint_id: reply.endpoint_id.clone(),
         model: reply.model.clone(),
         elapsed_ms: elapsed_ms(asked_at, &reply.blocks, reply.created_at),
         content_filtered: reply.content_filtered,
@@ -142,7 +142,7 @@ fn streaming_reply(step: &StreamingStep, asked_at: i64) -> ReplyView {
     ReplyView {
         message_id: step.id.clone(),
         text: block_text::message_text(blocks()),
-        provider_id: Some(step.provider_id.clone()),
+        endpoint_id: Some(step.endpoint_id.clone()),
         model: Some(step.model.clone()),
         elapsed_ms: elapsed_ms(asked_at, blocks(), step.created_at),
         content_filtered: false,

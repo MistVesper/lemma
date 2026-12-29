@@ -26,12 +26,11 @@ async fn deleting_a_provider_keeps_the_messages_and_sessions_that_used_it()
     let provider = providers
         .create(CreateProviderInput {
             api_format: ApiFormat::OpenAiChatCompletions,
-            identifier: "main".to_owned(),
+            id: "main".to_owned(),
             name: "Main".to_owned(),
             base_url: "https://api.example.com/v1".to_owned(),
             api_key: "sk-original".to_owned(),
             api_path: String::new(),
-            models_path: String::new(),
             models: vec![ProviderModel {
                 id: "model-a".to_owned(),
                 name: "model-a".to_owned(),
@@ -56,7 +55,7 @@ async fn deleting_a_provider_keeps_the_messages_and_sessions_that_used_it()
         context_update: None,
         status: MessageStatus::Done,
         failure: None,
-        provider_id: Some(provider.id),
+        endpoint_id: Some(provider.endpoints[0].id.clone()),
         model: Some("model-a".to_owned()),
         api_format: Some(ApiFormat::OpenAiChatCompletions),
         label: None,
@@ -65,14 +64,17 @@ async fn deleting_a_provider_keeps_the_messages_and_sessions_that_used_it()
     let answer_id = answer.id;
     append_logged(&sessions, session.id, &[&answer]).await?;
 
-    providers.delete(provider.id).await?;
+    providers.delete(&provider.id).await?;
 
     let messages = logged_messages(&sessions, session.id).await?;
     let [kept] = messages.as_slice() else {
         return Err(format!("expected one message: {messages:?}").into());
     };
     assert_eq!(kept.id, answer_id);
-    assert_eq!(kept.provider_id, Some(provider.id));
+    assert_eq!(
+        kept.endpoint_id.as_deref(),
+        Some("main:openai-chat-completions")
+    );
     assert_eq!(kept.model.as_deref(), Some("model-a"));
     assert_eq!(kept.api_format, Some(ApiFormat::OpenAiChatCompletions));
     assert!(sessions.find(session.id).is_some(), "session kept");

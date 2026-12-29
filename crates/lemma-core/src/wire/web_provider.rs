@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct WebProvider {
-    /// Provider id.
+    /// Provider id: `native`, `exa`, or `deepseek`.
     pub id: String,
     /// Backend of the provider.
     pub kind: WebProviderKind,

@@ -49,9 +49,11 @@ export function useSessionRequest(
     const setWebSearchMode = (webSearchMode: WebSearchMode) =>
         setStored({ ...stored, webSearchMode });
 
-    const provider = providers.find(({ id }) => id === choice?.providerId);
-    const model = provider?.models.find(({ id }) => id === choice?.model);
-    if (choice === null || provider === undefined || model === undefined) {
+    const endpoint = providers
+        .flatMap(({ endpoints }) => endpoints)
+        .find(({ id }) => id === choice?.endpointId);
+    const model = endpoint?.models.find(({ id }) => id === choice?.model);
+    if (choice === null || endpoint === undefined || model === undefined) {
         return {
             params: [],
             webSearchMode: stored.webSearchMode ?? "tool",
@@ -62,7 +64,7 @@ export function useSessionRequest(
         };
     }
 
-    const { apiFormat } = provider;
+    const { apiFormat } = endpoint;
     const { capabilities, params: specs } = model;
     const modelKey = requestModelKey(choice);
     const states = stored.params[modelKey] ?? {};

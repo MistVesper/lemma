@@ -1,5 +1,4 @@
 import { useId } from "react";
-import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
@@ -10,42 +9,39 @@ import type { Provider } from "../store";
 import { ApiFormatSelect } from "./ApiFormatSelect";
 
 interface ProviderFormatFieldProps {
-    provider: Pick<Provider, "apiFormat" | "formats" | "identifier">;
-    error: ReactNode | undefined;
+    provider: Pick<Provider, "endpoints" | "id">;
+    /** API format of the open endpoint. */
+    apiFormat: ApiFormat;
     onChange: (apiFormat: ApiFormat) => void;
 }
 
 /**
- * The API format of a saved provider beside its ID: a select for a provider
- * with several formats, plain text for the rest.
+ * The API format of the open endpoint beside the provider ID: a select for a
+ * provider with several endpoints, plain text for the rest.
  */
 export function ProviderFormatField({
-    provider: { apiFormat, formats, identifier },
-    error,
+    provider: { endpoints, id },
+    apiFormat,
     onChange,
 }: ProviderFormatFieldProps) {
     const { t } = useTranslation();
     const formatId = useId();
-    const switchable = formats.length > 1;
+    const switchable = endpoints.length > 1;
 
     return (
         <SettingsField
             label={t("provider.apiFormat")}
             htmlFor={switchable ? formatId : undefined}
-            description={
-                switchable ? t("provider.apiFormatSwitchDesc") : undefined
-            }
-            error={error}
         >
             {switchable ? (
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
                     <ApiFormatSelect
                         id={formatId}
-                        formats={formats}
+                        formats={endpoints.map((item) => item.apiFormat)}
                         value={apiFormat}
                         onChange={onChange}
                     />
-                    <ProviderId identifier={identifier} />
+                    <ProviderId id={id} />
                 </div>
             ) : (
                 <>
@@ -53,17 +49,17 @@ export function ProviderFormatField({
                         {t(API_FORMAT_I18N_KEYS[apiFormat])}
                     </span>
                     <span className="text-text-tertiary">·</span>
-                    <ProviderId identifier={identifier} />
+                    <ProviderId id={id} />
                 </>
             )}
         </SettingsField>
     );
 }
 
-function ProviderId({ identifier }: Pick<Provider, "identifier">) {
+function ProviderId({ id }: Pick<Provider, "id">) {
     return (
         <span className="text-small text-text-secondary">
-            ID <Badge mono>{identifier}</Badge>
+            ID <Badge mono>{id}</Badge>
         </span>
     );
 }

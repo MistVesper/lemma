@@ -142,7 +142,9 @@ internal fun SessionStage(
                     onRestore = viewModel::cancelRewind,
                     onRetry = viewModel::regenerate,
                     onSwitchModel = openModelPicker,
-                    onOpenProvider = onOpenProvider,
+                    onOpenEndpoint = { endpointId ->
+                        providers.openProviderOf(endpointId, onOpenProvider, onManageProviders)
+                    },
                     onNewSession = viewModel::newSession,
                 )
             }
@@ -213,9 +215,15 @@ internal fun SessionStage(
     }
 }
 
-/** Whether the user can pick any model of this provider. */
-private val Provider.offersModel: Boolean
-    get() = enabled && models.any { it.enabled }
+/** Opens the provider that has the endpoint [endpointId], or the list when it was deleted. */
+private fun List<Provider>?.openProviderOf(
+    endpointId: String,
+    onOpenProvider: (String) -> Unit,
+    onManageProviders: () -> Unit,
+) {
+    val provider = orEmpty().find { it.hasEndpoint(endpointId) }
+    if (provider == null) onManageProviders() else onOpenProvider(provider.id)
+}
 
 /** Whether the button of the composer stops the running turn, since there is no text to send. */
 private val AgentViewModel.stopsInComposer: Boolean

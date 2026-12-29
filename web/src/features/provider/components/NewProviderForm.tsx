@@ -53,7 +53,6 @@ export function NewProviderForm({
         apiKey: "",
         baseUrl: "",
         apiPath: "",
-        modelsPath: "",
     });
     const [busy, setBusy] = useState(false);
     const [failure, setFailure] = useState<ClientFailure | undefined>(
@@ -66,7 +65,6 @@ export function NewProviderForm({
         connection.apiKey,
         connection.baseUrl,
         connection.apiPath,
-        connection.modelsPath,
     ].some((value) => value.trim() !== "");
     const { guardLeave, guard } = useUnsavedGuard({
         exist: () => filled,
@@ -81,12 +79,11 @@ export function NewProviderForm({
         try {
             await onSave({
                 apiFormat,
-                identifier: trimmedIdentifier,
+                id: trimmedIdentifier,
                 name: name.trim() === "" ? trimmedIdentifier : name.trim(),
                 apiKey: connection.apiKey.trim(),
                 baseUrl: connection.baseUrl.trim(),
                 apiPath: connection.apiPath.trim(),
-                modelsPath: connection.modelsPath.trim(),
             });
         } catch (e) {
             setFailure(toFailure(e));

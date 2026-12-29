@@ -5,6 +5,7 @@
 mod api_format;
 mod builtin_web_search;
 mod content_block;
+mod endpoint_id;
 mod failure;
 mod field_violation;
 mod message;
@@ -28,6 +29,7 @@ pub use content_block::{
     ContentBlock, TextContent, ThinkingContent, ToolCall, WebSearchContent, WebSearchSource,
     block_payload_bytes, json_payload_bytes,
 };
+pub use endpoint_id::{format_endpoint_id, parse_endpoint_id};
 pub use failure::{Failure, FailureReason};
 pub use field_violation::{Field, FieldRule, FieldViolation};
 pub use message::{Message, StopReason};

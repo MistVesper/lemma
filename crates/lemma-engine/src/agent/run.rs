@@ -33,7 +33,7 @@ impl Run {
             .map(|(turn, delivery)| QueuedInput {
                 message_id: turn.message_id,
                 content: turn.content.clone(),
-                provider_id: turn.provider_id,
+                endpoint_id: turn.endpoint_id.clone(),
                 model: turn.model.clone(),
                 delivery,
             })

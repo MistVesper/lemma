@@ -20,8 +20,7 @@ import io.github.mistvesper.lemma.core.ListMessagesRequest
 import io.github.mistvesper.lemma.core.Message
 import io.github.mistvesper.lemma.core.MessageRole
 import io.github.mistvesper.lemma.core.MessageStatus
-import io.github.mistvesper.lemma.core.Provider
-import io.github.mistvesper.lemma.core.ProviderSource
+import io.github.mistvesper.lemma.core.Model
 import io.github.mistvesper.lemma.core.Reply
 import io.github.mistvesper.lemma.core.Request
 import io.github.mistvesper.lemma.core.SendInputReply
@@ -35,6 +34,7 @@ import io.github.mistvesper.lemma.core.SetMessageLabelRequest
 import io.github.mistvesper.lemma.core.SetSessionLeafRequest
 import io.github.mistvesper.lemma.core.TurnOutcome
 import io.github.mistvesper.lemma.core.TurnParams
+import io.github.mistvesper.lemma.core.UpdateProviderEndpointRequest
 import io.github.mistvesper.lemma.core.UpdateProviderRequest
 import io.github.mistvesper.lemma.core.UpdateWebProviderRequest
 import io.github.mistvesper.lemma.core.WatchSessionRequest
@@ -150,95 +150,72 @@ class UniffiLemmaApiTest {
         val api = api()
 
         val created = api.createProvider(vendorRequest("answer"))
+        val renamed = api.updateProvider(UpdateProviderRequest(created.id, "Renamed"))
         val updated =
-            api.updateProvider(
-                UpdateProviderRequest(
-                    id = created.id,
-                    apiFormat = null,
-                    name = "Renamed",
-                    baseUrl = null,
-                    apiKey = null,
+            api.updateProviderEndpoint(
+                patch(
+                    VENDOR_ENDPOINT,
                     enabled = false,
-                    apiPath = null,
-                    modelsPath = null,
                     models = listOf(sampleModel("answer"), sampleModel("hang")),
                 )
             )
         val listed = api.listProviders().providers
         api.deleteProvider(created.id)
 
-        assertEquals(ProviderSource.CUSTOM, created.source)
-        assertEquals("vendor", created.identifier)
-        assertEquals("Vendor", created.name)
-        assertEquals(ApiFormat.OPEN_AI_CHAT_COMPLETIONS, created.apiFormat)
-        assertEquals(listOf(ApiFormat.OPEN_AI_CHAT_COMPLETIONS), created.formats)
-        assertEquals(vendorUrl, created.baseUrl)
-        assertEquals("", created.apiPath)
-        assertEquals("sk-1", created.apiKey)
-        assertTrue(created.enabled)
-        assertEquals(listOf("answer"), created.models.map { it.id })
+        assertFalse(created.builtin || created.resettable)
+        assertEquals("vendor" to "Vendor", created.id to created.name)
+        val endpoint = created.endpoints.single()
+        assertEquals(VENDOR_ENDPOINT, endpoint.id)
+        assertEquals(ApiFormat.OPEN_AI_CHAT_COMPLETIONS, endpoint.apiFormat)
+        assertEquals(vendorUrl, endpoint.baseUrl)
+        assertEquals("", endpoint.apiPath)
+        assertEquals("sk-1", endpoint.apiKey)
+        assertTrue(endpoint.enabled)
+        assertEquals(listOf("answer"), endpoint.models.map { it.id })
+        assertEquals(created.copy(name = "Renamed"), renamed)
         assertEquals("Renamed", updated.name)
-        assertFalse(updated.enabled)
-        assertEquals(listOf("answer", "hang"), updated.models.map { it.id })
-        assertEquals(listOf(updated), listed.customOnly())
-        assertEquals(emptyList(), api.listProviders().providers.customOnly())
+        assertFalse(updated.endpoints.single().enabled)
+        assertEquals(listOf("answer", "hang"), updated.endpoints.single().models.map { it.id })
+        assertEquals(listOf(updated), listed.filterNot { it.builtin })
+        assertEquals(emptyList(), api.listProviders().providers.filterNot { it.builtin })
         val missing = assertFailsWith<ServiceException> { api.deleteProvider(created.id) }
         assertEquals(FailureReason.ProviderNotFound, missing.answered().reason)
     }
 
     @Test
-    fun predefinedProviderUpdatesOnlyItsUserControlledFields() = runTest {
+    fun builtInEndpointsHaveTheirOwnKeyAndEnabledFlag() = runTest {
         val api = api()
-        val initial = api.deepSeek()
+        val initial = api.listProviders().providers.first { it.id == "deepseek" }
+        val (chat, messages) = initial.endpoints
 
         assertEquals("DeepSeek", initial.name)
-        assertEquals(ApiFormat.OPEN_AI_CHAT_COMPLETIONS, initial.apiFormat)
+        assertTrue(initial.builtin)
+        assertFalse(initial.resettable)
         assertEquals(
-            listOf("deepseek-flash", "deepseek-v4-pro"),
-            initial.models.map { it.id },
+            listOf(ApiFormat.OPEN_AI_CHAT_COMPLETIONS, ApiFormat.ANTHROPIC_MESSAGES),
+            initial.endpoints.map { it.apiFormat },
         )
-        assertTrue(initial.models.all { it.capabilities.tools })
-        assertEquals("", initial.apiKey)
-        assertFalse(initial.enabled)
+        assertNotEquals(chat.baseUrl, messages.baseUrl)
+        assertEquals(listOf("deepseek-flash", "deepseek-v4-pro"), chat.models.map { it.id })
+        assertTrue(chat.models.all { it.capabilities.tools })
+        assertEquals("", chat.apiKey)
+        assertFalse(chat.enabled)
 
         val rejected =
             assertFailsWith<ServiceException> {
-                api.updateProvider(patch(initial.id, enabled = true))
+                api.updateProviderEndpoint(patch(chat.id, enabled = true))
             }
         assertEquals(FailureReason.ApiKeyRequired, rejected.answered().reason)
 
-        val keyed = api.updateProvider(patch(initial.id, apiKey = "sk-deepseek"))
-        val updated = api.updateProvider(patch(initial.id, enabled = true))
+        val keyed = api.updateProviderEndpoint(patch(chat.id, apiKey = "sk-deepseek"))
+        val enabled = api.updateProviderEndpoint(patch(chat.id, enabled = true))
 
-        assertEquals("sk-deepseek", keyed.apiKey)
-        assertFalse(keyed.enabled)
-        assertEquals("sk-deepseek", updated.apiKey)
-        assertTrue(updated.enabled)
-    }
-
-    @Test
-    fun predefinedProviderSwitchesBetweenItsFormatsAndRefusesOthers() = runTest {
-        val api = api()
-        val id = api.deepSeek().id
-        val chat = api.updateProvider(patch(id, apiKey = "sk-deepseek"))
-
-        val messages = api.updateProvider(patch(id, ApiFormat.ANTHROPIC_MESSAGES))
-        val refused =
-            assertFailsWith<ServiceException> {
-                api.updateProvider(patch(id, ApiFormat.GOOGLE_GENERATIVE_AI))
-            }
-        val switchedBack = api.updateProvider(patch(id, ApiFormat.OPEN_AI_CHAT_COMPLETIONS))
-
+        assertTrue(keyed.resettable)
+        assertEquals(listOf(chat.copy(apiKey = "sk-deepseek"), messages), keyed.endpoints)
         assertEquals(
-            listOf(ApiFormat.OPEN_AI_CHAT_COMPLETIONS, ApiFormat.ANTHROPIC_MESSAGES),
-            chat.formats,
+            listOf(chat.copy(apiKey = "sk-deepseek", enabled = true), messages),
+            enabled.endpoints,
         )
-        assertEquals(ApiFormat.ANTHROPIC_MESSAGES, messages.apiFormat)
-        assertEquals("sk-deepseek", messages.apiKey)
-        assertNotEquals(chat.baseUrl, messages.baseUrl)
-        val reason = assertIs<FailureReason.InvalidFields>(refused.answered().reason)
-        assertEquals(listOf(Field.ProviderApiFormat), reason.v1.map { it.field })
-        assertEquals(chat.baseUrl to chat.models, switchedBack.baseUrl to switchedBack.models)
     }
 
     @Test
@@ -309,12 +286,12 @@ class UniffiLemmaApiTest {
     @Test
     fun fetchesAndChecksModelsAtTheVendor() = runTest {
         val api = api()
-        val provider = api.createProvider(vendorRequest("answer", "broken"))
+        api.createProvider(vendorRequest("answer", "broken"))
 
-        assertEquals(listOf("answer", "hang"), api.fetchModels(provider.id))
-        api.checkProvider(provider.id, "answer")
+        assertEquals(listOf("answer", "hang"), api.fetchModels(VENDOR_ENDPOINT))
+        api.checkProvider(VENDOR_ENDPOINT, "answer")
         val rejected =
-            assertFailsWith<ServiceException> { api.checkProvider(provider.id, "broken") }
+            assertFailsWith<ServiceException> { api.checkProvider(VENDOR_ENDPOINT, "broken") }
 
         assertEquals(FailureReason.ProviderFailure, rejected.answered().reason)
     }
@@ -322,7 +299,7 @@ class UniffiLemmaApiTest {
     @Test
     fun aTurnStreamsBatchedFramesPersistsMessagesAndListsItsEnd() = runTest {
         val api = api()
-        val provider = api.createProvider(vendorRequest("answer"))
+        api.createProvider(vendorRequest("answer"))
         val session = api.createSession(emptyList())
 
         assertTrue(api.listMessages(session.id).messages.isEmpty())
@@ -333,7 +310,7 @@ class UniffiLemmaApiTest {
 
         val sent =
             api.sendInput(
-                inputRequest(session.id, provider.id, "answer", "hi", InputDelivery.START)
+                inputRequest(session.id, VENDOR_ENDPOINT, "answer", "hi", InputDelivery.START)
             )
         assertEquals(InputDisposition.STARTED, sent.disposition)
         val frames = api.watchSession(session.id).toList()
@@ -368,16 +345,18 @@ class UniffiLemmaApiTest {
     @Test
     fun aTurnSentAtTheRootBranchesAndTheLeafAndLabelsMove() = runTest {
         val api = api()
-        val provider = api.createProvider(vendorRequest("answer"))
+        api.createProvider(vendorRequest("answer"))
         val session = api.createSession(emptyList())
-        api.sendInput(inputRequest(session.id, provider.id, "answer", "hi", InputDelivery.START))
+        api.sendInput(
+            inputRequest(session.id, VENDOR_ENDPOINT, "answer", "hi", InputDelivery.START)
+        )
         val firstEvents = api.watchSession(session.id).toList().flatMap { it.events }
         val branchSent =
             api.sendInput(
                 SendInputRequest(
                     sessionId = session.id,
                     content = "hi",
-                    providerId = provider.id,
+                    endpointId = VENDOR_ENDPOINT,
                     model = "answer",
                     delivery = InputDelivery.START,
                     branch = BranchTarget.Root,
@@ -407,11 +386,11 @@ class UniffiLemmaApiTest {
     @Test
     fun aTurnWithAToolCallStreamsAndStoresOrderedBlocksAndDetails() = runTest {
         val api = api()
-        val provider = api.createProvider(vendorRequest("tool"))
+        api.createProvider(vendorRequest("tool"))
         val session = api.createSession(emptyList())
 
         api.sendInput(
-            inputRequest(session.id, provider.id, "tool", "save a note", InputDelivery.START)
+            inputRequest(session.id, VENDOR_ENDPOINT, "tool", "save a note", InputDelivery.START)
         )
         val events = api.watchSession(session.id).toList().flatMap { it.events }
         val tree = api.listMessages(session.id)
@@ -456,10 +435,10 @@ class UniffiLemmaApiTest {
     @Test
     fun aRunningTurnReplaysAfterSeqQueuesInputsAndClosesCleanlyOnceAborted() = runTest {
         val api = api()
-        val provider = api.createProvider(vendorRequest("hang", "answer"))
+        api.createProvider(vendorRequest("hang", "answer"))
         val session = api.createSession(emptyList())
         suspend fun send(model: String, content: String, delivery: InputDelivery) =
-            api.sendInput(inputRequest(session.id, provider.id, model, content, delivery))
+            api.sendInput(inputRequest(session.id, VENDOR_ENDPOINT, model, content, delivery))
 
         val started = send("hang", "hi", InputDelivery.START)
         assertTrue(withContext(Dispatchers.IO) { vendorCalled.await(30, TimeUnit.SECONDS) })
@@ -501,7 +480,7 @@ class UniffiLemmaApiTest {
 
     private fun inputRequest(
         sessionId: String,
-        providerId: String,
+        endpointId: String,
         model: String,
         content: String,
         delivery: InputDelivery,
@@ -509,7 +488,7 @@ class UniffiLemmaApiTest {
         SendInputRequest(
             sessionId = sessionId,
             content = content,
-            providerId = providerId,
+            endpointId = endpointId,
             model = model,
             delivery = delivery,
             branch = BranchTarget.ActiveLeaf,
@@ -644,52 +623,33 @@ class UniffiLemmaApiTest {
     }
 
     @Test
-    fun connectionFieldsUpdateAndAnEmptyPatchKeepsTheProvider() = runTest {
+    fun connectionFieldsUpdateAndAnEmptyPatchKeepsTheEndpoint() = runTest {
         val api = api()
-        val created = api.createProvider(vendorRequest("answer"))
+        api.createProvider(vendorRequest("answer"))
 
         val updated =
-            api.updateProvider(
-                UpdateProviderRequest(
-                    id = created.id,
-                    apiFormat = null,
-                    name = null,
-                    baseUrl = "https://proxy.example.com/v1",
-                    apiKey = "sk-2",
-                    enabled = null,
-                    apiPath = "/chat",
-                    modelsPath = null,
-                    models = null,
-                )
+            api.updateProviderEndpoint(
+                patch(VENDOR_ENDPOINT, apiKey = "sk-2")
+                    .copy(baseUrl = "https://proxy.example.com/v1", apiPath = "/chat")
             )
-        val unchanged =
-            api.updateProvider(
-                UpdateProviderRequest(
-                    id = created.id,
-                    apiFormat = null,
-                    name = null,
-                    baseUrl = null,
-                    apiKey = null,
-                    enabled = null,
-                    apiPath = null,
-                    modelsPath = null,
-                    models = null,
-                )
-            )
+        val unchanged = api.updateProviderEndpoint(patch(VENDOR_ENDPOINT))
 
-        assertEquals("https://proxy.example.com/v1", updated.baseUrl)
-        assertEquals("/chat", updated.apiPath)
-        assertEquals("sk-2", updated.apiKey)
+        val endpoint = updated.endpoints.single()
+        assertEquals("https://proxy.example.com/v1", endpoint.baseUrl)
+        assertEquals("/chat", endpoint.apiPath)
+        assertEquals("sk-2", endpoint.apiKey)
         assertEquals(updated, unchanged)
     }
 
     @Test
     fun aFailingVendorEndsTheTurnWithItsError() = runTest {
         val api = api()
-        val provider = api.createProvider(vendorRequest("broken"))
+        api.createProvider(vendorRequest("broken"))
         val session = api.createSession(emptyList())
 
-        api.sendInput(inputRequest(session.id, provider.id, "broken", "hi", InputDelivery.START))
+        api.sendInput(
+            inputRequest(session.id, VENDOR_ENDPOINT, "broken", "hi", InputDelivery.START)
+        )
         val events = api.watchSession(session.id).toList().flatMap { it.events }
 
         val last = assertIs<SessionEventKind.TurnError>(events.last().kind)
@@ -699,10 +659,10 @@ class UniffiLemmaApiTest {
     @Test
     fun anAbortedTurnEndsAsAborted() = runTest {
         val api = api()
-        val provider = api.createProvider(vendorRequest("hang"))
+        api.createProvider(vendorRequest("hang"))
         val session = api.createSession(emptyList())
 
-        api.sendInput(inputRequest(session.id, provider.id, "hang", "hi", InputDelivery.START))
+        api.sendInput(inputRequest(session.id, VENDOR_ENDPOINT, "hang", "hi", InputDelivery.START))
         var aborted = false
         val events =
             api.watchSession(session.id)
@@ -754,7 +714,7 @@ class UniffiLemmaApiTest {
     @Test
     fun anOpenSessionRunsATurnOfTheEngineToItsEnd() = runBlocking {
         val api = api()
-        val provider = api.createProvider(vendorRequest("tool"))
+        api.createProvider(vendorRequest("tool"))
         val failures = mutableListOf<ClientFailure>()
         val host =
             object : SessionHost {
@@ -782,7 +742,7 @@ class UniffiLemmaApiTest {
             )
         val target =
             TurnTarget(
-                ModelChoice(provider.id, "tool"),
+                ModelChoice(VENDOR_ENDPOINT, "tool"),
                 WebSearchMode.TOOL,
                 TurnParams.ModelDefaults,
             )
@@ -829,13 +789,12 @@ class UniffiLemmaApiTest {
 
     private fun vendorRequest(vararg models: String) =
         CreateProviderRequest(
-            identifier = "vendor",
+            id = "vendor",
             name = "Vendor",
             apiFormat = ApiFormat.OPEN_AI_CHAT_COMPLETIONS,
             baseUrl = vendorUrl,
             apiKey = "sk-1",
             apiPath = "",
-            modelsPath = "",
             models = models.map { sampleModel(it) },
         )
 
@@ -887,34 +846,24 @@ class UniffiLemmaApiTest {
     }
 }
 
-/** The built-in DeepSeek provider. */
-private suspend fun UniffiLemmaApi.deepSeek(): Provider =
-    listProviders().providers.first {
-        it.source == ProviderSource.PREDEFINED && it.identifier == "deepseek"
-    }
+/** The endpoint of the provider the tests create. */
+private const val VENDOR_ENDPOINT = "vendor:openai-chat-completions"
 
-/** A request that changes only the given fields of provider [id]. */
+/** A request that changes only the given fields of the endpoint [endpointId]. */
 private fun patch(
-    id: String,
-    apiFormat: ApiFormat? = null,
+    endpointId: String,
     apiKey: String? = null,
     enabled: Boolean? = null,
+    models: List<Model>? = null,
 ) =
-    UpdateProviderRequest(
-        id = id,
-        apiFormat = apiFormat,
-        name = null,
+    UpdateProviderEndpointRequest(
+        endpointId = endpointId,
         baseUrl = null,
         apiKey = apiKey,
         enabled = enabled,
         apiPath = null,
-        modelsPath = null,
-        models = null,
+        models = models,
     )
-
-private fun List<Provider>.customOnly(): List<Provider> = filterNot {
-    it.source == ProviderSource.PREDEFINED
-}
 
 private inline fun <reified T : SessionEventKind> List<SessionEvent>.kinds(): List<T> = map {
     it.kind

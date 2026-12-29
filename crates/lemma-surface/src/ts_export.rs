@@ -39,7 +39,7 @@ fn the_types_of_the_surface_export_as_typescript() -> Result<(), Box<dyn Error>>
         (&usage, "input: number"),
         (&usage, "cache_read?: number"),
         (&row, "rails: Array<TreeRail>"),
-        (&choice, "providerId: string"),
+        (&choice, "endpointId: string"),
         (&listed, "marker?: SessionMarker"),
     ] {
         assert!(

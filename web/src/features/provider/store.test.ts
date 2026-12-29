@@ -5,6 +5,7 @@ import type { CapabilityCatalogItem } from "@/gen/wire/CapabilityCatalogItem";
 import type { Model } from "@/gen/wire/Model";
 import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
 import type { Provider } from "@/gen/wire/Provider";
+import type { UpdateProviderEndpointRequest } from "@/gen/wire/UpdateProviderEndpointRequest";
 import {
     wireCapabilities,
     wireCapabilityItem,
@@ -28,18 +29,12 @@ const rpc = vi.hoisted(() => ({
         >(),
     createProvider: vi.fn<(req: object) => Promise<Provider>>(),
     updateProvider:
-        vi.fn<
-            (req: {
-                id: string;
-                apiFormat?: ApiFormat | undefined;
-                apiKey?: string | undefined;
-                models?: Model[] | undefined;
-                enabled?: boolean | undefined;
-            }) => Promise<Provider>
-        >(),
+        vi.fn<(req: { id: string; name: string }) => Promise<Provider>>(),
+    updateProviderEndpoint:
+        vi.fn<(req: UpdateProviderEndpointRequest) => Promise<Provider>>(),
     resetProvider: vi.fn<(req: { id: string }) => Promise<Provider>>(),
     deleteProvider: vi.fn<(req: { id: string }) => Promise<void>>(),
-    fetchModels: vi.fn<(req: { id: string }) => Promise<string[]>>(),
+    fetchModels: vi.fn<(req: { endpointId: string }) => Promise<string[]>>(),
     newModels:
         vi.fn<
             (req: {
@@ -49,7 +44,7 @@ const rpc = vi.hoisted(() => ({
             }) => Promise<Model[]>
         >(),
     checkProvider:
-        vi.fn<(req: { id: string; model: string }) => Promise<void>>(),
+        vi.fn<(req: { endpointId: string; model: string }) => Promise<void>>(),
 }));
 
 vi.mock("@/rpc/clients", () => ({ providerClient: rpc }));
@@ -91,10 +86,8 @@ const customProvider = (
 ) =>
     wireProvider({
         id,
-        source: "custom",
         enabled: true,
         apiKey,
-        identifier: id,
         name: id.toUpperCase(),
         apiFormat,
         baseUrl: "https://api.example.com",
@@ -111,16 +104,15 @@ const customProvider = (
 
 const predefinedProvider = (patch: object = {}) =>
     wireProvider({
-        id: "anthropic-id",
-        source: "predefined",
+        id: "anthropic",
+        builtin: true,
         apiKey: "sk-ant",
         enabled: false,
-        identifier: "anthropic",
         name: "Anthropic",
         apiFormat: "anthropic-messages",
         baseUrl: "https://api.anthropic.com",
         apiPath: "/v1/messages",
-        presetModified: true,
+        resettable: true,
         models: [opusModel],
         ...patch,
     });
@@ -154,14 +146,14 @@ it("loads custom and predefined providers and catalogs as the engine sends them"
     expect(
         state().list.map((provider) => [
             provider.id,
-            provider.source,
-            provider.apiFormat,
+            provider.builtin,
+            provider.endpoints.map(({ apiFormat }) => apiFormat),
         ]),
     ).toEqual([
-        ["a", "custom", "anthropic-messages"],
-        ["g", "custom", "google-generative-ai"],
-        ["o", "custom", "openai-chat-completions"],
-        ["anthropic-id", "predefined", "anthropic-messages"],
+        ["a", false, ["anthropic-messages"]],
+        ["g", false, ["google-generative-ai"]],
+        ["o", false, ["openai-chat-completions"]],
+        ["anthropic", true, ["anthropic-messages"]],
     ]);
 });
 
@@ -193,74 +185,55 @@ it.each([
     );
     const created = await state().create({
         apiFormat,
-        identifier: `n-${apiFormat}`,
+        id: `n-${apiFormat}`,
         name: "N",
         baseUrl: "https://api.example.com/v1",
         apiKey: "",
         apiPath: "",
-        modelsPath: "",
     });
 
     expect(rpc.createProvider.mock.lastCall?.[0]).toMatchObject({
         apiFormat,
-        identifier: `n-${apiFormat}`,
+        id: `n-${apiFormat}`,
         models: [],
     });
     expect(state().list.at(-1)).toBe(created);
 });
 
-it("saves models and connection patches, and resets presets", async () => {
-    rpc.updateProvider.mockResolvedValue(predefinedProvider());
-    const anthropic = state().list.at(-1)!;
-
-    await state().update("anthropic-id", { models: anthropic.models });
-    expect(rpc.updateProvider.mock.lastCall?.[0].models).toEqual([opusModel]);
-
+it("renames a provider, updates its endpoint, and resets it", async () => {
+    const endpointId = "anthropic:anthropic-messages";
     rpc.updateProvider.mockResolvedValue(
-        predefinedProvider({ enabled: true, apiKey: "sk-new" }),
+        predefinedProvider({ name: "Claude" }),
     );
-    await state().update("anthropic-id", { apiKey: "sk-new", enabled: true });
-    expect(state().list.at(-1)).toMatchObject({
-        enabled: true,
-        apiKey: "sk-new",
-    });
-
-    rpc.resetProvider.mockResolvedValue(
-        predefinedProvider({ presetModified: false }),
-    );
-    await state().reset("anthropic-id");
-    expect(state().list.at(-1)?.presetModified).toBe(false);
-});
-
-it("replaces the endpoint and models of a provider that switched its format", async () => {
-    const chat = wireProvider({
-        id: "o",
-        formats: ["openai-chat-completions", "openai-responses"],
-        apiKey: "sk-shared",
-    });
-    const responses: Provider = {
-        ...chat,
-        apiFormat: "openai-responses",
-        apiPath: "/responses",
-        models: [opusModel],
-    };
-    useProviderStore.setState({ list: [chat] });
-    rpc.updateProvider.mockResolvedValue(responses);
-
-    await state().update("o", { apiFormat: "openai-responses" });
-
+    await state().rename("anthropic", "Claude");
     expect(rpc.updateProvider).toHaveBeenCalledExactlyOnceWith({
-        id: "o",
-        apiFormat: "openai-responses",
+        id: "anthropic",
+        name: "Claude",
     });
-    expect(state().list).toEqual([responses]);
+    expect(state().list.at(-1)?.name).toBe("Claude");
+
+    const updated = predefinedProvider({ enabled: true, apiKey: "sk-new" });
+    rpc.updateProviderEndpoint.mockResolvedValue(updated);
+    const patch = { apiKey: "sk-new", enabled: true, models: [opusModel] };
+    await state().updateEndpoint(endpointId, patch);
+    expect(rpc.updateProviderEndpoint).toHaveBeenCalledExactlyOnceWith({
+        endpointId,
+        ...patch,
+    });
+    expect(state().list.at(-1)).toBe(updated);
+
+    const restored = predefinedProvider({ resettable: false, apiKey: "" });
+    rpc.resetProvider.mockResolvedValue(restored);
+    await state().reset("anthropic");
+    expect(state().list.at(-1)).toBe(restored);
+    expect(state().list).toHaveLength(4);
 });
 
 it("removes a deleted custom provider", async () => {
     rpc.deleteProvider.mockResolvedValue();
     await state().remove("g");
 
-    expect(state().list.map((p) => p.id)).toEqual(["a", "o", "anthropic-id"]);
+    expect(state().list.map((p) => p.id)).toEqual(["a", "o", "anthropic"]);
 });
 
 it("asks the engine to build the models a provider is about to list", async () => {

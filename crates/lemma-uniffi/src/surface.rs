@@ -84,7 +84,8 @@ impl SessionList {
 }
 
 /// The model to select: `last_used`, the latest reply model on the active path, then `stored`,
-/// the saved choice, then the first model `providers` offers; `None` when no provider offers any.
+/// the saved choice, then the first model the endpoints of `providers` offer; `None` when
+/// no endpoint offers any.
 #[must_use]
 #[expect(
     clippy::needless_pass_by_value,

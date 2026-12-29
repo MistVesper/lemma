@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useStore } from "zustand";
@@ -26,6 +26,7 @@ import type {
     Model,
     ParamCatalogItem,
     Provider,
+    ProviderEndpoint,
 } from "../store";
 import { ConfirmedAction } from "./ConfirmedAction";
 import { ConnectionCheck } from "./ConnectionCheck";
@@ -40,50 +41,86 @@ interface ProviderDetailProps {
     provider: Provider;
     capabilityCatalog: readonly CapabilityCatalogItem[];
     paramCatalog: readonly ParamCatalogItem[];
-    edits: ProviderEdits;
+    /** The edits of the provider with the endpoint `endpointId` open. */
+    editsOf: (endpointId: string) => ProviderEdits;
     drafts: StoreApi<ProviderDrafts>;
     onNewModels: (
         apiFormat: ApiFormat,
         baseUrl: string,
         ids: string[],
     ) => Promise<Model[]>;
-    onFetchModels: () => Promise<string[]>;
-    onCheck: (model: string) => Promise<void>;
+    onFetchModels: (endpointId: string) => Promise<string[]>;
+    onCheck: (endpointId: string, model: string) => Promise<void>;
 }
 
-const ON_SCREEN_FIELDS = ["provider_api_format", "provider_base_url"] as const;
-
 /**
- * Settings canvas of one predefined or custom provider: API format, connection
- * fields, model list, connectivity check, preset reset while modified, and
- * custom deletion. The name and the connection are saved once the focus leaves
- * them, and before any other change or request that depends on them.
+ * Settings canvas of one built-in or custom provider, opening on its first
+ * enabled endpoint, or on its first one while none is enabled.
  */
 export function ProviderDetail({
+    provider,
+    ...page
+}: ProviderDetailProps): ReactNode {
+    const { endpoints } = provider;
+    const [selected, setSelected] = useState(
+        () => endpoints.find(({ enabled }) => enabled)?.apiFormat,
+    );
+    const endpoint =
+        endpoints.find(({ apiFormat }) => apiFormat === selected) ??
+        endpoints.at(0);
+    return (
+        endpoint !== undefined && (
+            <EndpointPage
+                {...page}
+                provider={provider}
+                endpoint={endpoint}
+                onSelectFormat={setSelected}
+            />
+        )
+    );
+}
+
+const ON_SCREEN_FIELDS = ["provider_base_url"] as const;
+
+interface EndpointPageProps extends ProviderDetailProps {
+    endpoint: ProviderEndpoint;
+    onSelectFormat: (apiFormat: ApiFormat) => void;
+}
+
+/**
+ * The name of a provider with one of its endpoints: API format, connection
+ * fields, model list, and connectivity check, beside the reset of a built-in
+ * provider while it has changes and the deletion of a custom one. The name and
+ * the connection are saved once the focus leaves them, and before any other
+ * change or request that depends on them.
+ */
+function EndpointPage({
     renderIndex,
     provider,
+    endpoint,
     capabilityCatalog,
     paramCatalog,
-    edits,
+    editsOf,
     drafts,
+    onSelectFormat,
     onNewModels,
     onFetchModels,
     onCheck,
-}: ProviderDetailProps) {
+}: EndpointPageProps) {
     const { t } = useTranslation();
     const nameId = useId();
+    const edits = editsOf(endpoint.id);
     const { name, connection, failure, modelsFailure } = useStore(drafts);
     const { guardLeave, guard } = useUnsavedGuard(edits);
-    const predefined = provider.source === "predefined";
-    const values = { ...connectionOf(provider), ...connection };
-    const missingKey = predefined && values.apiKey.trim() === "";
+    const values = { ...connectionOf(endpoint), ...connection };
+    const missingKey = provider.builtin && values.apiKey.trim() === "";
 
-    const fieldError = (field: (typeof ON_SCREEN_FIELDS)[number]) =>
+    const baseUrlError =
         failure === undefined
             ? undefined
             : failureLinesNode(
                   failure,
-                  fieldViolationTexts(failure, field, t),
+                  fieldViolationTexts(failure, "provider_base_url", t),
                   t,
               );
     const formLines =
@@ -95,24 +132,30 @@ export function ProviderDetail({
         if (!(await edits.storeDrafts())) {
             return null;
         }
-        const { apiFormat, baseUrl } = storedProvider(provider);
+        const { apiFormat, baseUrl } = storedEndpoint(endpoint);
         return onNewModels(apiFormat, baseUrl, ids);
+    };
+
+    const selectFormat = async (apiFormat: ApiFormat) => {
+        if (await edits.leaveEndpoint()) {
+            onSelectFormat(apiFormat);
+        }
     };
 
     return (
         <ProviderHeader
             index={renderIndex(guardLeave)}
             name={provider.name}
-            enabled={provider.enabled}
-            toggleDisabled={!provider.enabled && missingKey}
+            enabled={endpoint.enabled}
+            toggleDisabled={!endpoint.enabled && missingKey}
             onToggleEnabled={(enabled) => void edits.setEnabled(enabled)}
             resetAction={
-                provider.presetModified && (
+                provider.resettable && (
                     <ConfirmedAction
                         label={t("provider.resetPreset")}
                         title={t("provider.resetTitle")}
                         description={t("provider.resetDescription")}
-                        tone="default"
+                        tone="destructive"
                         onConfirm={edits.reset}
                     />
                 )
@@ -124,8 +167,8 @@ export function ProviderDetail({
             >
                 <ProviderFormatField
                     provider={provider}
-                    error={fieldError("provider_api_format")}
-                    onChange={(apiFormat) => void edits.switchFormat(apiFormat)}
+                    apiFormat={endpoint.apiFormat}
+                    onChange={(apiFormat) => void selectFormat(apiFormat)}
                 />
                 <CommitUnit onCommit={edits.commitName}>
                     <SettingsField
@@ -138,21 +181,21 @@ export function ProviderDetail({
                             onChange={(e) =>
                                 drafts.setState({ name: e.target.value })
                             }
-                            placeholder={provider.identifier}
+                            placeholder={provider.id}
                         />
                     </SettingsField>
                 </CommitUnit>
                 <CommitUnit onCommit={edits.commitConnection}>
                     <ConnectionFields
-                        key={provider.apiFormat}
-                        apiFormat={provider.apiFormat}
+                        key={endpoint.apiFormat}
+                        apiFormat={endpoint.apiFormat}
                         values={values}
                         apiKeyDescription={
                             missingKey
                                 ? t("provider.enableNeedsKey")
                                 : undefined
                         }
-                        baseUrlError={fieldError("provider_base_url")}
+                        baseUrlError={baseUrlError}
                         onChange={(typed) =>
                             drafts.setState({
                                 connection: {
@@ -172,33 +215,35 @@ export function ProviderDetail({
                 </CommitUnit>
             </SettingsSection>
             <ModelList
-                key={provider.apiFormat}
-                apiFormat={provider.apiFormat}
-                models={provider.models}
+                key={endpoint.apiFormat}
+                apiFormat={endpoint.apiFormat}
+                models={endpoint.models}
                 capabilityCatalog={capabilityCatalog}
                 paramCatalog={paramCatalog}
                 saveFailure={modelsFailure}
                 onNewModels={buildModels}
                 onChange={edits.changeModels}
                 onFetch={async () =>
-                    (await edits.storeDrafts()) ? onFetchModels() : null
+                    (await edits.storeDrafts())
+                        ? onFetchModels(endpoint.id)
+                        : null
                 }
             />
             <SettingsSection layout="stacked">
                 <ConnectionCheck
-                    key={provider.apiFormat}
-                    models={provider.models.map((model) => model.id)}
+                    key={endpoint.apiFormat}
+                    models={endpoint.models.map((model) => model.id)}
                     target={values}
                     disabled={missingKey}
                     onPrepare={async () =>
                         (await edits.storeDrafts())
-                            ? connectionOf(storedProvider(provider))
+                            ? connectionOf(storedEndpoint(endpoint))
                             : null
                     }
-                    onCheck={onCheck}
+                    onCheck={(model) => onCheck(endpoint.id, model)}
                 />
             </SettingsSection>
-            {!predefined && (
+            {!provider.builtin && (
                 <div className="flex">
                     <ConfirmedAction
                         label={t("provider.deleteProvider")}
@@ -214,11 +259,12 @@ export function ProviderDetail({
     );
 }
 
-/** `provider` as its latest save left it, which a render may not show yet. */
-function storedProvider(provider: Provider): Provider {
+/** `endpoint` as its latest save left it, which a render may not show yet. */
+function storedEndpoint(endpoint: ProviderEndpoint): ProviderEndpoint {
     return (
         useProviderStore
             .getState()
-            .list.find((item) => item.id === provider.id) ?? provider
+            .list.flatMap(({ endpoints }) => endpoints)
+            .find(({ id }) => id === endpoint.id) ?? endpoint
     );
 }

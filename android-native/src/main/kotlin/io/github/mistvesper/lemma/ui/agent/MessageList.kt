@@ -156,7 +156,7 @@ private fun ScrollToNewestButton(
 /** Who wrote [reply]; null when it names no model. */
 internal fun messageSource(reply: ReplyView, providers: List<Provider>): MessageSource? {
     val model = reply.model?.takeIf { it.isNotEmpty() } ?: return null
-    val provider = providers.find { it.id == reply.providerId }?.name
+    val provider = providers.find { it.hasEndpoint(reply.endpointId) }?.name
     return MessageSource(model, provider?.takeIf { it.isNotEmpty() })
 }
 

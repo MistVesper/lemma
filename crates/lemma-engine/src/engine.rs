@@ -8,7 +8,7 @@ use lemma_core::wire::{Reply, Request, WatchRequest};
 use lemma_core::{Failure, FailureReason};
 use lemma_fs::DataDirLock;
 use lemma_http::HttpTransport;
-use lemma_provider::{ProviderError, ProviderService};
+use lemma_provider::ProviderService;
 use lemma_session::SessionService;
 use lemma_workspace::{CancelToken, EnvironmentService, WorkspaceService};
 use tokio::sync::{OwnedRwLockReadGuard, RwLock};
@@ -41,8 +41,7 @@ struct EngineInner {
 impl Engine {
     /// Opens the engine over `data_dir`: acquires an exclusive non-blocking OS lock
     /// on `<data_dir>/lemma.lock`, attaches the log file under `<data_dir>/logs`,
-    /// opens `providers.json` and `auth.db` and seeds missing built-in providers, opens
-    /// `environment.json` and `drafts.json`, and lists the sessions of `sessions/*.jsonl`.
+    /// opens `providers.json`, `auth.db`, `environment.json`, and `drafts.json`, and lists the sessions of `sessions/*.jsonl`.
     ///
     /// # Errors
     ///
@@ -51,8 +50,8 @@ impl Engine {
         let data_dir_lock = DataDirLock::acquire(data_dir).map_err(EngineOpenError::DataDirLock)?;
         logging::attach_file(data_dir);
         let transport = HttpTransport::new().map_err(EngineOpenError::HttpClient)?;
-        let providers = open_providers(data_dir, transport.clone())
-            .await
+        let client = LlmClient::new(transport.clone());
+        let providers = ProviderService::open(data_dir, client, transport.clone())
             .map(Arc::new)
             .map_err(EngineOpenError::Providers)?;
         let environment = EnvironmentService::open(data_dir)
@@ -230,15 +229,6 @@ impl EngineInner {
         let _idle = self.local_calls.write().await;
         self.agent.wait_all_idle().await;
     }
-}
-
-async fn open_providers(
-    data_dir: &Path,
-    transport: HttpTransport,
-) -> Result<ProviderService, ProviderError> {
-    let providers = ProviderService::open(data_dir, LlmClient::new(transport.clone()), transport)?;
-    providers.seed_defaults().await?;
-    Ok(providers)
 }
 
 fn reaches_network(request: &Request) -> bool {

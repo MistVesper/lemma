@@ -7,34 +7,26 @@ import type { CapabilityCatalogItem } from "@/gen/wire/CapabilityCatalogItem";
 import type { Model } from "@/gen/wire/Model";
 import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
 import type { Provider } from "@/gen/wire/Provider";
+import type { UpdateProviderEndpointRequest } from "@/gen/wire/UpdateProviderEndpointRequest";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
 import { rpcFailure } from "@/testing/engine";
-import { wireCapabilities, wireModel, wireProvider } from "@/testing/wire";
+import {
+    wireCapabilities,
+    wireEndpoint,
+    wireModel,
+    wireProvider,
+} from "@/testing/wire";
 import { Toaster, TooltipProvider } from "@/ui";
 
 import { useProviderStore } from "../store";
 import { ProviderPanel } from "./ProviderPanel";
 
-interface UpdateRequest {
-    id: string;
-    apiFormat?: ApiFormat | undefined;
-    name?: string | undefined;
-    apiKey?: string | undefined;
-    baseUrl?: string | undefined;
-    apiPath?: string | undefined;
-    modelsPath?: string | undefined;
-    enabled?: boolean | undefined;
-    models?: Model[] | undefined;
-}
-
 interface ProviderFixture {
     enabled?: boolean;
     apiKey?: string;
-    identifier?: string;
     apiFormat?: ApiFormat;
     baseUrl?: string;
     apiPath?: string;
-    modelsPath?: string;
     models?: Model[];
 }
 
@@ -50,10 +42,13 @@ const rpc = vi.hoisted(() => ({
             }>
         >(),
     createProvider: vi.fn<(req: object) => Promise<Provider>>(),
-    updateProvider: vi.fn<(req: UpdateRequest) => Promise<Provider>>(),
+    updateProvider:
+        vi.fn<(req: { id: string; name: string }) => Promise<Provider>>(),
+    updateProviderEndpoint:
+        vi.fn<(req: UpdateProviderEndpointRequest) => Promise<Provider>>(),
     resetProvider: vi.fn<(req: { id: string }) => Promise<Provider>>(),
     deleteProvider: vi.fn<(req: { id: string }) => Promise<void>>(),
-    fetchModels: vi.fn<(req: { id: string }) => Promise<string[]>>(),
+    fetchModels: vi.fn<(req: { endpointId: string }) => Promise<string[]>>(),
     newModels:
         vi.fn<
             (req: {
@@ -63,7 +58,7 @@ const rpc = vi.hoisted(() => ({
             }) => Promise<Model[]>
         >(),
     checkProvider:
-        vi.fn<(req: { id: string; model: string }) => Promise<void>>(),
+        vi.fn<(req: { endpointId: string; model: string }) => Promise<void>>(),
 }));
 
 vi.mock("@/rpc/clients", () => ({ providerClient: rpc }));
@@ -89,11 +84,9 @@ const provider = (
 ) =>
     wireProvider({
         id,
-        source: "custom",
         enabled,
         apiKey,
         apiFormat: "openai-chat-completions",
-        identifier: id,
         name,
         baseUrl: "https://api.example.com",
         models: [chatModel("m1", true)],
@@ -104,21 +97,20 @@ const predefinedProvider = ({
     enabled = false,
     apiKey = "",
     name = "DeepSeek",
-    presetModified = false,
+    resettable = false,
 }: {
     enabled?: boolean;
     apiKey?: string;
     name?: string;
-    presetModified?: boolean;
+    resettable?: boolean;
 } = {}) =>
     wireProvider({
-        id: "deepseek-id",
-        source: "predefined",
+        id: "deepseek",
+        builtin: true,
         enabled,
         apiKey,
-        identifier: "deepseek",
         name,
-        presetModified,
+        resettable,
         apiFormat: "anthropic-messages",
         baseUrl: "https://api.deepseek.com/anthropic",
         models: [
@@ -136,6 +128,9 @@ const predefinedProvider = ({
             }),
         ],
     });
+
+const ACME = "acme:openai-chat-completions";
+const DEEPSEEK = "deepseek:anthropic-messages";
 
 const renderPanel = (initialSelectedId: string | null = null) =>
     render(
@@ -195,9 +190,10 @@ beforeEach(() => {
     );
     const customState: Record<string, ProviderFixture> = {};
     let predefinedState: { enabled?: boolean; apiKey?: string } = {};
-    rpc.updateProvider.mockImplementation(
-        ({ id, models, apiKey, ...fields }) => {
-            if (id === "deepseek-id") {
+    rpc.updateProviderEndpoint.mockImplementation(
+        ({ endpointId, models, apiKey, ...fields }) => {
+            const id = endpointId.replace(/:.*$/u, "");
+            if (id === "deepseek") {
                 predefinedState = {
                     ...predefinedState,
                     ...(fields.enabled === undefined
@@ -286,10 +282,10 @@ it("shows an empty page without providers and creates from it", async () => {
     expect(screen.getByText("No providers yet")).toBeDefined();
 });
 
-it("creates a provider and opens it, falling back to identifier in the directory", async () => {
+it("creates a provider and opens it", async () => {
     const user = userEvent.setup();
     rpc.createProvider.mockResolvedValue(
-        provider("corp", "", { apiPath: "/custom/chat", models: [] }),
+        provider("corp", "corp", { apiPath: "/custom/chat", models: [] }),
     );
     renderPanel();
     await screen.findByRole("heading", { name: "Acme" });
@@ -315,7 +311,7 @@ it("creates a provider and opens it, falling back to identifier in the directory
         "/custom/chat",
     );
     expect(rpc.createProvider.mock.lastCall?.[0]).toMatchObject({
-        identifier: "corp",
+        id: "corp",
         name: "corp",
     });
 });
@@ -345,16 +341,16 @@ it("enables a provider and reports a failed toggle", async () => {
     await user.click(await screen.findByRole("button", { name: /^Beta/u }));
 
     await user.click(screen.getByRole("switch", { name: "Enable provider" }));
-    expect(rpc.updateProvider.mock.lastCall?.[0]).toMatchObject({
-        id: "beta",
+    expect(rpc.updateProviderEndpoint.mock.lastCall?.[0]).toMatchObject({
+        endpointId: "beta:openai-chat-completions",
         enabled: true,
     });
-    rpc.updateProvider.mockRejectedValueOnce(offline());
+    rpc.updateProviderEndpoint.mockRejectedValueOnce(offline());
     await user.click(screen.getByRole("switch", { name: "Enable provider" }));
 
     await answerFailure("Retry");
     await vi.waitFor(() => {
-        expect(rpc.updateProvider).toHaveBeenCalledTimes(3);
+        expect(rpc.updateProviderEndpoint).toHaveBeenCalledTimes(3);
     });
     expect(
         await screen.findByRole("switch", {
@@ -373,8 +369,8 @@ it("saves model list changes for the open provider", async () => {
     await user.type(screen.getByPlaceholderText("gpt-5.4"), "m2{Enter}");
 
     await vi.waitFor(() => {
-        expect(rpc.updateProvider.mock.lastCall?.[0]).toMatchObject({
-            id: "acme",
+        expect(rpc.updateProviderEndpoint.mock.lastCall?.[0]).toMatchObject({
+            endpointId: ACME,
             models: [chatModel("m1"), chatModel("m2")],
         });
     });
@@ -386,8 +382,8 @@ it("saves model list changes for the open provider", async () => {
     await user.click(screen.getByRole("switch", { name: "Enable m1" }));
 
     await vi.waitFor(() => {
-        expect(rpc.updateProvider.mock.lastCall?.[0]).toMatchObject({
-            id: "acme",
+        expect(rpc.updateProviderEndpoint.mock.lastCall?.[0]).toMatchObject({
+            endpointId: ACME,
             models: [chatModel("m1", false), chatModel("m2")],
         });
     });
@@ -404,7 +400,9 @@ it("fetches upstream models for the open provider", async () => {
     expect(
         await screen.findByRole("dialog", { name: "Add models" }),
     ).toBeDefined();
-    expect(rpc.fetchModels.mock.lastCall?.[0]).toMatchObject({ id: "acme" });
+    expect(rpc.fetchModels.mock.lastCall?.[0]).toMatchObject({
+        endpointId: ACME,
+    });
 });
 
 it("keeps both of two model changes made before the first is stored", async () => {
@@ -419,12 +417,12 @@ it("keeps both of two model changes made before the first is stored", async () =
         capabilityCatalog: [],
         paramCatalog: [],
     });
-    rpc.updateProvider.mockReturnValueOnce(first.promise);
+    rpc.updateProviderEndpoint.mockReturnValueOnce(first.promise);
     renderPanel();
 
     await user.click(await screen.findByRole("switch", { name: "Enable m1" }));
     await user.click(screen.getByRole("switch", { name: "Enable m2" }));
-    expect(rpc.updateProvider).toHaveBeenCalledOnce();
+    expect(rpc.updateProviderEndpoint).toHaveBeenCalledOnce();
     first.resolve(
         provider("acme", "Acme", {
             models: [chatModel("m1", false), chatModel("m2")],
@@ -432,7 +430,7 @@ it("keeps both of two model changes made before the first is stored", async () =
     );
 
     await vi.waitFor(() => {
-        expect(rpc.updateProvider.mock.lastCall?.[0]).toMatchObject({
+        expect(rpc.updateProviderEndpoint.mock.lastCall?.[0]).toMatchObject({
             models: [chatModel("m1", false), chatModel("m2", false)],
         });
     });
@@ -440,7 +438,7 @@ it("keeps both of two model changes made before the first is stored", async () =
 
 it("marks the model a save refuses until the changes are reverted", async () => {
     const user = userEvent.setup();
-    rpc.updateProvider.mockRejectedValueOnce(
+    rpc.updateProviderEndpoint.mockRejectedValueOnce(
         rpcFailure({
             invalid_fields: [
                 {
@@ -475,16 +473,16 @@ it("saves pending edits before it checks or fetches", async () => {
 
     await user.clear(apiKey);
     await user.type(apiKey, " sk-replaced ");
-    expect(rpc.updateProvider).not.toHaveBeenCalled();
+    expect(rpc.updateProviderEndpoint).not.toHaveBeenCalled();
     await user.click(check());
 
     expect(await screen.findByText("Provider responded")).toBeDefined();
-    expect(rpc.updateProvider).toHaveBeenCalledExactlyOnceWith({
-        id: "acme",
+    expect(rpc.updateProviderEndpoint).toHaveBeenCalledExactlyOnceWith({
+        endpointId: ACME,
         apiKey: "sk-replaced",
     });
     expect(rpc.checkProvider).toHaveBeenCalledExactlyOnceWith({
-        id: "acme",
+        endpointId: ACME,
         model: "m1",
     });
     expect(apiKey).toHaveProperty("value", "sk-replaced");
@@ -495,15 +493,15 @@ it("saves pending edits before it checks or fetches", async () => {
     expect(
         await screen.findByRole("dialog", { name: "Add models" }),
     ).toBeDefined();
-    expect(rpc.updateProvider.mock.lastCall?.[0]).toEqual({
-        id: "acme",
+    expect(rpc.updateProviderEndpoint.mock.lastCall?.[0]).toEqual({
+        endpointId: ACME,
         baseUrl: "https://api.example.com/v1",
     });
 });
 
 it("neither checks, fetches, nor switches on while an edit is refused", async () => {
     const user = userEvent.setup();
-    rpc.updateProvider.mockRejectedValue(offline());
+    rpc.updateProviderEndpoint.mockRejectedValue(offline());
     renderPanel();
     await screen.findByRole("heading", { name: "Acme" });
     await user.type(screen.getByLabelText("API key"), "-2");
@@ -516,7 +514,7 @@ it("neither checks, fetches, nor switches on while an edit is refused", async ()
     expect(rpc.checkProvider).not.toHaveBeenCalled();
     expect(rpc.fetchModels).not.toHaveBeenCalled();
     expect(
-        rpc.updateProvider.mock.calls.every(
+        rpc.updateProviderEndpoint.mock.calls.every(
             ([{ enabled }]) => enabled === undefined,
         ),
     ).toBe(true);
@@ -527,22 +525,17 @@ it("saves the connection in one request once the focus leaves its fields", async
     renderPanel();
     await screen.findByRole("heading", { name: "Acme" });
 
-    await user.click(
-        screen.getByRole("button", { name: "Custom endpoint paths" }),
-    );
     await user.clear(screen.getByLabelText("API key"));
     await user.click(screen.getByRole("button", { name: "Show" }));
     await user.type(screen.getByLabelText("Request path"), " /v2/chat ");
-    await user.type(screen.getByLabelText("Model list path"), " /v2/models ");
-    expect(rpc.updateProvider).not.toHaveBeenCalled();
+    expect(rpc.updateProviderEndpoint).not.toHaveBeenCalled();
     await leaveField();
 
     await saved();
-    expect(rpc.updateProvider).toHaveBeenCalledExactlyOnceWith({
-        id: "acme",
+    expect(rpc.updateProviderEndpoint).toHaveBeenCalledExactlyOnceWith({
+        endpointId: ACME,
         apiKey: "",
         apiPath: "/v2/chat",
-        modelsPath: "/v2/models",
     });
     expect(screen.getByLabelText("API key")).toHaveProperty("value", "");
     expect(screen.getByLabelText("Request path")).toHaveProperty(
@@ -566,7 +559,7 @@ it("sends nothing for an edit that was taken back or only adds spaces", async ()
     await user.type(screen.getByLabelText("Provider name"), "  ");
     await leaveField();
 
-    expect(rpc.updateProvider).not.toHaveBeenCalled();
+    expect(rpc.updateProviderEndpoint).not.toHaveBeenCalled();
     expect(screen.getByLabelText("API key")).toHaveProperty("value", "sk-acme");
     expect(screen.getByLabelText("Provider name")).toHaveProperty(
         "value",
@@ -577,7 +570,7 @@ it("sends nothing for an edit that was taken back or only adds spaces", async ()
 it("keeps what is typed while the save before it runs", async () => {
     const user = userEvent.setup();
     const first = Promise.withResolvers<Provider>();
-    rpc.updateProvider.mockReturnValueOnce(first.promise);
+    rpc.updateProviderEndpoint.mockReturnValueOnce(first.promise);
     renderPanel();
     const apiKey = await screen.findByLabelText("API key");
 
@@ -587,15 +580,15 @@ it("keeps what is typed while the save before it runs", async () => {
     expect(apiKey).toHaveProperty("value", "sk-acme-23");
 
     await leaveField();
-    expect(rpc.updateProvider.mock.lastCall?.[0]).toEqual({
-        id: "acme",
+    expect(rpc.updateProviderEndpoint.mock.lastCall?.[0]).toEqual({
+        endpointId: ACME,
         apiKey: "sk-acme-23",
     });
 });
 
 it("shows a refused base URL under the field until it is edited", async () => {
     const user = userEvent.setup();
-    rpc.updateProvider.mockRejectedValueOnce(
+    rpc.updateProviderEndpoint.mockRejectedValueOnce(
         rpcFailure(
             {
                 invalid_fields: [
@@ -625,12 +618,12 @@ it("shows a refused base URL under the field until it is edited", async () => {
     await user.type(baseUrl, "https://api.example.com");
     await leaveField();
     expect(screen.queryByRole("button", { name: "Save failed" })).toBeNull();
-    expect(rpc.updateProvider).toHaveBeenCalledOnce();
+    expect(rpc.updateProviderEndpoint).toHaveBeenCalledOnce();
 });
 
 it("keeps edits that could not be saved until they are reverted", async () => {
     const user = userEvent.setup();
-    rpc.updateProvider.mockRejectedValue(offline());
+    rpc.updateProviderEndpoint.mockRejectedValue(offline());
     renderPanel();
     await screen.findByRole("heading", { name: "Acme" });
 
@@ -650,7 +643,7 @@ it("keeps edits that could not be saved until they are reverted", async () => {
 
 it("keeps the reasons open without sending a refused edit again", async () => {
     const user = userEvent.setup();
-    rpc.updateProvider.mockRejectedValue(offline());
+    rpc.updateProviderEndpoint.mockRejectedValue(offline());
     renderPanel();
     await user.type(await screen.findByLabelText("API key"), "-new{Enter}");
 
@@ -660,11 +653,12 @@ it("keeps the reasons open without sending a refused edit again", async () => {
     ).toBeDefined();
     await leaveField();
 
-    expect(rpc.updateProvider).toHaveBeenCalledOnce();
+    expect(rpc.updateProviderEndpoint).toHaveBeenCalledOnce();
 });
 
-it("renames the provider, falling back to its ID for a blank name", async () => {
+it("lets the engine pick the name of a provider whose name is cleared", async () => {
     const user = userEvent.setup();
+    rpc.updateProvider.mockResolvedValue(provider("acme", "acme"));
     renderPanel();
     await screen.findByRole("heading", { name: "Acme" });
 
@@ -672,11 +666,18 @@ it("renames the provider, falling back to its ID for a blank name", async () => 
     await user.keyboard("{Enter}");
 
     await vi.waitFor(() => {
-        expect(rpc.updateProvider.mock.lastCall?.[0]).toEqual({
+        expect(rpc.updateProvider).toHaveBeenCalledExactlyOnceWith({
             id: "acme",
-            name: "acme",
+            name: "",
         });
     });
+    expect(
+        await screen.findByRole("heading", { level: 1, name: "acme" }),
+    ).toBeDefined();
+    expect(screen.getByLabelText("Provider name")).toHaveProperty(
+        "value",
+        "acme",
+    );
 });
 
 const confirmation = async (title: string) =>
@@ -763,38 +764,50 @@ it("shows a predefined provider with editable models and no deletion, and requir
     expect(screen.queryByRole("button", { name: "Reset" })).toBeNull();
 });
 
-const multiFormatProvider = (): Provider => ({
-    ...predefinedProvider({ apiKey: "sk-ds" }),
-    formats: ["anthropic-messages", "openai-chat-completions"],
-});
+const multiFormatProvider = (messages: ProviderFixture = {}): Provider =>
+    wireProvider({
+        id: "deepseek",
+        name: "DeepSeek",
+        builtin: true,
+        endpoints: [
+            wireEndpoint("deepseek", {
+                enabled: false,
+                baseUrl: "https://api.deepseek.com",
+                apiPath: "/beta/chat",
+                models: [chatModel("deepseek-chat")],
+            }),
+            wireEndpoint("deepseek", {
+                apiFormat: "anthropic-messages",
+                apiKey: "sk-ds",
+                baseUrl: "https://api.deepseek.com/anthropic",
+                models: [chatModel("deepseek-flash")],
+                ...messages,
+            }),
+        ],
+    });
 
-const pickFormat = async (name: string) => {
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("combobox", { name: "API format" }));
-    await user.click(await screen.findByRole("option", { name }));
-};
-
-it("switches a predefined provider to another format with its own endpoint and models", async () => {
-    const user = userEvent.setup();
-    const stored = multiFormatProvider();
+const listMultiFormatProvider = () =>
     rpc.listProviders.mockResolvedValue({
-        providers: [stored],
+        providers: [multiFormatProvider()],
         capabilityCatalog: [],
         paramCatalog: [],
     });
-    rpc.updateProvider.mockResolvedValue({
-        ...stored,
-        apiFormat: "openai-chat-completions",
-        baseUrl: "https://api.deepseek.com",
-        apiPath: "/beta/chat",
-        models: [chatModel("deepseek-chat")],
-    });
+
+const formatSelect = () => screen.getByRole("combobox", { name: "API format" });
+
+const pickFormat = async (name: string) => {
+    const user = userEvent.setup();
+    await user.click(formatSelect());
+    await user.click(await screen.findByRole("option", { name }));
+};
+
+it("opens the first enabled endpoint and shows another one without saving anything", async () => {
+    const user = userEvent.setup();
+    listMultiFormatProvider();
     rpc.checkProvider.mockResolvedValue();
     renderPanel();
     await screen.findByRole("heading", { name: "DeepSeek" });
-    expect(
-        screen.getByText(/Each format keeps its own base URL/u),
-    ).toBeDefined();
+    expect(formatSelect().textContent).toBe("Anthropic Messages");
     await user.click(check());
     await screen.findByText("Provider responded");
 
@@ -803,13 +816,7 @@ it("switches a predefined provider to another format with its own endpoint and m
     expect(
         await screen.findByRole("switch", { name: "Enable deepseek-chat" }),
     ).toBeDefined();
-    expect(rpc.updateProvider).toHaveBeenCalledExactlyOnceWith({
-        id: "deepseek-id",
-        apiFormat: "openai-chat-completions",
-    });
-    expect(
-        screen.getByRole("combobox", { name: "API format" }).textContent,
-    ).toBe("OpenAI Chat Completions");
+    expect(formatSelect().textContent).toBe("OpenAI Chat Completions");
     expect(screen.getByLabelText("Base URL")).toHaveProperty(
         "value",
         "https://api.deepseek.com",
@@ -818,33 +825,30 @@ it("switches a predefined provider to another format with its own endpoint and m
         "value",
         "/beta/chat",
     );
-    expect(screen.getByLabelText("API key")).toHaveProperty("value", "sk-ds");
+    expect(screen.getByLabelText("API key")).toHaveProperty("value", "");
+    expect(
+        screen
+            .getByRole("switch", { name: "Enable provider" })
+            .getAttribute("aria-disabled"),
+    ).toBe("true");
     expect(screen.queryByText("Provider responded")).toBeNull();
+    expect(rpc.updateProviderEndpoint).not.toHaveBeenCalled();
 
     await user.click(
         screen.getByRole("switch", { name: "Enable deepseek-chat" }),
     );
-    expect(rpc.updateProvider.mock.lastCall?.[0]).toMatchObject({
-        apiFormat: "openai-chat-completions",
+    expect(rpc.updateProviderEndpoint).toHaveBeenCalledExactlyOnceWith({
+        endpointId: "deepseek:openai-chat-completions",
         models: [chatModel("deepseek-chat", false)],
     });
 });
 
-it("saves pending edits for the old format before switching", async () => {
+it("saves pending edits of an endpoint before another one opens", async () => {
     const user = userEvent.setup();
-    const stored = multiFormatProvider();
-    rpc.listProviders.mockResolvedValue({
-        providers: [stored],
-        capabilityCatalog: [],
-        paramCatalog: [],
-    });
-    const withKey = { ...stored, apiKey: "sk-ds-new" };
-    rpc.updateProvider
-        .mockResolvedValueOnce(withKey)
-        .mockResolvedValueOnce({
-            ...withKey,
-            apiFormat: "openai-chat-completions",
-        });
+    listMultiFormatProvider();
+    rpc.updateProviderEndpoint.mockResolvedValue(
+        multiFormatProvider({ apiKey: "sk-ds-new" }),
+    );
     renderPanel();
     await screen.findByRole("heading", { name: "DeepSeek" });
 
@@ -852,37 +856,60 @@ it("saves pending edits for the old format before switching", async () => {
     await pickFormat("OpenAI Chat Completions");
 
     await vi.waitFor(() => {
-        expect(rpc.updateProvider.mock.calls).toEqual([
-            [{ id: "deepseek-id", apiKey: "sk-ds-new" }],
-            [{ id: "deepseek-id", apiFormat: "openai-chat-completions" }],
-        ]);
+        expect(formatSelect().textContent).toBe("OpenAI Chat Completions");
+    });
+    expect(screen.getByLabelText("API key")).toHaveProperty("value", "");
+    expect(rpc.updateProviderEndpoint).toHaveBeenCalledExactlyOnceWith({
+        endpointId: DEEPSEEK,
+        apiKey: "sk-ds-new",
+    });
+    await pickFormat("Anthropic Messages");
+    await vi.waitFor(() => {
+        expect(screen.getByLabelText("API key")).toHaveProperty(
+            "value",
+            "sk-ds-new",
+        );
     });
 });
 
-it("keeps the format when switching is refused", async () => {
-    rpc.listProviders.mockResolvedValue({
-        providers: [multiFormatProvider()],
-        capabilityCatalog: [],
-        paramCatalog: [],
-    });
-    rpc.updateProvider.mockRejectedValueOnce(
-        rpcFailure({
-            invalid_fields: [
-                { field: "provider_api_format", rule: "out_of_range" },
-            ],
-        }),
-    );
+it("keeps an endpoint open while its edits cannot be saved", async () => {
+    const user = userEvent.setup();
+    listMultiFormatProvider();
+    rpc.updateProviderEndpoint.mockRejectedValue(offline());
     renderPanel();
     await screen.findByRole("heading", { name: "DeepSeek" });
 
+    await user.type(screen.getByLabelText("API key"), "-new");
     await pickFormat("OpenAI Chat Completions");
+    await failedSave();
 
-    expect(
-        await screen.findAllByText("API format is out of range"),
-    ).toHaveLength(1);
-    expect(
-        screen.getByRole("combobox", { name: "API format" }).textContent,
-    ).toBe("Anthropic Messages");
+    expect(formatSelect().textContent).toBe("Anthropic Messages");
+    expect(screen.getByLabelText("API key")).toHaveProperty(
+        "value",
+        "sk-ds-new",
+    );
+});
+
+it("retries a failed toggle on the endpoint it was made on", async () => {
+    const user = userEvent.setup();
+    listMultiFormatProvider();
+    rpc.updateProviderEndpoint
+        .mockRejectedValueOnce(offline())
+        .mockResolvedValue(multiFormatProvider({ enabled: false }));
+    renderPanel();
+    await screen.findByRole("heading", { name: "DeepSeek" });
+
+    await user.click(screen.getByRole("switch", { name: "Enable provider" }));
+    await failedSave();
+    await pickFormat("OpenAI Chat Completions");
+    await answerFailure("Retry");
+
+    await vi.waitFor(() => {
+        expect(rpc.updateProviderEndpoint.mock.calls).toEqual([
+            [{ endpointId: DEEPSEEK, enabled: false }],
+            [{ endpointId: DEEPSEEK, enabled: false }],
+        ]);
+    });
 });
 
 it("shows the format of a single-format provider as text", async () => {
@@ -901,16 +928,16 @@ it("resets a modified predefined provider after confirming, discarding unsaved e
             predefinedProvider({
                 apiKey: "sk-ds",
                 name: "My DeepSeek",
-                presetModified: true,
+                resettable: true,
             }),
         ],
         capabilityCatalog: [],
         paramCatalog: [],
     });
-    rpc.updateProvider.mockRejectedValue(offline());
+    rpc.updateProviderEndpoint.mockRejectedValue(offline());
     rpc.resetProvider
         .mockRejectedValueOnce(offline())
-        .mockResolvedValue(predefinedProvider({ apiKey: "sk-ds" }));
+        .mockResolvedValue(predefinedProvider());
     renderPanel();
     await screen.findByRole("heading", { name: "My DeepSeek" });
 
@@ -931,7 +958,7 @@ it("resets a modified predefined provider after confirming, discarding unsaved e
     expect(
         await screen.findByRole("heading", { name: "DeepSeek" }),
     ).toBeDefined();
-    expect(rpc.resetProvider).toHaveBeenLastCalledWith({ id: "deepseek-id" });
+    expect(rpc.resetProvider).toHaveBeenLastCalledWith({ id: "deepseek" });
     expect(screen.getByLabelText("Provider name")).toHaveProperty(
         "value",
         "DeepSeek",
@@ -951,7 +978,7 @@ it("saves a typed predefined key before enabling, and turns off without one", as
         capabilityCatalog: [],
         paramCatalog: [],
     });
-    rpc.updateProvider
+    rpc.updateProviderEndpoint
         .mockResolvedValueOnce(predefinedProvider({ apiKey: "sk-new" }))
         .mockResolvedValueOnce(
             predefinedProvider({ apiKey: "sk-new", enabled: true }),
@@ -968,9 +995,9 @@ it("saves a typed predefined key before enabling, and turns off without one", as
     await vi.waitFor(() => {
         expect(enabled.getAttribute("aria-checked")).toBe("true");
     });
-    expect(rpc.updateProvider.mock.calls).toEqual([
-        [{ id: "deepseek-id", apiKey: "sk-new" }],
-        [{ id: "deepseek-id", enabled: true }],
+    expect(rpc.updateProviderEndpoint.mock.calls).toEqual([
+        [{ endpointId: DEEPSEEK, apiKey: "sk-new" }],
+        [{ endpointId: DEEPSEEK, enabled: true }],
     ]);
     expect(
         screen.queryByText("Add an API key to enable this provider"),
@@ -981,8 +1008,8 @@ it("saves a typed predefined key before enabling, and turns off without one", as
     await vi.waitFor(() => {
         expect(enabled.getAttribute("aria-checked")).toBe("false");
     });
-    expect(rpc.updateProvider.mock.lastCall?.[0]).toEqual({
-        id: "deepseek-id",
+    expect(rpc.updateProviderEndpoint.mock.lastCall?.[0]).toEqual({
+        endpointId: DEEPSEEK,
         apiKey: "",
     });
     expect(check()).toHaveProperty("disabled", true);
@@ -1137,7 +1164,7 @@ it("filters predefined and custom providers by name or identifier and keeps New 
     rpc.listProviders.mockResolvedValue({
         providers: [
             predefinedProvider({ name: "DeepSeek" }),
-            provider("acme-id", "Gateway", { identifier: "acme-relay" }),
+            provider("acme-relay", "Gateway"),
             provider("beta", "Beta"),
         ],
         capabilityCatalog: [],

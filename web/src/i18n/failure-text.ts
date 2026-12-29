@@ -65,7 +65,6 @@ const CLIENT_KEYS = {
 const FIELD_KEYS = {
     provider_identifier: "failure.field.providerIdentifier",
     provider_base_url: "failure.field.providerBaseUrl",
-    provider_api_format: "failure.field.providerApiFormat",
     model_id: "failure.field.modelId",
     model_context_window: "failure.field.modelContextWindow",
     model_param: "failure.field.modelParam",

@@ -63,7 +63,7 @@ fn outputs_leave_out_what_did_not_change() -> Result<(), Error> {
                 "control": "active",
                 "pathCount": 1,
                 "treeRevision": host.status().tree_revision,
-                "lastModel": { "providerId": "p1", "model": "m1" },
+                "lastModel": { "endpointId": "p1:openai-responses", "model": "m1" },
             },
             "effects": [],
         })

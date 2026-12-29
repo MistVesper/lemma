@@ -41,7 +41,7 @@ import {
 import { forgetSession, useActiveSessionStore } from "./store";
 
 const TARGET: TurnTarget = {
-    choice: { providerId: "p1", model: "m1" },
+    choice: { endpointId: "p1:openai-chat-completions", model: "m1" },
     webSearchMode: "tool",
     params: { case: "explicit", value: {} },
 };
@@ -366,7 +366,7 @@ describe("submit, steer, regenerate, and stop", () => {
                     {
                         messageId: "q1",
                         content: "later",
-                        providerId: "p1",
+                        endpointId: "p1:openai-chat-completions",
                         model: "m1",
                         delivery: "followUp",
                     },

@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelStore
 import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
+import io.github.mistvesper.lemma.client.OPENAI_ENDPOINT
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.answeredFailure
 import io.github.mistvesper.lemma.client.engineDisconnectedFailure
@@ -30,6 +31,7 @@ import io.github.mistvesper.lemma.client.sampleTurnDone
 import io.github.mistvesper.lemma.client.sampleTurnFrame
 import io.github.mistvesper.lemma.client.sampleTurnStarted
 import io.github.mistvesper.lemma.client.sampleWatchFrame
+import io.github.mistvesper.lemma.client.withEndpoints
 import io.github.mistvesper.lemma.core.BranchTarget
 import io.github.mistvesper.lemma.core.FailureReason
 import io.github.mistvesper.lemma.core.InputDelivery
@@ -97,8 +99,8 @@ class AgentViewModelTest {
     private val settings = SettingsRepository(inMemoryPreferences())
     private val trip = sampleSession("trip", "Trip")
     private val work = sampleSession("work", "Work")
-    private val standard = ModelChoice("openai", "gpt-4o")
-    private val mini = ModelChoice("openai", "gpt-4o-mini")
+    private val standard = ModelChoice(OPENAI_ENDPOINT, "gpt-4o")
+    private val mini = ModelChoice(OPENAI_ENDPOINT, "gpt-4o-mini")
     private val gone = notFoundFailure(FailureReason.SessionNotFound)
     private lateinit var sessions: SessionListViewModel
 
@@ -179,11 +181,11 @@ class AgentViewModelTest {
         sampleMessageTree(
             listOf(
                 sampleMessage("q1", USER),
-                sampleMessage("a1", ASSISTANT, "openai", "gpt-4o", "q1"),
+                sampleMessage("a1", ASSISTANT, OPENAI_ENDPOINT, "gpt-4o", "q1"),
                 sampleMessage("q2", USER, parentId = "a1"),
-                sampleMessage("a2", ASSISTANT, "openai", "gpt-4o-mini", "q2"),
+                sampleMessage("a2", ASSISTANT, OPENAI_ENDPOINT, "gpt-4o-mini", "q2"),
                 sampleMessage("q3", USER, parentId = "a1"),
-                sampleMessage("a3", ASSISTANT, "openai", "gpt-4o", "q3"),
+                sampleMessage("a3", ASSISTANT, OPENAI_ENDPOINT, "gpt-4o", "q3"),
             ),
             leafId = "a3",
         )
@@ -237,10 +239,10 @@ class AgentViewModelTest {
     @Test
     fun aDisabledModelIsNeverSelected() = runTest {
         val models = listOf(sampleModel("off").copy(enabled = false), sampleModel("on"))
-        settings.setModelChoice(ModelChoice("openai", "off"))
-        api.onListProviders = { listOf(openai.copy(models = models)) }
+        settings.setModelChoice(ModelChoice(OPENAI_ENDPOINT, "off"))
+        api.onListProviders = { listOf(openai.withEndpoints { copy(models = models) }) }
 
-        assertEquals(ModelChoice("openai", "on"), viewModel().selection)
+        assertEquals(ModelChoice(OPENAI_ENDPOINT, "on"), viewModel().selection)
     }
 
     @Test
@@ -265,11 +267,11 @@ class AgentViewModelTest {
     @Test
     fun aTurnSearchesTheWebWithToolsWhenItsModelCallsTools() = runTest {
         val models = listOf(sampleModel("tools"), sampleModel("plain", tools = false))
-        api.onListProviders = { listOf(openai.copy(models = models)) }
+        api.onListProviders = { listOf(openai.withEndpoints { copy(models = models) }) }
         val viewModel = viewModel()
 
         send(viewModel, "First")
-        viewModel.selectModel(ModelChoice("openai", "plain"))
+        viewModel.selectModel(ModelChoice(OPENAI_ENDPOINT, "plain"))
         send(viewModel, "Second")
 
         assertEquals(
@@ -416,7 +418,7 @@ class AgentViewModelTest {
         advanceUntilIdle()
         assertEquals("", viewModel.input)
 
-        val queued = QueuedInput("q2", "Follow", "openai", "gpt-4o", QueueDelivery.FOLLOW_UP)
+        val queued = QueuedInput("q2", "Follow", OPENAI_ENDPOINT, "gpt-4o", QueueDelivery.FOLLOW_UP)
         frames.send(
             sampleWatchFrame(
                 sampleTurnStarted(1, "q1", content = "Hello"),

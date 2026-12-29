@@ -78,7 +78,7 @@ impl Agent {
         let binding = self
             .providers
             .bind(
-                req.provider_id,
+                &req.endpoint_id,
                 &req.model,
                 req.web_search_mode,
                 &req.params,
@@ -105,7 +105,7 @@ impl Agent {
             turn: Arc::new(Turn {
                 message_id,
                 content: req.content,
-                provider_id: req.provider_id,
+                endpoint_id: req.endpoint_id,
                 model: req.model,
                 adapter: binding.adapter,
                 api_format: binding.api_format,

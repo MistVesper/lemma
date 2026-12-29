@@ -24,7 +24,15 @@ pub enum WebSearchKind {
 }
 
 impl WebProviderKind {
-    /// The name `providers.json` and `auth.db` identify the backend by.
+    pub(crate) const ALL: [Self; 3] = [Self::Native, Self::Exa, Self::DeepSeek];
+
+    /// The backend whose web provider id is `id`, or `None` when there is none.
+    #[must_use]
+    pub fn parse(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.as_str() == id)
+    }
+
+    /// The web provider id, by which `providers.json` and `auth.db` identify the backend.
     pub(crate) const fn as_str(self) -> &'static str {
         match self {
             Self::Native => "native",

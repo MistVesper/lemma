@@ -65,9 +65,9 @@ pub struct TurnStart {
     pub parent_id: Option<String>,
     /// Message text.
     pub content: String,
-    /// Provider that answers.
-    pub provider_id: String,
-    /// Model id on that provider.
+    /// Endpoint that answers.
+    pub endpoint_id: String,
+    /// Model id on that endpoint.
     pub model: String,
 }
 
@@ -81,9 +81,9 @@ pub struct StepStart {
     pub message_id: String,
     /// Parent message.
     pub parent_id: String,
-    /// Provider that answers.
-    pub provider_id: String,
-    /// Model id on that provider.
+    /// Endpoint that answers.
+    pub endpoint_id: String,
+    /// Model id on that endpoint.
     pub model: String,
 }
 
@@ -152,9 +152,9 @@ pub struct QueuedInput {
     pub message_id: String,
     /// Message text.
     pub content: String,
-    /// Provider that will answer.
-    pub provider_id: String,
-    /// Model id on that provider.
+    /// Endpoint that will answer.
+    pub endpoint_id: String,
+    /// Model id on that endpoint.
     pub model: String,
     /// Queue the message waits in.
     pub delivery: QueueDelivery,

@@ -20,17 +20,23 @@ pub enum Reply {
     ListProviders(ListProvidersReply),
     /// The created provider.
     CreateProvider(Provider),
-    /// The updated provider.
+    /// The renamed provider.
     UpdateProvider(Provider),
+    /// The provider with the updated endpoint.
+    UpdateProviderEndpoint(Provider),
+    /// The provider with the added endpoint.
+    AddProviderEndpoint(Provider),
+    /// The provider without the removed endpoint.
+    RemoveProviderEndpoint(Provider),
     /// The restored provider.
     ResetProvider(Provider),
     /// The provider is gone.
     DeleteProvider,
-    /// The model ids the provider reports.
+    /// The model ids the endpoint reports.
     FetchModels(Vec<String>),
     /// One model per requested id, in request order.
     NewModels(Vec<Model>),
-    /// The provider answered.
+    /// The endpoint answered.
     CheckProvider,
     /// Every web provider.
     ListWebProviders(Vec<WebProvider>),

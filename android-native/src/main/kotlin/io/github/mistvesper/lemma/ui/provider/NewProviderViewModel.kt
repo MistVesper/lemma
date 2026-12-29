@@ -91,12 +91,11 @@ internal class NewProviderViewModel(
                     api.createProvider(
                         CreateProviderRequest(
                             apiFormat = this@NewProviderViewModel.apiFormat,
-                            identifier = id,
+                            id = id,
                             name = this@NewProviderViewModel.name.trim().ifEmpty { id },
                             baseUrl = this@NewProviderViewModel.baseUrl.trim(),
                             apiKey = this@NewProviderViewModel.apiKey.trim(),
                             apiPath = this@NewProviderViewModel.apiPath.trim(),
-                            modelsPath = "",
                             models = emptyList(),
                         )
                     )

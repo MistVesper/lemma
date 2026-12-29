@@ -13,7 +13,7 @@ use lemma_surface::{
     SurfaceOutput, SurfaceStatus, TurnTarget, TurnView, WatchBatch,
 };
 
-use crate::messages::{self, MODEL, PROVIDER};
+use crate::messages::{self, ENDPOINT, MODEL};
 
 /// Time every input is applied at.
 pub(crate) const NOW: i64 = 900;
@@ -252,7 +252,7 @@ impl Host {
 pub(crate) fn target() -> TurnTarget {
     TurnTarget {
         choice: ModelChoice {
-            provider_id: PROVIDER.to_owned(),
+            endpoint_id: ENDPOINT.to_owned(),
             model: MODEL.to_owned(),
         },
         web_search_mode: WebSearchMode::Tool,

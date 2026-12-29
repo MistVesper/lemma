@@ -144,7 +144,6 @@ it("reads one line per field violation", () => {
     const failure = invalidFields([
         identifierRequired,
         baseUrlMalformed,
-        { field: "provider_api_format", rule: "out_of_range" },
         modelIdTaken(0),
         contextWindowRequired(0),
         paramOutOfRange(0),
@@ -160,7 +159,6 @@ it("reads one line per field violation", () => {
     expect(failureText(failure, t).split("\n")).toEqual([
         "Provider ID is required",
         "Base URL is not in a valid format",
-        "API format is out of range",
         "Model ID is already taken",
         "Context window is required",
         "Model parameter is out of range",

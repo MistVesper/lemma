@@ -155,12 +155,14 @@ export function ActiveSessionView({
                                 }}
                                 onSwitchModel={() => setModelPickerOpen(true)}
                                 onOpenProviderSettings={() => {
-                                    if (failedTurn?.model === undefined) {
+                                    const failed = providerOf(
+                                        providers,
+                                        failedTurn?.model,
+                                    );
+                                    if (failed === undefined) {
                                         onOpenProviders();
                                     } else {
-                                        onOpenProvider(
-                                            failedTurn.model.providerId,
-                                        );
+                                        onOpenProvider(failed.id);
                                     }
                                 }}
                                 onNewSession={onNewSession}
@@ -249,12 +251,23 @@ export function ActiveSessionView({
     );
 }
 
+/** The provider whose endpoint served `choice`, unless it was deleted. */
+function providerOf(
+    providers: readonly Provider[],
+    choice: ModelChoice | undefined,
+): Provider | undefined {
+    return providers.find(({ endpoints }) =>
+        endpoints.some(({ id }) => id === choice?.endpointId),
+    );
+}
+
 function contextWindowOf(
     providers: readonly Provider[],
     choice: ModelChoice | null,
 ): number | undefined {
     return providers
-        .find(({ id }) => id === choice?.providerId)
+        .flatMap(({ endpoints }) => endpoints)
+        .find(({ id }) => id === choice?.endpointId)
         ?.models.find(({ id }) => id === choice?.model)?.contextWindow;
 }
 

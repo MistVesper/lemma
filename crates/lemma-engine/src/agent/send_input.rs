@@ -40,9 +40,9 @@ pub struct QueuedInput {
     pub message_id: Uuid,
     /// User message text.
     pub content: String,
-    /// Provider ID for this queued turn.
-    pub provider_id: Uuid,
-    /// Model ID on that provider.
+    /// Endpoint ID for this queued turn.
+    pub endpoint_id: String,
+    /// Model ID on that endpoint.
     pub model: String,
     /// Queue lane (`Steer` or `FollowUp`).
     pub delivery: QueueDelivery,
@@ -53,9 +53,9 @@ pub struct QueuedInput {
 pub struct SendInputRequest {
     /// Session the input belongs to.
     pub session_id: Uuid,
-    /// Provider the turn is dispatched to.
-    pub provider_id: Uuid,
-    /// Model ID on that provider.
+    /// ID of the endpoint the turn is dispatched to.
+    pub endpoint_id: String,
+    /// Model ID on that endpoint.
     pub model: String,
     /// User message text.
     pub content: String,

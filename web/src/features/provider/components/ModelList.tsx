@@ -51,7 +51,7 @@ interface ModelListProps {
 }
 
 /**
- * Editable model list of a provider: search, enable switches, confirmed
+ * Editable model list of an endpoint: search, enable switches, confirmed
  * removal, manual additions, and picks from the fetched upstream list, both
  * built by the engine; a failed save shows each violation under the model row
  * it names and the rest beside the list.

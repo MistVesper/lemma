@@ -8,15 +8,16 @@ Generated from [features.yaml](features.yaml), the client journey tags, and `i18
 
 | Client | Supported | Open gaps | N/A | Journey-verified |
 | --- | --- | --- | --- | --- |
-| Web | 40 | 0 | 1 | 4 / 40 |
-| Desktop | 41 | 0 | 0 | 2 / 41 |
-| Android | 36 | 5 | 0 | 4 / 36 |
+| Web | 40 | 1 | 1 | 4 / 40 |
+| Desktop | 41 | 1 | 0 | 2 / 41 |
+| Android | 36 | 6 | 0 | 4 / 36 |
 
 ## Open cross-client gaps
 
 | Issue | Affected clients | Blocked features | Single-platform strings |
 | --- | --- | --- | --- |
-| [#232](https://github.com/MistVesper/lemma/issues/232) | Android | `turn.params`, `turn.web-search-mode`, `provider.endpoint-paths`, `provider.reset`, `model.features` | 172 |
+| [#232](https://github.com/MistVesper/lemma/issues/232) | Android | `turn.params`, `turn.web-search-mode`, `provider.endpoint-paths`, `provider.reset`, `model.features` | 170 |
+| [#306](https://github.com/MistVesper/lemma/issues/306) | Web, Desktop, Android | `provider.multi-endpoint` | 0 |
 
 ## Turns
 
@@ -60,8 +61,9 @@ Generated from [features.yaml](features.yaml), the client journey tags, and `i18
 | --- | --- | --- | --- | --- | --- | --- |
 | `provider.list` | List model providers | `wire.ListProviders` | Yes | Yes | Yes | — |
 | `provider.custom` | Add and delete a custom provider | `wire.CreateProvider`, `wire.DeleteProvider` | Yes | Yes | Yes | — |
-| `provider.endpoint-paths` | Override custom request and model list paths | — | Yes | Yes | Gap [#232](https://github.com/MistVesper/lemma/issues/232) | — |
-| `provider.key` | Save the key and enable a predefined provider | `wire.UpdateProvider` | Yes | Yes | Yes | — |
+| `provider.endpoint-paths` | Override custom request path | — | Yes | Yes | Gap [#232](https://github.com/MistVesper/lemma/issues/232) | — |
+| `provider.key` | Save the key and enable a predefined provider | `wire.UpdateProvider`, `wire.UpdateProviderEndpoint` | Yes | Yes | Yes | — |
+| `provider.multi-endpoint` | Add and remove API format endpoints on custom providers | `wire.AddProviderEndpoint`, `wire.RemoveProviderEndpoint` | Gap [#306](https://github.com/MistVesper/lemma/issues/306) | Gap [#306](https://github.com/MistVesper/lemma/issues/306) | Gap [#306](https://github.com/MistVesper/lemma/issues/306) | — |
 | `provider.reset` | Restore a predefined provider | `wire.ResetProvider` | Yes | Yes | Gap [#232](https://github.com/MistVesper/lemma/issues/232) | — |
 | `provider.check` | Test the connection of a model | `wire.CheckProvider` | Yes | Yes | Yes | — |
 | `model.fetch` | Add models a provider reports | `wire.FetchModels`, `wire.NewModels` | Yes | Yes | Yes | — |

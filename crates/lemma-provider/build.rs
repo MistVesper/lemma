@@ -14,9 +14,9 @@ const PRESET_FILES: &[&str] = &["openai", "anthropic", "google", "deepseek", "gl
 
 #[derive(Deserialize)]
 struct PresetFile {
-    identifier: String,
+    id: String,
     name: String,
-    /// Supported API formats; the first one is the default.
+    /// Supported API formats in canonical order.
     formats: Vec<PresetFormat>,
 }
 
@@ -54,16 +54,20 @@ fn main() -> Result<(), Box<dyn Error>> {
         let raw = fs::read_to_string(&rel)?;
         let preset: PresetFile =
             serde_json::from_str(&raw).map_err(|e| format!("{rel}: invalid preset: {e}"))?;
-        if preset.identifier != *slug {
-            return Err(format!("{rel}: identifier `{}` != `{slug}`", preset.identifier).into());
+        if preset.id != *slug {
+            return Err(format!("{rel}: id `{}` != `{slug}`", preset.id).into());
+        }
+        if preset.formats.is_empty() {
+            return Err(format!("{rel}: no format").into());
+        }
+        if !preset
+            .formats
+            .is_sorted_by(|a, b| a.api_format < b.api_format)
+        {
+            return Err(format!("{rel}: formats repeated or out of canonical order").into());
         }
         let mut formats = Vec::with_capacity(preset.formats.len());
-        let mut seen = Vec::with_capacity(preset.formats.len());
         for format in &preset.formats {
-            if seen.contains(&format.api_format) {
-                return Err(format!("{rel}: repeated format {:?}", format.api_format).into());
-            }
-            seen.push(format.api_format);
             let fn_name = format!("{slug}_{}", format.api_format.as_str().replace('-', "_"));
             writeln!(out, "fn {fn_name}() -> Vec<ProviderModel> {{\n    vec![")?;
             for model in &format.models {
@@ -77,15 +81,12 @@ fn main() -> Result<(), Box<dyn Error>> {
                 format.api_format, format.base_url
             ));
         }
-        let Some((default_format, other_formats)) = formats.split_first() else {
-            return Err(format!("{rel}: no format").into());
-        };
         writeln!(
             catalog,
-            "    PredefinedProvider {{ identifier: {:?}, name: {:?}, default_format: {default_format}, other_formats: &[{}] }},",
-            preset.identifier,
+            "    PredefinedProvider {{ id: {:?}, name: {:?}, formats: &[{}] }},",
+            preset.id,
             preset.name,
-            other_formats.join(", ")
+            formats.join(", ")
         )?;
     }
     catalog.push_str("];\n");

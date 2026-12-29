@@ -191,7 +191,6 @@ pub(crate) fn endpoint(api_format: ApiFormat) -> Endpoint {
         api_format,
         base_url: String::new(),
         api_path: String::new(),
-        models_path: String::new(),
         api_key: "key".to_owned(),
     }
 }

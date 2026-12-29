@@ -4,6 +4,7 @@ import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.engineDisconnectedFailure
 import io.github.mistvesper.lemma.client.sampleProvider
+import io.github.mistvesper.lemma.client.withEndpoints
 import io.github.mistvesper.lemma.i18n.failureNotice
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -58,7 +59,7 @@ class ProviderViewModelTest {
         viewModel.remove("openai")
         advanceUntilIdle()
         val gemini = sampleProvider("gemini")
-        val disabled = openai.copy(enabled = false)
+        val disabled = openai.withEndpoints { copy(enabled = false) }
 
         viewModel.store(disabled)
         viewModel.store(gemini)

@@ -31,7 +31,7 @@ pub(crate) struct Chat {
     pub(crate) dir: DataDir,
     /// Address of the scripted vendor, which speaks every API format.
     pub(crate) vendor: String,
-    pub(crate) provider_id: String,
+    pub(crate) endpoint_id: String,
     pub(crate) session_id: String,
 }
 
@@ -60,13 +60,12 @@ impl Chat {
         let provider = call!(
             engine,
             CreateProvider(CreateProviderRequest {
-                identifier: "vendor".to_owned(),
+                id: "vendor".to_owned(),
                 name: String::new(),
                 api_format: ApiFormat::OpenAiChatCompletions,
                 base_url: format!("{vendor}/v1"),
                 api_key: "sk-1".to_owned(),
                 api_path: String::new(),
-                models_path: String::new(),
                 models: MODELS.map(streaming_model).into(),
             })
         );
@@ -80,7 +79,7 @@ impl Chat {
             engine,
             dir,
             vendor,
-            provider_id: provider.id,
+            endpoint_id: provider.endpoints[0].id.clone(),
             session_id: session.id,
         })
     }
@@ -90,7 +89,7 @@ impl Chat {
         SendInputRequest {
             session_id: self.session_id.clone(),
             content: content.to_owned(),
-            provider_id: self.provider_id.clone(),
+            endpoint_id: self.endpoint_id.clone(),
             model: model.to_owned(),
             delivery: InputDelivery::Start,
             branch: BranchTarget::ActiveLeaf,

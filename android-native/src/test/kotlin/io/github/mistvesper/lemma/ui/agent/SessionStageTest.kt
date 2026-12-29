@@ -12,11 +12,14 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -34,11 +37,13 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.test.espresso.Espresso
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
+import io.github.mistvesper.lemma.client.OPENAI_ENDPOINT
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.at
 import io.github.mistvesper.lemma.client.engineDisconnectedFailure
 import io.github.mistvesper.lemma.client.failure
 import io.github.mistvesper.lemma.client.generalFailure
+import io.github.mistvesper.lemma.client.sampleEndpoint
 import io.github.mistvesper.lemma.client.sampleMessage
 import io.github.mistvesper.lemma.client.sampleMessageSettled
 import io.github.mistvesper.lemma.client.sampleMessageTree
@@ -57,7 +62,9 @@ import io.github.mistvesper.lemma.client.sampleTurnError
 import io.github.mistvesper.lemma.client.sampleTurnFrame
 import io.github.mistvesper.lemma.client.sampleTurnStarted
 import io.github.mistvesper.lemma.client.sampleWatchFrame
+import io.github.mistvesper.lemma.client.withEndpoints
 import io.github.mistvesper.lemma.client.withText
+import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.BranchTarget
 import io.github.mistvesper.lemma.core.ContentBlock
 import io.github.mistvesper.lemma.core.FailureReason
@@ -78,6 +85,7 @@ import io.github.mistvesper.lemma.core.WebSearchSource
 import io.github.mistvesper.lemma.data.SettingsRepository
 import io.github.mistvesper.lemma.data.inMemoryPreferences
 import io.github.mistvesper.lemma.surface.ComposerControl
+import io.github.mistvesper.lemma.surface.ModelChoice
 import io.github.mistvesper.lemma.surface.StepDetail
 import io.github.mistvesper.lemma.surface.StepLabel
 import io.github.mistvesper.lemma.surface.TurnState
@@ -211,7 +219,9 @@ class SessionStageTest {
         content: String = "",
         blocks: List<ContentBlock> =
             if (content.isEmpty()) emptyList() else listOf(ContentBlock.Text(content)),
-    ) = sampleMessage(id, MessageRole.ASSISTANT, "openai", "gpt-4o", parentId).copy(blocks = blocks)
+    ) =
+        sampleMessage(id, MessageRole.ASSISTANT, OPENAI_ENDPOINT, "gpt-4o", parentId)
+            .copy(blocks = blocks)
 
     private fun toolOutput(
         id: String,
@@ -520,7 +530,7 @@ class SessionStageTest {
         val req = lastSendRequest()
         assertEquals("session-1", req.sessionId)
         assertEquals("Hello", req.content)
-        assertEquals("openai", req.providerId)
+        assertEquals(OPENAI_ENDPOINT, req.endpointId)
         assertEquals("gpt-4o", req.model)
         assertEquals(InputDelivery.START, req.delivery)
         assertTrue(req.branch == BranchTarget.Root)
@@ -545,6 +555,26 @@ class SessionStageTest {
         compose.onNodeWithText("Open provider settings").performClick()
 
         assertEquals(listOf("openai"), openedProviders)
+    }
+
+    @Test
+    fun aKeyFailureOfADeletedProviderOpensTheProviderList() {
+        api.onListProviders = { listOf(sampleProvider("relay", "gpt-4o")) }
+        api.onListMessages = {
+            sampleMessageTree(
+                listOf(
+                    userMessage("q1", "q1"),
+                    reply("a1", "q1").copy(status = MessageStatus.ERROR, failure = keyFailure),
+                ),
+                leafId = "a1",
+            )
+        }
+        openSession(showStage())
+
+        compose.onNodeWithText("Open provider settings").performClick()
+
+        assertEquals(emptyList(), openedProviders)
+        assertEquals(1, providerRequests)
     }
 
     @Test
@@ -740,7 +770,7 @@ class SessionStageTest {
         QueuedInput(
             messageId = id,
             content = text,
-            providerId = "openai",
+            endpointId = OPENAI_ENDPOINT,
             model = "gpt-4o",
             delivery =
                 if (delivery == InputDelivery.STEER) QueueDelivery.STEER
@@ -830,12 +860,54 @@ class SessionStageTest {
     }
 
     @Test
+    fun theModelPickerNamesTheFormatOfAProviderWithSeveralEnabledEndpoints() {
+        val relay =
+            sampleProvider("relay")
+                .copy(
+                    endpoints =
+                        listOf(
+                            sampleEndpoint(
+                                "relay",
+                                "gpt-4o",
+                                apiFormat = ApiFormat.OPEN_AI_RESPONSES,
+                            ),
+                            sampleEndpoint("relay", "gpt-4o"),
+                            sampleEndpoint(
+                                "relay",
+                                "claude",
+                                apiFormat = ApiFormat.ANTHROPIC_MESSAGES,
+                                enabled = false,
+                            ),
+                        )
+                )
+        api.onListProviders = { listOf(relay) }
+        val viewModel = showStage()
+
+        compose.onNodeWithText("gpt-4o").performClick()
+        compose.onNodeWithText("relay · OpenAI Responses").assertIsDisplayed()
+        compose.onNodeWithText("relay · OpenAI Chat Completions").assertIsDisplayed()
+        compose.onNodeWithText("claude").assertDoesNotExist()
+        compose
+            .onAllNodes(hasText("gpt-4o") and hasAnyAncestor(isDialog()) and isSelectable())[1]
+            .performClick()
+
+        compose.runOnIdle {
+            assertEquals(
+                ModelChoice("relay:openai-chat-completions", "gpt-4o"),
+                viewModel.selection,
+            )
+        }
+    }
+
+    @Test
     fun withoutAModelTheComposerLeadsToTheProviderSettings() {
         val disabledModel = sampleProvider("openai", "gpt-4o")
         val providers =
             listOf(
                 sampleProvider("off", "m1", enabled = false),
-                disabledModel.copy(models = disabledModel.models.map { it.copy(enabled = false) }),
+                disabledModel.withEndpoints {
+                    copy(models = models.map { it.copy(enabled = false) })
+                },
             )
         val listed = CompletableDeferred<Unit>()
         api.onListProviders = {

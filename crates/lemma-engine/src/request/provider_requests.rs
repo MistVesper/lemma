@@ -1,14 +1,17 @@
 use lemma_core::Failure;
 use lemma_core::wire::{
-    CheckProviderRequest, CreateProviderRequest, ListProvidersReply, Model, NewModelsRequest,
-    Provider, SetWebProviderOrderRequest, UpdateProviderRequest, UpdateWebProviderRequest,
-    WebFunction as WireWebFunction, WebProvider,
+    AddProviderEndpointRequest, CheckProviderRequest, CreateProviderRequest, ListProvidersReply,
+    Model, NewModelsRequest, Provider, SetWebProviderOrderRequest, UpdateProviderEndpointRequest,
+    UpdateProviderRequest, UpdateWebProviderRequest, WebFunction as WireWebFunction, WebProvider,
 };
-use lemma_provider::{CreateProviderInput, UpdateProviderInput, UpdateWebInput, WebFunction};
+use lemma_provider::{
+    CreateProviderInput, ProviderError, UpdateEndpointInput, UpdateWebInput, WebFunction,
+    WebProviderKind,
+};
 
 use crate::projection;
 use crate::request::model_rows;
-use crate::request::request_failure::{from_provider, parse_id};
+use crate::request::request_failure::from_provider;
 
 use super::RequestHandler;
 
@@ -28,12 +31,11 @@ impl RequestHandler {
     ) -> Result<Provider, Failure> {
         let input = CreateProviderInput {
             api_format: request.api_format,
-            identifier: request.identifier,
+            id: request.id,
             name: request.name,
             base_url: request.base_url,
             api_key: request.api_key,
             api_path: request.api_path,
-            models_path: request.models_path,
             models: model_rows::into_stored(request.models),
         };
         let created = self.providers.create(input).await;
@@ -42,35 +44,63 @@ impl RequestHandler {
 
     pub(super) async fn update_provider(
         &self,
-        request: UpdateProviderRequest,
+        request: &UpdateProviderRequest,
     ) -> Result<Provider, Failure> {
-        let id = parse_id(&request.id)?;
-        let input = UpdateProviderInput {
-            api_format: request.api_format,
-            name: request.name,
+        let renamed = self
+            .providers
+            .update_provider(&request.id, &request.name)
+            .await;
+        renamed.map(projection::provider).map_err(from_provider)
+    }
+
+    pub(super) async fn update_provider_endpoint(
+        &self,
+        request: UpdateProviderEndpointRequest,
+    ) -> Result<Provider, Failure> {
+        let input = UpdateEndpointInput {
             base_url: request.base_url,
             api_key: request.api_key,
             api_path: request.api_path,
-            models_path: request.models_path,
             enabled: request.enabled,
             models: request.models.map(model_rows::into_stored),
         };
-        let updated = self.providers.update(id, input).await;
+        let updated = self
+            .providers
+            .update_endpoint(&request.endpoint_id, input)
+            .await;
         updated.map(projection::provider).map_err(from_provider)
     }
 
+    pub(super) async fn add_provider_endpoint(
+        &self,
+        request: &AddProviderEndpointRequest,
+    ) -> Result<Provider, Failure> {
+        let added = self
+            .providers
+            .add_endpoint(&request.provider_id, request.api_format, &request.base_url)
+            .await;
+        added.map(projection::provider).map_err(from_provider)
+    }
+
+    pub(super) async fn remove_provider_endpoint(
+        &self,
+        endpoint_id: &str,
+    ) -> Result<Provider, Failure> {
+        let removed = self.providers.remove_endpoint(endpoint_id).await;
+        removed.map(projection::provider).map_err(from_provider)
+    }
+
     pub(super) async fn reset_provider(&self, id: &str) -> Result<Provider, Failure> {
-        let reset = self.providers.reset(parse_id(id)?).await;
+        let reset = self.providers.reset(id).await;
         reset.map(projection::provider).map_err(from_provider)
     }
 
     pub(super) async fn delete_provider(&self, id: &str) -> Result<(), Failure> {
-        let deleted = self.providers.delete(parse_id(id)?).await;
-        deleted.map_err(from_provider)
+        self.providers.delete(id).await.map_err(from_provider)
     }
 
-    pub(super) async fn fetch_models(&self, id: &str) -> Result<Vec<String>, Failure> {
-        let fetched = self.providers.fetch_models(parse_id(id)?).await;
+    pub(super) async fn fetch_models(&self, endpoint_id: &str) -> Result<Vec<String>, Failure> {
+        let fetched = self.providers.fetch_models(endpoint_id).await;
         fetched.map_err(from_provider)
     }
 
@@ -86,8 +116,10 @@ impl RequestHandler {
         &self,
         request: &CheckProviderRequest,
     ) -> Result<(), Failure> {
-        let id = parse_id(&request.id)?;
-        let checked = self.providers.check(id, &request.model).await;
+        let checked = self
+            .providers
+            .check(&request.endpoint_id, &request.model)
+            .await;
         checked.map_err(from_provider)
     }
 
@@ -103,12 +135,12 @@ impl RequestHandler {
         &self,
         request: UpdateWebProviderRequest,
     ) -> Result<WebProvider, Failure> {
-        let id = parse_id(&request.id)?;
+        let kind = web_kind(&request.id)?;
         let input = UpdateWebInput {
             api_key: request.api_key,
             enabled: request.enabled,
         };
-        let updated = self.providers.update_web(id, input).await;
+        let updated = self.providers.update_web(kind, input).await;
         updated.map(projection::web_provider).map_err(from_provider)
     }
 
@@ -120,18 +152,22 @@ impl RequestHandler {
             WireWebFunction::Search => WebFunction::Search,
             WireWebFunction::Fetch => WebFunction::Fetch,
         };
-        let ids: Vec<_> = request
+        let kinds: Vec<_> = request
             .ids
             .iter()
-            .map(|id| parse_id(id))
+            .map(|id| web_kind(id))
             .collect::<Result<_, _>>()?;
-        let providers = self.providers.set_web_order(function, &ids).await;
+        let providers = self.providers.set_web_order(function, &kinds).await;
         let providers = providers.map_err(from_provider)?;
         Ok(providers
             .into_iter()
             .map(projection::web_provider)
             .collect())
     }
+}
+
+fn web_kind(id: &str) -> Result<WebProviderKind, Failure> {
+    WebProviderKind::parse(id).ok_or_else(|| from_provider(ProviderError::NotFound))
 }
 
 #[cfg(test)]

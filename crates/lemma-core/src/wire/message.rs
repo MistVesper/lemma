@@ -19,9 +19,9 @@ pub struct Message {
     pub role: MessageRole,
     /// Visible content in order.
     pub blocks: Vec<ContentBlock>,
-    /// Provider that generated an assistant message.
+    /// Endpoint that generated an assistant message.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub provider_id: Option<String>,
+    pub endpoint_id: Option<String>,
     /// Model id that generated an assistant message.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,

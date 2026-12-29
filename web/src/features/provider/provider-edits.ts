@@ -2,7 +2,6 @@ import { createStore } from "zustand";
 import type { StoreApi } from "zustand";
 
 import type { ClientFailure } from "@/gen/surface/ClientFailure";
-import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import { fieldFailure } from "@/store/save-queue";
 import type { SaveQueue } from "@/store/save-queue";
 import type { UnsavedEdits } from "@/ui";
@@ -11,13 +10,13 @@ import { changedFields, connectionOf, connectionPatch } from "./connection";
 import type { ConnectionValues } from "./connection";
 import type { ModelsChange } from "./models-change";
 import { useProviderStore } from "./store";
-import type { Provider, ProviderPatch } from "./store";
+import type { EndpointPatch, Provider, ProviderEndpoint } from "./store";
 
 /** What the user typed for the open provider and the engine has not stored. */
 export interface ProviderDrafts {
     name: string | null;
     connection: Partial<ConnectionValues>;
-    /** The connection or API format fields the engine refused. */
+    /** The connection fields the engine refused. */
     failure: ClientFailure | undefined;
     /** The model fields the engine refused. */
     modelsFailure: ClientFailure | undefined;
@@ -33,7 +32,10 @@ const NO_DRAFTS: ProviderDrafts = {
 export const createProviderDrafts = (): StoreApi<ProviderDrafts> =>
     createStore(() => NO_DRAFTS);
 
-/** Saves the edits of one provider through the queue of its page. */
+/**
+ * Saves the edits of one provider and its open endpoint through the queue of
+ * its page.
+ */
 export interface ProviderEdits extends UnsavedEdits {
     /** Saves the typed name unless the engine refused this very one. */
     commitName: () => void;
@@ -42,7 +44,11 @@ export interface ProviderEdits extends UnsavedEdits {
     /** Saves the typed edits; resolves whether the engine stored them. */
     storeDrafts: () => Promise<boolean>;
     setEnabled: (enabled: boolean) => Promise<void>;
-    switchFormat: (apiFormat: ApiFormat) => Promise<void>;
+    /**
+     * Saves the typed edits before another endpoint opens; resolves whether the
+     * engine stored them.
+     */
+    leaveEndpoint: () => Promise<boolean>;
     /**
      * Saves the change named `key` to the stored models; resolves whether it
      * was stored.
@@ -53,25 +59,32 @@ export interface ProviderEdits extends UnsavedEdits {
 }
 
 /**
- * The edits of provider `id`. Every save reads the drafts and the stored
- * provider once it runs, so it starts from what the saves before it left.
+ * The edits of provider `id` with its endpoint `endpointId` open. Every save
+ * reads the drafts and the stored settings once it runs, so it starts from what
+ * the saves before it left.
  */
 export function providerEdits(
     id: string,
+    endpointId: string,
     queue: SaveQueue,
     drafts: StoreApi<ProviderDrafts>,
 ): ProviderEdits {
-    const { update, reset, remove } = useProviderStore.getState();
+    const { rename, updateEndpoint, reset, remove } =
+        useProviderStore.getState();
     const stored = () =>
         useProviderStore.getState().list.find((item) => item.id === id);
+    const storedEndpoint = () =>
+        stored()?.endpoints.find((item) => item.id === endpointId);
 
     const hasDrafts = () => {
         const provider = stored();
+        const endpoint = storedEndpoint();
         const { name, connection } = drafts.getState();
         return (
             provider !== undefined &&
+            endpoint !== undefined &&
             (newName(provider, name) !== undefined ||
-                hasFields(newConnection(provider, connection)))
+                hasFields(newConnection(endpoint, connection)))
         );
     };
 
@@ -97,7 +110,7 @@ export function providerEdits(
         }
         const name = newName(provider, sent);
         if (name !== undefined) {
-            await update(id, { name });
+            await rename(id, name);
         }
         drafts.setState(({ name: typed }) => ({
             name: typed === sent ? null : typed,
@@ -105,14 +118,14 @@ export function providerEdits(
     };
 
     const saveConnection = async () => {
-        const provider = stored();
+        const endpoint = storedEndpoint();
         const { connection: sent } = drafts.getState();
-        if (provider === undefined) {
+        if (endpoint === undefined) {
             return;
         }
-        const patch = newConnection(provider, sent);
+        const patch = newConnection(endpoint, sent);
         if (hasFields(patch)) {
-            await marking("failure", () => update(id, patch));
+            await marking("failure", () => updateEndpoint(endpointId, patch));
         }
         drafts.setState(({ connection }) => ({
             connection: changedFields(connection, sent),
@@ -145,13 +158,13 @@ export function providerEdits(
     };
 
     const queueConnection = () => {
-        const provider = stored();
+        const endpoint = storedEndpoint();
         const { connection } = drafts.getState();
-        if (provider !== undefined && hasFields(connection)) {
+        if (endpoint !== undefined && hasFields(connection)) {
             commitDraft(
                 "connection",
                 connection,
-                hasFields(newConnection(provider, connection)),
+                hasFields(newConnection(endpoint, connection)),
                 saveConnection,
                 { connection: {}, failure: undefined },
             );
@@ -195,31 +208,35 @@ export function providerEdits(
         storeDrafts,
         setEnabled: async (enabled) => {
             if (await storeDrafts()) {
-                queue.commit("enabled", () => update(id, { enabled }));
-            }
-        },
-        switchFormat: async (apiFormat) => {
-            if (await storeDrafts()) {
-                queue.commit("format", () =>
-                    marking("failure", () => update(id, { apiFormat })),
+                queue.commit(`enabled:${endpointId}`, () =>
+                    updateEndpoint(endpointId, { enabled }),
                 );
             }
+        },
+        leaveEndpoint: async () => {
+            const left = await storeDrafts();
+            if (left) {
+                drafts.setState({
+                    failure: undefined,
+                    modelsFailure: undefined,
+                });
+            }
+            return left;
         },
         changeModels: async (key, change) => {
             if (!(await storeDrafts())) {
                 return false;
             }
             let changed = false;
-            queue.commit(`models:${key}`, async () => {
+            queue.commit(`models:${endpointId}:${key}`, async () => {
                 await marking("modelsFailure", async () => {
-                    const provider = stored();
-                    if (provider === undefined) {
+                    const endpoint = storedEndpoint();
+                    if (endpoint === undefined) {
                         return;
                     }
-                    const { apiFormat } = provider;
-                    const models = change(provider.models);
-                    if (models !== provider.models) {
-                        await update(id, { apiFormat, models });
+                    const models = change(endpoint.models);
+                    if (models !== endpoint.models) {
+                        await updateEndpoint(endpointId, { models });
                     }
                 });
                 changed = true;
@@ -238,23 +255,23 @@ export function providerEdits(
     };
 }
 
-/** The name to store for the typed `name`, if it differs from the stored one. */
+/**
+ * The name to store for the typed `name`, if it differs from the stored one; a
+ * blank one, which the engine replaces by the default name, always differs.
+ */
 function newName(
-    { identifier, name: storedName }: Provider,
+    { name: storedName }: Provider,
     name: string | null,
 ): string | undefined {
-    if (name === null) {
-        return undefined;
-    }
-    const next = name.trim() === "" ? identifier : name.trim();
+    const next = name?.trim();
     return next === storedName ? undefined : next;
 }
 
 function newConnection(
-    provider: Provider,
+    endpoint: ProviderEndpoint,
     typed: Partial<ConnectionValues>,
-): ProviderPatch {
-    const saved = connectionOf(provider);
+): EndpointPatch {
+    const saved = connectionOf(endpoint);
     return connectionPatch({ ...saved, ...typed }, saved);
 }
 

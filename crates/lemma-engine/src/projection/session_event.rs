@@ -84,24 +84,24 @@ fn event_kind(kind: SessionEventKind) -> wire::SessionEventKind {
             message_id,
             parent_id,
             content,
-            provider_id,
+            endpoint_id,
             model,
         } => wire::SessionEventKind::TurnStarted(wire::TurnStart {
             message_id: message_id.to_string(),
             parent_id: parent_id.map(|id| id.to_string()),
             content,
-            provider_id: provider_id.to_string(),
+            endpoint_id,
             model,
         }),
         SessionEventKind::StepStarted {
             message_id,
             parent_id,
-            provider_id,
+            endpoint_id,
             model,
         } => wire::SessionEventKind::StepStarted(wire::StepStart {
             message_id: message_id.to_string(),
             parent_id: parent_id.to_string(),
-            provider_id: provider_id.to_string(),
+            endpoint_id,
             model,
         }),
         SessionEventKind::TextDelta {
@@ -170,7 +170,7 @@ fn queued_input(input: QueuedInput) -> wire::QueuedInput {
     wire::QueuedInput {
         message_id: input.message_id.to_string(),
         content: input.content,
-        provider_id: input.provider_id.to_string(),
+        endpoint_id: input.endpoint_id,
         model: input.model,
         delivery,
     }

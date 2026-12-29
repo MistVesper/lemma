@@ -8,7 +8,7 @@ use lemma_surface::{
 
 use crate::host::Host;
 use crate::messages::{
-    MODEL, PROVIDER, aborted, answer, failed, failure, settled, step_started, text_delta,
+    ENDPOINT, MODEL, aborted, answer, failed, failure, settled, step_started, text_delta,
     turn_started, user,
 };
 
@@ -159,7 +159,7 @@ fn a_queued_turn_continues_the_run() {
     let queued = QueuedInput {
         message_id: "u2".to_owned(),
         content: "q2".to_owned(),
-        provider_id: PROVIDER.to_owned(),
+        endpoint_id: ENDPOINT.to_owned(),
         model: MODEL.to_owned(),
         delivery: QueueDelivery::FollowUp,
     };

@@ -17,7 +17,7 @@ const paragraphText =
 const reply = (init: Partial<ReplyView> = {}): ReplyView => ({
     messageId: "a1",
     text: "",
-    providerId: "p1",
+    endpointId: "p1:openai-chat-completions",
     model: "m1",
     contentFiltered: false,
     ...init,

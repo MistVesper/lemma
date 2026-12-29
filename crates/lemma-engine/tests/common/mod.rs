@@ -154,7 +154,7 @@ pub(crate) fn assert_internal<R: Debug>(answer: &Result<R, Failure>, detail_pref
 /// Saves a provider whose vendor never answers, and counts the requests that arrive there and
 /// that leave again.
 pub(crate) struct SilentVendor {
-    provider_id: String,
+    endpoint_id: String,
     arrived: Arc<Semaphore>,
     left: Arc<Semaphore>,
 }
@@ -183,18 +183,17 @@ impl SilentVendor {
         let provider = call!(
             engine,
             CreateProvider(CreateProviderRequest {
-                identifier: "silent".to_owned(),
+                id: "silent".to_owned(),
                 name: String::new(),
                 api_format: ApiFormat::OpenAiChatCompletions,
                 base_url: serve(router).await?,
                 api_key: "sk-1".to_owned(),
                 api_path: String::new(),
-                models_path: String::new(),
                 models: vec![model("m")],
             })
         );
         Ok(Self {
-            provider_id: provider.id,
+            endpoint_id: provider.endpoints[0].id.clone(),
             arrived,
             left,
         })
@@ -202,13 +201,13 @@ impl SilentVendor {
 
     pub(crate) fn fetch_models(&self) -> Request {
         Request::FetchModels(FetchModelsRequest {
-            id: self.provider_id.clone(),
+            endpoint_id: self.endpoint_id.clone(),
         })
     }
 
     pub(crate) fn check(&self) -> Request {
         Request::CheckProvider(CheckProviderRequest {
-            id: self.provider_id.clone(),
+            endpoint_id: self.endpoint_id.clone(),
             model: "m".to_owned(),
         })
     }
@@ -348,7 +347,7 @@ pub(crate) struct TestEnv {
     pub(crate) workspaces: WorkspaceService,
     pub(crate) session_id: Uuid,
     #[allow(dead_code)]
-    pub(crate) provider_id: Uuid,
+    pub(crate) endpoint_id: String,
     data_dir: TempDir,
 }
 
@@ -356,7 +355,7 @@ impl TestEnv {
     pub(crate) fn request(&self) -> SendInputRequest {
         SendInputRequest {
             session_id: self.session_id,
-            provider_id: self.provider_id,
+            endpoint_id: self.endpoint_id.clone(),
             model: "m".to_owned(),
             content: "hello".to_owned(),
             delivery: InputDelivery::Start,
@@ -399,15 +398,14 @@ pub(crate) async fn setup_with_window(
     let session_id = sessions.create(Vec::new()).await?.id;
     let workspaces = WorkspaceService::open(&data_dir.0).await?;
     let providers = scripted_providers(&data_dir.0, script)?;
-    let provider_id = providers
+    let endpoint_id = providers
         .create(CreateProviderInput {
             api_format: ApiFormat::OpenAiChatCompletions,
-            identifier: format!("p-{}", Uuid::new_v4()),
+            id: format!("p-{}", Uuid::new_v4()),
             name: "Test".to_owned(),
             base_url: "https://api.example.com/v1".to_owned(),
             api_key: "sk-test".to_owned(),
             api_path: String::new(),
-            models_path: String::new(),
             models: vec![ProviderModel {
                 id: "m".to_owned(),
                 name: "m".to_owned(),
@@ -429,6 +427,8 @@ pub(crate) async fn setup_with_window(
             }],
         })
         .await?
+        .endpoints
+        .remove(0)
         .id;
     let agent = open_agent(&data_dir.0, sessions.clone(), providers).await?;
     Ok(TestEnv {
@@ -436,7 +436,7 @@ pub(crate) async fn setup_with_window(
         sessions,
         workspaces,
         session_id,
-        provider_id,
+        endpoint_id,
         data_dir,
     })
 }

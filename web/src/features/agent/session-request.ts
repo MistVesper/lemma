@@ -42,8 +42,8 @@ export function sessionRequestKey(sessionKey: string): StorageKey {
 }
 
 /** Key of one model's parameters within a session's request choices. */
-export function requestModelKey({ providerId, model }: ModelChoice): string {
-    return `${providerId}/${model}`;
+export function requestModelKey({ endpointId, model }: ModelChoice): string {
+    return `${endpointId}/${model}`;
 }
 
 /**

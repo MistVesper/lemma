@@ -10,7 +10,7 @@ use crate::wire::provider::Provider;
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ListProvidersReply {
-    /// Predefined providers in catalog order, then custom ones in creation order.
+    /// Built-in providers in catalog order, then custom ones in creation order.
     pub providers: Vec<Provider>,
     /// Capabilities each API format offers.
     pub capability_catalog: Vec<CapabilityCatalogItem>,

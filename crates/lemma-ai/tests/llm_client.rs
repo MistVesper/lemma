@@ -545,12 +545,9 @@ async fn models_are_listed_from_each_vendor_format() -> Result<(), Box<dyn Error
             vec!["claude-x"],
         ),
         (
-            Endpoint {
-                models_path: "/v1/models".to_owned(),
-                ..endpoint(ApiFormat::GoogleGenerativeAi)
-            },
+            endpoint(ApiFormat::GoogleGenerativeAi),
             json!({ "models": [{ "name": "models/gemini-x" }, { "name": "tuned" }] }),
-            "https://generativelanguage.googleapis.com/v1/models",
+            "https://generativelanguage.googleapis.com/v1beta/models",
             vec![header("x-goog-api-key", "key")],
             vec!["gemini-x", "tuned"],
         ),

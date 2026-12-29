@@ -188,7 +188,7 @@ mod tests {
         Arc::new(Turn {
             message_id: Uuid::from_u128(number),
             content: format!("input {number}"),
-            provider_id: Uuid::from_u128(100),
+            endpoint_id: "vendor:anthropic-messages".to_owned(),
             model: "model".to_owned(),
             adapter: ModelAdapter::scripted(|_| future::pending()),
             api_format: ApiFormat::AnthropicMessages,

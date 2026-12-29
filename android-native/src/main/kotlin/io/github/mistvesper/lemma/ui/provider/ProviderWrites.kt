@@ -2,9 +2,9 @@ package io.github.mistvesper.lemma.ui.provider
 
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.Provider
-import io.github.mistvesper.lemma.core.UpdateProviderRequest
+import io.github.mistvesper.lemma.core.ProviderEndpoint
+import io.github.mistvesper.lemma.core.UpdateProviderEndpointRequest
 import io.github.mistvesper.lemma.ui.components.SaveQueue
 
 private const val CONNECTION = "connection"
@@ -41,39 +41,27 @@ internal class ProviderWrites(
     }
 
     /**
-     * Queues, as [key], a save that shows the provider changed by [change] at once and sends the
-     * request [request] builds from it, restoring the provider before the change when the engine
-     * refuses it; a [change] that returns null leaves the provider as it is and sends nothing.
+     * Queues, as [key] of the endpoint [endpointId], a save that shows that endpoint changed by
+     * [change] at once and sends the request [request] builds from it, restoring the provider
+     * before the change when the engine refuses it; a [change] that returns null leaves the
+     * endpoint as it is and sends nothing.
      */
     fun update(
         key: String,
-        change: (Provider) -> Provider?,
-        request: (Provider) -> UpdateProviderRequest,
+        endpointId: String,
+        change: (ProviderEndpoint) -> ProviderEndpoint?,
+        request: (ProviderEndpoint) -> UpdateProviderEndpointRequest,
     ) {
-        queue.commit(key) {
+        queue.commit("$key:$endpointId") {
             val previous = provider()
-            change(previous)?.let { changed ->
-                show(changed)
+            change(previous.endpoints.first { it.id == endpointId })?.let { changed ->
+                show(previous.withEndpoint(changed))
                 try {
-                    show(api.updateProvider(request(changed)))
+                    show(api.updateProviderEndpoint(request(changed)))
                 } catch (e: ServiceException) {
                     show(previous)
                     throw e
                 }
-            }
-        }
-    }
-
-    /**
-     * Switches the provider to [apiFormat], then shows it with the endpoint and models stored for
-     * that format and calls [onSwitched]; does nothing when the format is already active.
-     */
-    fun switchFormat(apiFormat: ApiFormat, onSwitched: () -> Unit) {
-        queue.commit("format") {
-            val current = provider()
-            if (current.apiFormat != apiFormat) {
-                show(api.updateProvider(emptyUpdate(current.id).copy(apiFormat = apiFormat)))
-                onSwitched()
             }
         }
     }

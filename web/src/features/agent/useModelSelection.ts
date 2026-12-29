@@ -59,16 +59,16 @@ function isSameModel(
     a: ModelChoice | undefined,
     b: ModelChoice | undefined,
 ): boolean {
-    return a?.providerId === b?.providerId && a?.model === b?.model;
+    return a?.endpointId === b?.endpointId && a?.model === b?.model;
 }
 
 function isModelChoice(value: unknown): value is ModelChoice {
     return (
         typeof value === "object" &&
         value !== null &&
-        "providerId" in value &&
-        typeof value.providerId === "string" &&
-        value.providerId !== "" &&
+        "endpointId" in value &&
+        typeof value.endpointId === "string" &&
+        value.endpointId !== "" &&
         "model" in value &&
         typeof value.model === "string" &&
         value.model !== ""

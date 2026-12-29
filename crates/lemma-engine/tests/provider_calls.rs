@@ -14,8 +14,9 @@ use common::{
     assert_internal, broken_fields, call, choice, flag, model, open_engine, param, rejected, serve,
 };
 use lemma_core::wire::{
-    CheckProviderRequest, CreateProviderRequest, DeleteProviderRequest, FetchModelsRequest, Model,
-    Provider, ProviderSource, Reply, Request, ResetProviderRequest, SetWebProviderOrderRequest,
+    AddProviderEndpointRequest, CheckProviderRequest, CreateProviderRequest, DeleteProviderRequest,
+    FetchModelsRequest, Model, Provider, ProviderEndpoint, RemoveProviderEndpointRequest, Reply,
+    Request, ResetProviderRequest, SetWebProviderOrderRequest, UpdateProviderEndpointRequest,
     UpdateProviderRequest, UpdateWebProviderRequest, WebFunction, WebProvider, WebProviderKind,
 };
 use lemma_core::{
@@ -24,7 +25,7 @@ use lemma_core::{
 };
 use serde_json::json;
 
-const UNKNOWN: &str = "00000000-0000-4000-8000-000000000000";
+const UNKNOWN: &str = "unknown";
 
 async fn vendor() -> Result<String, Box<dyn Error>> {
     let models = get(|headers: HeaderMap| async move {
@@ -54,13 +55,12 @@ async fn vendor() -> Result<String, Box<dyn Error>> {
 
 fn provider(base_url: &str) -> CreateProviderRequest {
     CreateProviderRequest {
-        identifier: "main".to_owned(),
+        id: "main".to_owned(),
         name: "Main".to_owned(),
         api_format: ApiFormat::OpenAiChatCompletions,
         base_url: base_url.to_owned(),
         api_key: "sk-1".to_owned(),
         api_path: "/chat/completions".to_owned(),
-        models_path: "/models".to_owned(),
         models: vec![
             Model {
                 name: "Model 1".to_owned(),
@@ -78,18 +78,36 @@ fn provider(base_url: &str) -> CreateProviderRequest {
     }
 }
 
-fn unchanged(id: &str) -> UpdateProviderRequest {
-    UpdateProviderRequest {
-        id: id.to_owned(),
-        api_format: None,
-        name: None,
+fn unchanged(endpoint_id: &str) -> UpdateProviderEndpointRequest {
+    UpdateProviderEndpointRequest {
+        endpoint_id: endpoint_id.to_owned(),
         base_url: None,
         api_key: None,
         enabled: None,
         api_path: None,
-        models_path: None,
         models: None,
     }
+}
+
+fn rename(id: &str, name: &str) -> Request {
+    Request::UpdateProvider(UpdateProviderRequest {
+        id: id.to_owned(),
+        name: name.to_owned(),
+    })
+}
+
+fn add_endpoint(provider_id: &str, api_format: ApiFormat) -> Request {
+    Request::AddProviderEndpoint(AddProviderEndpointRequest {
+        provider_id: provider_id.to_owned(),
+        api_format,
+        base_url: "https://api.example.com".to_owned(),
+    })
+}
+
+fn remove_endpoint(endpoint_id: &str) -> Request {
+    Request::RemoveProviderEndpoint(RemoveProviderEndpointRequest {
+        endpoint_id: endpoint_id.to_owned(),
+    })
 }
 
 fn delete(id: &str) -> Request {
@@ -100,9 +118,9 @@ fn reset(id: &str) -> Request {
     Request::ResetProvider(ResetProviderRequest { id: id.to_owned() })
 }
 
-fn check(id: &str, model: &str) -> Request {
+fn check(endpoint_id: &str, model: &str) -> Request {
     Request::CheckProvider(CheckProviderRequest {
-        id: id.to_owned(),
+        endpoint_id: endpoint_id.to_owned(),
         model: model.to_owned(),
     })
 }
@@ -131,13 +149,12 @@ async fn a_provider_is_created_listed_updated_and_deleted() -> Result<(), Box<dy
         CreateProvider(provider("https://api.example.com/v1/"))
     );
     let listed = call!(engine, ListProviders).providers;
+    let endpoint = &created.endpoints[0];
     let updated = call!(
         engine,
-        UpdateProvider(UpdateProviderRequest {
-            name: Some(" Backup ".to_owned()),
+        UpdateProviderEndpoint(UpdateProviderEndpointRequest {
             base_url: Some(" https://proxy.example.com/v1/ ".to_owned()),
             api_path: Some(" /v2/chat ".to_owned()),
-            models_path: Some(" /v2/models ".to_owned()),
             enabled: Some(false),
             models: Some(vec![
                 Model {
@@ -149,9 +166,10 @@ async fn a_provider_is_created_listed_updated_and_deleted() -> Result<(), Box<dy
                     ..model("m3")
                 }
             ]),
-            ..unchanged(&created.id)
+            ..unchanged(&endpoint.id)
         })
     );
+    let renamed = engine.call(rename(&created.id, " Backup ")).await;
     let deleted = engine.call(delete(&created.id)).await;
     let after = call!(engine, ListProviders).providers;
 
@@ -159,50 +177,58 @@ async fn a_provider_is_created_listed_updated_and_deleted() -> Result<(), Box<dy
     assert_eq!(
         created,
         Provider {
-            id: created.id.clone(),
-            source: ProviderSource::Custom,
-            formats: vec![request.api_format],
-            identifier: request.identifier,
+            id: "main".to_owned(),
             name: request.name,
-            enabled: true,
-            api_format: request.api_format,
-            base_url: request.base_url,
-            api_path: request.api_path,
-            models_path: request.models_path,
-            api_key: request.api_key,
-            models: vec![
-                request.models[0].clone(),
-                Model {
-                    name: "missing".to_owned(),
-                    ..model("missing")
-                }
-            ],
-            preset_modified: false,
+            builtin: false,
+            resettable: false,
+            endpoints: vec![ProviderEndpoint {
+                id: "main:openai-chat-completions".to_owned(),
+                api_format: request.api_format,
+                enabled: true,
+                base_url: request.base_url,
+                api_path: request.api_path,
+                api_key: request.api_key,
+                models: vec![
+                    request.models[0].clone(),
+                    Model {
+                        name: "missing".to_owned(),
+                        ..model("missing")
+                    }
+                ],
+            }],
         }
     );
     assert_eq!(listed.last(), Some(&created), "custom providers come last");
     assert_eq!(
         updated,
         Provider {
-            name: "Backup".to_owned(),
-            enabled: false,
-            base_url: "https://proxy.example.com/v1".to_owned(),
-            api_path: "/v2/chat".to_owned(),
-            models_path: "/v2/models".to_owned(),
-            models: vec![
-                Model {
-                    name: "m2".to_owned(),
-                    context_window: Some(4_294_967_295),
-                    ..model("m2")
-                },
-                Model {
-                    name: "m3".to_owned(),
-                    context_window: None,
-                    ..model("m3")
-                }
-            ],
+            endpoints: vec![ProviderEndpoint {
+                enabled: false,
+                base_url: "https://proxy.example.com/v1".to_owned(),
+                api_path: "/v2/chat".to_owned(),
+                models: vec![
+                    Model {
+                        name: "m2".to_owned(),
+                        context_window: Some(4_294_967_295),
+                        ..model("m2")
+                    },
+                    Model {
+                        name: "m3".to_owned(),
+                        context_window: None,
+                        ..model("m3")
+                    }
+                ],
+                ..endpoint.clone()
+            }],
             ..created
         }
+    );
+    assert_eq!(
+        renamed,
+        Ok(Reply::UpdateProvider(Provider {
+            name: "Backup".to_owned(),
+            ..updated
+        }))
     );
     assert_eq!(deleted, Ok(Reply::DeleteProvider));
     assert_eq!(after, listed[..listed.len() - 1]);
@@ -211,52 +237,58 @@ async fn a_provider_is_created_listed_updated_and_deleted() -> Result<(), Box<dy
 }
 
 #[tokio::test]
-async fn a_provider_switches_only_between_its_own_formats() -> Result<(), Box<dyn Error>> {
+async fn endpoints_are_added_to_and_removed_from_custom_providers() -> Result<(), Box<dyn Error>> {
     let (_dir, engine) = open_engine().await?;
-    let chat = call!(engine, ListProviders)
-        .providers
-        .into_iter()
-        .find(|provider| provider.identifier == "deepseek")
-        .ok_or("deepseek preset missing")?;
-    assert_eq!(chat.formats.first(), Some(&chat.api_format));
-    assert!(chat.formats.contains(&ApiFormat::AnthropicMessages));
-    let switch = |api_format| UpdateProviderRequest {
-        api_format: Some(api_format),
-        ..unchanged(&chat.id)
-    };
+    let created = call!(engine, CreateProvider(provider("https://api.example.com")));
 
-    let messages = call!(
-        engine,
-        UpdateProvider(UpdateProviderRequest {
-            base_url: Some("https://messages.example.com".to_owned()),
-            ..switch(ApiFormat::AnthropicMessages)
-        })
-    );
-    let refused = engine
-        .call(Request::UpdateProvider(switch(
-            ApiFormat::GoogleGenerativeAi,
-        )))
+    let added = engine
+        .call(add_endpoint("main", ApiFormat::OpenAiResponses))
         .await;
-    let listed = call!(engine, ListProviders).providers;
-    let chat_again = call!(engine, UpdateProvider(switch(chat.api_format)));
-
-    assert_eq!(messages.api_format, ApiFormat::AnthropicMessages);
-    assert_eq!(messages.base_url, "https://messages.example.com");
-    assert_eq!(messages.formats, chat.formats);
+    let Ok(Reply::AddProviderEndpoint(added)) = added else {
+        panic!("{added:?}");
+    };
     assert_eq!(
-        refused,
-        Err(broken_fields(vec![(
-            Field::ProviderApiFormat,
-            FieldRule::OutOfRange
-        )]))
+        added.endpoints,
+        [
+            ProviderEndpoint {
+                id: "main:openai-responses".to_owned(),
+                api_format: ApiFormat::OpenAiResponses,
+                enabled: false,
+                base_url: "https://api.example.com".to_owned(),
+                api_path: String::new(),
+                api_key: String::new(),
+                models: Vec::new(),
+            },
+            created.endpoints[0].clone(),
+        ]
     );
-    assert!(
-        listed.contains(&messages),
-        "a refused switch changes nothing"
+    assert_internal(
+        &engine
+            .call(add_endpoint("main", ApiFormat::OpenAiResponses))
+            .await,
+        "provider endpoint exists",
     );
-    assert_eq!(chat_again.api_format, chat.api_format);
-    assert_eq!(chat_again.base_url, chat.base_url);
-    assert_eq!(chat_again.models, chat.models);
+    assert_eq!(
+        engine.call(remove_endpoint("main:openai-responses")).await,
+        Ok(Reply::RemoveProviderEndpoint(created))
+    );
+    assert_internal(
+        &engine
+            .call(remove_endpoint("main:openai-chat-completions"))
+            .await,
+        "last provider endpoint",
+    );
+    for request in [
+        add_endpoint("glm", ApiFormat::AnthropicMessages),
+        remove_endpoint("deepseek:anthropic-messages"),
+        remove_endpoint("main:openai-responses"),
+    ] {
+        assert_eq!(
+            engine.call(request.clone()).await,
+            Err(rejected(FailureReason::ProviderNotFound)),
+            "{request:?}"
+        );
+    }
     engine.close().await;
     Ok(())
 }
@@ -299,55 +331,62 @@ async fn the_catalogs_describe_what_each_api_format_offers() -> Result<(), Box<d
 }
 
 #[tokio::test]
-async fn a_predefined_provider_is_customized_and_reset_but_not_deleted()
--> Result<(), Box<dyn Error>> {
+async fn a_built_in_provider_is_customized_and_reset_but_not_deleted() -> Result<(), Box<dyn Error>>
+{
     let (_dir, engine) = open_engine().await?;
     let base_url = vendor().await?;
     let preset = call!(engine, ListProviders)
         .providers
         .into_iter()
-        .find(|provider| provider.identifier == "deepseek")
+        .find(|provider| provider.id == "deepseek")
         .ok_or("deepseek preset missing")?;
-    assert_eq!(preset.source, ProviderSource::Predefined);
-    let id = preset.id.as_str();
+    assert!(preset.builtin && !preset.resettable, "{preset:?}");
+    let endpoint_id = preset.endpoints[0].id.as_str();
 
     let without_key = engine
-        .call(Request::UpdateProvider(UpdateProviderRequest {
-            enabled: Some(true),
-            ..unchanged(id)
-        }))
+        .call(Request::UpdateProviderEndpoint(
+            UpdateProviderEndpointRequest {
+                enabled: Some(true),
+                ..unchanged(endpoint_id)
+            },
+        ))
         .await;
     assert_eq!(without_key, Err(rejected(FailureReason::ApiKeyRequired)));
 
     let updated = call!(
         engine,
-        UpdateProvider(UpdateProviderRequest {
+        UpdateProviderEndpoint(UpdateProviderEndpointRequest {
             api_key: Some("sk-1".to_owned()),
             enabled: Some(true),
             base_url: Some(base_url),
-            models_path: Some("/models".to_owned()),
-            ..unchanged(id)
+            ..unchanged(endpoint_id)
         })
     );
-    assert!(updated.enabled && updated.preset_modified, "{updated:?}");
+    assert!(
+        updated.endpoints[0].enabled && updated.resettable,
+        "{updated:?}"
+    );
+    assert_eq!(
+        updated.endpoints[1..],
+        preset.endpoints[1..],
+        "the other endpoints are left alone"
+    );
     let fetched = call!(
         engine,
-        FetchModels(FetchModelsRequest { id: id.to_owned() })
+        FetchModels(FetchModelsRequest {
+            endpoint_id: endpoint_id.to_owned()
+        })
     );
     assert_eq!(fetched, ["m1", "m2"]);
 
     assert_eq!(
-        engine.call(delete(id)).await,
+        engine.call(delete("deepseek")).await,
         Err(rejected(FailureReason::ProviderNotFound))
     );
     assert_eq!(
-        engine.call(reset(id)).await,
-        Ok(Reply::ResetProvider(Provider {
-            enabled: true,
-            api_key: "sk-1".to_owned(),
-            ..preset
-        })),
-        "a reset keeps the key and the enabled flag"
+        engine.call(reset("deepseek")).await,
+        Ok(Reply::ResetProvider(preset)),
+        "a reset removes the settings and the key"
     );
     engine.close().await;
     Ok(())
@@ -357,8 +396,8 @@ async fn a_predefined_provider_is_customized_and_reset_but_not_deleted()
 async fn parameters_are_stored_in_catalog_order_and_unknown_ones_are_internal_errors()
 -> Result<(), Box<dyn Error>> {
     let (_dir, engine) = open_engine().await?;
-    let with_params = |identifier: &str, params: Vec<ParamSpec>| CreateProviderRequest {
-        identifier: identifier.to_owned(),
+    let with_params = |id: &str, params: Vec<ParamSpec>| CreateProviderRequest {
+        id: id.to_owned(),
         models: vec![
             model("m"),
             Model {
@@ -393,7 +432,7 @@ async fn parameters_are_stored_in_catalog_order_and_unknown_ones_are_internal_er
             ],
         ))
     );
-    let stored = &created.models[1].params;
+    let stored = &created.endpoints[0].models[1].params;
     assert_eq!(
         stored.first(),
         Some(&param("reasoning_effort", choice(&["low", "high"], None))),
@@ -476,7 +515,7 @@ async fn a_provider_input_reports_every_violation_in_one_failure() -> Result<(),
 
     let created = engine
         .call(Request::CreateProvider(CreateProviderRequest {
-            identifier: " ".to_owned(),
+            id: " ".to_owned(),
             models: models.clone(),
             ..provider(" ")
         }))
@@ -493,11 +532,13 @@ async fn a_provider_input_reports_every_violation_in_one_failure() -> Result<(),
         CreateProvider(provider("https://api.example.com/v1"))
     );
     let updated = engine
-        .call(Request::UpdateProvider(UpdateProviderRequest {
-            base_url: Some("ftp://api.example.com".to_owned()),
-            models: Some(models),
-            ..unchanged(&stored.id)
-        }))
+        .call(Request::UpdateProviderEndpoint(
+            UpdateProviderEndpointRequest {
+                base_url: Some("ftp://api.example.com".to_owned()),
+                models: Some(models),
+                ..unchanged(&stored.endpoints[0].id)
+            },
+        ))
         .await;
     let mut violations = vec![(Field::ProviderBaseUrl, FieldRule::Malformed)];
     violations.extend(row_violations);
@@ -566,12 +607,16 @@ async fn web_providers_are_enabled_and_reordered() -> Result<(), Box<dyn Error>>
         matches!(&cleared, Ok(Reply::UpdateWebProvider(exa)) if !exa.enabled),
         "clearing the key disables the provider: {cleared:?}"
     );
-    assert_internal(
-        &engine
-            .call(order(WebFunction::Search, &["not-a-uuid"]))
-            .await,
-        "invalid id `not-a-uuid`",
-    );
+    for request in [
+        order(WebFunction::Search, &["bing", &exa.id]),
+        update_web("bing", None, None),
+    ] {
+        assert_eq!(
+            engine.call(request.clone()).await,
+            Err(rejected(FailureReason::ProviderNotFound)),
+            "{request:?}"
+        );
+    }
     engine.close().await;
     Ok(())
 }
@@ -579,16 +624,11 @@ async fn web_providers_are_enabled_and_reordered() -> Result<(), Box<dyn Error>>
 #[tokio::test]
 async fn every_api_format_keeps_its_models() -> Result<(), Box<dyn Error>> {
     let (_dir, engine) = open_engine().await?;
-    for api_format in [
-        ApiFormat::OpenAiChatCompletions,
-        ApiFormat::OpenAiResponses,
-        ApiFormat::AnthropicMessages,
-        ApiFormat::GoogleGenerativeAi,
-    ] {
+    for api_format in ApiFormat::ALL {
         let created = call!(
             engine,
             CreateProvider(CreateProviderRequest {
-                identifier: api_format.as_str().to_owned(),
+                id: api_format.as_str().to_owned(),
                 api_format,
                 models: vec![Model {
                     capabilities: ModelCapabilities {
@@ -600,8 +640,11 @@ async fn every_api_format_keeps_its_models() -> Result<(), Box<dyn Error>> {
                 ..provider("https://api.example.com")
             })
         );
-        assert_eq!(created.api_format, api_format);
-        assert!(created.models[0].capabilities.tools, "{created:?}");
+        let [endpoint] = created.endpoints.as_slice() else {
+            panic!("{created:?}");
+        };
+        assert_eq!(endpoint.api_format, api_format);
+        assert!(endpoint.models[0].capabilities.tools, "{endpoint:?}");
     }
     engine.close().await;
     Ok(())
@@ -612,7 +655,7 @@ async fn rejected_provider_calls_carry_their_failures() -> Result<(), Box<dyn Er
     let (dir, engine) = open_engine().await?;
     let base_url = vendor().await?;
     let created = call!(engine, CreateProvider(provider(&base_url)));
-    let id = created.id.as_str();
+    let endpoint_id = created.endpoints[0].id.as_str();
 
     let no_provider = || rejected(FailureReason::ProviderNotFound);
     for (request, expected) in [
@@ -623,18 +666,24 @@ async fn rejected_provider_calls_carry_their_failures() -> Result<(), Box<dyn Er
         (reset(UNKNOWN), no_provider()),
         (delete(UNKNOWN), no_provider()),
         (
-            Request::UpdateProvider(UpdateProviderRequest {
+            Request::UpdateProviderEndpoint(UpdateProviderEndpointRequest {
                 models: Some(Vec::new()),
                 ..unchanged(UNKNOWN)
             }),
             no_provider(),
         ),
+        (rename(UNKNOWN, "x"), no_provider()),
+        (
+            add_endpoint(UNKNOWN, ApiFormat::OpenAiResponses),
+            no_provider(),
+        ),
+        (check("main", "m1"), no_provider()),
         (
             check(UNKNOWN, " "),
             broken_fields(vec![(Field::Model, FieldRule::Required)]),
         ),
         (
-            check(id, "unlisted"),
+            check(endpoint_id, "unlisted"),
             rejected(FailureReason::ModelNotFound),
         ),
     ] {
@@ -642,10 +691,10 @@ async fn rejected_provider_calls_carry_their_failures() -> Result<(), Box<dyn Er
         assert_eq!(answer, Err(expected), "answer to {request:?}");
     }
     assert_eq!(
-        engine.call(check(id, " m1 ")).await,
+        engine.call(check(endpoint_id, " m1 ")).await,
         Ok(Reply::CheckProvider)
     );
-    let missing = engine.call(check(id, "missing")).await;
+    let missing = engine.call(check(endpoint_id, "missing")).await;
     assert!(
         matches!(&missing, Err(failure)
             if failure.reason == FailureReason::EndpointMismatch
@@ -654,12 +703,7 @@ async fn rejected_provider_calls_carry_their_failures() -> Result<(), Box<dyn Er
     );
 
     fs::create_dir(dir.0.join("providers.json.tmp"))?;
-    let unwritten = engine
-        .call(Request::UpdateProvider(UpdateProviderRequest {
-            name: Some("Renamed".to_owned()),
-            ..unchanged(id)
-        }))
-        .await;
+    let unwritten = engine.call(rename("main", "Renamed")).await;
     assert_internal(&unwritten, "store: ");
     engine.close().await;
     Ok(())

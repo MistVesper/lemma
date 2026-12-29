@@ -16,7 +16,7 @@ import io.github.mistvesper.lemma.core.ModelCapabilities
 import io.github.mistvesper.lemma.core.ParamDomain
 import io.github.mistvesper.lemma.core.ParamSpec
 import io.github.mistvesper.lemma.core.Provider
-import io.github.mistvesper.lemma.core.ProviderSource
+import io.github.mistvesper.lemma.core.ProviderEndpoint
 import io.github.mistvesper.lemma.core.QueuedInput
 import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.core.SessionControl
@@ -31,6 +31,7 @@ import io.github.mistvesper.lemma.core.ToolCallStart
 import io.github.mistvesper.lemma.core.ToolResult
 import io.github.mistvesper.lemma.core.TurnOutcome
 import io.github.mistvesper.lemma.core.TurnStart
+import io.github.mistvesper.lemma.core.UpdateProviderEndpointRequest
 import io.github.mistvesper.lemma.core.WebProvider
 import io.github.mistvesper.lemma.core.WebProviderKind
 import io.github.mistvesper.lemma.core.Workspace
@@ -69,7 +70,46 @@ fun sampleModel(id: String, tools: Boolean = true): Model =
         params = listOf(ParamSpec("stream", ParamDomain.Bool(defaultValue = true))),
     )
 
-/** An OpenAI Chat Completions custom [Provider] named and identified by [id] offering [models]. */
+/** The endpoint ID of [sampleProvider] `openai`. */
+const val OPENAI_ENDPOINT = "openai:openai-chat-completions"
+
+/** The ID of the endpoint through which [providerId] serves [apiFormat], as the engine forms it. */
+fun sampleEndpointId(
+    providerId: String,
+    apiFormat: ApiFormat = ApiFormat.OPEN_AI_CHAT_COMPLETIONS,
+): String {
+    val format =
+        when (apiFormat) {
+            ApiFormat.OPEN_AI_RESPONSES -> "openai-responses"
+            ApiFormat.OPEN_AI_CHAT_COMPLETIONS -> "openai-chat-completions"
+            ApiFormat.ANTHROPIC_MESSAGES -> "anthropic-messages"
+            ApiFormat.GOOGLE_GENERATIVE_AI -> "google-generative-ai"
+        }
+    return "$providerId:$format"
+}
+
+/** An endpoint of [providerId] offering [models]. */
+fun sampleEndpoint(
+    providerId: String,
+    vararg models: String,
+    apiFormat: ApiFormat = ApiFormat.OPEN_AI_CHAT_COMPLETIONS,
+    enabled: Boolean = true,
+    apiKey: String = "sk-test",
+): ProviderEndpoint =
+    ProviderEndpoint(
+        id = sampleEndpointId(providerId, apiFormat),
+        apiFormat = apiFormat,
+        enabled = enabled,
+        baseUrl = "https://api.example.com/v1",
+        apiPath = "",
+        apiKey = apiKey,
+        models = models.map { sampleModel(it) },
+    )
+
+/**
+ * A custom [Provider] named and identified by [id] whose OpenAI Chat Completions endpoint offers
+ * [models].
+ */
 fun sampleProvider(
     id: String,
     vararg models: String,
@@ -79,21 +119,13 @@ fun sampleProvider(
 ): Provider =
     Provider(
         id = id,
-        source = ProviderSource.CUSTOM,
-        formats = listOf(ApiFormat.OPEN_AI_CHAT_COMPLETIONS),
-        identifier = id,
         name = name,
-        enabled = enabled,
-        apiFormat = ApiFormat.OPEN_AI_CHAT_COMPLETIONS,
-        baseUrl = "https://api.example.com/v1",
-        apiPath = "",
-        modelsPath = "",
-        apiKey = apiKey,
-        models = models.map { sampleModel(it) },
-        presetModified = false,
+        builtin = false,
+        resettable = false,
+        endpoints = listOf(sampleEndpoint(id, *models, enabled = enabled, apiKey = apiKey)),
     )
 
-/** A predefined [Provider] switching between [formats], the first one active, with [models]. */
+/** A built-in [Provider] whose endpoint for each of [formats] offers [models]. */
 fun samplePredefinedProvider(
     id: String,
     vararg models: String,
@@ -103,19 +135,34 @@ fun samplePredefinedProvider(
 ): Provider =
     Provider(
         id = id,
-        source = ProviderSource.PREDEFINED,
-        formats = formats,
-        identifier = id,
         name = id,
-        enabled = enabled,
-        apiFormat = formats.first(),
-        baseUrl = "",
-        apiPath = "",
-        modelsPath = "",
-        apiKey = apiKey,
-        models = models.map { sampleModel(it) },
-        presetModified = false,
+        builtin = true,
+        resettable = false,
+        endpoints =
+            formats.map {
+                sampleEndpoint(id, *models, apiFormat = it, enabled = enabled, apiKey = apiKey)
+                    .copy(baseUrl = "")
+            },
     )
+
+/** This provider with every endpoint adjusted by [change]. */
+fun Provider.withEndpoints(change: ProviderEndpoint.() -> ProviderEndpoint): Provider =
+    copy(endpoints = endpoints.map(change))
+
+/** This provider after the engine stored [request], which names one of its endpoints. */
+fun Provider.applied(request: UpdateProviderEndpointRequest): Provider = withEndpoints {
+    if (id != request.endpointId) {
+        this
+    } else {
+        copy(
+            baseUrl = request.baseUrl ?: baseUrl,
+            apiKey = request.apiKey ?: apiKey,
+            enabled = request.enabled ?: enabled,
+            apiPath = request.apiPath ?: apiPath,
+            models = request.models ?: models,
+        )
+    }
+}
 
 /** A [WebProvider] sample for tests, adjusted by [configure]. */
 fun sampleWebProvider(
@@ -140,7 +187,7 @@ fun sampleWebProvider(
 fun sampleMessage(
     id: String,
     role: MessageRole,
-    providerId: String? = null,
+    endpointId: String? = null,
     model: String? = null,
     parentId: String? = null,
 ): Message =
@@ -149,7 +196,7 @@ fun sampleMessage(
         parentId = parentId,
         role = role,
         blocks = if (id.isNotEmpty()) listOf(ContentBlock.Text(id)) else emptyList(),
-        providerId = providerId,
+        endpointId = endpointId,
         model = model,
         usage = null,
         status = MessageStatus.DONE,
@@ -177,7 +224,7 @@ fun sampleToolMessage(
         parentId = parentId,
         role = MessageRole.TOOL,
         blocks = if (content.isNotEmpty()) listOf(ContentBlock.Text(content)) else emptyList(),
-        providerId = null,
+        endpointId = null,
         model = null,
         usage = null,
         status = MessageStatus.DONE,
@@ -324,7 +371,7 @@ fun sampleTurnStarted(
                         messageId = messageId,
                         parentId = parentId,
                         content = content,
-                        providerId = "openai",
+                        endpointId = OPENAI_ENDPOINT,
                         model = "gpt-4o",
                     )
                     .configure()
@@ -335,7 +382,7 @@ fun sampleStepStarted(
     seq: Long,
     messageId: String,
     parentId: String,
-    providerId: String = "openai",
+    endpointId: String = OPENAI_ENDPOINT,
     model: String = "gpt-4o",
 ): SessionEvent =
     SessionEvent(
@@ -346,7 +393,7 @@ fun sampleStepStarted(
                 StepStart(
                     messageId = messageId,
                     parentId = parentId,
-                    providerId = providerId,
+                    endpointId = endpointId,
                     model = model,
                 )
             ),

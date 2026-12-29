@@ -1,9 +1,9 @@
-import { useId, useState } from "react";
+import { useId } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
-import { Disclosure, Input, SettingsField } from "@/ui";
+import { Input, SettingsField } from "@/ui";
 
 import { CONNECTION_PLACEHOLDERS } from "../connection";
 import type { ConnectionValues } from "../connection";
@@ -17,7 +17,7 @@ interface ConnectionFieldsProps {
     onChange: (values: ConnectionValues) => void;
 }
 
-/** API key, base URL, and collapsible endpoint path overrides of a provider. */
+/** API key, base URL, and request path override of an endpoint. */
 export function ConnectionFields({
     apiFormat,
     values,
@@ -28,10 +28,6 @@ export function ConnectionFields({
     const { t } = useTranslation();
     const baseUrlId = useId();
     const apiPathId = useId();
-    const modelsPathId = useId();
-    const [pathsOpen, setPathsOpen] = useState(
-        values.apiPath !== "" || values.modelsPath !== "",
-    );
     const placeholders = CONNECTION_PLACEHOLDERS[apiFormat];
     const baseUrlViolated = baseUrlError !== undefined && baseUrlError !== null;
 
@@ -57,48 +53,24 @@ export function ConnectionFields({
                     aria-invalid={baseUrlViolated}
                 />
             </SettingsField>
-            <div className="py-2">
-                <Disclosure
-                    label={t("provider.customPaths")}
-                    open={pathsOpen}
-                    onOpenChange={setPathsOpen}
-                >
-                    <SettingsField
-                        label={t("provider.apiPath")}
-                        htmlFor={apiPathId}
-                        description={
-                            apiFormat === "google-generative-ai"
-                                ? t("provider.googleApiPathDesc")
-                                : undefined
-                        }
-                    >
-                        <Input
-                            id={apiPathId}
-                            value={values.apiPath}
-                            onChange={(e) =>
-                                onChange({ ...values, apiPath: e.target.value })
-                            }
-                            placeholder={placeholders.apiPath}
-                        />
-                    </SettingsField>
-                    <SettingsField
-                        label={t("provider.modelsPath")}
-                        htmlFor={modelsPathId}
-                    >
-                        <Input
-                            id={modelsPathId}
-                            value={values.modelsPath}
-                            onChange={(e) =>
-                                onChange({
-                                    ...values,
-                                    modelsPath: e.target.value,
-                                })
-                            }
-                            placeholder={placeholders.modelsPath}
-                        />
-                    </SettingsField>
-                </Disclosure>
-            </div>
+            <SettingsField
+                label={t("provider.apiPath")}
+                htmlFor={apiPathId}
+                description={
+                    apiFormat === "google-generative-ai"
+                        ? t("provider.googleApiPathDesc")
+                        : undefined
+                }
+            >
+                <Input
+                    id={apiPathId}
+                    value={values.apiPath}
+                    onChange={(e) =>
+                        onChange({ ...values, apiPath: e.target.value })
+                    }
+                    placeholder={placeholders.apiPath}
+                />
+            </SettingsField>
         </>
     );
 }

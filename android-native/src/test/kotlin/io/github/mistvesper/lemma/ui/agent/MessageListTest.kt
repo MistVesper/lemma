@@ -11,7 +11,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
+import io.github.mistvesper.lemma.client.OPENAI_ENDPOINT
 import io.github.mistvesper.lemma.client.answeredFailure
+import io.github.mistvesper.lemma.client.sampleEndpointId
 import io.github.mistvesper.lemma.client.sampleProvider
 import io.github.mistvesper.lemma.core.FailureReason
 import io.github.mistvesper.lemma.core.Provider
@@ -130,7 +132,7 @@ class MessageListTest {
         show(
             turnViewOf("q1", TurnState.Aborted, replyViewOf("a1", "First")).copy(usage = used),
             turnViewOf("q2", TurnState.Done, replyViewOf("a2", "Second")),
-            turnViewOf("q3", TurnState.Done, replyViewOf("a3", "Third", "openai", "gpt-4o"))
+            turnViewOf("q3", TurnState.Done, replyViewOf("a3", "Third", OPENAI_ENDPOINT, "gpt-4o"))
                 .copy(usage = used),
         )
 
@@ -148,7 +150,7 @@ class MessageListTest {
             turnViewOf(
                     "q4",
                     TurnState.Done,
-                    replyViewOf("a4", "Steady", "openai", "gpt-4o", elapsedMs = 4_000L),
+                    replyViewOf("a4", "Steady", OPENAI_ENDPOINT, "gpt-4o", elapsedMs = 4_000L),
                 )
                 .copy(usage = used),
             turnViewOf("q5", TurnState.Done, replyViewOf("a5", "Long", elapsedMs = 125_000L)),
@@ -196,7 +198,8 @@ class MessageListTest {
     }
 
     private fun showLongFooter() {
-        val reply = replyViewOf("a1", "Hi", "relay", "gpt-4o-mini", elapsedMs = 4_000L)
+        val reply =
+            replyViewOf("a1", "Hi", sampleEndpointId("relay"), "gpt-4o-mini", elapsedMs = 4_000L)
         show(
             turnViewOf("q1", TurnState.Done, reply).copy(usage = usageOf(1_234, 300)),
             providers = listOf(sampleProvider("relay", name = "A provider with a long name")),
@@ -213,7 +216,7 @@ class MessageListTest {
 
     @Test
     fun aReplyNamesItsProviderWhenTheProviderIsKnownAndNamed() {
-        val reply = replyViewOf("a1", providerId = "openai")
+        val reply = replyViewOf("a1", endpointId = OPENAI_ENDPOINT)
         val named = sampleProvider("openai")
         val modeled = reply.copy(model = "gpt-4o")
 

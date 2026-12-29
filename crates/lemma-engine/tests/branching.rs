@@ -1,4 +1,4 @@
-//! Branching with `BranchTarget`, replay signature isolation across providers
+//! Branching with `BranchTarget`, replay signature isolation across endpoints
 //! and models, and empty-shell assistant sanitization in model history.
 
 mod common;
@@ -54,7 +54,7 @@ fn stored(parent_id: Option<Uuid>, body: Message) -> StoredMessage {
         context_update: None,
         status: MessageStatus::Done,
         failure: None,
-        provider_id: None,
+        endpoint_id: None,
         model: None,
         api_format: None,
         label: None,
@@ -198,7 +198,7 @@ async fn unanswered_tool_calls_empty_shells_and_foreign_replay_signatures_are_sa
             usage: None,
         },
     );
-    same_origin_assistant.provider_id = Some(env.provider_id);
+    same_origin_assistant.endpoint_id = Some(env.endpoint_id.clone());
     same_origin_assistant.model = Some("m".to_owned());
 
     let tool_result = stored(
@@ -241,7 +241,7 @@ async fn unanswered_tool_calls_empty_shells_and_foreign_replay_signatures_are_sa
             usage: None,
         },
     );
-    foreign_model_assistant.provider_id = Some(env.provider_id);
+    foreign_model_assistant.endpoint_id = Some(env.endpoint_id.clone());
     foreign_model_assistant.model = Some("other-model".to_owned());
 
     let unsigned_thinking_only_shell = stored(

@@ -25,10 +25,6 @@ provider:
     platforms: [web, android]
     en: "Can't be changed after creation."
     zh: "创建后不可修改。"
-  apiFormatSwitchDesc:
-    platforms: [web, android]
-    en: "Each format keeps its own base URL, paths, and models. The API key is shared."
-    zh: "各格式分别保存接口地址、请求路径与模型，共用 API 密钥。"
   apiFormatAnthropicMessages:
     platforms: [web, android]
     en: "Anthropic Messages"
@@ -109,11 +105,6 @@ provider:
     platforms: [web, android]
     en: "Custom"
     zh: "自定义"
-  customPaths:
-    platforms: [web]
-    gap: 232
-    en: "Custom endpoint paths"
-    zh: "自定义接口路径"
   deleteDescription:
     platforms: [web, android]
     en: "The API key and models will be deleted."
@@ -254,11 +245,6 @@ provider:
     gap: 232
     en: "Built into Lemma and can't be edited"
     zh: "随 Lemma 预置，不可修改"
-  modelsPath:
-    platforms: [web]
-    gap: 232
-    en: "Model list path"
-    zh: "模型列表路径"
   name:
     platforms: [web, android]
     en: "Provider name"
@@ -346,8 +332,8 @@ provider:
   resetDescription:
     platforms: [web]
     gap: 232
-    en: "The name, connection settings, and models return to their defaults. The API key is kept."
-    zh: "名称、连接设置和模型会恢复为预置内容，API 密钥保留。"
+    en: "The name, connection settings, and models return to their defaults. The API keys will be deleted."
+    zh: "名称、连接设置和模型会恢复为预置内容，API 密钥会一并删除。"
   resetPreset:
     platforms: [web]
     gap: 232

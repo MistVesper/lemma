@@ -112,20 +112,19 @@ impl Client {
         Ok(list["id"] == id && sessions.map(Vec::len) == Some(count))
     }
 
-    /// Creates a provider whose requests reach `vendor`, and returns its id.
+    /// Creates a provider whose requests reach `vendor`, and returns the id of its endpoint.
     async fn create_provider(
         &mut self,
         id: i64,
         vendor: &TcpListener,
     ) -> Result<Value, Box<dyn Error>> {
         let provider = json!({
-            "identifier": "silent",
+            "id": "silent",
             "name": "",
             "apiFormat": "openai-chat-completions",
             "baseUrl": format!("http://{}", vendor.local_addr()?),
             "apiKey": "sk-1",
             "apiPath": "",
-            "modelsPath": "",
             "models": [{
                 "id": "m",
                 "name": "m",
@@ -138,7 +137,7 @@ impl Client {
             }],
         });
         let created = self.call(id, "createProvider", provider).await?;
-        Ok(created["id"].clone())
+        Ok(created["endpoints"][0]["id"].clone())
     }
 }
 
@@ -195,12 +194,12 @@ async fn one_socket_carries_calls_watches_pulls_and_cancels() -> Result<(), Box<
     let daemon = Daemon::start().await?;
     let vendor = TcpListener::bind("127.0.0.1:0").await?;
     let mut client = daemon.open(&[]).await?;
-    let provider_id = client.create_provider(1, &vendor).await?;
+    let endpoint_id = client.create_provider(1, &vendor).await?;
     let session = client.call(2, "createSession", json!({})).await?;
     let input = json!({
         "sessionId": session["id"],
         "content": "hi",
-        "providerId": provider_id,
+        "endpointId": endpoint_id,
         "model": "m",
         "delivery": "start",
         "branch": { "case": "activeLeaf" },
@@ -247,9 +246,9 @@ async fn a_socket_that_closes_ends_its_calls() -> Result<(), Box<dyn Error>> {
     let daemon = Daemon::start().await?;
     let vendor = TcpListener::bind("127.0.0.1:0").await?;
     let mut client = daemon.open(&[]).await?;
-    let provider_id = client.create_provider(1, &vendor).await?;
+    let endpoint_id = client.create_provider(1, &vendor).await?;
     client
-        .send(json!({ "id": 2, "method": "fetchModels", "params": { "id": provider_id } }))
+        .send(json!({ "id": 2, "method": "fetchModels", "params": { "endpointId": endpoint_id } }))
         .await?;
     let (mut request, _) = time::timeout(PATIENCE, vendor.accept()).await??;
 

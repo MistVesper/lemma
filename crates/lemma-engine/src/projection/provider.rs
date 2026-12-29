@@ -1,27 +1,27 @@
 use lemma_core::wire;
 use lemma_provider::{
-    ProviderModel, ProviderSource, ProviderView, WebProviderKind, WebProviderView,
+    ProviderEndpointView, ProviderModel, ProviderView, WebProviderKind, WebProviderView,
 };
 
 pub(crate) fn provider(view: ProviderView) -> wire::Provider {
-    let source = match view.source {
-        ProviderSource::Predefined => wire::ProviderSource::Predefined,
-        ProviderSource::Custom => wire::ProviderSource::Custom,
-    };
     wire::Provider {
-        id: view.id.to_string(),
-        source,
-        formats: view.formats,
-        identifier: view.identifier,
+        id: view.id,
         name: view.name,
-        enabled: view.enabled,
+        builtin: view.builtin,
+        resettable: view.resettable,
+        endpoints: view.endpoints.into_iter().map(endpoint).collect(),
+    }
+}
+
+fn endpoint(view: ProviderEndpointView) -> wire::ProviderEndpoint {
+    wire::ProviderEndpoint {
+        id: view.id,
         api_format: view.api_format,
+        enabled: view.enabled,
         base_url: view.base_url,
         api_path: view.api_path,
-        models_path: view.models_path,
         api_key: view.api_key,
         models: view.models.into_iter().map(model).collect(),
-        preset_modified: view.preset_modified,
     }
 }
 
@@ -45,7 +45,7 @@ pub(crate) fn web_provider(view: WebProviderView) -> wire::WebProvider {
         WebProviderKind::DeepSeek => wire::WebProviderKind::DeepSeek,
     };
     wire::WebProvider {
-        id: view.id.to_string(),
+        id: view.id,
         kind,
         name: view.name,
         enabled: view.enabled,

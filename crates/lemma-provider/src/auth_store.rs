@@ -2,9 +2,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
-use rusqlite::Connection;
+use rusqlite::{Connection, TransactionBehavior};
 use tokio::task;
-use uuid::Uuid;
 
 use crate::provider_error::ProviderError;
 use crate::web_provider_kind::WebProviderKind;
@@ -56,47 +55,60 @@ impl AuthStore {
         (previous != next).then_some(SecretChange { id, previous, next })
     }
 
-    /// Writes `change` to the file and leaves memory as it is until [`Self::apply`].
+    /// Writes all `changes` to the file in one SQLite transaction and leaves memory as it is until
+    /// [`Self::apply`]. No change leaves the file alone.
     ///
     /// # Errors
     ///
-    /// [`io::Error`] naming the file when it cannot be written.
-    pub(crate) async fn write(&self, change: &SecretChange) -> io::Result<()> {
-        self.store(&change.id, &change.next).await
+    /// [`io::Error`] naming the file when it cannot be written; it then keeps every key.
+    pub(crate) async fn write(&self, changes: &[SecretChange]) -> io::Result<()> {
+        self.store(changes, |change| &change.next).await
     }
 
-    /// Makes a written `change` current in memory.
-    pub(crate) fn apply(&mut self, change: SecretChange) {
-        if change.next.is_empty() {
-            self.secrets.remove(&change.id);
-        } else {
-            self.secrets.insert(change.id, change.next);
+    /// Makes written `changes` current in memory.
+    pub(crate) fn apply(&mut self, changes: Vec<SecretChange>) {
+        for change in changes {
+            if change.next.is_empty() {
+                self.secrets.remove(&change.id);
+            } else {
+                self.secrets.insert(change.id, change.next);
+            }
         }
     }
 
-    /// Restores the key that a written `change` replaced in the file. Returns `cause`, the error
-    /// that required it, extended by the error of the restoration when that fails too.
-    pub(crate) async fn roll_back(&self, change: &SecretChange, cause: io::Error) -> io::Error {
-        match self.store(&change.id, &change.previous).await {
+    /// Restores every key that the written `changes` replaced in the file, in one SQLite
+    /// transaction. Returns `cause`, the error that required it, extended by the error of the
+    /// restoration when that fails too.
+    pub(crate) async fn roll_back(&self, changes: &[SecretChange], cause: io::Error) -> io::Error {
+        match self.store(changes, |change| &change.previous).await {
             Ok(()) => cause,
             Err(e) => io::Error::other(format!("{cause}; roll back: {e}")),
         }
     }
 
-    async fn store(&self, id: &str, secret: &str) -> io::Result<()> {
+    async fn store(
+        &self,
+        changes: &[SecretChange],
+        secret: impl Fn(&SecretChange) -> &String,
+    ) -> io::Result<()> {
+        if changes.is_empty() {
+            return Ok(());
+        }
+        let rows: Vec<_> = changes
+            .iter()
+            .map(|change| (change.id.clone(), secret(change).clone()))
+            .collect();
         let path = self.path.clone();
-        let id = id.to_owned();
-        let secret = secret.to_owned();
         task::spawn_blocking(move || {
-            store_row(&path, &id, &secret).map_err(|e| with_path("write", &path, &e))
+            store_rows(&path, &rows).map_err(|e| with_path("write", &path, &e))
         })
         .await?
     }
 }
 
-/// The id under which the key of a model provider is stored.
-pub(crate) fn provider_credential_id(id: Uuid) -> String {
-    format!("provider:{id}")
+/// The id under which the key of a model provider's endpoint is stored.
+pub(crate) fn endpoint_credential_id(endpoint_id: &str) -> String {
+    format!("endpoint:{endpoint_id}")
 }
 
 /// The id under which the key of a web provider is stored.
@@ -116,14 +128,20 @@ fn load(path: &Path) -> io::Result<BTreeMap<String, String>> {
         .map_err(io::Error::other)
 }
 
-fn store_row(path: &Path, id: &str, secret: &str) -> io::Result<()> {
-    let connection = connect(path)?;
-    let stored = if secret.is_empty() {
-        connection.execute(DELETE, [id])
-    } else {
-        connection.execute(UPSERT, [id, secret])
+fn store_rows(path: &Path, rows: &[(String, String)]) -> io::Result<()> {
+    let mut connection = connect(path)?;
+    let store = |connection: &mut Connection| {
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        for (id, secret) in rows {
+            if secret.is_empty() {
+                transaction.execute(DELETE, [id])?;
+            } else {
+                transaction.execute(UPSERT, [id, secret])?;
+            }
+        }
+        transaction.commit()
     };
-    stored.map(drop).map_err(io::Error::other)
+    store(&mut connection).map_err(io::Error::other)
 }
 
 fn connect(path: &Path) -> io::Result<Connection> {
@@ -171,6 +189,8 @@ mod tests {
     use std::env;
     use std::error::Error;
 
+    use uuid::Uuid;
+
     use super::*;
 
     #[tokio::test]
@@ -183,7 +203,7 @@ mod tests {
         fs::create_dir(&path)?;
 
         let error = store
-            .roll_back(&change, io::Error::other("providers.json is read-only"))
+            .roll_back(&[change], io::Error::other("providers.json is read-only"))
             .await
             .to_string();
         fs::remove_dir(&path)?;

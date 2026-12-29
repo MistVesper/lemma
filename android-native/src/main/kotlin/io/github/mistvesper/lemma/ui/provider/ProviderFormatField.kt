@@ -8,27 +8,24 @@ import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.ui.components.LemmaField
 
-/** The API format of [provider], which [onSwitch] changes when the provider has several. */
+/** The [apiFormat] of the open endpoint of [provider]; [onOpen] opens another one it has. */
 @Composable
 internal fun ProviderFormatField(
     provider: Provider,
-    onSwitch: (ApiFormat) -> Unit,
+    apiFormat: ApiFormat,
+    onOpen: (ApiFormat) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val switchable = provider.formats.size > 1
+    val switchable = provider.endpoints.size > 1
     LemmaField(
         label = stringResource(R.string.provider_api_format),
-        description =
-            stringResource(
-                if (switchable) R.string.provider_api_format_switch_desc
-                else R.string.provider_api_format_desc
-            ),
+        description = if (switchable) null else stringResource(R.string.provider_api_format_desc),
         modifier = modifier,
     ) {
         ApiFormatPicker(
-            apiFormat = provider.apiFormat,
-            options = provider.formats,
-            onSelect = onSwitch,
+            apiFormat = apiFormat,
+            options = provider.endpoints.map { it.apiFormat },
+            onSelect = onOpen,
             enabled = switchable,
         )
     }

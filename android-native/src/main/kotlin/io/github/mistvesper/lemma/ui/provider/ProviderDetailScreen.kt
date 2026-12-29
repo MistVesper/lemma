@@ -26,6 +26,7 @@ internal fun ProviderDetailScreen(
     modifier: Modifier = Modifier,
 ) {
     val provider = viewModel.provider
+    val endpoint = viewModel.endpoint
     var menuOpen by remember { mutableStateOf(false) }
     var confirmingDelete by rememberSaveable { mutableStateOf(false) }
 
@@ -65,14 +66,18 @@ internal fun ProviderDetailScreen(
         },
     ) {
         ProviderEnabledRow(
-            enabled = provider.enabled,
+            enabled = endpoint.enabled,
             onChange = viewModel::setEnabled,
             modifier = Modifier.settingsCard(),
         )
         ProviderFormCard {
-            ProviderFormatField(provider = provider, onSwitch = viewModel::switchFormat)
+            ProviderFormatField(
+                provider = provider,
+                apiFormat = endpoint.apiFormat,
+                onOpen = viewModel::openEndpoint,
+            )
             ProviderConnectionFields(
-                apiFormat = provider.apiFormat,
+                apiFormat = endpoint.apiFormat,
                 apiKey = viewModel.apiKey,
                 onApiKeyChange = { viewModel.apiKey = it },
                 baseUrl = viewModel.baseUrl,
@@ -84,7 +89,7 @@ internal fun ProviderDetailScreen(
                 onDone = viewModel.autoSave::commit,
             )
             ConnectionCheck(
-                models = provider.models.map { it.id },
+                models = endpoint.models.map { it.id },
                 model = viewModel.checkModel,
                 result = viewModel.checkResult,
                 enabled = true,
@@ -93,7 +98,7 @@ internal fun ProviderDetailScreen(
             )
         }
         ModelList(
-            models = provider.models,
+            models = endpoint.models,
             fetching = viewModel.fetching,
             onFetch = viewModel::fetchModels,
             onAdd = viewModel::addModel,
@@ -104,7 +109,7 @@ internal fun ProviderDetailScreen(
 
     viewModel.nameDraft?.let { name ->
         ProviderSettingsDialog(
-            identifier = provider.identifier,
+            identifier = provider.id,
             name = name,
             onNameChange = { viewModel.nameDraft = it },
             error = viewModel.nameError,
@@ -130,7 +135,7 @@ internal fun ProviderDetailScreen(
     viewModel.fetched?.let { remote ->
         FetchModelsDialog(
             remote = remote,
-            existing = provider.models.map { it.id },
+            existing = endpoint.models.map { it.id },
             onAdd = viewModel::addFetched,
             onDismiss = viewModel::dismissFetched,
         )

@@ -3,19 +3,17 @@ package io.github.mistvesper.lemma.ui.provider
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
 import io.github.mistvesper.lemma.client.ServiceException
+import io.github.mistvesper.lemma.client.applied
 import io.github.mistvesper.lemma.client.engineDisconnectedFailure
-import io.github.mistvesper.lemma.client.fieldFailure
 import io.github.mistvesper.lemma.client.requestTimeoutFailure
-import io.github.mistvesper.lemma.client.sampleModel
+import io.github.mistvesper.lemma.client.sampleEndpoint
+import io.github.mistvesper.lemma.client.sampleEndpointId
 import io.github.mistvesper.lemma.client.samplePredefinedProvider
 import io.github.mistvesper.lemma.client.unauthenticatedFailure
-import io.github.mistvesper.lemma.client.violation
+import io.github.mistvesper.lemma.client.withEndpoints
 import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.FailureReason
-import io.github.mistvesper.lemma.core.Field
-import io.github.mistvesper.lemma.core.FieldRule
 import io.github.mistvesper.lemma.core.Provider
-import io.github.mistvesper.lemma.core.UpdateProviderRequest
 import io.github.mistvesper.lemma.i18n.failureNotice
 import io.github.mistvesper.lemma.ui.components.SaveStatus
 import kotlin.test.AfterTest
@@ -63,12 +61,8 @@ class PredefinedProviderDetailViewModelTest {
     @Test
     fun enablingSavesTheTypedKeyFirst() = runTest {
         var current = stored
-        api.onUpdateProvider = { req ->
-            current =
-                current.copy(
-                    apiKey = req.apiKey ?: current.apiKey,
-                    enabled = req.enabled ?: current.enabled,
-                )
+        api.onUpdateProviderEndpoint = { req ->
+            current = current.applied(req)
             current
         }
         val viewModel = viewModel()
@@ -82,16 +76,16 @@ class PredefinedProviderDetailViewModelTest {
         viewModel.setEnabled(true)
         advanceUntilIdle()
 
-        assertEquals("sk-draft" to true, viewModel.provider.apiKey to viewModel.provider.enabled)
+        assertEquals("sk-draft" to true, viewModel.endpoint.apiKey to viewModel.endpoint.enabled)
         assertEquals("sk-draft", viewModel.apiKey)
         assertFalse(viewModel.dirty)
-        assertEquals(Call("updateProvider", keyRequest("deepseek", "sk-draft")), api.calls.first())
+        assertEquals(Call("updateProviderEndpoint", keyRequest("sk-draft")), api.calls.first())
         assertEquals(2, api.calls.size)
     }
 
     @Test
     fun discardingRestoresTheStoredKeyAndClearingSavesEmptyKey() = runTest {
-        val viewModel = viewModel(stored.copy(apiKey = "sk-saved"))
+        val viewModel = viewModel(stored.withEndpoints { copy(apiKey = "sk-saved") })
         assertEquals("sk-saved", viewModel.apiKey)
         assertFalse(viewModel.dirty)
 
@@ -105,7 +99,9 @@ class PredefinedProviderDetailViewModelTest {
         assertEquals("sk-saved", viewModel.apiKey)
         assertFalse(viewModel.dirty)
 
-        api.onUpdateProvider = { stored.copy(apiKey = "", enabled = false) }
+        api.onUpdateProviderEndpoint = {
+            stored.withEndpoints { copy(apiKey = "", enabled = false) }
+        }
         viewModel.apiKey = ""
         assertTrue(viewModel.dirty)
         viewModel.autoSave.commit()
@@ -114,17 +110,18 @@ class PredefinedProviderDetailViewModelTest {
         assertEquals("", viewModel.apiKey)
         assertFalse(viewModel.canEnable)
         assertFalse(viewModel.dirty)
-        assertEquals(Call("updateProvider", keyRequest("deepseek", "")), api.calls.last())
+        assertEquals(Call("updateProviderEndpoint", keyRequest("")), api.calls.last())
     }
 
     @Test
     fun rejectedImmediateChangesRevert() = runTest {
-        api.onUpdateProvider = { throw ServiceException(engineDisconnectedFailure()) }
-        val viewModel = viewModel(stored.copy(apiKey = "sk-saved", enabled = true))
+        api.onUpdateProviderEndpoint = { throw ServiceException(engineDisconnectedFailure()) }
+        val viewModel =
+            viewModel(stored.withEndpoints { copy(apiKey = "sk-saved", enabled = true) })
 
         viewModel.setEnabled(false)
         advanceUntilIdle()
-        assertTrue(viewModel.provider.enabled)
+        assertTrue(viewModel.endpoint.enabled)
         assertEquals(listOf(engineDisconnectedFailure()), viewModel.failures())
     }
 
@@ -132,19 +129,20 @@ class PredefinedProviderDetailViewModelTest {
     fun theConnectivityCheckUsesTheStoredProviderAndPickedModel() = runTest {
         val rejected = unauthenticatedFailure(FailureReason.ApiKeyInvalid)
         api.onCheckProvider = { _, _ -> throw ServiceException(rejected) }
-        val viewModel = viewModel(stored.copy(apiKey = "sk-saved", enabled = true))
+        val viewModel =
+            viewModel(stored.withEndpoints { copy(apiKey = "sk-saved", enabled = true) })
 
         viewModel.pickedCheckModel = "deepseek-v4-pro"
         viewModel.check()
         advanceUntilIdle()
 
-        assertEquals(listOf(Call("checkProvider", "deepseek", "deepseek-v4-pro")), api.calls)
+        assertEquals(listOf(Call("checkProvider", DEEPSEEK_MESSAGES, "deepseek-v4-pro")), api.calls)
         assertEquals(CheckResult.Failed(failureNotice(rejected)), viewModel.checkResult)
     }
 
     @Test
     fun failedSaveAndCheckShowTheirReasons() = runTest {
-        api.onUpdateProvider = { throw ServiceException(requestTimeoutFailure()) }
+        api.onUpdateProviderEndpoint = { throw ServiceException(requestTimeoutFailure()) }
         api.onCheckProvider = { _, _ -> throw ServiceException(engineDisconnectedFailure()) }
         val viewModel = viewModel()
 
@@ -157,7 +155,7 @@ class PredefinedProviderDetailViewModelTest {
         viewModel.check()
         advanceUntilIdle()
         assertNull(viewModel.checkResult)
-        assertTrue(api.calls.all { it.name == "updateProvider" })
+        assertTrue(api.calls.all { it.name == "updateProviderEndpoint" })
 
         viewModel.autoSave.discard()
         viewModel.check()
@@ -184,7 +182,7 @@ class PredefinedProviderDetailViewModelTest {
     @Test
     fun savingNeedsAnEditAndRunsOneAtATime() = runTest {
         val reply = CompletableDeferred<Provider>()
-        api.onUpdateProvider = { reply.await() }
+        api.onUpdateProviderEndpoint = { reply.await() }
         val viewModel = viewModel()
 
         viewModel.autoSave.commit()
@@ -192,10 +190,10 @@ class PredefinedProviderDetailViewModelTest {
         viewModel.autoSave.commit()
         viewModel.autoSave.commit()
         advanceUntilIdle()
-        reply.complete(stored.copy(apiKey = "sk-draft"))
+        reply.complete(stored.withEndpoints { copy(apiKey = "sk-draft") })
         advanceUntilIdle()
 
-        assertEquals(listOf("updateProvider"), api.calls.map { it.name })
+        assertEquals(listOf("updateProviderEndpoint"), api.calls.map { it.name })
         assertFalse(viewModel.dirty)
     }
 
@@ -203,10 +201,10 @@ class PredefinedProviderDetailViewModelTest {
     fun aCheckResultBelongsToTheKeyAndModelItRanWith() = runTest {
         val replies = mutableMapOf<String, CompletableDeferred<String>>()
         api.onCheckProvider = { _, model -> replies.getValue(model).await() }
-        api.onUpdateProvider = { stored.copy(apiKey = "sk-rotated") }
+        api.onUpdateProviderEndpoint = { stored.withEndpoints { copy(apiKey = "sk-rotated") } }
         replies["deepseek-flash"] = CompletableDeferred()
         replies["deepseek-v4-pro"] = CompletableDeferred()
-        val viewModel = viewModel(stored.copy(apiKey = "sk-saved"))
+        val viewModel = viewModel(stored.withEndpoints { copy(apiKey = "sk-saved") })
 
         viewModel.check()
         advanceUntilIdle()
@@ -226,94 +224,71 @@ class PredefinedProviderDetailViewModelTest {
     }
 
     @Test
-    fun switchingTheFormatShowsItsModelsAndDropsTheOldCheck() = runTest {
-        val chat = switchable.copy(apiKey = "sk-saved")
+    fun anotherEndpointOpensWithItsOwnKeyFlagAndModelsAndSendsNothing() = runTest {
+        val chat = sampleEndpoint("deepseek", "deepseek-flash", enabled = false, apiKey = "")
         val messages =
-            chat.copy(
+            sampleEndpoint(
+                "deepseek",
+                "deepseek-v4-pro",
                 apiFormat = ApiFormat.ANTHROPIC_MESSAGES,
-                models = listOf(sampleModel("deepseek-v4-pro")),
+                apiKey = "sk-messages",
             )
-        api.onUpdateProvider = { messages }
-        val viewModel = viewModel(chat)
+        val viewModel = viewModel(stored.copy(endpoints = listOf(chat, messages)))
+        assertEquals(messages, viewModel.endpoint, "the first enabled endpoint opens")
         viewModel.check()
         advanceUntilIdle()
         assertEquals(CheckResult.Passed, viewModel.checkResult)
         api.calls.clear()
 
-        viewModel.switchFormat(ApiFormat.ANTHROPIC_MESSAGES)
-        viewModel.switchFormat(ApiFormat.ANTHROPIC_MESSAGES)
+        viewModel.openEndpoint(ApiFormat.OPEN_AI_CHAT_COMPLETIONS)
         advanceUntilIdle()
 
-        val request = formatRequest("deepseek", ApiFormat.ANTHROPIC_MESSAGES)
-        assertEquals(listOf(Call("updateProvider", request)), api.calls)
-        assertEquals(messages, viewModel.provider)
-        assertEquals(listOf(messages), changes)
-        assertEquals("sk-saved", viewModel.apiKey)
+        assertEquals(chat, viewModel.endpoint)
+        assertEquals("", viewModel.apiKey)
+        assertFalse(viewModel.canEnable)
         assertFalse(viewModel.dirty)
-        assertEquals("deepseek-v4-pro", viewModel.checkModel)
+        assertEquals("deepseek-flash", viewModel.checkModel)
         assertNull(viewModel.checkResult)
+        assertEquals(emptyList(), api.calls)
+        assertEquals(emptyList(), changes)
     }
 
     @Test
-    fun aTypedKeyIsSavedBeforeAFormatSwitchAndLaterTypingStays() = runTest {
-        var current = switchable.copy(apiKey = "sk-saved")
-        val answer = CompletableDeferred<Unit>()
-        api.onUpdateProvider = { req ->
-            if (req.apiFormat != null) answer.await()
-            current =
-                current.copy(
-                    apiFormat = req.apiFormat ?: current.apiFormat,
-                    apiKey = req.apiKey ?: current.apiKey,
-                )
-            current
-        }
+    fun aTypedKeyIsSavedOnItsEndpointBeforeAnotherOneOpens() = runTest {
+        var current = switchable
+        api.onUpdateProviderEndpoint = { req -> current.applied(req).also { current = it } }
         val viewModel = viewModel(current)
-        viewModel.apiKey = "sk-dra"
-
-        viewModel.switchFormat(ApiFormat.ANTHROPIC_MESSAGES)
-        advanceUntilIdle()
-        assertEquals("sk-dra", current.apiKey)
         viewModel.apiKey = "sk-draft"
-        answer.complete(Unit)
+
+        viewModel.openEndpoint(ApiFormat.ANTHROPIC_MESSAGES)
         advanceUntilIdle()
 
-        assertEquals(ApiFormat.ANTHROPIC_MESSAGES, viewModel.provider.apiFormat)
-        assertEquals("sk-draft", viewModel.apiKey)
-        assertTrue(viewModel.dirty)
+        val request = emptyUpdate(sampleEndpointId("deepseek")).copy(apiKey = "sk-draft")
+        assertEquals(listOf(Call("updateProviderEndpoint", request)), api.calls)
+        assertEquals(listOf("sk-draft", ""), current.endpoints.map { it.apiKey })
+        assertEquals(DEEPSEEK_MESSAGES, viewModel.endpoint.id)
+        assertEquals("", viewModel.apiKey)
     }
 
     @Test
-    fun aRefusedFormatKeepsTheProvider() = runTest {
-        val refused = fieldFailure(listOf(violation(Field.ProviderApiFormat, FieldRule.MALFORMED)))
-        api.onUpdateProvider = { throw ServiceException(refused) }
+    fun aRefusedKeyKeepsItsEndpointOpen() = runTest {
+        api.onUpdateProviderEndpoint = { throw ServiceException(engineDisconnectedFailure()) }
         val viewModel = viewModel(switchable)
+        viewModel.apiKey = "sk-draft"
 
-        viewModel.switchFormat(ApiFormat.ANTHROPIC_MESSAGES)
+        viewModel.openEndpoint(ApiFormat.ANTHROPIC_MESSAGES)
         advanceUntilIdle()
 
-        assertEquals(switchable, viewModel.provider)
-        assertEquals(listOf(refused), viewModel.failures())
+        assertEquals(ApiFormat.OPEN_AI_CHAT_COMPLETIONS, viewModel.endpoint.apiFormat)
+        assertEquals("sk-draft", viewModel.apiKey)
+        assertEquals(listOf(engineDisconnectedFailure()), viewModel.failures())
     }
 }
+
+private const val DEEPSEEK_MESSAGES = "deepseek:anthropic-messages"
 
 /** Why the last saves failed. */
 private fun PredefinedProviderDetailViewModel.failures() =
     (autoSave.queue.status as? SaveStatus.Failed)?.causes?.values.orEmpty().toList()
 
-private fun keyRequest(id: String, apiKey: String) = request(id, apiFormat = null, apiKey = apiKey)
-
-private fun formatRequest(id: String, apiFormat: ApiFormat) =
-    request(id, apiFormat = apiFormat, apiKey = null)
-
-private fun request(id: String, apiFormat: ApiFormat?, apiKey: String?) =
-    UpdateProviderRequest(
-        id = id,
-        apiFormat = apiFormat,
-        name = null,
-        baseUrl = null,
-        apiKey = apiKey,
-        enabled = null,
-        apiPath = null,
-        modelsPath = null,
-        models = null,
-    )
+private fun keyRequest(apiKey: String) = emptyUpdate(DEEPSEEK_MESSAGES).copy(apiKey = apiKey)

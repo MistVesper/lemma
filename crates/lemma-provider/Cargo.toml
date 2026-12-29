@@ -15,13 +15,13 @@ serde_json.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
-uuid.workspace = true
 
 [dev-dependencies]
 bytes.workspace = true
 lemma-ai = { workspace = true, features = ["test-util"] }
 lemma-http = { workspace = true, features = ["test-util"] }
 tokio = { workspace = true, features = ["test-util"] }
+uuid.workspace = true
 
 [build-dependencies]
 lemma-core.workspace = true

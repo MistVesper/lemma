@@ -6,7 +6,7 @@ use lemma_core::wire::{
 #[derive(Debug)]
 pub(crate) struct StreamingStep {
     pub(crate) id: String,
-    pub(crate) provider_id: String,
+    pub(crate) endpoint_id: String,
     pub(crate) model: String,
     pub(crate) created_at: i64,
     blocks: Vec<StreamingBlock>,
@@ -26,7 +26,7 @@ impl StreamingStep {
     pub(crate) fn new(step: StepStart, created_at: i64) -> Self {
         Self {
             id: step.message_id,
-            provider_id: step.provider_id,
+            endpoint_id: step.endpoint_id,
             model: step.model,
             created_at,
             blocks: Vec::new(),

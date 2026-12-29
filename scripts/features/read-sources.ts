@@ -1,3 +1,4 @@
+import type { PathRule } from "../repo-check/path-rules.ts";
 import { git, readText } from "../shared/repository.ts";
 import type { ClientSources } from "./check-client-calls.ts";
 import { parseJourneys } from "./check-journeys.ts";
@@ -21,6 +22,25 @@ const JOURNEYS: readonly { client: Client; pattern: RegExp }[] = [
         client: "android",
         pattern: /^android-native\/src\/test\/.+\/e2e\/[^/]+Test\.kt$/u,
     },
+];
+
+function exactFilePattern(file: string): RegExp {
+    return new RegExp(`^${file.replaceAll(".", String.raw`\.`)}$`, "u");
+}
+
+export const FEATURE_SOURCE_PATH_RULES: readonly PathRule[] = [
+    { name: "FEATURE_REQUEST", pattern: exactFilePattern(REQUEST) },
+    { name: "FEATURE_WATCH_REQUEST", pattern: exactFilePattern(WATCH_REQUEST) },
+    { name: "FEATURE_SURFACE_INPUT", pattern: exactFilePattern(SURFACE_INPUT) },
+    { name: "FEATURE_SURFACE_CRATE", pattern: SURFACE_CRATE },
+    { name: "FEATURE_TOOL_CRATE", pattern: TOOL_CRATE },
+    { name: "FEATURE_WEB_FEATURES", pattern: WEB_FEATURES },
+    { name: "FEATURE_ANDROID_UI", pattern: ANDROID_UI },
+    { name: "FEATURE_ANDROID_API", pattern: ANDROID_API },
+    ...JOURNEYS.map(({ client, pattern }) => ({
+        name: `FEATURE_JOURNEY_${client.toUpperCase()}`,
+        pattern,
+    })),
 ];
 
 export function readDefinitionSources(): DefinitionSources {

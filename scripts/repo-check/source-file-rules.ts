@@ -2,17 +2,24 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { ROOT_DIR } from "../shared/repository.ts";
-import { checkFileName } from "./source-name-rules.ts";
+import type { PathRule } from "./path-rules.ts";
+import { RUST_BIN, checkFileName } from "./source-name-rules.ts";
 
 const SOFT_MAX_LINES = 300;
 const HARD_MAX_LINES = 500;
 const SCRIPT = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
-const BUILD_CONFIG = [
-    /\.gradle\.kts$/u,
-    /(?:^|\/)[^/]+\.config\.[cm]?[jt]s$/u,
-    /(?:^|\/)build\.rs$/u,
-];
-const BARREL_ENTRY = /^web\/src\/(?:features\/[^/]+|ui)\/index\.ts$/u;
+const GRADLE_BUILD_CONFIG = /\.gradle\.kts$/u;
+const JS_BUILD_CONFIG = /(?:^|\/)[^/]+\.config\.[cm]?[jt]s$/u;
+const RUST_BUILD_CONFIG = /(?:^|\/)build\.rs$/u;
+const BUILD_CONFIG = [GRADLE_BUILD_CONFIG, JS_BUILD_CONFIG, RUST_BUILD_CONFIG];
+const TEST_DIR = /(?:^|\/)tests\//u;
+const UNIT_TEST_FILE = /\.test\.[cm]?[jt]sx?$/u;
+const SPEC_TEST_FILE = /\.spec\.[cm]?[jt]sx?$/u;
+const ANDROID_TEST_SRC = /\/src\/test\//u;
+const TEST_FILES = [TEST_DIR, UNIT_TEST_FILE, SPEC_TEST_FILE, ANDROID_TEST_SRC];
+const FEATURE_BARREL_ENTRY = /^web\/src\/features\/[^/]+\/index\.ts$/u;
+const UI_BARREL_ENTRY = /^web\/src\/ui\/index\.ts$/u;
+const BARREL_ENTRIES = [FEATURE_BARREL_ENTRY, UI_BARREL_ENTRY];
 const UI_PRIMITIVE_COMPONENT = /^web\/src\/ui\/primitives\/.+\.tsx$/u;
 const COMMENT = /\/\*[\s\S]*?\*\/|\/\/.*$/gmu;
 const RE_EXPORT =
@@ -36,13 +43,22 @@ const ENCAPSULATED_COMPONENT = /^web\/src\/(?!ui\/primitives\/).+\.tsx$/u;
 const E2E_JOURNEY_SPEC = /^e2e\/journeys\/.+\.spec\.ts$/u;
 const STYLE_PROP = /\b(?:className|style)\s*\??\s*:/u;
 
-export const SOURCE_PATH_RULES = [
-    { name: "BARREL_ENTRY", pattern: BARREL_ENTRY },
+export const SOURCE_PATH_RULES: readonly PathRule[] = [
+    { name: "FEATURE_BARREL_ENTRY", pattern: FEATURE_BARREL_ENTRY },
+    { name: "UI_BARREL_ENTRY", pattern: UI_BARREL_ENTRY },
     { name: "UI_PRIMITIVE_COMPONENT", pattern: UI_PRIMITIVE_COMPONENT },
     { name: "RUST_INTEGRATION_COMMON", pattern: RUST_INTEGRATION_COMMON },
     { name: "ENCAPSULATED_COMPONENT", pattern: ENCAPSULATED_COMPONENT },
     { name: "E2E_JOURNEY_SPEC", pattern: E2E_JOURNEY_SPEC },
-] as const;
+    { name: "RUST_BIN", pattern: RUST_BIN },
+    { name: "GRADLE_BUILD_CONFIG", pattern: GRADLE_BUILD_CONFIG },
+    { name: "JS_BUILD_CONFIG", pattern: JS_BUILD_CONFIG },
+    { name: "RUST_BUILD_CONFIG", pattern: RUST_BUILD_CONFIG },
+    { name: "TEST_DIR", pattern: TEST_DIR },
+    { name: "UNIT_TEST_FILE", pattern: UNIT_TEST_FILE },
+    { name: "SPEC_TEST_FILE", pattern: SPEC_TEST_FILE },
+    { name: "ANDROID_TEST_SRC", pattern: ANDROID_TEST_SRC },
+];
 const OXLINT_DISABLE =
     /^\s*\/\/\s*oxlint-disable(?:-next-line|-line)?\b(.*)$/gmu;
 const KOTLIN_PACKAGE = /^package\s+([A-Za-z0-9_.]+)/mu;
@@ -85,7 +101,11 @@ export function checkSourceFile(
     }
 }
 
-export function matches(patterns: readonly RegExp[], value: string): boolean {
+export function isTestFile(file: string): boolean {
+    return matches(TEST_FILES, file);
+}
+
+function matches(patterns: readonly RegExp[], value: string): boolean {
     return patterns.some((pattern) => pattern.test(value));
 }
 
@@ -157,7 +177,7 @@ function checkReExport(
         code.trim() !== "" &&
         code.replaceAll(RE_EXPORT, "").trim() === "" &&
         !packageEntries.has(file) &&
-        !BARREL_ENTRY.test(file)
+        !matches(BARREL_ENTRIES, file)
     ) {
         problems.push(
             `${file}: re-export-only module; import from the defining modules instead`,

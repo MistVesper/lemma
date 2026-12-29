@@ -1,3 +1,5 @@
+import type { PathRule } from "./path-rules.ts";
+
 export interface CheckSelection {
     commands: string[];
     consentRequired: string[];
@@ -10,11 +12,128 @@ const CONSENT_COMMANDS = new Set([
     "just android-build",
     "just android-test",
 ]);
-const RUST_WORKSPACE_FILES =
-    /^(?:Cargo\.toml$|Cargo\.lock$|rustfmt\.toml$|clippy\.toml$)/u;
-const RUST_CRATE = /^crates\/(lemma-[^/]+)\//u;
-const CORE_COPY_FILE = /^i18n\/messages\/(?:failure|modelFeature)\.yaml$/u;
-const DOC_FILE = /(?:\.md$|\.pairing\.yaml$)/u;
+
+const RULES = {
+    CARGO_TOML: /^Cargo\.toml$/u,
+    CARGO_LOCK: /^Cargo\.lock$/u,
+    RUSTFMT_TOML: /^rustfmt\.toml$/u,
+    CLIPPY_TOML: /^clippy\.toml$/u,
+    RUST_CRATE: /^crates\/(lemma-[^/]+)\//u,
+    CORE_FAILURE_COPY: /^i18n\/messages\/failure\.yaml$/u,
+    CORE_MODEL_FEATURE_COPY: /^i18n\/messages\/modelFeature\.yaml$/u,
+    MARKDOWN_FILE: /\.md$/u,
+    PAIRING_FILE: /\.pairing\.yaml$/u,
+    DESIGN_DIR: /^design\//u,
+    DESIGN_TOKENS: /^design\/tokens\.json$/u,
+    DESIGN_TOKEN_SCRIPTS: /^scripts\/design-token\//u,
+    BRAND_SCRIPTS: /^scripts\/brand\//u,
+    ICON_SCRIPTS: /^scripts\/icons\//u,
+    ANDROID_ICON_DRAWABLE:
+        /^android-native\/src\/main\/res\/drawable\/icon_[^/]+\.xml$/u,
+    OXLINT_CONFIG: /^\.oxlintrc\.json$/u,
+    OXFMT_CONFIG: /^\.oxfmtrc\.json$/u,
+    TSCONFIG_BASE: /^tsconfig\.base\.json$/u,
+    CRATES_DIR: /^crates\//u,
+    LEMMA_CORE_SRC: /^crates\/lemma-core\/src\//u,
+    LEMMA_SURFACE_SRC: /^crates\/lemma-surface\/src\//u,
+    LEMMA_TOOL_SRC: /^crates\/lemma-tool\/src\//u,
+    LEMMA_NAPI_DIR: /^crates\/lemma-napi\//u,
+    LEMMA_UNIFFI_DIR: /^crates\/lemma-uniffi\//u,
+    LEMMA_CORE_WIRE_DIR: /^crates\/lemma-core\/src\/wire\//u,
+    WEB_DIR: /^web\//u,
+    WEB_SRC_DIR: /^web\/src\//u,
+    I18N_DIR: /^i18n\//u,
+    I18N_MESSAGES_DIR: /^i18n\/messages\//u,
+    WIRE_SCRIPTS: /^scripts\/wire\//u,
+    DESKTOP_DIR: /^desktop\//u,
+    DESKTOP_SRC_DIR: /^desktop\/src\//u,
+    ANDROID_DIR: /^android-native\//u,
+    ANDROID_SRC_DIR: /^android-native\/src\//u,
+    E2E_DIR: /^e2e\//u,
+    E2E_JOURNEYS_DIR: /^e2e\/journeys\//u,
+    GLOSSARY_YAML: /^docs\/glossary\/glossary\.yaml$/u,
+    FEATURES_YAML: /^docs\/features\/features\.yaml$/u,
+    DOCS_FEATURES_DIR: /^docs\/features\//u,
+    FEATURES_SCRIPTS: /^scripts\/features\//u,
+    SCRIPTS_DIR: /^scripts\//u,
+    JUSTFILE: /^justfile$/u,
+    GITHUB_DIR: /^\.github\//u,
+    MISE_TOML: /^mise\.toml$/u,
+    KNIP_JSON: /^knip\.json$/u,
+    PACKAGE_JSON: /^package\.json$/u,
+} as const satisfies Record<string, RegExp>;
+
+export const CHECK_PLAN_PATH_RULES: readonly PathRule[] = Object.entries(
+    RULES,
+).map(([name, pattern]) => ({ name: `CHECK_PLAN_${name}`, pattern }));
+
+const DOC_FILES = [RULES.MARKDOWN_FILE, RULES.PAIRING_FILE];
+const RUST_WORKSPACE_FILES = [
+    RULES.CARGO_TOML,
+    RULES.CARGO_LOCK,
+    RULES.RUSTFMT_TOML,
+    RULES.CLIPPY_TOML,
+];
+const CORE_COPY_FILES = [
+    RULES.CORE_FAILURE_COPY,
+    RULES.CORE_MODEL_FEATURE_COPY,
+];
+const DESIGN_FILES = [RULES.DESIGN_DIR, RULES.DESIGN_TOKEN_SCRIPTS];
+const BRAND_FILES = [RULES.BRAND_SCRIPTS, RULES.DESIGN_TOKENS];
+const ICON_FILES = [RULES.ICON_SCRIPTS, RULES.ANDROID_ICON_DRAWABLE];
+const TS_SHARED_FILES = [
+    RULES.OXLINT_CONFIG,
+    RULES.OXFMT_CONFIG,
+    RULES.TSCONFIG_BASE,
+];
+const WIRE_FILES = [RULES.LEMMA_CORE_SRC, RULES.LEMMA_SURFACE_SRC];
+const WEB_FILES = [RULES.WEB_DIR, RULES.I18N_DIR, RULES.WIRE_SCRIPTS];
+const ANDROID_FILES = [
+    RULES.ANDROID_DIR,
+    RULES.I18N_DIR,
+    RULES.LEMMA_UNIFFI_DIR,
+];
+const DOCS_CHECK_FILES = [
+    RULES.MARKDOWN_FILE,
+    RULES.PAIRING_FILE,
+    RULES.GLOSSARY_YAML,
+    RULES.FEATURES_YAML,
+    RULES.I18N_DIR,
+    RULES.SCRIPTS_DIR,
+    RULES.JUSTFILE,
+];
+const SOURCE_FILES = [
+    RULES.CRATES_DIR,
+    RULES.WEB_SRC_DIR,
+    RULES.DESKTOP_SRC_DIR,
+    RULES.ANDROID_DIR,
+    RULES.SCRIPTS_DIR,
+    RULES.E2E_DIR,
+];
+const ACTIONS_LINT_FILES = [RULES.GITHUB_DIR, RULES.MISE_TOML];
+const DEADCODE_FILES = [
+    RULES.WEB_DIR,
+    RULES.DESKTOP_DIR,
+    RULES.SCRIPTS_DIR,
+    RULES.E2E_DIR,
+    RULES.KNIP_JSON,
+    RULES.PACKAGE_JSON,
+];
+const FEATURES_FILES = [
+    RULES.DOCS_FEATURES_DIR,
+    RULES.FEATURES_SCRIPTS,
+    RULES.I18N_MESSAGES_DIR,
+    RULES.LEMMA_CORE_WIRE_DIR,
+    RULES.LEMMA_SURFACE_SRC,
+    RULES.LEMMA_TOOL_SRC,
+    RULES.WEB_SRC_DIR,
+    RULES.ANDROID_SRC_DIR,
+    RULES.E2E_JOURNEYS_DIR,
+];
+
+function matchesAny(patterns: readonly RegExp[], file: string): boolean {
+    return patterns.some((pattern) => pattern.test(file));
+}
 
 export function selectChecks(
     changedFiles: readonly string[],
@@ -34,23 +153,22 @@ export function selectChecks(
         }
     };
 
-    const touches = (pattern: RegExp) =>
-        changedFiles.some((f) => pattern.test(f));
-    const nonDocFiles = changedFiles.filter((file) => !DOC_FILE.test(file));
-    const touchesCode = (pattern: RegExp) =>
-        nonDocFiles.some((f) => pattern.test(f));
+    const touches = (patterns: readonly RegExp[]) =>
+        changedFiles.some((file) => matchesAny(patterns, file));
+    const nonDocFiles = changedFiles.filter(
+        (file) => !matchesAny(DOC_FILES, file),
+    );
+    const touchesCode = (patterns: readonly RegExp[]) =>
+        nonDocFiles.some((file) => matchesAny(patterns, file));
 
-    const design = touchesCode(/^(?:design|scripts\/design-token)\//u);
-    const icons = touchesCode(
-        /^(?:scripts\/icons\/|android-native\/src\/main\/res\/drawable\/icon_[^/]+\.xml$)/u,
-    );
-    const tsShared = touches(
-        /^(?:\.oxlintrc\.json|\.oxfmtrc\.json|tsconfig\.base\.json)$/u,
-    );
+    const design = touchesCode(DESIGN_FILES);
+    const brand = touchesCode(BRAND_FILES);
+    const icons = touchesCode(ICON_FILES);
+    const tsShared = touches(TS_SHARED_FILES);
     const touchedRustCrates = [
         ...new Set(
             nonDocFiles
-                .map((file) => RUST_CRATE.exec(file)?.[1])
+                .map((file) => RULES.RUST_CRATE.exec(file)?.[1])
                 .filter((name): name is string => name !== undefined),
         ),
     ];
@@ -60,50 +178,35 @@ export function selectChecks(
                 crate,
                 ...(crateDependents[crate] ?? []),
             ]),
-            ...(touchesCode(CORE_COPY_FILE) ? ["lemma-core"] : []),
+            ...(touchesCode(CORE_COPY_FILES) ? ["lemma-core"] : []),
         ]),
     ].toSorted();
-    const touchesCrates = touchesCode(/^crates\//u);
+    const touchesCrates = touchesCode([RULES.CRATES_DIR]);
     const rustWorkspace =
         touches(RUST_WORKSPACE_FILES) ||
         (touchesCrates && touchedRustCrates.length === 0);
     const rust = rustWorkspace || rustCrates.length > 0;
-    const wire = touchesCode(/^crates\/lemma-(?:core|surface)\/src\//u);
-    const web =
-        wire ||
-        design ||
-        tsShared ||
-        touchesCode(/^(?:web|i18n|scripts\/wire)\//u);
+    const wire = touchesCode(WIRE_FILES);
+    const web = wire || design || tsShared || touchesCode(WEB_FILES);
     const desktopHost =
-        touches(/^desktop\//u) || touchesCode(/^crates\/lemma-napi\//u);
+        touches([RULES.DESKTOP_DIR]) || touchesCode([RULES.LEMMA_NAPI_DIR]);
     const desktop = design || tsShared || web || desktopHost;
-    const android =
-        wire ||
-        design ||
-        icons ||
-        touchesCode(/^(?:android-native|i18n|crates\/lemma-uniffi)\//u);
-    const e2eTest = touchesCode(/^e2e\//u);
-    const e2e = tsShared || touches(/^e2e\//u);
-    const docs = touches(
-        /(?:\.md$|\.pairing\.yaml$|^docs\/(?:glossary\/glossary|features\/features)\.yaml$|^i18n\/|^scripts\/|^justfile$)/u,
-    );
-    const scripts = touches(
-        /^(?:scripts\/|\.oxlintrc\.json$|\.oxfmtrc\.json$|tsconfig\.base\.json$)/u,
-    );
-    const source = touchesCode(
-        /^(?:crates\/|web\/src\/|desktop\/src\/|android-native\/|scripts\/|e2e\/)/u,
-    );
-    const actionsLint = touches(/^(?:\.github\/|mise\.toml$)/u);
-    const deadcode = touchesCode(
-        /^(?:web\/|desktop\/|scripts\/|e2e\/|knip\.json$|package\.json$)/u,
-    );
+    const android = wire || design || icons || touchesCode(ANDROID_FILES);
+    const e2eTest = touchesCode([RULES.E2E_DIR]);
+    const e2e = tsShared || touches([RULES.E2E_DIR]);
+    const docs = touches(DOCS_CHECK_FILES);
+    const scripts = tsShared || touches([RULES.SCRIPTS_DIR]);
+    const source = touchesCode(SOURCE_FILES);
+    const actionsLint = touches(ACTIONS_LINT_FILES);
+    const deadcode = touchesCode(DEADCODE_FILES);
     const glossary = docs || source;
-    const features = touches(
-        /^(?:docs\/features|scripts\/features|i18n\/messages|crates\/lemma-core\/src\/wire|crates\/lemma-(?:surface|tool)\/src|web\/src|android-native\/src|e2e\/journeys)\//u,
-    );
+    const features = touches(FEATURES_FILES);
 
     if (design) {
         addRecipes("design-gen");
+    }
+    if (brand) {
+        addRecipes("brand-check");
     }
     if (icons) {
         addRecipes("icons-check");
@@ -169,7 +272,7 @@ export function selectChecks(
             "scripts-type-check",
             "scripts-lint-check",
         );
-        if (touches(/^scripts\//u)) {
+        if (touches([RULES.SCRIPTS_DIR])) {
             addRecipes("scripts-test");
         }
     }

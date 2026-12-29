@@ -2,8 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { ROOT_DIR, git, readText } from "../shared/repository.ts";
-import { crateDependents } from "./architecture-rules.ts";
 import { selectChecks } from "./check-plan.ts";
+import { crateDependents } from "./crate-manifest.ts";
 
 const args = process.argv.slice(2);
 const baseRef = args[0] ?? "origin/main...HEAD";

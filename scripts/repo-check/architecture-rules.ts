@@ -5,6 +5,7 @@ import {
     manifestDependencies,
     manifestName,
 } from "./crate-manifest.ts";
+import type { PathRule } from "./path-rules.ts";
 
 /**
  * The workspace crates each crate depends on. Normal dependencies match these
@@ -64,7 +65,6 @@ const IMPURE_DEPENDENCIES: ReadonlySet<string> = new Set([
 ]);
 
 const FLAT_CRATE_MANIFEST = /^crates\/lemma-[^/]+\/Cargo\.toml$/u;
-const WEB_UI_SOURCE = /^web\/src\/ui\//u;
 const NPM_RANGE = /^\^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
 const CARGO_EXACT_SEGMENTS = /^\d+\.\d+(?:\.\d+)?(?:-[0-9A-Za-z.-]+)?$/u;
 const ANDROID_FEATURE =
@@ -72,30 +72,10 @@ const ANDROID_FEATURE =
 const ANDROID_UI_IMPORT =
     /^import\s+io\.github\.mistvesper\.lemma\.ui\.([a-z0-9_]+)\b/gmu;
 
-export interface PathRule {
-    readonly name: string;
-    readonly pattern: RegExp;
-}
-
 export const ARCHITECTURE_PATH_RULES: readonly PathRule[] = [
     { name: "FLAT_CRATE_MANIFEST", pattern: FLAT_CRATE_MANIFEST },
-    { name: "WEB_UI_SOURCE", pattern: WEB_UI_SOURCE },
     { name: "ANDROID_FEATURE", pattern: ANDROID_FEATURE },
 ];
-
-export function checkPathRuleCoverage(
-    paths: readonly string[],
-    rules: readonly PathRule[],
-    problems: string[],
-): void {
-    for (const { name, pattern } of rules) {
-        if (!paths.some((file) => pattern.test(file))) {
-            problems.push(
-                `repo-check: path rule ${name} (${String(pattern)}) matched 0 repository files`,
-            );
-        }
-    }
-}
 
 export interface TextEntry {
     path: string;
@@ -304,45 +284,6 @@ export function checkAndroidBoundaries(
             }
         }
     }
-}
-
-/**
- * Every crate that depends on each workspace crate, directly or through others,
- * sorted.
- */
-export function crateDependents(
-    manifests: readonly CrateManifest[],
-): Readonly<Record<string, readonly string[]>> {
-    const direct = new Map<string, Set<string>>();
-    for (const { text } of manifests) {
-        const name = manifestName(text);
-        if (name === undefined) {
-            continue;
-        }
-        for (const dep of manifestDependencies(text)) {
-            if (dep.name.startsWith("lemma-") && dep.name !== name) {
-                const users = direct.get(dep.name) ?? new Set<string>();
-                direct.set(dep.name, users.add(name));
-            }
-        }
-    }
-    return Object.fromEntries(
-        [...direct.keys()].map((dep) => [dep, reachable(dep, direct)]),
-    );
-}
-
-function reachable(
-    start: string,
-    edges: ReadonlyMap<string, ReadonlySet<string>>,
-): string[] {
-    const found = new Set<string>([start]);
-    for (const name of found) {
-        for (const next of edges.get(name) ?? []) {
-            found.add(next);
-        }
-    }
-    found.delete(start);
-    return [...found].toSorted();
 }
 
 function checkWorkspaceCargoVersions(

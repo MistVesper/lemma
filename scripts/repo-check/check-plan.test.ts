@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { CRATE_DAG, crateDependents } from "./architecture-rules.ts";
+import { CRATE_DAG } from "./architecture-rules.ts";
 import { selectChecks } from "./check-plan.ts";
+import { crateDependents } from "./crate-manifest.ts";
 
 const HOSTS = ["lemma-daemon", "lemma-napi", "lemma-uniffi"];
 const DEPENDENTS: Readonly<Record<string, readonly string[]>> = crateDependents(
@@ -368,4 +369,26 @@ void test("selectChecks includes actions-lint-check when workflows, actions, ziz
         const plan = selectChecks([file], DEPENDENTS);
         assert.ok(!plan.commands.includes("just actions-lint-check"), file);
     }
+});
+
+void test("selectChecks includes brand-check when brand scripts or design tokens change", () => {
+    const scriptPlan = selectChecks(["scripts/brand/gen-brand.ts"], DEPENDENTS);
+    assert.ok(scriptPlan.commands.includes("just brand-check"));
+    assert.deepEqual(scriptPlan.consentRequired, []);
+
+    const tokensPlan = selectChecks(["design/tokens.json"], DEPENDENTS);
+    assert.ok(tokensPlan.commands.includes("just design-gen"));
+    assert.ok(tokensPlan.commands.includes("just brand-check"));
+
+    for (const file of [
+        "design/README.md",
+        "web/src/ui/composites/Wordmark.tsx",
+        "web/tsconfig.base.json",
+    ]) {
+        const plan = selectChecks([file], DEPENDENTS);
+        assert.ok(!plan.commands.includes("just brand-check"), file);
+    }
+
+    const nestedTsconfig = selectChecks(["web/tsconfig.base.json"], DEPENDENTS);
+    assert.ok(!nestedTsconfig.commands.includes("just scripts-type-check"));
 });

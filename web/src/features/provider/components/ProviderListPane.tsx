@@ -4,9 +4,9 @@ import { useTranslation } from "react-i18next";
 
 import type { Provider } from "@/gen/wire/Provider";
 import type { LoadState } from "@/store/loaded-hook";
+import { ListRow } from "@/ui/composites/ListRow";
 import { SearchInput } from "@/ui/composites/SearchInput";
 import { Badge } from "@/ui/primitives/badge";
-import { Button } from "@/ui/primitives/button";
 import { Skeleton } from "@/ui/primitives/skeleton";
 import { StatusDot } from "@/ui/primitives/status-dot";
 
@@ -41,24 +41,20 @@ function ProviderGroup({
                     ({ enabled }) => enabled,
                 ).length;
                 return (
-                    <Button
+                    <ListRow
                         key={id}
-                        type="button"
-                        variant="row"
-                        data-active={active ? "" : undefined}
-                        aria-pressed={active}
+                        active={active}
+                        leading={
+                            <StatusDot tone={enabledCount > 0 ? "on" : "off"} />
+                        }
+                        title={name}
+                        meta={
+                            endpoints.length > 1 && enabledCount > 0 ? (
+                                <Badge>{`${enabledCount}/${endpoints.length}`}</Badge>
+                            ) : undefined
+                        }
                         onClick={() => onSelect(id)}
-                    >
-                        <StatusDot tone={enabledCount > 0 ? "on" : "off"} />
-                        <span className="min-w-0 flex-1 truncate">{name}</span>
-                        {endpoints.length > 1 && enabledCount > 0 && (
-                            <span className="shrink-0 tabular-nums">
-                                <Badge>
-                                    {`${enabledCount}/${endpoints.length}`}
-                                </Badge>
-                            </span>
-                        )}
-                    </Button>
+                    />
                 );
             })}
         </div>
@@ -146,18 +142,12 @@ export function ProviderListPane({
                             onSelect={onSelect}
                         />
                     )}
-                    <Button
-                        type="button"
-                        variant="row"
-                        data-active={creating ? "" : undefined}
-                        aria-pressed={creating}
+                    <ListRow
+                        active={creating}
+                        leading={<PlusIcon className="size-3.5" />}
+                        title={t("provider.newProvider")}
                         onClick={onCreate}
-                    >
-                        <PlusIcon className="size-3.5 shrink-0" />
-                        <span className="truncate">
-                            {t("provider.newProvider")}
-                        </span>
-                    </Button>
+                    />
                 </>
             )}
         </section>

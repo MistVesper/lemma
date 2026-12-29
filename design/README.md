@@ -56,7 +56,7 @@ The composer keeps its border because `surface` and `canvas` are equal in the li
 | File                                                            | Consumer                                                                                                                             |
 | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `web/src/ui/styles/tokens.gen.css`                              | Imported by `web/src/ui/styles/tokens.css` (Tailwind `@theme` radii/typography in `rem`, motion vars, light/dark/preview color vars) |
-| `desktop/src/gen/theme-colors.ts`                               | Read by `desktop/src/main-window.ts` (`canvas`, `surfaceLow`, `text` per theme)                                                      |
+| `desktop/src/gen/theme-colors.ts`                               | Read by `desktop/src/main-window.ts` (`canvas`, `surfaceLow`, `text`, `scrimOpacity` per theme)                                      |
 | `android-native/build/generated/source/tokens/…/LemmaTokens.kt` | Provided through `LemmaTheme` (`LemmaColorScheme`, `LemmaTypography` in `sp`, `LemmaShapes` in `dp`)                                 |
 
 ## Brand assets

@@ -12,13 +12,11 @@ import type { AnchoredPickerGroup } from "./AnchoredPicker";
 function PickerHarness({
     groups,
     onFooter,
-    trigger,
     header,
     multiple,
 }: {
     groups: AnchoredPickerGroup[];
     onFooter?: () => void;
-    trigger?: "button" | "text";
     header?: ReactNode;
     multiple?: boolean;
 }) {
@@ -31,13 +29,7 @@ function PickerHarness({
                 onOpenChange={setOpen}
                 header={header}
                 multiple={multiple}
-                trigger={
-                    trigger === "text" ? (
-                        "Open Picker"
-                    ) : (
-                        <Button>Open Picker</Button>
-                    )
-                }
+                trigger={<Button>Open Picker</Button>}
                 searchPlaceholder="Search models"
                 emptyText="No matches"
                 groups={groups}
@@ -151,12 +143,7 @@ it("clicks an option directly and closes on outside click", async () => {
         { id: "g3", label: "Anthropic", items: [] },
     ];
 
-    render(
-        <PickerHarness
-            groups={groups}
-            trigger="text"
-        />,
-    );
+    render(<PickerHarness groups={groups} />);
     await user.click(screen.getByRole("button", { name: "Open Picker" }));
     await user.click(await screen.findByRole("option", { name: "gpt-4o" }));
     expect(screen.queryByText("Anthropic")).toBeNull();

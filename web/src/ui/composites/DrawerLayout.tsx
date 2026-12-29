@@ -217,7 +217,11 @@ export function DrawerHeader({
             </h2>
             {children}
             <div className="ml-auto flex shrink-0 items-center gap-2">
-                {meta}
+                {meta !== undefined && (
+                    <span className="text-caption text-text-tertiary tabular-nums">
+                        {meta}
+                    </span>
+                )}
                 <IconButton
                     label={closeLabel}
                     onClick={onClose}

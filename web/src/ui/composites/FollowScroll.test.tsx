@@ -4,10 +4,10 @@ import { createContext, useContext, useMemo, useRef } from "react";
 import type { ComponentProps, ReactNode, RefObject } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 
+import { useFollowScroll } from "@/ui/hooks/useFollowScroll";
 import { TooltipProvider } from "@/ui/primitives/tooltip";
 
 import { FollowScroll } from "./FollowScroll";
-import { useFollowScroll } from "./useFollowScroll";
 
 interface MockStickContextValue {
     scrollRef: RefObject<HTMLDivElement | null>;

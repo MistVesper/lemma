@@ -2,16 +2,10 @@ import { useTheme } from "next-themes";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Select } from "@/ui/composites/Select";
 import { SettingsField } from "@/ui/composites/SettingsField";
 import { SettingsPage } from "@/ui/composites/SettingsPage";
 import { SettingsSection } from "@/ui/composites/SettingsSection";
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from "@/ui/primitives/select";
 
 import { languagePreference, setLanguagePreference } from "../language";
 import type { LanguagePreference } from "../language";
@@ -48,10 +42,7 @@ export function AppearancePanel() {
         }, 220);
     };
 
-    const handleLanguageChange = (next: LanguagePreference | null) => {
-        if (next === null) {
-            return;
-        }
+    const handleLanguageChange = (next: LanguagePreference) => {
         setLanguage(next);
         void setLanguagePreference(next);
     };
@@ -67,24 +58,11 @@ export function AppearancePanel() {
                 </SettingsField>
                 <SettingsField label={t("settings.languageLabel")}>
                     <Select
+                        aria-label={t("settings.languageLabel")}
                         items={languages}
                         value={language}
                         onValueChange={handleLanguageChange}
-                    >
-                        <SelectTrigger aria-label={t("settings.languageLabel")}>
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {languages.map(({ value, label }) => (
-                                <SelectItem
-                                    key={value}
-                                    value={value}
-                                >
-                                    {label}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
+                    />
                 </SettingsField>
             </SettingsSection>
         </SettingsPage>

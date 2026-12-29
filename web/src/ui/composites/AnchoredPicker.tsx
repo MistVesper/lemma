@@ -1,5 +1,5 @@
-import { isValidElement, useId, useMemo, useRef, useState } from "react";
-import type { KeyboardEvent, ReactNode } from "react";
+import { useId, useMemo, useRef, useState } from "react";
+import type { KeyboardEvent, ReactElement, ReactNode } from "react";
 
 import {
     Popover,
@@ -36,13 +36,12 @@ interface AnchoredPickerFooterAction {
 interface AnchoredPickerProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    trigger: ReactNode;
+    trigger: ReactElement;
     header?: ReactNode;
     searchPlaceholder: string;
     emptyText: string;
     groups: AnchoredPickerGroup[];
     footerAction?: AnchoredPickerFooterAction | undefined;
-    side?: "top" | "bottom" | undefined;
     multiple?: boolean | undefined;
 }
 
@@ -61,7 +60,6 @@ export function AnchoredPicker({
     emptyText,
     groups,
     footerAction,
-    side = "bottom",
     multiple = false,
 }: AnchoredPickerProps) {
     const baseId = useId();
@@ -156,14 +154,9 @@ export function AnchoredPicker({
             open={open}
             onOpenChange={handleOpenChange}
         >
-            {isValidElement(trigger) ? (
-                <PopoverTrigger render={trigger} />
-            ) : (
-                <PopoverTrigger>{trigger}</PopoverTrigger>
-            )}
+            <PopoverTrigger render={trigger} />
             <PopoverContent
                 align="start"
-                side={side}
                 sideOffset={16}
                 initialFocus={searchInputRef}
                 onKeyDown={handleKeyDown}

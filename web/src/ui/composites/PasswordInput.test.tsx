@@ -2,7 +2,6 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 
-import { InputGroupAddon } from "@/ui/primitives/input-group";
 import { TooltipProvider } from "@/ui/primitives/tooltip";
 
 import { PasswordInput } from "./PasswordInput";
@@ -15,9 +14,7 @@ it("shows and hides the password from its labeled toggle", async () => {
                 aria-label="Password"
                 showLabel="Show password"
                 hideLabel="Hide password"
-            >
-                <InputGroupAddon>Key</InputGroupAddon>
-            </PasswordInput>
+            />
         </TooltipProvider>,
     );
     const input = screen.getByLabelText("Password");

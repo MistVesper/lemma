@@ -90,13 +90,13 @@ const sidebarMenuButtonVariants = cva(
 );
 
 /**
- * `isActive` marks the entry of the page on screen. `shortcut` shows a key
+ * `active` marks the entry of the page on screen. `shortcut` shows a key
  * combination at the end on hover or keyboard focus, hidden from assistive
  * technology; name it in `aria-keyshortcuts` too.
  */
 function SidebarMenuButton({
     render,
-    isActive = false,
+    active = false,
     shortcut,
     size = "default",
     className,
@@ -104,14 +104,14 @@ function SidebarMenuButton({
     ...props
 }: useRender.ComponentProps<"button"> &
     React.ComponentProps<"button"> & {
-        isActive?: boolean;
+        active?: boolean;
         shortcut?: string | undefined;
     } & VariantProps<typeof sidebarMenuButtonVariants>) {
     return useRender({
         defaultTagName: "button",
         props: mergeProps<"button">(
             {
-                "aria-current": isActive ? "page" : undefined,
+                "aria-current": active ? "page" : undefined,
                 className: cn(sidebarMenuButtonVariants({ size }), className),
                 children: (
                     <>
@@ -134,7 +134,7 @@ function SidebarMenuButton({
             slot: "sidebar-menu-button",
             sidebar: "menu-button",
             size,
-            active: isActive,
+            active,
         },
     });
 }

@@ -7,15 +7,9 @@ import { useTranslation } from "react-i18next";
 import type { ClientFailure } from "@/gen/surface/ClientFailure";
 import { toFailure } from "@/rpc/errors";
 import { FailureLine } from "@/store/failure-notice";
+import { Select } from "@/ui/composites/Select";
 import { SettingsField } from "@/ui/composites/SettingsField";
 import { Button } from "@/ui/primitives/button";
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from "@/ui/primitives/select";
 
 type CheckResult =
     | { status: "checking" }
@@ -143,27 +137,14 @@ export function ConnectionCheck({
             }
         >
             <Select
+                id="provider-check-model"
+                items={models.map((m) => ({ value: m, label: m }))}
                 value={model ?? null}
-                onValueChange={(value) => setPicked(value)}
+                placeholder={t("provider.checkNoModels")}
+                width="fill"
                 disabled={models.length === 0}
-            >
-                <SelectTrigger
-                    id="provider-check-model"
-                    className="min-w-0 flex-1"
-                >
-                    <SelectValue placeholder={t("provider.checkNoModels")} />
-                </SelectTrigger>
-                <SelectContent>
-                    {models.map((m) => (
-                        <SelectItem
-                            key={m}
-                            value={m}
-                        >
-                            {m}
-                        </SelectItem>
-                    ))}
-                </SelectContent>
-            </Select>
+                onValueChange={setPicked}
+            />
             <Button
                 type="button"
                 variant="outline"

@@ -10,6 +10,7 @@ import { SettingsRow } from "@/ui/composites/SettingsField";
 import { Button } from "@/ui/primitives/button";
 import {
     Dialog,
+    DialogBody,
     DialogClose,
     DialogContent,
     DialogDescription,
@@ -17,7 +18,6 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/ui/primitives/dialog";
-import { ScrollArea } from "@/ui/primitives/scroll-area";
 import { Switch } from "@/ui/primitives/switch";
 
 import { API_FORMAT_I18N_KEYS } from "../api-format";
@@ -133,114 +133,105 @@ function ModelEditForm({
                 <DialogTitle>{t("provider.editModel")}</DialogTitle>
                 <DialogDescription>{t(formatKey)}</DialogDescription>
             </DialogHeader>
-            <ScrollArea
-                fade
-                className="-mx-4"
-            >
-                <div className="flex flex-col gap-4 px-4">
-                    <div>
-                        <ModelBasicFields
-                            model={draft}
-                            onChange={setDraft}
-                        />
-                    </div>
-                    <PaneSection
-                        title={t("provider.basicFeatures")}
-                        divider="top"
-                    >
-                        <div className="flex flex-col">
-                            {capabilities.map((entry) => (
-                                <SettingsRow
-                                    key={entry.key}
-                                    label={<FeatureSummary entry={entry} />}
-                                >
-                                    <Switch
-                                        checked={entry.enabled}
-                                        onCheckedChange={(on) =>
-                                            setDraft((cur) =>
-                                                withCapability(
-                                                    cur,
-                                                    entry.key,
-                                                    on,
-                                                ),
-                                            )
-                                        }
-                                        aria-label={t(
-                                            `modelFeature.${entry.key}.label`,
-                                        )}
-                                    />
-                                </SettingsRow>
-                            ))}
-                        </div>
-                    </PaneSection>
-                    <PaneSection
-                        title={t("provider.extendedFeatures")}
-                        divider="top"
-                    >
-                        <div className="flex flex-col gap-4">
-                            <FeaturePool
-                                entries={unmounted}
-                                onMount={mount}
-                            />
-                            {extended.map((entry) => {
-                                if (entry.entryKind === "webCapability") {
-                                    return (
-                                        entry.mounted && (
-                                            <FeatureCard
-                                                key={entry.key}
-                                                entry={entry}
-                                                onUnmount={() =>
-                                                    setDraft((cur) =>
-                                                        withCapability(
-                                                            cur,
-                                                            entry.key,
-                                                            false,
-                                                        ),
-                                                    )
-                                                }
-                                            />
+            <DialogBody>
+                <div>
+                    <ModelBasicFields
+                        model={draft}
+                        onChange={setDraft}
+                    />
+                </div>
+                <PaneSection
+                    title={t("provider.basicFeatures")}
+                    divider="top"
+                >
+                    <div className="flex flex-col">
+                        {capabilities.map((entry) => (
+                            <SettingsRow
+                                key={entry.key}
+                                label={<FeatureSummary entry={entry} />}
+                            >
+                                <Switch
+                                    checked={entry.enabled}
+                                    onCheckedChange={(on) =>
+                                        setDraft((cur) =>
+                                            withCapability(cur, entry.key, on),
                                         )
-                                    );
-                                }
+                                    }
+                                    aria-label={t(
+                                        `modelFeature.${entry.key}.label`,
+                                    )}
+                                />
+                            </SettingsRow>
+                        ))}
+                    </div>
+                </PaneSection>
+                <PaneSection
+                    title={t("provider.extendedFeatures")}
+                    divider="top"
+                >
+                    <div className="flex flex-col gap-4">
+                        <FeaturePool
+                            entries={unmounted}
+                            onMount={mount}
+                        />
+                        {extended.map((entry) => {
+                            if (entry.entryKind === "webCapability") {
                                 return (
-                                    entry.spec !== undefined && (
+                                    entry.mounted && (
                                         <FeatureCard
                                             key={entry.key}
                                             entry={entry}
-                                            param={{
-                                                spec: entry.spec,
-                                                catalog: entry.catalog,
-                                            }}
-                                            onChangeParam={(nextSpec) =>
-                                                setDraft((cur) =>
-                                                    withModelParam(
-                                                        cur,
-                                                        apiFormat,
-                                                        paramCatalog,
-                                                        entry.key,
-                                                        nextSpec,
-                                                    ),
-                                                )
-                                            }
                                             onUnmount={() =>
                                                 setDraft((cur) =>
-                                                    withModelParam(
+                                                    withCapability(
                                                         cur,
-                                                        apiFormat,
-                                                        paramCatalog,
                                                         entry.key,
-                                                        undefined,
+                                                        false,
                                                     ),
                                                 )
                                             }
                                         />
                                     )
                                 );
-                            })}
-                        </div>
-                    </PaneSection>
-                </div>
-            </ScrollArea>
+                            }
+                            return (
+                                entry.spec !== undefined && (
+                                    <FeatureCard
+                                        key={entry.key}
+                                        entry={entry}
+                                        param={{
+                                            spec: entry.spec,
+                                            catalog: entry.catalog,
+                                        }}
+                                        onChangeParam={(nextSpec) =>
+                                            setDraft((cur) =>
+                                                withModelParam(
+                                                    cur,
+                                                    apiFormat,
+                                                    paramCatalog,
+                                                    entry.key,
+                                                    nextSpec,
+                                                ),
+                                            )
+                                        }
+                                        onUnmount={() =>
+                                            setDraft((cur) =>
+                                                withModelParam(
+                                                    cur,
+                                                    apiFormat,
+                                                    paramCatalog,
+                                                    entry.key,
+                                                    undefined,
+                                                ),
+                                            )
+                                        }
+                                    />
+                                )
+                            );
+                        })}
+                    </div>
+                </PaneSection>
+            </DialogBody>
             <DialogFooter>
                 <DialogClose render={<Button variant="outline" />}>
                     {t("common.cancel")}

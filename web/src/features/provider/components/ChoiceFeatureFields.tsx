@@ -59,9 +59,12 @@ export function ChoiceFeatureFields({
             <ConfigLine label={t("provider.sessionDefault")}>
                 <WireValueSelect
                     label={t("provider.sessionDefault")}
+                    unsetLabel={t("provider.notSent")}
                     value={domain.default_value}
                     choices={allowed.map((wire) => [wire, wire] as const)}
-                    onChange={(defaultValue) => emit(allowed, defaultValue)}
+                    onValueChange={(defaultValue) =>
+                        emit(allowed, defaultValue)
+                    }
                 />
             </ConfigLine>
         </>

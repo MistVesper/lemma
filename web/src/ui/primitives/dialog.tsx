@@ -5,6 +5,7 @@ import * as React from "react";
 import { trackScrim } from "@/ui/hooks/useScrimOpen";
 import { cn } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
+import { ScrollArea } from "@/ui/primitives/scroll-area";
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
     return (
@@ -108,6 +109,27 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
     );
 }
 
+function DialogBody({
+    className,
+    children,
+    ...props
+}: React.ComponentProps<"div">) {
+    return (
+        <ScrollArea
+            fade
+            className="-mx-4"
+        >
+            <div
+                data-slot="dialog-body"
+                className={cn("flex flex-col gap-4 px-4", className)}
+                {...props}
+            >
+                {children}
+            </div>
+        </ScrollArea>
+    );
+}
+
 function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
     return (
         <div
@@ -149,6 +171,7 @@ function DialogDescription({
 
 export {
     Dialog,
+    DialogBody,
     DialogClose,
     DialogContent,
     DialogDescription,

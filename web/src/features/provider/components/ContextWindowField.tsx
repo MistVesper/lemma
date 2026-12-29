@@ -1,8 +1,8 @@
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 
+import { NumberField } from "@/ui/composites/NumberField";
 import { SettingsField } from "@/ui/composites/SettingsField";
-import { NumberField } from "@/ui/primitives/number-field";
 import { Slider } from "@/ui/primitives/slider";
 
 import { formatContextWindow } from "../model-capabilities";
@@ -15,8 +15,6 @@ const TICK_LABELS = STOPS.map(formatContextWindow);
 
 /** Where the slider stands while the context window is unknown. */
 const UNKNOWN_WINDOW_STOP = 131_072;
-
-const INTEGER_FORMAT: Intl.NumberFormatOptions = { maximumFractionDigits: 0 };
 
 /** The stop slider position `index` selects. */
 function stopAt(index: number): number {
@@ -73,19 +71,14 @@ export function ContextWindowField({
                         ))}
                     </div>
                 </div>
-                <div className="w-32 shrink-0">
-                    <NumberField
-                        id={id}
-                        value={value ?? null}
-                        min={1}
-                        format={INTEGER_FORMAT}
-                        onValueChange={(next) =>
-                            onChange(
-                                next === null ? undefined : Math.round(next),
-                            )
-                        }
-                    />
-                </div>
+                <NumberField
+                    id={id}
+                    value={value ?? null}
+                    min={1}
+                    integer
+                    width="md"
+                    onValueChange={(next) => onChange(next ?? undefined)}
+                />
             </div>
         </SettingsField>
     );

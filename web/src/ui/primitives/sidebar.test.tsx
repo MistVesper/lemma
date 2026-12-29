@@ -51,7 +51,7 @@ function Shell() {
                             <SidebarMenu>
                                 <SidebarMenuItem>
                                     <SidebarMenuButton
-                                        isActive
+                                        active
                                         size="sm"
                                     >
                                         Trip plans

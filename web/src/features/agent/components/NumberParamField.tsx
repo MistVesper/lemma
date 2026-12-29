@@ -1,4 +1,4 @@
-import { NumberField } from "@/ui/primitives/number-field";
+import { NumberField } from "@/ui/composites/NumberField";
 import { Slider } from "@/ui/primitives/slider";
 
 interface NumberParamFieldProps {
@@ -10,8 +10,6 @@ interface NumberParamFieldProps {
     value: number;
     onChange: (value: number) => void;
 }
-
-const INTEGER_FORMAT: Intl.NumberFormatOptions = { maximumFractionDigits: 0 };
 
 /**
  * The value of a numeric request parameter: a slider across its declared bounds
@@ -27,7 +25,7 @@ export function NumberParamField({
     onChange,
 }: NumberParamFieldProps) {
     return (
-        <div className="flex items-center gap-4">
+        <div className="flex items-center justify-end gap-4">
             {min !== undefined && max !== undefined && (
                 <div className="min-w-0 flex-1">
                     <Slider
@@ -40,21 +38,20 @@ export function NumberParamField({
                     />
                 </div>
             )}
-            <div className="ml-auto w-28 shrink-0">
-                <NumberField
-                    aria-label={label}
-                    value={value}
-                    min={min}
-                    max={max}
-                    step={step}
-                    format={integer ? INTEGER_FORMAT : undefined}
-                    onValueChange={(next) => {
-                        if (next !== null) {
-                            onChange(integer ? Math.round(next) : next);
-                        }
-                    }}
-                />
-            </div>
+            <NumberField
+                aria-label={label}
+                value={value}
+                min={min}
+                max={max}
+                step={step}
+                integer={integer}
+                width="sm"
+                onValueChange={(next) => {
+                    if (next !== null) {
+                        onChange(next);
+                    }
+                }}
+            />
         </div>
     );
 }

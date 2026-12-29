@@ -9,8 +9,8 @@ import { failureText } from "@/i18n/failure-text";
 import { DrawerHeader } from "@/ui/composites/DrawerLayout";
 import { PaneSection } from "@/ui/composites/PaneSection";
 import { SearchInput } from "@/ui/composites/SearchInput";
+import { ToggleGroup } from "@/ui/composites/ToggleGroup";
 import { ScrollArea } from "@/ui/primitives/scroll-area";
-import { ToggleGroup } from "@/ui/primitives/toggle-group";
 
 import { useActiveSessionStore } from "../store";
 import { TreePaneRow } from "./TreePaneRow";
@@ -133,11 +133,7 @@ export function SessionTreePane({
             <DrawerHeader
                 title={t("session.treeTitle")}
                 closeLabel={t("common.close")}
-                meta={
-                    <span className="text-caption text-text-tertiary tabular-nums">
-                        {t("session.treePaths", { count: pathCount })}
-                    </span>
-                }
+                meta={t("session.treePaths", { count: pathCount })}
                 onClose={onClose}
             >
                 <span className="min-w-0 flex-1 truncate text-caption text-text-tertiary">

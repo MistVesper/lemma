@@ -124,7 +124,7 @@ export function SessionItem({
                 <TooltipTrigger
                     render={
                         <SidebarMenuButton
-                            isActive={active}
+                            active={active}
                             onClick={() => onOpen(session.id)}
                         />
                     }

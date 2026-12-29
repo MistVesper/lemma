@@ -2,14 +2,8 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Environment } from "@/gen/wire/Environment";
+import { Select } from "@/ui/composites/Select";
 import { SettingsSection } from "@/ui/composites/SettingsSection";
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from "@/ui/primitives/select";
 
 interface ShellSectionProps {
     /** Installed shells; the engine picks the first one unless told otherwise. */
@@ -44,33 +38,14 @@ export function ShellSection({
             error={error}
         >
             <Select
+                aria-label={t("environment.shellTitle")}
                 items={items}
                 value={value}
+                width="full"
                 disabled={available.length <= 1}
-                onValueChange={(next) => {
-                    if (next !== null) {
-                        onChange(next);
-                    }
-                }}
-            >
-                <SelectTrigger
-                    className="w-full"
-                    aria-label={t("environment.shellTitle")}
-                    aria-invalid={error !== undefined}
-                >
-                    <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                    {items.map((item) => (
-                        <SelectItem
-                            key={item.value}
-                            value={item.value}
-                        >
-                            {item.label}
-                        </SelectItem>
-                    ))}
-                </SelectContent>
-            </Select>
+                aria-invalid={error !== undefined}
+                onValueChange={onChange}
+            />
         </SettingsSection>
     );
 }

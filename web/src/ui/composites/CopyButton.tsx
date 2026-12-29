@@ -1,10 +1,10 @@
 import CopyIcon from "lucide-react/icons/copy";
 
+import { useCopyText } from "@/ui/hooks/useCopyText";
 import { DrawnCheck } from "@/ui/primitives/drawn-check";
 
 import { IconButton } from "./IconButton";
 import { IconSwap } from "./IconSwap";
-import { useCopyText } from "./useCopyText";
 
 /**
  * Ghost icon button that copies `text`; the icon dissolves into a drawn check

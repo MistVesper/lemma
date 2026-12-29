@@ -80,10 +80,7 @@ function SidebarProvider({
                     "--sidebar-width": "var(--sidebar-width-default)",
                     ...style,
                 }}
-                className={cn(
-                    "group/sidebar-wrapper flex w-full has-data-[variant=inset]:bg-surface-low",
-                    className,
-                )}
+                className={cn("group/sidebar-wrapper flex w-full", className)}
                 {...props}
             >
                 {children}
@@ -107,7 +104,6 @@ function Sidebar({
             <Sheet
                 open={openMobile}
                 onOpenChange={setOpenMobile}
-                {...props}
             >
                 <SheetContent
                     dir={dir}

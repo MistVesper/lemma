@@ -5,6 +5,7 @@ import { Button } from "@/ui/primitives/button";
 import {
     Popover,
     PopoverContent,
+    PopoverTitle,
     PopoverTrigger,
 } from "@/ui/primitives/popover";
 
@@ -35,12 +36,9 @@ export function UsagePopover({
             >
                 <span className="truncate">{label}</span>
             </PopoverTrigger>
-            <PopoverContent
-                align="start"
-                aria-label={title}
-            >
+            <PopoverContent align="start">
                 <div className="flex min-w-52 flex-col gap-2 p-3 text-small">
-                    <span className="font-medium">{title}</span>
+                    <PopoverTitle>{title}</PopoverTitle>
                     <UsageBreakdown usage={usage} />
                 </div>
             </PopoverContent>

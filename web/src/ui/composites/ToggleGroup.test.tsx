@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { expect, it } from "vitest";
 
-import { ToggleGroup } from "./toggle-group";
+import { ToggleGroup } from "./ToggleGroup";
 
 const ITEMS = [
     { value: "all", label: "All" },

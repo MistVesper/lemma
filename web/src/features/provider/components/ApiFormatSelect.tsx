@@ -1,13 +1,7 @@
 import { useTranslation } from "react-i18next";
 
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from "@/ui/primitives/select";
+import { Select } from "@/ui/composites/Select";
 
 import { API_FORMAT_I18N_KEYS } from "../api-format";
 
@@ -33,30 +27,15 @@ export function ApiFormatSelect({
 
     return (
         <Select
+            id={id}
             items={items}
             value={value}
+            width="full"
             onValueChange={(next) => {
-                if (next !== null && next !== value) {
+                if (next !== value) {
                     onChange(next);
                 }
             }}
-        >
-            <SelectTrigger
-                id={id}
-                className="w-full"
-            >
-                <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-                {items.map((item) => (
-                    <SelectItem
-                        key={item.value}
-                        value={item.value}
-                    >
-                        {item.label}
-                    </SelectItem>
-                ))}
-            </SelectContent>
-        </Select>
+        />
     );
 }

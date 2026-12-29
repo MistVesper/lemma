@@ -244,6 +244,7 @@ const accepted: Record<string, StyleCase[]> = {
         { key: "a.tokens", en: "{input} in · {output} out" },
         { key: "a.hint", en: "Select a question · Select a reply" },
         { key: "a.name", en: "Uses Google Search and OpenAI Responses" },
+        { key: "a.name", en: "Chat Completions" },
         { key: "a.path", en: "Replaces \\{model\\} in the vendor's API path" },
     ],
     "Chinese punctuation": [

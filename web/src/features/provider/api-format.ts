@@ -16,3 +16,11 @@ export const API_FORMAT_I18N_KEYS: Record<ApiFormat, ParseKeys> = {
     "anthropic-messages": "provider.apiFormatAnthropicMessages",
     "google-generative-ai": "provider.apiFormatGoogleGenerativeAi",
 };
+
+/** Names for tabs, badges, and group headers beside the provider name. */
+export const API_FORMAT_SHORT_I18N_KEYS: Record<ApiFormat, ParseKeys> = {
+    "openai-responses": "provider.apiFormatShortOpenaiResponses",
+    "openai-chat-completions": "provider.apiFormatShortOpenaiChatCompletions",
+    "anthropic-messages": "provider.apiFormatShortAnthropicMessages",
+    "google-generative-ai": "provider.apiFormatShortGoogleGenerativeAi",
+};

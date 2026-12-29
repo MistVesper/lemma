@@ -8,8 +8,8 @@
 
 | 客户端 | 已支持 | 未完成 | 不适用 | 旅程已验证 |
 | --- | --- | --- | --- | --- |
-| 网页端 | 40 | 1 | 1 | 4 / 40 |
-| 桌面端 | 41 | 1 | 0 | 2 / 41 |
+| 网页端 | 41 | 0 | 1 | 4 / 41 |
+| 桌面端 | 42 | 0 | 0 | 2 / 42 |
 | Android | 36 | 6 | 0 | 4 / 36 |
 
 ## 未完成的跨客户端差异
@@ -17,7 +17,7 @@
 | Issue | 受影响的客户端 | 受阻的功能 | 单平台文案数 |
 | --- | --- | --- | --- |
 | [#232](https://github.com/MistVesper/lemma/issues/232) | Android | `turn.params`、`turn.web-search-mode`、`provider.endpoint-paths`、`provider.reset`、`model.features` | 170 |
-| [#306](https://github.com/MistVesper/lemma/issues/306) | 网页端、桌面端、Android | `provider.multi-endpoint` | 0 |
+| [#306](https://github.com/MistVesper/lemma/issues/306) | Android | `provider.multi-endpoint` | 9 |
 
 ## 轮
 
@@ -63,7 +63,7 @@
 | `provider.custom` | 添加与删除自定义服务商 | `wire.CreateProvider`、`wire.DeleteProvider` | 支持 | 支持 | 支持 | — |
 | `provider.endpoint-paths` | 自定义请求路径 | — | 支持 | 支持 | 未完成 [#232](https://github.com/MistVesper/lemma/issues/232) | — |
 | `provider.key` | 保存预置服务商的密钥并启用 | `wire.UpdateProvider`、`wire.UpdateProviderEndpoint` | 支持 | 支持 | 支持 | — |
-| `provider.multi-endpoint` | 在自定义服务商上增删 API 格式端点 | `wire.AddProviderEndpoint`、`wire.RemoveProviderEndpoint` | 未完成 [#306](https://github.com/MistVesper/lemma/issues/306) | 未完成 [#306](https://github.com/MistVesper/lemma/issues/306) | 未完成 [#306](https://github.com/MistVesper/lemma/issues/306) | — |
+| `provider.multi-endpoint` | 在自定义服务商上增删 API 格式端点 | `wire.AddProviderEndpoint`、`wire.RemoveProviderEndpoint` | 支持 | 支持 | 未完成 [#306](https://github.com/MistVesper/lemma/issues/306) | — |
 | `provider.reset` | 重置预置服务商 | `wire.ResetProvider` | 支持 | 支持 | 未完成 [#232](https://github.com/MistVesper/lemma/issues/232) | — |
 | `provider.check` | 测试模型连通性 | `wire.CheckProvider` | 支持 | 支持 | 支持 | — |
 | `model.fetch` | 添加服务商提供的模型 | `wire.FetchModels`、`wire.NewModels` | 支持 | 支持 | 支持 | — |

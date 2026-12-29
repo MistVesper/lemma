@@ -3,17 +3,14 @@ import { useTranslation } from "react-i18next";
 
 import type { LoadState } from "@/store/loaded-hook";
 import {
+    Badge,
     Button,
     PlusIcon,
     SearchInput,
     Skeleton,
     StatusDot,
-    Tooltip,
-    TooltipContent,
-    TooltipTrigger,
 } from "@/ui";
 
-import { API_FORMAT_I18N_KEYS } from "../api-format";
 import type { Provider } from "../store";
 
 interface ProviderListPaneProps {
@@ -36,58 +33,35 @@ function ProviderGroup({
     selectedId: string | null;
     onSelect: (id: string) => void;
 }) {
-    const { t } = useTranslation();
     return (
         <div className="flex flex-col gap-1">
             <div className="px-2 text-caption font-medium text-text-tertiary">
                 {label}
             </div>
-            {providers.map((provider) => {
-                const active = provider.id === selectedId;
+            {providers.map(({ id, name, endpoints }) => {
+                const active = id === selectedId;
+                const enabledCount = endpoints.filter(
+                    ({ enabled }) => enabled,
+                ).length;
                 return (
-                    <Tooltip key={provider.id}>
-                        <TooltipTrigger
-                            render={
-                                <Button
-                                    type="button"
-                                    variant="row"
-                                    data-active={active ? "" : undefined}
-                                    aria-pressed={active}
-                                    onClick={() => onSelect(provider.id)}
-                                />
-                            }
-                        >
-                            <StatusDot
-                                tone={
-                                    provider.endpoints.some(
-                                        ({ enabled }) => enabled,
-                                    )
-                                        ? "on"
-                                        : "off"
-                                }
-                            />
-                            <span className="min-w-0 flex-1 truncate">
-                                {provider.name}
+                    <Button
+                        key={id}
+                        type="button"
+                        variant="row"
+                        data-active={active ? "" : undefined}
+                        aria-pressed={active}
+                        onClick={() => onSelect(id)}
+                    >
+                        <StatusDot tone={enabledCount > 0 ? "on" : "off"} />
+                        <span className="min-w-0 flex-1 truncate">{name}</span>
+                        {endpoints.length > 1 && enabledCount > 0 && (
+                            <span className="shrink-0 tabular-nums">
+                                <Badge>
+                                    {`${enabledCount}/${endpoints.length}`}
+                                </Badge>
                             </span>
-                            <span className="shrink-0 text-caption text-text-tertiary tabular-nums">
-                                {provider.endpoints.reduce(
-                                    (count, { models }) =>
-                                        count + models.length,
-                                    0,
-                                )}
-                            </span>
-                        </TooltipTrigger>
-                        <TooltipContent side="right">
-                            {provider.name}
-                            <span className="text-text-secondary">
-                                {provider.endpoints
-                                    .map(({ apiFormat }) =>
-                                        t(API_FORMAT_I18N_KEYS[apiFormat]),
-                                    )
-                                    .join(" · ")}
-                            </span>
-                        </TooltipContent>
-                    </Tooltip>
+                        )}
+                    </Button>
                 );
             })}
         </div>

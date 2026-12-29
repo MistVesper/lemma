@@ -9,6 +9,7 @@ const surfaceVariants = cva("border", {
     variants: {
         variant: {
             card: "rounded-lg border-border bg-surface-low p-4",
+            strip: "rounded-lg border-border bg-surface-low px-3.5 py-2.5",
             inset: "overflow-hidden rounded-md border-border [a]:p-4 [a]:transition-colors [a]:duration-fast [a]:ease-enter [a]:hover:bg-hover [a]:focus-visible:bg-hover [a]:focus-visible:outline-hidden [a]:active:bg-selected [a]:motion-reduce:transition-none [a]:contrast-more:focus-visible:outline-2 [a]:contrast-more:focus-visible:outline-offset-2 [a]:contrast-more:focus-visible:outline-text [a]:contrast-more:focus-visible:outline-solid",
             floating:
                 "rounded-md border-outline bg-surface-high p-0.5 shadow-raised",
@@ -18,8 +19,9 @@ const surfaceVariants = cva("border", {
 
 /**
  * Bordered container drawn as the element `render` picks: a tonal `card` nested
- * in a dialog, an `inset` that frames a list or, as a link, one entry, or a
- * `floating` holder of controls above the page.
+ * in a dialog, a tonal `strip` of one line of controls, an `inset` that frames
+ * a list or, as a link, one entry, or a `floating` holder of controls above the
+ * page.
  */
 function Surface({
     className,

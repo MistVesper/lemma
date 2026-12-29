@@ -120,8 +120,7 @@ session:
     en: "Running"
     zh: "运行中"
   manageProviders:
-    platforms: [android]
-    surface: mobile-shell
+    platforms: [web, android]
     en: "Manage providers"
     zh: "管理服务商"
   modelLevel:
@@ -186,11 +185,6 @@ session:
     platforms: [web, android]
     en: "Parent directory"
     zh: "上级目录"
-  providerDisabledGoSettings:
-    platforms: [web]
-    surface: desktop-shell
-    en: "Enable in settings"
-    zh: "前往设置启用"
   regenerate:
     platforms: [web, android]
     en: "Regenerate"

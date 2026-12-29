@@ -61,7 +61,7 @@ const PROPER_NOUNS: ReadonlySet<string> = new Set([
 ]);
 /** Names whose common words are capitalized only as part of the name. */
 const PRODUCT_NAMES =
-    /\b(?:Anthropic Messages|Google Generative AI|Google Search|OpenAI Chat Completions|OpenAI Responses|Server-Sent Events)\b/gu;
+    /\b(?:Anthropic Messages|Chat Completions|Google Generative AI|Google Search|OpenAI Chat Completions|OpenAI Responses|Server-Sent Events)\b/gu;
 
 const HALF_WIDTH_PUNCTUATION = /\p{Script=Han}[,;:!?]|[,;:!?]\p{Script=Han}/u;
 const MISSPACED_LATIN =

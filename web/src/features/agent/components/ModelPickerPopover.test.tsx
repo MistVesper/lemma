@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { UserEvent } from "@testing-library/user-event";
 import { useState } from "react";
@@ -18,7 +18,7 @@ const pick = async (user: UserEvent, select: string, option: string) => {
     await user.click(await screen.findByRole("option", { name: option }));
 };
 
-it("handles ModelPickerPopover groups, disabled providers, and empty states", async () => {
+it("handles ModelPickerPopover groups, provider settings, and empty states", async () => {
     const user = userEvent.setup();
     const onOpenProviders = vi.fn<() => void>();
     const onSelectModel =
@@ -88,9 +88,7 @@ it("handles ModelPickerPopover groups, disabled providers, and empty states", as
     await user.type(searchWithModels, "zzz");
     expect(await screen.findByText("No matching models")).toBeDefined();
     await user.clear(searchWithModels);
-    await user.click(
-        screen.getByRole("button", { name: "Enable in settings" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Manage providers" }));
     expect(onOpenProviders).toHaveBeenCalledTimes(1);
 
     await user.click(screen.getByRole("button", { name: "Model One" }));
@@ -109,9 +107,7 @@ it("handles ModelPickerPopover groups, disabled providers, and empty states", as
     );
     await user.click(screen.getByRole("button", { name: "Select model" }));
     expect(await screen.findByText("No providers yet")).toBeDefined();
-    await user.click(
-        screen.getByRole("button", { name: "Open provider settings" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Manage providers" }));
     expect(onOpenProviders).toHaveBeenCalledTimes(2);
 
     rerender(
@@ -137,6 +133,10 @@ it("handles ModelPickerPopover groups, disabled providers, and empty states", as
     });
     await user.type(search, "zzz");
     expect(await screen.findByText("No enabled models")).toBeDefined();
+    expect(screen.queryByText("DisabledOnly")).toBeNull();
+    expect(
+        screen.getByRole("button", { name: "Manage providers" }),
+    ).toBeDefined();
 });
 
 it("switches the selected model's levels above the search and names the first one on the trigger", async () => {
@@ -229,86 +229,124 @@ it("switches the selected model's levels above the search and names the first on
     });
 });
 
-it("lists providers with enabled models before the others", async () => {
-    render(
-        <ModelPickerPopover
-            open
-            onOpenChange={vi.fn<PickerProps["onOpenChange"]>()}
-            model={null}
-            providers={[
-                wireProvider({ id: "p1", name: "DisabledA", enabled: false }),
-                wireProvider({
-                    id: "p2",
-                    name: "UsableA",
-                    models: [wireModel()],
-                }),
-                wireProvider({ id: "p3", name: "DisabledB", enabled: false }),
-                wireProvider({
-                    id: "p4",
-                    name: "UsableB",
-                    models: [wireModel()],
-                }),
-            ]}
-            params={[]}
-            onSelectModel={vi.fn<PickerProps["onSelectModel"]>()}
-            onChangeParam={vi.fn<PickerProps["onChangeParam"]>()}
-            onOpenProviders={vi.fn<() => void>()}
-        />,
-    );
+const responses = (enabled: boolean, name = "GPT") =>
+    wireEndpoint("relay", {
+        apiFormat: "openai-responses",
+        enabled,
+        models: [wireModel({ id: "m1", name })],
+    });
 
-    const labels = await screen.findAllByText(/^(?:Usable|Disabled)[AB]$/u);
-    expect(labels.map((label) => label.textContent)).toEqual([
-        "UsableA",
-        "UsableB",
-        "DisabledA",
-        "DisabledB",
-    ]);
-});
-
-it("groups the models of a provider by the endpoint that offers them", async () => {
-    const user = userEvent.setup();
+const renderOpenPicker = (
+    providers: PickerProps["providers"],
+    model: PickerProps["model"] = null,
+) => {
     const onSelectModel = vi.fn<PickerProps["onSelectModel"]>();
     render(
         <ModelPickerPopover
             open
             onOpenChange={vi.fn<PickerProps["onOpenChange"]>()}
-            model={{ endpointId: "relay:openai-responses", model: "m1" }}
-            providers={[
-                wireProvider({
-                    id: "relay",
-                    name: "Relay",
-                    endpoints: [
-                        wireEndpoint("relay", {
-                            apiFormat: "openai-responses",
-                            models: [wireModel()],
-                        }),
-                        wireEndpoint("relay", { models: [wireModel()] }),
-                        wireEndpoint("relay", {
-                            apiFormat: "anthropic-messages",
-                            enabled: false,
-                            models: [wireModel({ id: "off" })],
-                        }),
-                    ],
-                }),
-            ]}
+            model={model}
+            providers={providers}
             params={[]}
             onSelectModel={onSelectModel}
             onChangeParam={vi.fn<PickerProps["onChangeParam"]>()}
             onOpenProviders={vi.fn<() => void>()}
         />,
     );
+    return onSelectModel;
+};
 
-    expect(await screen.findByText("Relay · OpenAI Responses")).toBeDefined();
-    expect(screen.getByText("Relay · OpenAI Chat Completions")).toBeDefined();
-    expect(screen.queryByText(/Enable in settings/u)).toBeNull();
+const groupNames = () =>
+    screen
+        .getAllByRole("group")
+        .map(
+            (group) => group.querySelector("[role=presentation]")?.textContent,
+        );
+
+it("groups the models by enabled endpoint under the provider name and API format", async () => {
+    const user = userEvent.setup();
+    const onSelectModel = renderOpenPicker(
+        [
+            wireProvider({
+                id: "relay",
+                name: "Relay",
+                endpoints: [
+                    responses(true, "m1"),
+                    wireEndpoint("relay", { models: [wireModel()] }),
+                    wireEndpoint("relay", {
+                        apiFormat: "anthropic-messages",
+                        enabled: false,
+                        models: [wireModel({ id: "off" })],
+                    }),
+                ],
+            }),
+            wireProvider({ id: "idle", name: "Idle", enabled: false }),
+            wireProvider({
+                id: "acme",
+                name: "Acme",
+                apiFormat: "google-generative-ai",
+                models: [wireModel({ id: "g1" })],
+            }),
+        ],
+        { endpointId: "relay:openai-responses", model: "m1" },
+    );
+
+    const search = await screen.findByRole("combobox");
+    expect(groupNames()).toEqual([
+        "RelayResponses",
+        "RelayChat Completions",
+        "AcmeGoogle",
+    ]);
+    expect(screen.queryByText(/ · /u)).toBeNull();
+    expect(screen.queryByRole("option", { name: "off" })).toBeNull();
     const options = screen.getAllByRole("option", { name: "m1" });
     expect(
         options.map((option) => option.getAttribute("aria-selected")),
     ).toEqual(["true", "false"]);
 
-    await user.click(options[1]!);
+    await user.type(search, "chat");
+    expect(groupNames()).toEqual(["RelayChat Completions"]);
+    await user.clear(search);
+    await user.type(search, "acme");
+    expect(groupNames()).toEqual(["AcmeGoogle"]);
+    await user.clear(search);
+
+    await user.click(
+        within(
+            screen.getByRole("group", { name: "Relay Chat Completions" }),
+        ).getByRole("option"),
+    );
     expect(onSelectModel).toHaveBeenCalledExactlyOnceWith({
         endpointId: "relay:openai-chat-completions",
         model: "m1",
     });
+});
+
+it.each([
+    ["another endpoint offers the same name", responses(true), "GPTResponses"],
+    ["only a disabled endpoint does", responses(true, "Other"), "Other"],
+])("names the API format on the trigger once %s", (_, endpoint, text) => {
+    renderOpenPicker(
+        [
+            wireProvider({
+                id: "relay",
+                endpoints: [
+                    endpoint,
+                    wireEndpoint("relay", {
+                        models: [wireModel({ id: "gpt", name: "GPT" })],
+                    }),
+                    wireEndpoint("relay", {
+                        apiFormat: "anthropic-messages",
+                        enabled: false,
+                        models: [wireModel({ id: "m1", name: "Other" })],
+                    }),
+                ],
+            }),
+        ],
+        { endpointId: "relay:openai-responses", model: "m1" },
+    );
+
+    expect(document.querySelector("[aria-haspopup=dialog]")?.textContent).toBe(
+        text,
+    );
 });

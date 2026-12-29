@@ -33,6 +33,12 @@ export interface ProviderState {
     create: (input: NewProvider) => Promise<Provider>;
     rename: (id: string, name: string) => Promise<void>;
     updateEndpoint: (endpointId: string, patch: EndpointPatch) => Promise<void>;
+    addEndpoint: (
+        providerId: string,
+        apiFormat: ApiFormat,
+        baseUrl: string,
+    ) => Promise<Provider>;
+    removeEndpoint: (endpointId: string) => Promise<Provider>;
     reset: (id: string) => Promise<void>;
     remove: (id: string) => Promise<void>;
     fetchModels: (endpointId: string) => Promise<string[]>;
@@ -88,6 +94,24 @@ export const useProviderStore = create<ProviderState>()((set, get) => ({
                 ...patch,
             }),
         );
+    },
+
+    addEndpoint: async (providerId, apiFormat, baseUrl) => {
+        const updated = await providerClient.addProviderEndpoint({
+            providerId,
+            apiFormat,
+            baseUrl,
+        });
+        replaceProvider(set, updated);
+        return updated;
+    },
+
+    removeEndpoint: async (endpointId) => {
+        const updated = await providerClient.removeProviderEndpoint({
+            endpointId,
+        });
+        replaceProvider(set, updated);
+        return updated;
     },
 
     reset: async (id) => {

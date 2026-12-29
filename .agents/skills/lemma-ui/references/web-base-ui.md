@@ -32,6 +32,7 @@ Applies to `web/src/`, which the desktop renderer also uses. Read [web/AGENTS.md
 | List or pane that scrolls                             | `ScrollArea`                                                                    |
 | Plain command output or failure detail                | `CodeOutput`                                                                    |
 | Filter with exactly one choice                        | `ToggleGroup`                                                                   |
+| Switch between views of one item                      | `Tabs`; its pill slides, and `entering` on a `TabsTab` fades in an added tab    |
 | Icon that informs without an action                   | `IconHint`                                                                      |
 | Ticks that jump to parts of a long scroll             | `ScrollOutline`                                                                 |
 | Failed load with a retry                              | `LoadFailure` from `web/src/store/` around a `FailureNotice`                    |

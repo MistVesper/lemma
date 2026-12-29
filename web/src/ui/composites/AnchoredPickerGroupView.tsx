@@ -13,8 +13,8 @@ export interface AnchoredPickerItem {
 export interface AnchoredPickerGroup {
     id: string;
     label?: string;
-    actionLabel?: string;
-    onAction?: () => void;
+    /** Muted text at the end of the header that `label` starts. */
+    meta?: string;
     items: AnchoredPickerItem[];
 }
 
@@ -34,36 +34,38 @@ export function AnchoredPickerGroupView({
     onSelectItem: (item: AnchoredPickerItem) => void;
 }) {
     const labelId = `${baseId}-grp-${group.id}`;
-    const hasAction =
-        group.actionLabel !== undefined && group.onAction !== undefined;
+    const metaId = `${labelId}-meta`;
 
     return (
         <div
             role="group"
-            aria-labelledby={group.label === undefined ? undefined : labelId}
+            aria-labelledby={
+                group.label === undefined
+                    ? undefined
+                    : group.meta === undefined
+                      ? labelId
+                      : `${labelId} ${metaId}`
+            }
             className="pb-1"
         >
-            {(group.label !== undefined || hasAction) && (
+            {group.label !== undefined && (
                 <div
                     role="presentation"
-                    className="flex items-center justify-between px-2 pt-2 pb-1"
+                    className="flex items-baseline justify-between gap-2 px-2 pt-2 pb-1 text-caption text-text-tertiary"
                 >
-                    {group.label !== undefined && (
+                    <span
+                        id={labelId}
+                        className="min-w-0 truncate font-medium"
+                    >
+                        {group.label}
+                    </span>
+                    {group.meta !== undefined && (
                         <span
-                            id={labelId}
-                            className="text-caption font-medium text-text-tertiary"
+                            id={metaId}
+                            className="shrink-0 font-normal"
                         >
-                            {group.label}
+                            {group.meta}
                         </span>
-                    )}
-                    {hasAction && (
-                        <button
-                            type="button"
-                            onClick={group.onAction}
-                            className="cursor-pointer rounded-sm px-1 text-caption text-text-secondary transition-colors hover:text-text focus-visible:text-text focus-visible:outline-hidden contrast-more:focus-visible:outline-2 contrast-more:focus-visible:outline-offset-2 contrast-more:focus-visible:outline-text contrast-more:focus-visible:outline-solid"
-                        >
-                            {group.actionLabel}
-                        </button>
                     )}
                 </div>
             )}

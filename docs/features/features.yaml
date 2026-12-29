@@ -183,7 +183,7 @@ provider.multi-endpoint:
   title: Add and remove API format endpoints on custom providers
   zh: 在自定义服务商上增删 API 格式端点
   uses: [wire.AddProviderEndpoint, wire.RemoveProviderEndpoint]
-  web: { gap: 306 }
+  web: yes
   android: { gap: 306 }
 
 provider.reset:

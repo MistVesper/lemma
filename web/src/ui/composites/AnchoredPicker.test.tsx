@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import type { ReactNode } from "react";
@@ -54,20 +54,18 @@ function PickerHarness({
     );
 }
 
-it("filters items, supports keyboard navigation, actions, and footer", async () => {
+it("filters items, supports keyboard navigation and the footer", async () => {
     const user = userEvent.setup();
     const onFirst = vi.fn<() => void>();
     const onSecond = vi.fn<() => void>();
     const onThird = vi.fn<() => void>();
-    const onGroupAction = vi.fn<() => void>();
     const onFooter = vi.fn<() => void>();
 
     const groups: AnchoredPickerGroup[] = [
         {
             id: "g1",
             label: "OpenAI",
-            actionLabel: "Refresh",
-            onAction: onGroupAction,
+            meta: "Responses",
             items: [
                 {
                     id: "1",
@@ -95,8 +93,6 @@ it("filters items, supports keyboard navigation, actions, and footer", async () 
 
     await user.click(screen.getByRole("button", { name: "Open Picker" }));
     await screen.findByRole("combobox", { name: "Search models" });
-    await user.click(screen.getByRole("button", { name: "Refresh" }));
-    expect(onGroupAction).toHaveBeenCalledTimes(1);
 
     await user.hover(screen.getByRole("option", { name: /o3-mini/u }));
     await user.click(screen.getByRole("combobox", { name: "Search models" }));
@@ -112,6 +108,20 @@ it("filters items, supports keyboard navigation, actions, and footer", async () 
     });
     await user.type(searchAgain, "Fast");
     expect(screen.getAllByRole("option")).toHaveLength(1);
+
+    await user.clear(searchAgain);
+    await user.type(searchAgain, "openai");
+    expect(
+        screen.getAllByRole("option").map(({ textContent }) => textContent),
+    ).toEqual(["gpt-4oFast", "o3-mini"]);
+    await user.clear(searchAgain);
+    await user.type(searchAgain, "RESP");
+    expect(
+        within(
+            screen.getByRole("group", { name: "OpenAI Responses" }),
+        ).getAllByRole("option"),
+    ).toHaveLength(2);
+    expect(screen.queryByRole("option", { name: "claude-sonnet" })).toBeNull();
 
     await user.clear(searchAgain);
     await user.type(searchAgain, "zzz");
@@ -137,19 +147,8 @@ it("clicks an option directly and closes on outside click", async () => {
             label: "Primary",
             items: [{ id: "1", label: "gpt-4o", onSelect }],
         },
-        {
-            id: "g2",
-            actionLabel: "More",
-            onAction: onSelect,
-            items: [{ id: "2", label: "o3-mini", onSelect }],
-        },
-        {
-            id: "g3",
-            label: "Anthropic",
-            actionLabel: "Enable in settings",
-            onAction: onSelect,
-            items: [],
-        },
+        { id: "g2", items: [{ id: "2", label: "o3-mini", onSelect }] },
+        { id: "g3", label: "Anthropic", items: [] },
     ];
 
     render(
@@ -159,10 +158,8 @@ it("clicks an option directly and closes on outside click", async () => {
         />,
     );
     await user.click(screen.getByRole("button", { name: "Open Picker" }));
-    expect(
-        await screen.findByRole("button", { name: "Enable in settings" }),
-    ).toBeDefined();
     await user.click(await screen.findByRole("option", { name: "gpt-4o" }));
+    expect(screen.queryByText("Anthropic")).toBeNull();
     expect(onSelect).toHaveBeenCalledTimes(1);
 
     await user.click(screen.getByRole("button", { name: "Open Picker" }));

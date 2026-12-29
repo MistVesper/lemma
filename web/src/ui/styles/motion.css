@@ -87,6 +87,26 @@
     }
 }
 
+@keyframes ui-content-dissolve {
+    from {
+        opacity: 0.32;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes ui-tab-enter {
+    from {
+        opacity: 0;
+        transform: scale(0.95);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
 @utility duration-* {
     --tw-duration: --value(--duration-*);
     transition-duration: --value(--duration-*);
@@ -103,6 +123,20 @@
 @utility animate-spin-once {
     @media (prefers-reduced-motion: no-preference) {
         animation: ui-spin 640ms var(--motion-easing-enter);
+    }
+}
+
+@utility animate-content-dissolve {
+    @media (prefers-reduced-motion: no-preference) {
+        animation: ui-content-dissolve var(--motion-duration-base)
+            var(--motion-easing-enter) both;
+    }
+}
+
+@utility animate-tab-enter {
+    @media (prefers-reduced-motion: no-preference) {
+        animation: ui-tab-enter var(--motion-duration-base)
+            var(--motion-easing-enter) both;
     }
 }
 

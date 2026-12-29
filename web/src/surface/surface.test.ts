@@ -35,7 +35,7 @@ import {
 const NOW = 1_700_000_000_000;
 
 const target: TurnTarget = {
-    choice: { providerId: "p1", model: "m1" },
+    choice: { endpointId: "p1:openai-chat-completions", model: "m1" },
     webSearchMode: "tool",
     params: { case: "explicit", value: { seed: { case: "int", value: 7 } } },
 };
@@ -81,7 +81,7 @@ function openSession(question: string): {
             parentId: "u1",
             role: "assistant",
             blocks: [text("r1")],
-            providerId: "p1",
+            endpointId: "p1:openai-chat-completions",
             model: "m1",
         }),
     ];
@@ -108,7 +108,7 @@ function startTurn(surface: SessionSurfaceHandle): number {
         params: {
             sessionId: "s1",
             content: "q2",
-            providerId: "p1",
+            endpointId: "p1:openai-chat-completions",
             model: "m1",
             delivery: "start",
             branch: { case: "activeLeaf" },
@@ -146,7 +146,7 @@ const replyStarted: SessionEventKind[] = [
             messageId: "u2",
             parentId: "a1",
             content: "q2",
-            providerId: "p1",
+            endpointId: "p1:openai-chat-completions",
             model: "m1",
         },
     },
@@ -164,7 +164,7 @@ const replyStarted: SessionEventKind[] = [
         value: {
             messageId: "a2",
             parentId: "u2",
-            providerId: "p1",
+            endpointId: "p1:openai-chat-completions",
             model: "m1",
         },
     },
@@ -217,7 +217,7 @@ describe("SessionSurfaceHandle", () => {
                     parentId: "u2",
                     role: "assistant",
                     blocks: [text("r2")],
-                    providerId: "p1",
+                    endpointId: "p1:openai-chat-completions",
                     model: "m1",
                 }),
             },
@@ -328,9 +328,15 @@ describe("stateless functions", () => {
             }),
             wireProvider({ id: "p2", models: [wireModel({ id: "m2" })] }),
         ];
-        const first = { providerId: "p1", model: "m1" };
-        const second = { providerId: "p2", model: "m2" };
-        const disabled = { providerId: "p1", model: "off" };
+        const first = { endpointId: "p1:openai-chat-completions", model: "m1" };
+        const second = {
+            endpointId: "p2:openai-chat-completions",
+            model: "m2",
+        };
+        const disabled = {
+            endpointId: "p1:openai-chat-completions",
+            model: "off",
+        };
 
         expect(pickModel(providers, second, first)).toEqual(second);
         expect(pickModel(providers, disabled, second)).toEqual(second);

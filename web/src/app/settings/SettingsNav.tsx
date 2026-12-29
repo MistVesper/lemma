@@ -36,8 +36,9 @@ export function SettingsNav() {
         switch (segment) {
             case "providers":
                 return providers.ready
-                    ? providers.list.filter((provider) => provider.enabled)
-                          .length
+                    ? providers.list.filter(({ endpoints }) =>
+                          endpoints.some(({ enabled }) => enabled),
+                      ).length
                     : undefined;
             case "web":
                 return webProviders.ready

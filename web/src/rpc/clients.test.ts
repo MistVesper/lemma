@@ -44,7 +44,7 @@ it("opens the platform's channel with the first request", async () => {
 
 it("gives up on each request that reaches a provider after 15 seconds", async () => {
     const { providerClient } = await loadClients();
-    const params = { id: "p1", model: "m1" };
+    const endpointId = "p1:openai-chat-completions";
     const catalog = {
         apiFormat: "openai-chat-completions",
         baseUrl: "",
@@ -52,8 +52,8 @@ it("gives up on each request that reaches a provider after 15 seconds", async ()
     } as const;
 
     for (const request of [
-        () => providerClient.checkProvider(params),
-        () => providerClient.fetchModels({ id: "p1" }),
+        () => providerClient.checkProvider({ endpointId, model: "m1" }),
+        () => providerClient.fetchModels({ endpointId }),
         () => providerClient.newModels({ ...catalog, ids: [] }),
     ]) {
         const deadline = new AbortController();

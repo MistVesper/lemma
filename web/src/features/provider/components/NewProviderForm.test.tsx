@@ -86,16 +86,15 @@ it("creates an OpenAI Chat Completions provider named after its ID by default", 
 
     expect(onSave).toHaveBeenCalledWith({
         apiFormat: "openai-chat-completions",
-        identifier: "corp",
+        id: "corp",
         name: "corp",
         apiKey: "",
         baseUrl: "https://api.corp.dev/v1",
         apiPath: "",
-        modelsPath: "",
     });
 });
 
-it("creates a Google Generative AI provider with its own name and custom paths", async () => {
+it("creates a Google Generative AI provider with its own name and request path", async () => {
     const user = userEvent.setup();
     const { onSave } = renderForm();
 
@@ -106,9 +105,6 @@ it("creates a Google Generative AI provider with its own name and custom paths",
         await screen.findByRole("option", { name: "Google Generative AI" }),
     );
     expect(format.textContent).toBe("Google Generative AI");
-    await user.click(
-        screen.getByRole("button", { name: "Custom endpoint paths" }),
-    );
     expect(
         screen.getByText(/\{model\} is replaced with the model ID/u),
     ).toBeDefined();
@@ -119,17 +115,15 @@ it("creates a Google Generative AI provider with its own name and custom paths",
     });
     await user.type(screen.getByLabelText("API key"), " key ");
     await user.type(screen.getByLabelText("Request path"), " /v1/models ");
-    await user.type(screen.getByLabelText("Model list path"), " /v1/list ");
     await save(user);
 
     expect(onSave).toHaveBeenCalledWith({
         apiFormat: "google-generative-ai",
-        identifier: "g",
+        id: "g",
         name: "Google",
         apiKey: "key",
         baseUrl: "https://generativelanguage.googleapis.com",
         apiPath: "/v1/models",
-        modelsPath: "/v1/list",
     });
 });
 

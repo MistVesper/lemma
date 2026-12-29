@@ -6,14 +6,21 @@ import type { CreateProviderRequest } from "@/gen/wire/CreateProviderRequest";
 import type { Model } from "@/gen/wire/Model";
 import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
 import type { Provider } from "@/gen/wire/Provider";
-import type { UpdateProviderRequest } from "@/gen/wire/UpdateProviderRequest";
+import type { ProviderEndpoint } from "@/gen/wire/ProviderEndpoint";
+import type { UpdateProviderEndpointRequest } from "@/gen/wire/UpdateProviderEndpointRequest";
 import { providerClient } from "@/rpc/clients";
 import { LOADING_STATE, READY_STATE, singleFlight } from "@/store/loaded-hook";
 import type { LoadState } from "@/store/loaded-hook";
 
-export type { CapabilityCatalogItem, Model, ParamCatalogItem, Provider };
+export type {
+    CapabilityCatalogItem,
+    Model,
+    ParamCatalogItem,
+    Provider,
+    ProviderEndpoint,
+};
 
-export type ProviderPatch = Omit<UpdateProviderRequest, "id">;
+export type EndpointPatch = Omit<UpdateProviderEndpointRequest, "endpointId">;
 
 export type NewProvider = Omit<CreateProviderRequest, "models">;
 
@@ -24,16 +31,17 @@ export interface ProviderState {
     loadState: LoadState;
     refresh: () => Promise<void>;
     create: (input: NewProvider) => Promise<Provider>;
-    update: (id: string, patch: ProviderPatch) => Promise<void>;
+    rename: (id: string, name: string) => Promise<void>;
+    updateEndpoint: (endpointId: string, patch: EndpointPatch) => Promise<void>;
     reset: (id: string) => Promise<void>;
     remove: (id: string) => Promise<void>;
-    fetchModels: (id: string) => Promise<string[]>;
+    fetchModels: (endpointId: string) => Promise<string[]>;
     newModels: (
         apiFormat: ApiFormat,
         baseUrl: string,
         ids: string[],
     ) => Promise<Model[]>;
-    checkProvider: (id: string, model: string) => Promise<void>;
+    checkEndpoint: (endpointId: string, model: string) => Promise<void>;
 }
 
 export const useProviderStore = create<ProviderState>()((set, get) => ({
@@ -68,10 +76,17 @@ export const useProviderStore = create<ProviderState>()((set, get) => ({
         return created;
     },
 
-    update: async (id, patch) => {
+    rename: async (id, name) => {
+        replaceProvider(set, await providerClient.updateProvider({ id, name }));
+    },
+
+    updateEndpoint: async (endpointId, patch) => {
         replaceProvider(
             set,
-            await providerClient.updateProvider({ id, ...patch }),
+            await providerClient.updateProviderEndpoint({
+                endpointId,
+                ...patch,
+            }),
         );
     },
 
@@ -84,12 +99,13 @@ export const useProviderStore = create<ProviderState>()((set, get) => ({
         set((s) => ({ list: s.list.filter((p) => p.id !== id) }));
     },
 
-    fetchModels: (id) => providerClient.fetchModels({ id }),
+    fetchModels: (endpointId) => providerClient.fetchModels({ endpointId }),
 
     newModels: (apiFormat, baseUrl, ids) =>
         providerClient.newModels({ apiFormat, baseUrl, ids }),
 
-    checkProvider: (id, model) => providerClient.checkProvider({ id, model }),
+    checkEndpoint: (endpointId, model) =>
+        providerClient.checkProvider({ endpointId, model }),
 }));
 
 function replaceProvider(

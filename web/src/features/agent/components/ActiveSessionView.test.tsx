@@ -656,7 +656,7 @@ it("retries a failed turn with the selected model and offers no retry without on
     expect(rpc.sendInput.mock.lastCall?.[0]).toMatchObject({
         sessionId: "c1",
         content: "Run task",
-        providerId: "p1",
+        endpointId: "p1:openai-chat-completions",
         model: "m1",
         delivery: "start",
         branch: { case: "message", value: "a0" },
@@ -732,7 +732,7 @@ it("shows the queue of a run, steers it, reports a failed stop, and notes a brok
                 {
                     messageId: "q1",
                     content: "queued",
-                    providerId: "p1",
+                    endpointId: "p1:openai-chat-completions",
                     model: "m1",
                     delivery: "followUp",
                 },
@@ -814,7 +814,7 @@ it("regenerates any answered turn beside its first answer", async () => {
     });
     expect(rpc.sendInput.mock.lastCall?.[0]).toMatchObject({
         content: "First",
-        providerId: "p1",
+        endpointId: "p1:openai-chat-completions",
         model: "m1",
         branch: { case: "root" },
     });

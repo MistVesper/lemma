@@ -39,7 +39,7 @@ const rpc = vi.hoisted(() => ({
             (req: {
                 sessionId: string;
                 content: string;
-                providerId: string;
+                endpointId: string;
                 model: string;
             }) => Promise<{ messageId: string; disposition: InputDisposition }>
         >(),
@@ -153,7 +153,7 @@ it("atomically creates a session, adopts request choices, notifies onSessionCrea
     expect(rpc.sendInput.mock.lastCall?.[0]).toMatchObject({
         sessionId: "new",
         content: "start here",
-        providerId: "p1",
+        endpointId: "p1:openai-chat-completions",
         model: "m1",
         webSearchMode: "tool",
     });

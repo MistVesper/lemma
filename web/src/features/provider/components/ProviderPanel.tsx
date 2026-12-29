@@ -168,10 +168,14 @@ function ProviderPage({
             onNewModels={(apiFormat, baseUrl, ids) =>
                 store.newModels(apiFormat, baseUrl, ids)
             }
-            edits={providerEdits(selected.id, queue, drafts)}
+            editsOf={(endpointId) =>
+                providerEdits(selected.id, endpointId, queue, drafts)
+            }
             drafts={drafts}
-            onFetchModels={() => store.fetchModels(selected.id)}
-            onCheck={(model) => store.checkProvider(selected.id, model)}
+            onFetchModels={(endpointId) => store.fetchModels(endpointId)}
+            onCheck={(endpointId, model) =>
+                store.checkEndpoint(endpointId, model)
+            }
         />
     );
 }

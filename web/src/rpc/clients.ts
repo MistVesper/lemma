@@ -16,6 +16,7 @@ import type { SetDraftRequest } from "@/gen/wire/SetDraftRequest";
 import type { SetSessionDirectoriesRequest } from "@/gen/wire/SetSessionDirectoriesRequest";
 import type { SetWebProviderOrderRequest } from "@/gen/wire/SetWebProviderOrderRequest";
 import type { UpdateEnvironmentRequest } from "@/gen/wire/UpdateEnvironmentRequest";
+import type { UpdateProviderEndpointRequest } from "@/gen/wire/UpdateProviderEndpointRequest";
 import type { UpdateProviderRequest } from "@/gen/wire/UpdateProviderRequest";
 import type { UpdateWebProviderRequest } from "@/gen/wire/UpdateWebProviderRequest";
 import type { WatchSessionRequest } from "@/gen/wire/WatchSessionRequest";
@@ -66,6 +67,8 @@ export const providerClient = {
         call({ method: "createProvider", params }),
     updateProvider: (params: UpdateProviderRequest) =>
         call({ method: "updateProvider", params }),
+    updateProviderEndpoint: (params: UpdateProviderEndpointRequest) =>
+        call({ method: "updateProviderEndpoint", params }),
     resetProvider: (params: ResetProviderRequest) =>
         call({ method: "resetProvider", params }),
     deleteProvider: (params: DeleteProviderRequest) =>

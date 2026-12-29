@@ -1,57 +1,50 @@
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
 
-import type { Provider, ProviderPatch } from "./store";
+import type { EndpointPatch, ProviderEndpoint } from "./store";
 
-/** The editable connection settings of a provider. */
+/** The editable connection settings of an endpoint. */
 export interface ConnectionValues {
     apiKey: string;
     baseUrl: string;
     apiPath: string;
-    modelsPath: string;
 }
 
 /** Example connection settings of each API format. */
 export const CONNECTION_PLACEHOLDERS: Record<
     ApiFormat,
-    { baseUrl: string; apiPath: string; modelsPath: string }
+    { baseUrl: string; apiPath: string }
 > = {
     "openai-chat-completions": {
         baseUrl: "https://api.example.com/v1",
         apiPath: "/chat/completions",
-        modelsPath: "/models",
     },
     "openai-responses": {
         baseUrl: "https://api.example.com/v1",
         apiPath: "/responses",
-        modelsPath: "/models",
     },
     "anthropic-messages": {
         baseUrl: "https://api.example.com",
         apiPath: "/v1/messages",
-        modelsPath: "/v1/models",
     },
     "google-generative-ai": {
         baseUrl: "https://api.example.com",
         apiPath: "/v1beta/models/{model}:…",
-        modelsPath: "/v1beta/models",
     },
 };
 
-/** The connection settings that `provider` stores. */
+/** The connection settings that an endpoint stores. */
 export function connectionOf({
     apiKey,
     baseUrl,
     apiPath,
-    modelsPath,
-}: Provider): ConnectionValues {
-    return { apiKey, baseUrl, apiPath, modelsPath };
+}: ProviderEndpoint): ConnectionValues {
+    return { apiKey, baseUrl, apiPath };
 }
 
 const CONNECTION_FIELDS = [
     "apiKey",
     "baseUrl",
     "apiPath",
-    "modelsPath",
 ] as const satisfies readonly (keyof ConnectionValues)[];
 
 /** The fields of `values` that differ from those of `others`. */
@@ -73,8 +66,8 @@ export function changedFields(
 export function connectionPatch(
     values: ConnectionValues,
     saved: ConnectionValues,
-): ProviderPatch {
-    const patch: ProviderPatch = {};
+): EndpointPatch {
+    const patch: EndpointPatch = {};
     const apiKey = values.apiKey.trim();
     if (apiKey !== saved.apiKey) {
         patch.apiKey = apiKey;
@@ -86,10 +79,6 @@ export function connectionPatch(
     const apiPath = values.apiPath.trim();
     if (apiPath !== saved.apiPath) {
         patch.apiPath = apiPath;
-    }
-    const modelsPath = values.modelsPath.trim();
-    if (modelsPath !== saved.modelsPath) {
-        patch.modelsPath = modelsPath;
     }
     return patch;
 }

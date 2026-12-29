@@ -242,7 +242,6 @@ it("creates a session for the first message and opens it", async () => {
         providers: [
             wireProvider({
                 id: "p1",
-                source: "custom",
                 enabled: true,
                 apiFormat: "openai-chat-completions",
                 name: "Acme",
@@ -313,7 +312,6 @@ it("navigates settings with active counts and returns to the active session", as
         providers: [
             wireProvider({
                 id: "p1",
-                source: "custom",
                 enabled: true,
                 apiFormat: "openai-chat-completions",
                 name: "Acme",
@@ -328,7 +326,6 @@ it("navigates settings with active counts and returns to the active session", as
             }),
             wireProvider({
                 id: "p2",
-                source: "custom",
                 enabled: false,
                 apiFormat: "openai-chat-completions",
                 name: "Disabled",
@@ -426,7 +423,6 @@ it("opens the provider of a failed reply from its failure actions", async () => 
         providers: ["Acme", "Beta"].map((name) =>
             wireProvider({
                 id: name.toLowerCase(),
-                source: "custom",
                 enabled: true,
                 apiFormat: "openai-chat-completions",
                 name,
@@ -446,7 +442,7 @@ it("opens the provider of a failed reply from its failure actions", async () => 
                     parentId: "u1",
                     role: "assistant",
                     status: "error",
-                    providerId: "beta",
+                    endpointId: "beta:openai-chat-completions",
                     model: "m1",
                     failure: {
                         reason: "api_key_invalid",

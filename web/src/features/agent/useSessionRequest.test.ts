@@ -10,7 +10,10 @@ import { wireCapabilities, wireModel, wireProvider } from "@/testing/wire";
 import { SESSION_REQUEST_CODEC, sessionRequestKey } from "./session-request";
 import { useSessionRequest } from "./useSessionRequest";
 
-const M1: ModelChoice = { providerId: "p1", model: "m1" };
+const M1: ModelChoice = {
+    endpointId: "p1:openai-chat-completions",
+    model: "m1",
+};
 
 const chat = (
     temperature: number,
@@ -130,7 +133,10 @@ it("switches the selected model's parameters and the session's web search mode",
 
 it("offers the built-in web search only under an API format that carries it", () => {
     const { result } = renderHook(() =>
-        useSessionRequest("s1", chat(0.7, "google-generative-ai"), M1),
+        useSessionRequest("s1", chat(0.7, "google-generative-ai"), {
+            endpointId: "p1:google-generative-ai",
+            model: "m1",
+        }),
     );
 
     act(() => {

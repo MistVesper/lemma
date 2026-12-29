@@ -44,8 +44,6 @@ function ProviderGroup({
             </div>
             {providers.map((provider) => {
                 const active = provider.id === selectedId;
-                const displayName =
-                    provider.name === "" ? provider.identifier : provider.name;
                 return (
                     <Tooltip key={provider.id}>
                         <TooltipTrigger
@@ -59,18 +57,34 @@ function ProviderGroup({
                                 />
                             }
                         >
-                            <StatusDot tone={provider.enabled ? "on" : "off"} />
+                            <StatusDot
+                                tone={
+                                    provider.endpoints.some(
+                                        ({ enabled }) => enabled,
+                                    )
+                                        ? "on"
+                                        : "off"
+                                }
+                            />
                             <span className="min-w-0 flex-1 truncate">
-                                {displayName}
+                                {provider.name}
                             </span>
                             <span className="shrink-0 text-caption text-text-tertiary tabular-nums">
-                                {provider.models.length}
+                                {provider.endpoints.reduce(
+                                    (count, { models }) =>
+                                        count + models.length,
+                                    0,
+                                )}
                             </span>
                         </TooltipTrigger>
                         <TooltipContent side="right">
-                            {displayName}
+                            {provider.name}
                             <span className="text-text-secondary">
-                                {t(API_FORMAT_I18N_KEYS[provider.apiFormat])}
+                                {provider.endpoints
+                                    .map(({ apiFormat }) =>
+                                        t(API_FORMAT_I18N_KEYS[apiFormat]),
+                                    )
+                                    .join(" · ")}
                             </span>
                         </TooltipContent>
                     </Tooltip>
@@ -100,22 +114,15 @@ export function ProviderListPane({
     const visibleProviders =
         trimmed === ""
             ? providers
-            : providers.filter((provider) => {
-                  const displayName =
-                      provider.name === ""
-                          ? provider.identifier
-                          : provider.name;
-                  return (
-                      displayName.toLowerCase().includes(trimmed) ||
-                      provider.identifier.toLowerCase().includes(trimmed)
-                  );
-              });
+            : providers.filter(
+                  ({ id, name }) =>
+                      name.toLowerCase().includes(trimmed) ||
+                      id.includes(trimmed),
+              );
     const predefinedProviders = visibleProviders.filter(
-        (p) => p.source === "predefined",
+        ({ builtin }) => builtin,
     );
-    const customProviders = visibleProviders.filter(
-        (p) => p.source === "custom",
-    );
+    const customProviders = visibleProviders.filter(({ builtin }) => !builtin);
 
     return (
         <section

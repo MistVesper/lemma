@@ -29,7 +29,7 @@ export const answer = (
         role: "assistant",
         blocks: text === "" ? [] : [{ case: "text", value: text }],
         parentId,
-        providerId: "p1",
+        endpointId: "p1:openai-chat-completions",
         model: "m1",
         ...init,
     });
@@ -50,7 +50,7 @@ export const turnStarted = (
     value: {
         messageId,
         content,
-        providerId: "p1",
+        endpointId: "p1:openai-chat-completions",
         model: "m1",
         ...(parentId === undefined ? {} : { parentId }),
     },
@@ -61,7 +61,12 @@ export const stepStarted = (
     parentId: string,
 ): SessionEventKind => ({
     case: "stepStarted",
-    value: { messageId, parentId, providerId: "p1", model: "m1" },
+    value: {
+        messageId,
+        parentId,
+        endpointId: "p1:openai-chat-completions",
+        model: "m1",
+    },
 });
 
 export const textDelta = (

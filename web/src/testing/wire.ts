@@ -5,6 +5,7 @@ import type { Model } from "@/gen/wire/Model";
 import type { ModelCapabilities } from "@/gen/wire/ModelCapabilities";
 import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
 import type { Provider } from "@/gen/wire/Provider";
+import type { ProviderEndpoint } from "@/gen/wire/ProviderEndpoint";
 import type { Session } from "@/gen/wire/Session";
 import type { SessionEvent } from "@/gen/wire/SessionEvent";
 import type { SessionFrame } from "@/gen/wire/SessionFrame";
@@ -58,24 +59,40 @@ export const wireModelWithoutWindow = (init: Partial<Model> = {}): Model => {
     return model;
 };
 
-/**
- * An enabled custom OpenAI Chat Completions provider without models, named
- * after its id.
- */
-export const wireProvider = (init: Init<Provider, "id">): Provider => ({
-    source: "custom",
-    formats: [init.apiFormat ?? "openai-chat-completions"],
-    identifier: init.id,
-    name: init.id,
+type EndpointInit = Partial<Omit<ProviderEndpoint, "id">>;
+
+/** An enabled OpenAI Chat Completions endpoint of `providerId` without models. */
+export const wireEndpoint = (
+    providerId: string,
+    { apiFormat = "openai-chat-completions", ...init }: EndpointInit = {},
+): ProviderEndpoint => ({
+    id: `${providerId}:${apiFormat}`,
+    apiFormat,
     enabled: true,
-    apiFormat: "openai-chat-completions",
     baseUrl: "https://api.example.com",
     apiPath: "",
-    modelsPath: "",
     apiKey: "",
     models: [],
-    presetModified: false,
     ...init,
+});
+
+/**
+ * A custom provider named after its id, whose only endpoint is a `wireEndpoint`
+ * with the remaining fields unless `endpoints` are given.
+ */
+export const wireProvider = ({
+    id,
+    name = id,
+    builtin = false,
+    resettable = false,
+    endpoints,
+    ...endpoint
+}: Init<Provider, "id"> & EndpointInit): Provider => ({
+    id,
+    name,
+    builtin,
+    resettable,
+    endpoints: endpoints ?? [wireEndpoint(id, endpoint)],
 });
 
 /** An OpenAI Chat Completions parameter of the parameter pane. */

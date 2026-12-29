@@ -3,9 +3,8 @@ import test from "node:test";
 
 import { readI18nSource } from "./read-i18n.ts";
 import { renderAndroid } from "./render-android.ts";
-import type { AndroidResources } from "./render-android.ts";
 
-function render(source: unknown): AndroidResources {
+function render(source: unknown) {
     return renderAndroid(readI18nSource(source, "fixture.yaml"));
 }
 

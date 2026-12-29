@@ -25,10 +25,10 @@ const PLURAL_FORMS: Record<Language, readonly string[]> = {
 
 export type Platform = (typeof ALL_PLATFORMS)[number];
 
-export type SurfaceScope = (typeof SURFACE_SCOPES)[number];
+type SurfaceScope = (typeof SURFACE_SCOPES)[number];
 
 /** Why an entry covers one platform: an open parity issue or a shell difference. */
-export type Attribution =
+type Attribution =
     | { kind: "gap"; issue: number }
     | { kind: "surface"; surface: SurfaceScope };
 

@@ -15,7 +15,7 @@ import { abortableDelay } from "@/store/abortable-delay";
 import { SessionSurfaceHandle } from "@/surface/surface";
 
 /** What the driver of a surface reaches outside it. */
-export interface SurfacePorts {
+interface SurfacePorts {
     execute: (
         request: Request,
         signal: AbortSignal | undefined,

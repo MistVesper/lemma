@@ -7,6 +7,7 @@ import {
     within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ComponentProps } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { Failure } from "@/gen/wire/Failure";
@@ -45,7 +46,6 @@ import { TooltipProvider } from "@/ui/primitives/tooltip";
 import { useActiveSessionStore } from "../store";
 import type { FollowSession } from "../store";
 import { ActiveSessionView } from "./ActiveSessionView";
-import type { ActiveSessionViewProps } from "./ActiveSessionView";
 import * as composerModule from "./SessionComposer";
 
 const rpc = vi.hoisted(() => ({
@@ -115,7 +115,7 @@ const followSession: FollowSession = (sessionId, onRow) => {
 const viewOf = ({
     sessionId = "c1",
     ...props
-}: Partial<ActiveSessionViewProps> = {}) => (
+}: Partial<ComponentProps<typeof ActiveSessionView>> = {}) => (
     <TooltipProvider delay={0}>
         <Toaster />
         <ActiveSessionView
@@ -185,7 +185,9 @@ const toolResultOf = (
 const treePane = () => screen.queryByRole("tree", { name: "Session tree" });
 
 /** Opens a session with one answered question. */
-const renderAnswered = async (props: Partial<ActiveSessionViewProps> = {}) => {
+const renderAnswered = async (
+    props: Partial<ComponentProps<typeof ActiveSessionView>> = {},
+) => {
     rpc.listMessages.mockResolvedValue(
         history(
             [

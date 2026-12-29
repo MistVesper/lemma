@@ -1,13 +1,13 @@
 /** Quiet period after the last change before a non-empty draft is saved. */
 export const DRAFT_SAVE_DELAY_MS = 300;
 
-export interface DraftSyncPorts {
+interface DraftSyncPorts {
     read: (sessionKey: string) => Promise<string>;
     save: (sessionKey: string, text: string) => Promise<unknown>;
     onSaveFailed: (error: unknown) => void;
 }
 
-export interface DraftSync {
+interface DraftSync {
     /**
      * Saves each key whose draft differs between `previous` and `next`: empty
      * text at once, other text after `DRAFT_SAVE_DELAY_MS` without a further

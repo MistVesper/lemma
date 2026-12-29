@@ -1,6 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { UserEvent } from "@testing-library/user-event";
+import type { ComponentProps } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { Session } from "@/gen/wire/Session";
@@ -17,7 +18,6 @@ import { TooltipProvider } from "@/ui/primitives/tooltip";
 
 import { stopSessionWatch, useSessionStore, useWorkspaceStore } from "../store";
 import { SessionList } from "./SessionList";
-import type { SessionListProps } from "./SessionList";
 
 const rpc = vi.hoisted(() => ({
     renameSession:
@@ -68,7 +68,7 @@ const push = (sessions: Session[], deleted: string[] = []) =>
         await Promise.resolve();
     });
 
-const listElement = (props: Partial<SessionListProps>) => (
+const listElement = (props: Partial<ComponentProps<typeof SessionList>>) => (
     <TooltipProvider delay={0}>
         <Toaster />
         <SidebarProvider
@@ -84,7 +84,7 @@ const listElement = (props: Partial<SessionListProps>) => (
     </TooltipProvider>
 );
 
-const renderList = (props: Partial<SessionListProps> = {}) =>
+const renderList = (props: Partial<ComponentProps<typeof SessionList>> = {}) =>
     render(listElement(props));
 
 const rowOf = (title: string) => screen.getByText(title).closest("button");

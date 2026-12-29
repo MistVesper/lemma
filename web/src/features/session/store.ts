@@ -21,7 +21,7 @@ import {
 } from "@/surface/surface";
 import type { SessionListHandle } from "@/surface/surface";
 
-export interface SessionState {
+interface SessionState {
     /** The listed sessions, most recently updated first. */
     list: ListedSession[];
     loadState: LoadState;
@@ -40,7 +40,7 @@ export interface SessionState {
     setViewing: (id: string | null) => void;
 }
 
-export interface WorkspaceState {
+interface WorkspaceState {
     /** The workspaces as last listed, sorted by name regardless of case. */
     workspaces: Workspace[];
     loadState: LoadState;

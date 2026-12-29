@@ -9,7 +9,7 @@ import type { MatrixLanguage, MatrixText } from "./matrix-text.ts";
 const ISSUE_URL = "https://github.com/MistVesper/lemma/issues";
 const NONE = "—";
 
-export interface MatrixSources {
+interface MatrixSources {
     features: readonly Feature[];
     journeys: readonly Journey[];
     entries: readonly MessageEntry[];

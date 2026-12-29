@@ -1,7 +1,7 @@
 import type { ListedSession } from "@/gen/surface/ListedSession";
 import { formatClockTime } from "@/ui/lib/format-duration";
 
-export interface DirectoryGroup {
+interface DirectoryGroup {
     directory: string;
     items: ListedSession[];
 }

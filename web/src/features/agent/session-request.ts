@@ -13,7 +13,7 @@ import type { StorageKey, StoredCodec } from "@/store/useStoredValue";
  * A session's stored request choices: its web search mode and, per model, the
  * switch and value of each request parameter.
  */
-export interface SessionRequest {
+interface SessionRequest {
     webSearchMode: WebSearchMode | undefined;
     params: Record<string, Record<string, ParamState>>;
 }

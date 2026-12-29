@@ -16,7 +16,7 @@ export interface Entry {
     zh: string | null;
 }
 
-export type EntriesResult =
+type EntriesResult =
     | { entries: Entry[]; error?: undefined }
     | { entries?: undefined; error: string };
 

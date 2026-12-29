@@ -14,7 +14,7 @@ export interface UnsavedEdits {
 }
 
 /** What `UnsavedChangesGuard` needs to ask about the edits of one form. */
-export interface UnsavedGuard {
+interface UnsavedGuard {
     edits: UnsavedEdits;
     /** The leave that waits for the user's answer. */
     pendingLeave: (() => void) | null;

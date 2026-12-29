@@ -20,7 +20,7 @@ export type EndpointPatch = Omit<UpdateProviderEndpointRequest, "endpointId">;
 
 export type NewProvider = Omit<CreateProviderRequest, "models">;
 
-export interface ProviderState {
+interface ProviderState {
     list: Provider[];
     capabilityCatalog: CapabilityCatalogItem[];
     paramCatalog: ParamCatalogItem[];

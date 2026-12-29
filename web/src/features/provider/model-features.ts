@@ -7,7 +7,7 @@ import type { ParamSpec } from "@/gen/wire/ParamSpec";
 import { isModelFeatureKey } from "@/i18n/model-feature-keys";
 import type { ModelFeatureKey } from "@/i18n/model-feature-keys";
 
-export type CapabilityKey = ModelFeatureKey & keyof ModelCapabilities;
+type CapabilityKey = ModelFeatureKey & keyof ModelCapabilities;
 
 export interface FeatureSummaryMeta {
     key: ModelFeatureKey;
@@ -15,7 +15,7 @@ export interface FeatureSummaryMeta {
     vendors: readonly string[];
 }
 
-export interface BasicCapabilityEntry extends FeatureSummaryMeta {
+interface BasicCapabilityEntry extends FeatureSummaryMeta {
     key: CapabilityKey;
     enabled: boolean;
 }

@@ -9,7 +9,7 @@ import type { UnsavedEdits } from "@/ui/hooks/useUnsavedGuard";
 import { useWebProviderStore } from "./store";
 
 /** What the user changed and the engine has not stored. */
-export interface WebProviderDrafts {
+interface WebProviderDrafts {
     /** API keys as typed, by backend. */
     keys: Readonly<Record<string, string>>;
     /** Backend ids in the chosen order, by function. */
@@ -22,7 +22,7 @@ export const createWebProviderDrafts = (): StoreApi<WebProviderDrafts> =>
     createStore(() => NO_DRAFTS);
 
 /** Saves the edits of the web backends through the queue of their page. */
-export interface WebProviderEdits extends UnsavedEdits {
+interface WebProviderEdits extends UnsavedEdits {
     typeKey: (id: string, key: string) => void;
     /** Saves the typed key unless the engine refused this very one. */
     commitKey: (id: string) => void;

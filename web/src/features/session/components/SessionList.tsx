@@ -27,7 +27,7 @@ import { Input } from "@/ui/primitives/input";
 import { useSessionStore } from "../store";
 import { SessionGroups } from "./SessionGroups";
 
-export interface SessionListProps {
+interface SessionListProps {
     activeSessionId?: string | undefined;
     activeNewDirectory?: string | undefined;
     isNewSessionView?: boolean | undefined;

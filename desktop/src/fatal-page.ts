@@ -3,13 +3,13 @@ import { APP_ORIGIN } from "./app-origin";
 /** Address the restart button of the fatal page navigates to. */
 export const RESTART_URL = `${APP_ORIGIN}/restart`;
 
-export interface FatalPageColors {
+interface FatalPageColors {
     readonly canvas: string;
     readonly text: string;
 }
 
 /** Texts of the fatal page; the page escapes them. */
-export interface FatalPageTexts {
+interface FatalPageTexts {
     readonly language: string;
     readonly title: string;
     readonly hint: string;

@@ -26,7 +26,7 @@ import { SessionRightPane } from "./SessionRightPane";
 import { SessionStage } from "./SessionStage";
 import { SessionUsageIndicator } from "./SessionUsageIndicator";
 
-export interface ActiveSessionViewProps {
+interface ActiveSessionViewProps {
     sessionId: string;
     providers: readonly Provider[];
     followSession: FollowSession;

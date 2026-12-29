@@ -14,7 +14,7 @@ import { ComposerPlusMenu } from "./ComposerPlusMenu";
 import { ModelPickerPopover } from "./ModelPickerPopover";
 import { SessionComposer } from "./SessionComposer";
 
-export interface NewSessionStageProps {
+interface NewSessionStageProps {
     providers: readonly Provider[];
     createSession: () => Promise<string>;
     followSession: FollowSession;

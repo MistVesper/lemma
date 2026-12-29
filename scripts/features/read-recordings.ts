@@ -17,7 +17,7 @@ export interface RecordedStep extends JourneyStep {
     frame: Frame;
 }
 
-export interface Frame {
+interface Frame {
     /** Size in pixels. */
     width: number;
     height: number;

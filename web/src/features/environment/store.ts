@@ -14,7 +14,7 @@ import type { LoadState } from "@/store/loaded-hook";
 /** What the user can set of an environment. */
 export type EnvironmentSettings = UpdateEnvironmentRequest;
 
-export interface EnvironmentState {
+interface EnvironmentState {
     /** What the engine stores; empty until it is loaded. */
     environment: Environment;
     loadState: LoadState;

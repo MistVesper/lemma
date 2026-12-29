@@ -15,13 +15,13 @@ const AUTOLINK = /<https?:\/\/[^>]+>/gu;
 const LATIN_START = /^[A-Za-z0-9]/u;
 const LATIN_END = /[A-Za-z0-9]$/u;
 
-export interface ForbiddenRule {
+interface ForbiddenRule {
     en: string;
     zh: string;
     forbid: string;
 }
 
-export interface ForbiddenMatch {
+interface ForbiddenMatch {
     line: number;
     forbid: string;
     zh: string;

@@ -17,7 +17,7 @@ interface Running {
 }
 
 /** Lifecycle controller for the Electron utility process hosting the engine. */
-export interface EngineProcess {
+interface EngineProcess {
     /** Calls `listener` when a ready engine exits without being stopped. */
     onExit(listener: (detail: string) => void): void;
     /** Starts the engine process, which opens the engine over `userData`. */

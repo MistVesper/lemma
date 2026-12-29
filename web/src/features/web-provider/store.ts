@@ -12,9 +12,9 @@ import {
 } from "@/store/loaded-hook";
 import type { LoadState } from "@/store/loaded-hook";
 
-export type WebProviderPatch = Omit<UpdateWebProviderRequest, "id">;
+type WebProviderPatch = Omit<UpdateWebProviderRequest, "id">;
 
-export interface WebProviderState {
+interface WebProviderState {
     list: WebProvider[];
     loadState: LoadState;
     refresh: () => Promise<void>;

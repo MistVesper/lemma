@@ -18,7 +18,7 @@ import { useEnvironmentStore } from "./store";
 const SAVE_KEY = "environment";
 
 /** The content of the form and what the engine refused of it. */
-export interface EnvironmentFormState {
+interface EnvironmentFormState {
     draft: EnvironmentDraft;
     refused: RefusedDraft | undefined;
 }
@@ -32,7 +32,7 @@ export const createEnvironmentForm = (): StoreApi<EnvironmentFormState> =>
     createStore(storedState);
 
 /** Saves the form through the queue of its page. */
-export interface EnvironmentEdits extends UnsavedEdits {
+interface EnvironmentEdits extends UnsavedEdits {
     /** Changes the form without saving it. */
     edit: (patch: Partial<EnvironmentDraft>) => void;
     /**

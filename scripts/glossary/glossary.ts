@@ -7,12 +7,12 @@ import { isRecord } from "../shared/type-guards.ts";
 
 export const GLOSSARY_YAML = "docs/glossary/glossary.yaml";
 
-export interface BilingualText {
+interface BilingualText {
     en: string;
     zh: string;
 }
 
-export interface DomainEntry {
+interface DomainEntry {
     en: string;
     zh: string;
     forbidZh: string[];

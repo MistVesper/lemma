@@ -28,7 +28,7 @@ type CheckStatus = CheckResult["status"] | "idle";
  * The connection a check runs against; a result stays visible only while it
  * matches.
  */
-export interface ConnectionTarget {
+interface ConnectionTarget {
     apiKey: string;
     baseUrl: string;
     apiPath: string;

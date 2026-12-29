@@ -133,11 +133,7 @@ export function SessionTreePane({
             <DrawerHeader
                 title={t("session.treeTitle")}
                 closeLabel={t("common.close")}
-                meta={
-                    <span className="text-caption text-text-tertiary tabular-nums">
-                        {t("session.treePaths", { count: pathCount })}
-                    </span>
-                }
+                meta={t("session.treePaths", { count: pathCount })}
                 onClose={onClose}
             >
                 <span className="min-w-0 flex-1 truncate text-caption text-text-tertiary">

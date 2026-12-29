@@ -19,7 +19,7 @@ function ListRowContent({
             {
                 "aria-current": active ? "true" : undefined,
                 className: cn(
-                    "flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1 text-left text-small font-normal focus-visible:outline-hidden contrast-more:focus-visible:outline-2 contrast-more:focus-visible:-outline-offset-2 contrast-more:focus-visible:outline-text contrast-more:focus-visible:outline-solid forced-colors:focus-visible:-outline-offset-2",
+                    "flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1 text-left text-small font-normal focus-visible:outline-hidden contrast-more:focus-visible:outline-2 contrast-more:focus-visible:-outline-offset-2 contrast-more:focus-visible:outline-text contrast-more:focus-visible:outline-solid forced-colors:focus-visible:-outline-offset-2 data-active:font-medium",
                     className,
                 ),
             },

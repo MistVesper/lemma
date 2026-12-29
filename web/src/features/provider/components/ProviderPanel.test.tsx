@@ -251,7 +251,7 @@ it("loads the providers and opens the first one", async () => {
     expect(
         screen
             .getByRole("button", { name: /^Acme/u })
-            .getAttribute("aria-pressed"),
+            .getAttribute("aria-current"),
     ).toBe("true");
 });
 
@@ -300,8 +300,8 @@ it("creates a provider and opens it", async () => {
     expect(
         screen
             .getByRole("button", { name: /^Acme/u })
-            .getAttribute("aria-pressed"),
-    ).toBe("false");
+            .getAttribute("aria-current"),
+    ).toBeNull();
     await user.type(screen.getByLabelText("Provider ID"), "corp");
     await user.type(screen.getByLabelText("Base URL"), "https://a.dev");
     await user.click(screen.getByRole("button", { name: "Create" }));
@@ -310,7 +310,7 @@ it("creates a provider and opens it", async () => {
     expect(
         screen
             .getByRole("button", { name: /^corp/u })
-            .getAttribute("aria-pressed"),
+            .getAttribute("aria-current"),
     ).toBe("true");
     expect(screen.getByLabelText("Request path")).toHaveProperty(
         "value",

@@ -3,11 +3,9 @@ import { useTranslation } from "react-i18next";
 import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
 import type { ParamDomain } from "@/gen/wire/ParamDomain";
 import type { ParamSpec } from "@/gen/wire/ParamSpec";
-import { NumberField } from "@/ui/primitives/number-field";
+import { NumberField } from "@/ui/composites/NumberField";
 
 import { ConfigLine } from "./ConfigLine";
-
-const INTEGER_FORMAT: Intl.NumberFormatOptions = { maximumFractionDigits: 0 };
 
 type NumericParamDomain = Extract<
     ParamDomain,
@@ -206,24 +204,17 @@ function NumberLine({
 }: NumberLineProps) {
     return (
         <ConfigLine label={label}>
-            <div className="w-32">
-                <NumberField
-                    aria-label={label}
-                    value={value ?? null}
-                    min={min}
-                    max={max}
-                    step={step}
-                    format={integer ? INTEGER_FORMAT : undefined}
-                    placeholder={placeholder}
-                    onValueChange={(next) => {
-                        if (next === null) {
-                            onChange(undefined);
-                            return;
-                        }
-                        onChange(integer ? Math.round(next) : next);
-                    }}
-                />
-            </div>
+            <NumberField
+                aria-label={label}
+                value={value ?? null}
+                min={min}
+                max={max}
+                step={step}
+                integer={integer}
+                width="md"
+                placeholder={placeholder}
+                onValueChange={(next) => onChange(next ?? undefined)}
+            />
         </ConfigLine>
     );
 }

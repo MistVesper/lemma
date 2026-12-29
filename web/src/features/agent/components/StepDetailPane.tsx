@@ -130,13 +130,7 @@ export function StepDetailPane({
                 verb={verb}
                 title={<TruncatedText>{title}</TruncatedText>}
                 closeLabel={t("common.close")}
-                meta={
-                    meta === undefined ? undefined : (
-                        <span className="text-caption text-text-tertiary tabular-nums">
-                            {meta}
-                        </span>
-                    )
-                }
+                meta={meta}
                 onClose={onClose}
             />
             <ScrollArea

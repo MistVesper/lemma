@@ -78,6 +78,8 @@ Pull request and `main` push runs use one Ubuntu runner per job; the `ubuntu-lat
 
 Each job installs only the mise tools its `install_args` names: every workflow sets `MISE_AUTO_INSTALL: false`, so no command installs the rest of `mise.toml` on demand, and a job that needs another tool adds it to `install_args`.
 
+[Repo CI](../.github/workflows/repo-ci.yml) enforces `just actions-lint-check` before merge, running `actionlint` (with `shellcheck` for `run:` scripts) and `zizmor --offline` configured by [.github/zizmor.yml](../.github/zizmor.yml) across `.github/`; `just check-plan` selects this recipe when `.github/` or `mise.toml` changes.
+
 ### Data file formats
 
 Repository-owned data that a generator or build reads uses YAML or JSON by content; third-party tool configuration uses the format its tool reads.

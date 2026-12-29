@@ -347,3 +347,25 @@ void test("selectChecks ignores Markdown documentation files when selecting buil
     assert.ok(!plan.commands.includes("just android-build"));
     assert.deepEqual(plan.consentRequired, []);
 });
+
+void test("selectChecks includes actions-lint-check when workflows, actions, zizmor config, or mise.toml change", () => {
+    for (const file of [
+        ".github/workflows/repo-ci.yml",
+        ".github/actions/setup-android/action.yml",
+        ".github/zizmor.yml",
+        "mise.toml",
+    ]) {
+        const plan = selectChecks([file], DEPENDENTS);
+        assert.deepEqual(plan.commands, ["just actions-lint-check"], file);
+        assert.deepEqual(plan.consentRequired, [], file);
+    }
+    for (const file of [
+        "docs/development.md",
+        "crates/lemma-core/src/message.rs",
+        "web/src/ui/composites/Wordmark.tsx",
+        "scripts/repo-check/check-plan.ts",
+    ]) {
+        const plan = selectChecks([file], DEPENDENTS);
+        assert.ok(!plan.commands.includes("just actions-lint-check"), file);
+    }
+});

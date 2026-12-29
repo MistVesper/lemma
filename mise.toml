@@ -6,6 +6,9 @@ mr-boxington = "2.1.0"
 "aqua:taiki-e/cargo-llvm-cov" = "0.9.4"
 cargo-nextest = "0.9.152"
 "github:bbqsrc/cargo-ndk" = "4.1.2"
+"aqua:rhysd/actionlint" = "1.7.12"
+"aqua:koalaman/shellcheck" = "0.12.0"
+"aqua:zizmorcore/zizmor" = "1.33.1"
 
 [wrappers.cargo]
 command = "mbx"

@@ -26,26 +26,30 @@ jobs:
     uses: ./.github/workflows/rust-ci.yml
     with:
       full: true
-    secrets: inherit
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
   web:
     name: Web
     uses: ./.github/workflows/web-ci.yml
-    secrets: inherit
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
   desktop:
     name: Desktop
     uses: ./.github/workflows/desktop-ci.yml
     with:
       full: true
-    secrets: inherit
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
   android:
     name: Android
     uses: ./.github/workflows/android-ci.yml
     with:
       full: true
-    secrets: inherit
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
   e2e:
     name: E2E

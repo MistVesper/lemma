@@ -12,6 +12,9 @@ on:
       full:
         type: boolean
         default: false
+    secrets:
+      CODECOV_TOKEN:
+        required: false
   push:
     branches:
       - main
@@ -100,6 +103,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Setup Android toolchain
         uses: ./.github/actions/setup-android
@@ -129,6 +134,8 @@ jobs:
         os: ${{ fromJSON(inputs.full && '["ubuntu-latest","windows-latest","macos-latest"]' || '["ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Setup Android toolchain
         uses: ./.github/actions/setup-android

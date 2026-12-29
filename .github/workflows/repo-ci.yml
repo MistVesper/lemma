@@ -27,6 +27,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Install Rust toolchain
         run: rustup toolchain install
@@ -34,7 +36,7 @@ jobs:
       - name: Setup mise
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5
         with:
-          install_args: node just mr-boxington
+          install_args: node just mr-boxington aqua:rhysd/actionlint aqua:koalaman/shellcheck aqua:zizmorcore/zizmor
 
       - name: Rust cache
         uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718 # v1
@@ -56,6 +58,10 @@ jobs:
       - name: Check source files
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: just source-check
+
+      - name: Check GitHub Actions workflows
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: just actions-lint-check
 
       - name: Check unused code
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}

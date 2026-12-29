@@ -413,3 +413,9 @@ source-check-strict:
 [group('source')]
 check-plan *range="origin/main...HEAD":
     node scripts/repo-check/gen-check-plan.ts {{ range }}
+
+# Check GitHub Actions workflows for syntax, shell script, and security issues
+[group('source')]
+actions-lint-check:
+    actionlint
+    zizmor --offline --config .github/zizmor.yml .github

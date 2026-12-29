@@ -93,6 +93,7 @@ export function selectChecks(
     const source = touchesCode(
         /^(?:crates\/|web\/src\/|desktop\/src\/|android-native\/|scripts\/|e2e\/)/u,
     );
+    const actionsLint = touches(/^(?:\.github\/|mise\.toml$)/u);
     const deadcode = touchesCode(
         /^(?:web\/|desktop\/|scripts\/|e2e\/|knip\.json$|package\.json$)/u,
     );
@@ -174,6 +175,9 @@ export function selectChecks(
     }
     if (source) {
         addRecipes("source-check");
+    }
+    if (actionsLint) {
+        addRecipes("actions-lint-check");
     }
     if (deadcode) {
         addRecipes("deadcode-check");

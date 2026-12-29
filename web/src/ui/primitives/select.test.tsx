@@ -24,10 +24,7 @@ it("shows the chosen item and reports a new choice", async () => {
             defaultValue="openai"
             onValueChange={onValueChange}
         >
-            <SelectTrigger
-                aria-label="Kind"
-                size="sm"
-            >
+            <SelectTrigger aria-label="Kind">
                 <SelectValue />
             </SelectTrigger>
             <SelectContent>

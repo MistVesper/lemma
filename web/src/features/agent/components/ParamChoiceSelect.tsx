@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+
 import type { ParamState } from "@/gen/surface/ParamState";
 import { BOOL_CHOICES } from "@/i18n/model-feature-keys";
 import { WireValueSelect } from "@/ui/composites/WireValueSelect";
@@ -19,14 +21,17 @@ export function ParamChoiceSelect({
     label,
     onChange,
 }: ParamChoiceSelectProps) {
+    const { t } = useTranslation();
+    const unsetLabel = t("provider.notSent");
     switch (param.kind) {
         case "bool":
             return (
                 <WireValueSelect
                     label={label}
+                    unsetLabel={unsetLabel}
                     value={param.state.on ? param.state.value : undefined}
                     choices={BOOL_CHOICES}
-                    onChange={(value) =>
+                    onValueChange={(value) =>
                         onChange(
                             value === undefined
                                 ? { ...param.state, on: false }
@@ -39,9 +44,10 @@ export function ParamChoiceSelect({
             return (
                 <WireValueSelect
                     label={label}
+                    unsetLabel={unsetLabel}
                     value={param.state.on ? param.state.value : undefined}
                     choices={param.values.map((v) => [v, v] as const)}
-                    onChange={(value) =>
+                    onValueChange={(value) =>
                         onChange(
                             value === undefined
                                 ? { ...param.state, on: false }

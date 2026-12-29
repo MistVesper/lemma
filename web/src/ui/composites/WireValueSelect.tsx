@@ -1,34 +1,28 @@
 import type { ReactNode } from "react";
-import { useTranslation } from "react-i18next";
 
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from "@/ui/primitives/select";
+import { Select } from "@/ui/composites/Select";
 
 interface WireValueSelectProps<Value extends string | boolean> {
     label: string;
+    unsetLabel: string;
     value: Value | undefined;
     choices: readonly (readonly [value: Value, wire: string])[];
-    onChange: (value: Value | undefined) => void;
+    onValueChange: (value: Value | undefined) => void;
 }
 
 /**
- * Picks one wire value of a parameter, or "Not sent" to omit its field from
+ * Picks one wire value of a parameter, or `unsetLabel` to omit its field from
  * requests.
  */
 export function WireValueSelect<Value extends string | boolean>({
     label,
+    unsetLabel,
     value,
     choices,
-    onChange,
+    onValueChange,
 }: WireValueSelectProps<Value>) {
-    const { t } = useTranslation();
     const items: { value: Value | null; label: ReactNode }[] = [
-        { value: null, label: t("provider.notSent") },
+        { value: null, label: unsetLabel },
         ...choices.map(([choice, wire]) => ({
             value: choice,
             label: <span className="font-mono">{wire}</span>,
@@ -36,26 +30,11 @@ export function WireValueSelect<Value extends string | boolean>({
     ];
     return (
         <Select
+            aria-label={label}
             items={items}
             value={value ?? null}
-            onValueChange={(next) => onChange(next ?? undefined)}
-        >
-            <SelectTrigger
-                aria-label={label}
-                className="min-w-36"
-            >
-                <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-                {items.map((item) => (
-                    <SelectItem
-                        key={String(item.value)}
-                        value={item.value}
-                    >
-                        {item.label}
-                    </SelectItem>
-                ))}
-            </SelectContent>
-        </Select>
+            width="min"
+            onValueChange={(next) => onValueChange(next ?? undefined)}
+        />
     );
 }

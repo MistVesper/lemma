@@ -22,16 +22,14 @@ function SelectValue({ className, ...props }: SelectPrimitive.Value.Props) {
 
 function SelectTrigger({
     className,
-    size = "default",
     children,
     ...props
-}: SelectPrimitive.Trigger.Props & { size?: "sm" | "default" }) {
+}: SelectPrimitive.Trigger.Props) {
     return (
         <SelectPrimitive.Trigger
             data-slot="select-trigger"
-            data-size={size}
             className={cn(
-                "flex w-fit items-center justify-between gap-1.5 rounded-lg border border-transparent bg-fill pr-2 pl-2.5 text-body whitespace-nowrap transition-[background-color,color] duration-fast ease-enter select-none hover:bg-hover focus-visible:bg-hover focus-visible:outline-hidden active:bg-selected disabled:cursor-not-allowed disabled:bg-fill disabled:opacity-50 aria-invalid:border-danger data-placeholder:text-text-tertiary data-popup-open:bg-hover data-[size=default]:h-8 data-[size=sm]:h-7 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 *:data-[slot=select-value]:overflow-hidden contrast-more:focus-visible:outline-2 contrast-more:focus-visible:outline-offset-2 contrast-more:focus-visible:outline-text contrast-more:focus-visible:outline-solid [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+                "flex h-8 w-fit items-center justify-between gap-1.5 rounded-lg border border-transparent bg-fill pr-2 pl-2.5 text-body whitespace-nowrap transition-[background-color,color] duration-fast ease-enter select-none hover:bg-hover focus-visible:bg-hover focus-visible:outline-hidden active:bg-selected disabled:cursor-not-allowed disabled:bg-fill disabled:opacity-50 aria-invalid:border-danger data-placeholder:text-text-tertiary data-popup-open:bg-hover *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 *:data-[slot=select-value]:overflow-hidden contrast-more:focus-visible:outline-2 contrast-more:focus-visible:outline-offset-2 contrast-more:focus-visible:outline-text contrast-more:focus-visible:outline-solid [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
                 className,
             )}
             {...props}

@@ -32,6 +32,7 @@ Applies to `web/src/`, which the desktop renderer also uses. Read [web/AGENTS.md
 | List or pane that scrolls                             | `ScrollArea`                                                                    |
 | Plain command output or failure detail                | `CodeOutput`                                                                    |
 | Filter with exactly one choice                        | `ToggleGroup`                                                                   |
+| Single choice from a popup list                       | `Select`; `width` sizes the trigger, and `id` or `aria-label` names it          |
 | Switch between views of one item                      | `Tabs`; its pill slides, and `entering` on a `TabsTab` fades in an added tab    |
 | Icon that informs without an action                   | `IconHint`                                                                      |
 | Ticks that jump to parts of a long scroll             | `ScrollOutline`                                                                 |

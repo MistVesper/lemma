@@ -3,13 +3,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ModelBrandIcon } from "@/ui/composites/ModelBrandIcon";
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from "@/ui/primitives/select";
+import { Select } from "@/ui/composites/Select";
 
 import { modelBrand } from "../model-brand";
 
@@ -52,27 +46,12 @@ export function ModelVendorSelect({
     ];
     return (
         <Select
+            id={id}
             items={items}
             value={vendor === "" ? null : vendor}
+            width="full"
             onValueChange={(next) => onChange(next ?? "")}
-        >
-            <SelectTrigger
-                id={id}
-                className="w-full"
-            >
-                <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-                {items.map((item) => (
-                    <SelectItem
-                        key={String(item.value)}
-                        value={item.value}
-                    >
-                        {item.label}
-                    </SelectItem>
-                ))}
-            </SelectContent>
-        </Select>
+        />
     );
 }
 

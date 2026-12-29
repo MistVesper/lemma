@@ -78,9 +78,10 @@ function ParamSpecFields({
                 <ConfigLine label={t("provider.sessionDefault")}>
                     <WireValueSelect
                         label={t("provider.sessionDefault")}
+                        unsetLabel={t("provider.notSent")}
                         value={domain.default_value}
                         choices={BOOL_CHOICES}
-                        onChange={(defaultValue) =>
+                        onValueChange={(defaultValue) =>
                             onChange({
                                 key,
                                 domain: {

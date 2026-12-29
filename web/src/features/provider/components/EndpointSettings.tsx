@@ -3,6 +3,10 @@ import { useStore } from "zustand";
 import type { StoreApi } from "zustand";
 
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
+import type { CapabilityCatalogItem } from "@/gen/wire/CapabilityCatalogItem";
+import type { Model } from "@/gen/wire/Model";
+import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
+import type { ProviderEndpoint } from "@/gen/wire/ProviderEndpoint";
 import { fieldViolationTexts, formFailureTexts } from "@/i18n/failure-text";
 import { failureLinesNode } from "@/store/failure-lines-node";
 import { CommitUnit } from "@/ui/composites/CommitUnit";
@@ -13,12 +17,6 @@ import { changedFields, connectionOf } from "../connection";
 import type { ProviderDrafts } from "../provider-drafts";
 import type { ProviderEdits } from "../provider-edits";
 import { useProviderStore } from "../store";
-import type {
-    CapabilityCatalogItem,
-    Model,
-    ParamCatalogItem,
-    ProviderEndpoint,
-} from "../store";
 import { ConnectionCheck } from "./ConnectionCheck";
 import { ConnectionFields } from "./ConnectionFields";
 import { EndpointStrip } from "./EndpointStrip";

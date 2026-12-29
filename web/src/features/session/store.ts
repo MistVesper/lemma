@@ -7,7 +7,12 @@ import type { SessionListFrame } from "@/gen/wire/SessionListFrame";
 import type { Workspace } from "@/gen/wire/Workspace";
 import { sessionClient } from "@/rpc/clients";
 import { abortableDelay } from "@/store/abortable-delay";
-import { LOADING_STATE, READY_STATE, singleFlight } from "@/store/loaded-hook";
+import {
+    createLoadedHook,
+    LOADING_STATE,
+    READY_STATE,
+    singleFlight,
+} from "@/store/loaded-hook";
 import type { LoadState } from "@/store/loaded-hook";
 import {
     createSessionList,
@@ -89,19 +94,20 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
 
         const started = Promise.withResolvers<null>();
         stopping.signal.addEventListener("abort", () => started.resolve(null));
-        void watchSessions(stopping.signal, {
-            onFrame: (frame) => {
+        void watchSessions(
+            stopping.signal,
+            (frame) => {
                 set({ list: list.apply(frame), loadState: READY_STATE });
                 started.resolve(null);
                 deliverRows(frame.sessions);
             },
-            onFailure: (error) => {
+            (error) => {
                 if (get().loadState.status !== "ready") {
                     set({ loadState: { status: "error", error } });
                 }
                 started.resolve(null);
             },
-        });
+        );
         await started.promise;
     }),
 
@@ -140,6 +146,32 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
         );
     },
 }));
+
+export const useSessions = createLoadedHook(useSessionStore);
+
+export function refreshSessions(): Promise<void> {
+    return useSessionStore.getState().refresh();
+}
+
+/** Creates a session bound to `directories`, or a scratch directory when empty. */
+export function createSession(directories: string[]): Promise<string> {
+    return useSessionStore.getState().create(directories);
+}
+
+/**
+ * Binds session `id` to `directories` (or scratch when empty); refused during a
+ * run.
+ */
+export function setSessionDirectories(
+    id: string,
+    directories: string[],
+): Promise<void> {
+    return useSessionStore.getState().setDirectories(id, directories);
+}
+
+export function setViewingSession(id: string | null): void {
+    useSessionStore.getState().setViewing(id);
+}
 
 export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
     workspaces: [],
@@ -225,13 +257,8 @@ function withWorkspace(
  */
 async function watchSessions(
     signal: AbortSignal,
-    {
-        onFrame,
-        onFailure,
-    }: {
-        onFrame: (frame: SessionListFrame) => void;
-        onFailure: (error: unknown) => void;
-    },
+    onFrame: (frame: SessionListFrame) => void,
+    onFailure: (error: unknown) => void,
 ): Promise<void> {
     let failures = 0;
     for (;;) {

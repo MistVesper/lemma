@@ -9,16 +9,24 @@ import {
 import { ScrollArea } from "@/ui/primitives/scroll-area";
 
 import { AnchoredPickerGroupView } from "./AnchoredPickerGroupView";
-import type {
-    AnchoredPickerGroup,
-    AnchoredPickerItem,
-} from "./AnchoredPickerGroupView";
 import { SearchInput } from "./SearchInput";
 
-export type {
-    AnchoredPickerGroup,
-    AnchoredPickerItem,
-} from "./AnchoredPickerGroupView";
+export interface AnchoredPickerItem {
+    id: string;
+    label: string;
+    sublabel?: string | undefined;
+    mono?: boolean;
+    selected?: boolean;
+    onSelect: () => void;
+}
+
+export interface AnchoredPickerGroup {
+    id: string;
+    label?: string;
+    /** Muted text at the end of the header that `label` starts. */
+    meta?: string;
+    items: AnchoredPickerItem[];
+}
 
 interface AnchoredPickerFooterAction {
     label: string;

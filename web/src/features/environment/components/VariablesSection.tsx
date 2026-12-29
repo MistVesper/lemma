@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { EnvVar } from "@/gen/wire/EnvVar";
 import { CommitUnit } from "@/ui/composites/CommitUnit";
 import { IconButton } from "@/ui/composites/IconButton";
 import { SettingsSection } from "@/ui/composites/SettingsSection";
@@ -13,7 +14,6 @@ import { Input } from "@/ui/primitives/input";
 import { newVariableRow } from "../environment-draft";
 import type { VariableRow } from "../environment-draft";
 import { focusOnMount } from "../focus-on-mount";
-import type { EnvVar } from "../store";
 
 interface VariablesSectionProps {
     rows: readonly VariableRow[];

@@ -2,12 +2,11 @@ import { useNavigate, useParams } from "react-router";
 
 import { ActiveSessionView } from "@/features/agent/components/ActiveSessionView";
 import { NewSessionStage } from "@/features/agent/components/NewSessionStage";
-import { useProviders } from "@/features/provider/useProviders";
+import { useProviders } from "@/features/provider/store";
 import { SessionDirectoryBadge } from "@/features/session/components/SessionDirectoryBadge";
 import { SessionDirectoryPicker } from "@/features/session/components/SessionDirectoryPicker";
-import { followSession } from "@/features/session/store";
+import { createSession, followSession } from "@/features/session/store";
 import { useNewSessionDirectories } from "@/features/session/useSessionDirectories";
-import { createSession } from "@/features/session/useSessions";
 
 import { paths, rememberSessionPath, sessionPath } from "../route-paths";
 import { useStartSession } from "./useStartSession";

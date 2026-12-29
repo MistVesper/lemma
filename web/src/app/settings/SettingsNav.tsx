@@ -1,9 +1,11 @@
 import { useTranslation } from "react-i18next";
 import { NavLink, useMatch } from "react-router";
 
-import { useProviders } from "@/features/provider/useProviders";
-import { isWebProviderActive } from "@/features/web-provider/store";
-import { useWebProviders } from "@/features/web-provider/useWebProviders";
+import { useProviders } from "@/features/provider/store";
+import {
+    isWebProviderActive,
+    useWebProviders,
+} from "@/features/web-provider/store";
 import { useSidebar } from "@/ui/hooks/useSidebar";
 import {
     SidebarGroup,

@@ -1,11 +1,12 @@
 import { createStore } from "zustand";
 import type { StoreApi } from "zustand";
 
+import type { WebFunction } from "@/gen/wire/WebFunction";
+import type { WebProvider } from "@/gen/wire/WebProvider";
 import type { SaveQueue } from "@/store/save-queue";
 import type { UnsavedEdits } from "@/ui/hooks/useUnsavedGuard";
 
 import { useWebProviderStore } from "./store";
-import type { WebFunction, WebProvider } from "./store";
 
 /** What the user changed and the engine has not stored. */
 export interface WebProviderDrafts {

@@ -1,4 +1,4 @@
-import type { Model } from "./store";
+import type { Model } from "@/gen/wire/Model";
 
 /** Changes a model list; returns the same array to leave it as it is. */
 export type ModelsChange = (models: Model[]) => Model[];

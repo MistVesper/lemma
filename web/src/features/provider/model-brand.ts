@@ -1,6 +1,5 @@
+import type { Model } from "@/gen/wire/Model";
 import type { ModelBrand } from "@/ui/composites/ModelBrandIcon";
-
-import type { Model } from "./store";
 
 const VENDOR_BRANDS: Partial<Record<string, ModelBrand>> = {
     openai: "openai",

@@ -21,7 +21,7 @@ import { wireSession, wireSessionListFrame } from "@/testing/wire";
 import { toast, Toaster } from "@/ui/primitives/sonner";
 import { TooltipProvider } from "@/ui/primitives/tooltip";
 
-import { refreshSessions } from "../useSessions";
+import { refreshSessions } from "../store";
 import { useWorkspaces } from "../useWorkspaces";
 import { SessionDirectoryBadge } from "./SessionDirectoryBadge";
 

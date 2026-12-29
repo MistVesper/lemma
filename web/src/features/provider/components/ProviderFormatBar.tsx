@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
+import type { Provider } from "@/gen/wire/Provider";
 import { API_FORMAT_SHORT_I18N_KEYS } from "@/i18n/api-format-keys";
 import { IconButton } from "@/ui/composites/IconButton";
 import {
@@ -15,7 +16,6 @@ import { StatusDot } from "@/ui/primitives/status-dot";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/ui/primitives/tabs";
 
 import { API_FORMAT_I18N_KEYS, API_FORMATS } from "../api-format";
-import type { Provider } from "../store";
 
 interface ProviderFormatBarProps {
     provider: Pick<Provider, "builtin" | "endpoints">;

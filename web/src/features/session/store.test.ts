@@ -8,17 +8,15 @@ import type { FrameSource } from "@/testing/engine";
 import { wireSession, wireSessionListFrame } from "@/testing/wire";
 
 import {
+    createSession,
     followSession,
     listDirectories,
-    stopSessionWatch,
-    useSessionStore,
-} from "./store";
-import {
-    createSession,
     refreshSessions,
     setSessionDirectories,
     setViewingSession,
-} from "./useSessions";
+    stopSessionWatch,
+    useSessionStore,
+} from "./store";
 
 const rpc = vi.hoisted(() => ({
     watchSessions:

@@ -1,7 +1,7 @@
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
+import type { ProviderEndpoint } from "@/gen/wire/ProviderEndpoint";
 
 import { API_FORMATS } from "./api-format";
-import type { ProviderEndpoint } from "./store";
 
 /** The API format the user opened on a provider. */
 export interface FormatSelection {

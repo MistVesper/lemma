@@ -12,6 +12,8 @@ import type { ComponentType } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
+import type { Model } from "@/gen/wire/Model";
+import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
 import { FailureLines } from "@/store/failure-notice";
 import { IconButton } from "@/ui/composites/IconButton";
 import { IconHint } from "@/ui/composites/IconHint";
@@ -25,7 +27,6 @@ import { Switch } from "@/ui/primitives/switch";
 import { modelBrand } from "../model-brand";
 import { formatContextWindow, modelCapabilities } from "../model-capabilities";
 import type { ModelCapability } from "../model-capabilities";
-import type { Model, ParamCatalogItem } from "../store";
 
 const CAPABILITY_ICONS: Record<
     ModelCapability,

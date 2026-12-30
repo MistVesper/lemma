@@ -123,7 +123,7 @@ internal fun ProviderListScreen(
                             onAddFormat = addFormat,
                         )
                     }
-                else ->
+                ProviderListState.Loading ->
                     CircularProgressIndicator(
                         color = LemmaTheme.colors.brand,
                         modifier = Modifier.size(24.dp).align(Alignment.CenterHorizontally),

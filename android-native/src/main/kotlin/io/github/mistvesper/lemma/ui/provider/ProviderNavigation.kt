@@ -93,7 +93,7 @@ private fun ProviderDetailDestination(
                 )
             }
         }
-        else -> ProviderLoadingScreen(onBack = onBack)
+        ProviderListState.Loading -> ProviderLoadingScreen(onBack = onBack)
     }
 }
 

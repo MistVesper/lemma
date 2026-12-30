@@ -40,7 +40,7 @@ jobs:
 
       - name: Setup Android toolchain
         if: matrix.language == 'java-kotlin'
-        uses: ./.github/actions/setup-android
+        uses: $/.github/actions/setup-android
 
       - name: Setup Gradle
         if: matrix.language == 'java-kotlin'

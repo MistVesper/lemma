@@ -417,5 +417,4 @@ check-plan *range="origin/main...HEAD":
 # Check GitHub Actions workflows for syntax, shell script, and security issues
 [group('source')]
 actions-lint-check:
-    actionlint
-    zizmor --offline --config .github/zizmor.yml .github
+    arbitre --strict-exit

@@ -108,7 +108,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Android toolchain
-        uses: ./.github/actions/setup-android
+        uses: $/.github/actions/setup-android
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
@@ -140,7 +140,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Android toolchain
-        uses: ./.github/actions/setup-android
+        uses: $/.github/actions/setup-android
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6

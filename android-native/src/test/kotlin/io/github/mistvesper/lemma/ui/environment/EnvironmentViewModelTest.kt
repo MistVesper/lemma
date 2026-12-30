@@ -19,6 +19,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
@@ -70,10 +71,47 @@ class EnvironmentViewModelTest {
         viewModel.retry()
         advanceUntilIdle()
 
-        assertEquals(EnvironmentState.Ready(stored), viewModel.state)
+        assertEquals(stored, assertIs<EnvironmentState.Ready>(viewModel.state).saved)
         assertEquals(stored.extraPath, viewModel.draft.paths.map { it.path })
         assertEquals(stored.variables, viewModel.draft.variables.map { EnvVar(it.key, it.value) })
         assertEquals(2, api.calls.count { it.name == "getEnvironment" })
+    }
+
+    @Test
+    fun editsBeforeTheEnvironmentLoadsAreIgnored() = runTest {
+        val answer = CompletableDeferred<Environment>()
+        api.onGetEnvironment = { answer.await() }
+        val viewModel = EnvironmentViewModel(api)
+        fun editEverything() {
+            viewModel.selectShell("sh")
+            viewModel.addPath()
+            viewModel.changePath(1, "/a")
+            viewModel.removePath(1)
+            viewModel.addVariable()
+            viewModel.changeVariableKey(1, "A")
+            viewModel.changeVariableValue(1, "a")
+            viewModel.removeVariable(1)
+            viewModel.autoSave.commit()
+            viewModel.autoSave.discard()
+        }
+
+        editEverything()
+        advanceUntilIdle()
+        assertEquals(EnvironmentState.Loading, viewModel.state)
+        answer.completeExceptionally(ServiceException(engineDisconnectedFailure()))
+        advanceUntilIdle()
+        editEverything()
+        advanceUntilIdle()
+        assertIs<EnvironmentState.Error>(viewModel.state)
+        assertFalse(viewModel.autoSave.hasUnsaved)
+        assertEquals(emptyList(), updates())
+
+        api.onGetEnvironment = { stored }
+        viewModel.retry()
+        advanceUntilIdle()
+        assertFalse(viewModel.dirty)
+        assertEquals(stored.shell, viewModel.draft.shell)
+        assertEquals(stored.extraPath, viewModel.draft.paths.map { it.path })
     }
 
     @Test
@@ -289,6 +327,10 @@ class EnvironmentViewModelTest {
         assertFalse(viewModel.dirty)
     }
 }
+
+/** The form of the loaded page. */
+private val EnvironmentViewModel.draft: EnvironmentDraft
+    get() = assertIs<EnvironmentState.Ready>(state).draft
 
 /** These variables with trimmed names, as the engine stores them. */
 private fun List<EnvVar>.trimmed() = map { it.copy(key = it.key.trim()) }

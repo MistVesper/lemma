@@ -1,10 +1,10 @@
 # AGENTS.md — Rust workspace
 
-Supplements [AGENTS.md](../AGENTS.md) (`Cargo.toml` workspace lints, enforced with `-D warnings` by `just rust-lint-check`, and `just source-check` enforce doc sections, `SAFETY` comments, `unwrap`/`dbg!`/`println!` bans, `mod.rs` bans, and crate dependency boundaries).
+Supplements [AGENTS.md](../AGENTS.md) (`Cargo.toml` workspace lints, enforced with `-D warnings` by `just rust-lint-check`, and `just source-check` enforce doc sections, `struct_excessive_bools`, `SAFETY` comments, `unwrap`/`dbg!`/`println!` bans, `mod.rs` bans, and crate dependency boundaries).
 
 ## Code
 
-- **Control flow:** keep iterator chains short and pure; use a `for` loop when branching or mutating outer state, `let-else` for guards, and exhaustive `match` for multi-way branching.
+- **Control flow:** keep iterator chains short and pure; use a `for` loop when branching or mutating outer state, `let-else` for guards, and exhaustive `match` for multi-way branching, naming every variant of internal domain enums without a catch-all `_` arm. Write state machines as transition functions free of I/O that apply an input to the state and return the effects for the caller to run (`crates/lemma-engine/src/agent/transition.rs`, `SurfaceEffect` in `lemma-surface`).
 - **Imports:** group `std`, external crates, then workspace crates, one module per `use`. Import types/traits unqualified; call free functions via their module (`persist::settle()`); import single-use traits inside the function; allow `use super::*` only in `#[cfg(test)] mod tests`.
 - **Module layout:** parent modules (crate roots included) hold only `mod` declarations, re-exports, and `fn main`; leaf files match their primary item (`ClientConnection` in `client_connection.rs`), or split methods one file per resource (`session_service/messages.rs`).
 - **Ownership and polymorphism:** borrow inputs (`&str`, `&[T]`, `Option<&T>`), reserve `Arc` for values shared across tasks or handlers, and prefer generics and concrete parameters over `dyn Trait` and `impl Into<T>` (`dyn` stays only for heterogeneous registries and UniFFI).

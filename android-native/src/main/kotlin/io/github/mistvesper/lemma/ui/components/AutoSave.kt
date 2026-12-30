@@ -4,12 +4,12 @@ import kotlinx.coroutines.CoroutineScope
 
 /**
  * The edits of one settings page, saved through a [queue] in [scope]: [drafts] reads the typed
- * values, [hasDrafts] tells whether the engine has not stored them, [commitDrafts] queues them, and
- * [dropDrafts] shows the stored values again.
+ * values, or null before the page is loaded, [hasDrafts] tells whether the engine has not stored
+ * them, [commitDrafts] queues them, and [dropDrafts] shows the stored values again.
  */
 internal class AutoSave(
     scope: CoroutineScope,
-    private val drafts: () -> Any,
+    private val drafts: () -> Any?,
     private val hasDrafts: () -> Boolean,
     private val commitDrafts: () -> Unit,
     private val dropDrafts: () -> Unit,

@@ -47,9 +47,11 @@ internal fun NewProviderScreen(
 ) {
     val created = viewModel.created
     SideEffect(created) { created?.let { onOpenEndpoint(it.endpoints.first().id) } }
+    val refusalId = (viewModel.submission as? CreateProviderState.Refused)?.attemptId
     val identifierView = remember { BringIntoViewRequester() }
     val baseUrlView = remember { BringIntoViewRequester() }
-    LaunchedEffect(viewModel.failedSaves) {
+    LaunchedEffect(refusalId) {
+        if (refusalId == null) return@LaunchedEffect
         when {
             viewModel.identifierError != null -> identifierView
             viewModel.baseUrlError != null -> baseUrlView

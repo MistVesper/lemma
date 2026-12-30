@@ -62,6 +62,8 @@ class NewProviderViewModelTest {
 
         viewModel.save()
         advanceUntilIdle()
+        viewModel.save()
+        advanceUntilIdle()
 
         val expected =
             CreateProviderRequest(
@@ -75,7 +77,7 @@ class NewProviderViewModelTest {
             )
         assertEquals(listOf(Call("createProvider", expected)), api.calls)
         assertEquals(listOf(stored), created)
-        assertEquals(stored, viewModel.created)
+        assertEquals(CreateProviderState.Created(stored), viewModel.submission)
     }
 
     @Test

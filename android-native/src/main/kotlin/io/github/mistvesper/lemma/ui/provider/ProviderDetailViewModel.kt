@@ -59,9 +59,13 @@ internal class ProviderDetailViewModel(
 
     var apiPath: String by mutableStateOf(endpoint.apiPath)
 
-    /** Why the last request for models failed. */
-    var error by mutableStateOf<FailureNotice?>(null)
-        private set
+    /** Why the last addition of models failed. */
+    private var addModelError by mutableStateOf<FailureNotice?>(null)
+
+    /** Why the last addition and the last fetch of models failed. */
+    val errors: List<FailureNotice>
+        get() =
+            listOfNotNull(addModelError, (fetchState as? ModelFetchState.Failed)?.notice).distinct()
 
     /** The violation the last save reported for the base URL; null when it reported none. */
     var baseUrlError by mutableStateOf<UiText?>(null)
@@ -69,10 +73,7 @@ internal class ProviderDetailViewModel(
 
     var pickedCheckModel by mutableStateOf<String?>(null)
 
-    var fetching by mutableStateOf(false)
-        private set
-
-    var fetched by mutableStateOf<List<String>?>(null)
+    var fetchState by mutableStateOf<ModelFetchState>(ModelFetchState.Idle)
         private set
 
     /** Whether the typed connection differs from the stored one. */
@@ -123,7 +124,6 @@ internal class ProviderDetailViewModel(
                 baseUrlError = fieldText(e.failure, Field.ProviderBaseUrl)
                 throw e
             }
-            check.clear()
         }
         if (apiKey == sent.first) apiKey = endpoint.apiKey
         if (baseUrl == sent.second) baseUrl = endpoint.baseUrl
@@ -191,26 +191,28 @@ internal class ProviderDetailViewModel(
 
     /** Fetches the models upstream lists for the connection, saving a typed one first. */
     fun fetchModels() {
-        if (fetching) return
-        fetching = true
-        requestModels {
-            try {
-                if (writes.storeDrafts()) fetched = api.fetchModels(endpointId)
-            } finally {
-                fetching = false
-            }
+        if (fetchState is ModelFetchState.Fetching) return
+        fetchState = ModelFetchState.Fetching
+        viewModelScope.launch {
+            fetchState =
+                try {
+                    if (writes.storeDrafts()) ModelFetchState.Picking(api.fetchModels(endpointId))
+                    else ModelFetchState.Idle
+                } catch (e: ServiceException) {
+                    ModelFetchState.Failed(failureNotice(e.failure))
+                }
         }
     }
 
     fun addFetched(picked: List<String>) {
-        fetched = null
-        error = null
+        fetchState = ModelFetchState.Idle
+        addModelError = null
         val ids = picked.filterNot { id -> endpoint.models.any { it.id == id } }
         if (ids.isNotEmpty()) addNewModels(ids) { current, added -> current + added }
     }
 
     fun dismissFetched() {
-        fetched = null
+        if (fetchState is ModelFetchState.Picking) fetchState = ModelFetchState.Idle
     }
 
     fun check() = check.run()
@@ -220,23 +222,20 @@ internal class ProviderDetailViewModel(
      * still lacks by the time the write runs.
      */
     private fun addNewModels(ids: List<String>, place: (List<Model>, List<Model>) -> List<Model>) {
-        requestModels {
-            if (writes.storeDrafts()) {
-                val created = api.newModels(endpoint.apiFormat, endpoint.baseUrl, ids)
-                saveModels("add:$ids") { current ->
-                    place(current, created.filterNot { model -> current.any { it.id == model.id } })
-                }
-            }
-        }
-    }
-
-    private fun requestModels(request: suspend () -> Unit) {
-        error = null
+        addModelError = null
         viewModelScope.launch {
             try {
-                request()
+                if (writes.storeDrafts()) {
+                    val created = api.newModels(endpoint.apiFormat, endpoint.baseUrl, ids)
+                    saveModels("add:$ids") { current ->
+                        val missing = created.filterNot { model ->
+                            current.any { it.id == model.id }
+                        }
+                        place(current, missing)
+                    }
+                }
             } catch (e: ServiceException) {
-                error = failureNotice(e.failure)
+                addModelError = failureNotice(e.failure)
             }
         }
     }
@@ -265,7 +264,7 @@ internal class ProviderDetailViewModel(
     }
 
     private fun dropDrafts() {
-        rename.draft = null
+        rename.dismiss()
         showStored()
     }
 

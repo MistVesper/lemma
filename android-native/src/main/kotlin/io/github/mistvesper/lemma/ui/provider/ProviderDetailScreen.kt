@@ -34,7 +34,7 @@ internal fun ProviderDetailScreen(
         autoSave = viewModel.autoSave,
         onBack = onBack,
         modifier = modifier,
-        error = viewModel.error,
+        errors = viewModel.errors,
         actions = {
             ProviderActionsMenu(
                 provider = provider,
@@ -78,7 +78,7 @@ internal fun ProviderDetailScreen(
         }
         ModelList(
             models = endpoint.models,
-            fetching = viewModel.fetching,
+            fetching = viewModel.fetchState is ModelFetchState.Fetching,
             onFetch = viewModel::fetchModels,
             onAdd = viewModel::addModel,
             onRemove = viewModel::removeModel,
@@ -103,12 +103,16 @@ internal fun ProviderDetailScreen(
             onDismiss = { confirming = null },
         )
     }
-    viewModel.fetched?.let { remote ->
-        FetchModelsDialog(
-            remote = remote,
-            existing = endpoint.models.map { it.id },
-            onAdd = viewModel::addFetched,
-            onDismiss = viewModel::dismissFetched,
-        )
+    when (val fetch = viewModel.fetchState) {
+        ModelFetchState.Idle,
+        ModelFetchState.Fetching,
+        is ModelFetchState.Failed -> Unit
+        is ModelFetchState.Picking ->
+            FetchModelsDialog(
+                remote = fetch.remote,
+                existing = endpoint.models.map { it.id },
+                onAdd = viewModel::addFetched,
+                onDismiss = viewModel::dismissFetched,
+            )
     }
 }

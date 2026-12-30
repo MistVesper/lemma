@@ -23,7 +23,8 @@ internal sealed interface EnvironmentState {
 
     data class Error(val notice: FailureNotice) : EnvironmentState
 
-    data class Ready(val saved: Environment) : EnvironmentState
+    /** The form [draft] as edited over [saved], with what the last save reported for its values. */
+    data class Ready(val saved: Environment, val draft: EnvironmentDraft) : EnvironmentState
 }
 
 /**
@@ -36,18 +37,24 @@ internal class EnvironmentViewModel(private val api: LemmaApi) : ViewModel() {
     var state by mutableStateOf<EnvironmentState>(EnvironmentState.Loading)
         private set
 
-    /** The form as edited, with what the last save reported for its values. */
-    var draft by mutableStateOf(EnvironmentDraft(null, null, emptyList(), emptyList()))
-        private set
-
     /** Whether a save would change what the engine stores. */
     val dirty: Boolean
         get() =
-            (state as? EnvironmentState.Ready)?.let {
-                settingsOf(it.saved) != draft.filled().request()
-            } == true
+            when (val current = state) {
+                EnvironmentState.Loading,
+                is EnvironmentState.Error -> false
+                is EnvironmentState.Ready ->
+                    settingsOf(current.saved) != current.draft.filled().request()
+            }
 
-    val autoSave = AutoSave(viewModelScope, { draft.request() }, { dirty }, ::commit, ::showStored)
+    val autoSave =
+        AutoSave(
+            viewModelScope,
+            { (state as? EnvironmentState.Ready)?.draft?.request() },
+            { dirty },
+            ::commit,
+            ::showStored,
+        )
 
     init {
         load()
@@ -60,12 +67,12 @@ internal class EnvironmentViewModel(private val api: LemmaApi) : ViewModel() {
     }
 
     fun selectShell(id: String?) {
-        draft = draft.copy(shell = id, shellError = null)
+        edit { it.copy(shell = id, shellError = null) }
         commit()
     }
 
     fun addPath() {
-        draft = draft.copy(paths = draft.paths + pathRow("", stored = false))
+        editPaths { it + pathRow("", stored = false) }
     }
 
     fun changePath(id: Int, path: String) = editPaths { rows ->
@@ -78,8 +85,7 @@ internal class EnvironmentViewModel(private val api: LemmaApi) : ViewModel() {
     }
 
     fun addVariable() {
-        val row = variableRow(EnvVar(key = "", value = ""), stored = false)
-        draft = draft.copy(variables = draft.variables + row)
+        editVariables { it + variableRow(EnvVar(key = "", value = ""), stored = false) }
     }
 
     fun changeVariableKey(id: Int, key: String) = editVariables { rows ->
@@ -104,15 +110,15 @@ internal class EnvironmentViewModel(private val api: LemmaApi) : ViewModel() {
     }
 
     private suspend fun save() {
+        val ready = state as? EnvironmentState.Ready ?: return
         if (!dirty) return
-        val sent = draft.filled()
+        val sent = ready.draft.filled()
         val (shell, extraPath, variables) = sent.request()
         try {
             val stored = api.updateEnvironment(shell, extraPath, variables)
-            draft = draft.withStored(sent, stored)
-            state = EnvironmentState.Ready(stored)
+            updateReady { it.copy(saved = stored, draft = it.draft.withStored(sent, stored)) }
         } catch (e: ServiceException) {
-            draft = draft.withViolations(sent, e.failure)
+            edit { it.withViolations(sent, e.failure) }
             throw e
         }
     }
@@ -120,33 +126,42 @@ internal class EnvironmentViewModel(private val api: LemmaApi) : ViewModel() {
     private fun load() {
         state = EnvironmentState.Loading
         viewModelScope.launch {
-            try {
-                state = EnvironmentState.Ready(api.getEnvironment())
-                showStored()
-            } catch (e: ServiceException) {
-                state = EnvironmentState.Error(failureNotice(e.failure))
-            }
+            state =
+                try {
+                    val loaded = api.getEnvironment()
+                    EnvironmentState.Ready(loaded, draftOf(loaded))
+                } catch (e: ServiceException) {
+                    EnvironmentState.Error(failureNotice(e.failure))
+                }
         }
     }
 
-    private fun showStored() {
-        val saved = (state as? EnvironmentState.Ready)?.saved ?: return
-        draft =
-            EnvironmentDraft(
-                shell = saved.shell,
-                shellError = null,
-                paths = saved.extraPath.map { pathRow(it, stored = true) },
-                variables = saved.variables.map { variableRow(it, stored = true) },
-            )
+    private fun showStored() = updateReady { it.copy(draft = draftOf(it.saved)) }
+
+    private fun editPaths(change: (List<PathRow>) -> List<PathRow>) = edit {
+        it.copy(paths = change(it.paths))
     }
 
-    private fun editPaths(edit: (List<PathRow>) -> List<PathRow>) {
-        draft = draft.copy(paths = edit(draft.paths))
+    private fun editVariables(change: (List<VariableRow>) -> List<VariableRow>) = edit {
+        it.copy(variables = change(it.variables))
     }
 
-    private fun editVariables(edit: (List<VariableRow>) -> List<VariableRow>) {
-        draft = draft.copy(variables = edit(draft.variables))
+    private fun edit(change: (EnvironmentDraft) -> EnvironmentDraft) = updateReady {
+        it.copy(draft = change(it.draft))
     }
+
+    private fun updateReady(change: (EnvironmentState.Ready) -> EnvironmentState.Ready) {
+        val ready = state as? EnvironmentState.Ready ?: return
+        state = change(ready)
+    }
+
+    private fun draftOf(environment: Environment) =
+        EnvironmentDraft(
+            shell = environment.shell,
+            shellError = null,
+            paths = environment.extraPath.map { pathRow(it, stored = true) },
+            variables = environment.variables.map { variableRow(it, stored = true) },
+        )
 
     private fun settingsOf(environment: Environment) =
         UpdateEnvironmentRequest(

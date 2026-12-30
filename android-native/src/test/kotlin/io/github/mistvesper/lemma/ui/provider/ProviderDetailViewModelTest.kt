@@ -38,6 +38,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.completeWith
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -376,13 +377,13 @@ class ProviderDetailViewModelTest {
         viewModel.addModel("o4")
         advanceUntilIdle()
 
-        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.error)
+        assertEquals(listOf(failureNotice(engineDisconnectedFailure())), viewModel.errors)
         assertEquals(stored.endpoints.single().models, viewModel.endpoint.models)
 
         gate.complete(Unit)
         advanceUntilIdle()
 
-        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.error)
+        assertEquals(listOf(failureNotice(engineDisconnectedFailure())), viewModel.errors)
         assertEquals(
             listOf("o4", "gpt-4o", "gpt-4o-mini"),
             viewModel.endpoint.models.map { it.id },
@@ -398,7 +399,7 @@ class ProviderDetailViewModelTest {
         viewModel.addFetched(listOf("o4"))
         advanceUntilIdle()
 
-        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.error)
+        assertEquals(listOf(failureNotice(engineDisconnectedFailure())), viewModel.errors)
         assertEquals(stored.endpoints.single().models, viewModel.endpoint.models)
         assertEquals(emptyList(), changes)
         assertEquals(2, api.calls.size)
@@ -450,12 +451,11 @@ class ProviderDetailViewModelTest {
         viewModel.fetchModels()
         viewModel.fetchModels()
         advanceUntilIdle()
-        assertTrue(viewModel.fetching)
+        assertEquals(ModelFetchState.Fetching, viewModel.fetchState)
         reply.complete(listOf("gpt-4o", "o3"))
         advanceUntilIdle()
 
-        assertFalse(viewModel.fetching)
-        assertEquals(listOf("gpt-4o", "o3"), viewModel.fetched)
+        assertEquals(ModelFetchState.Picking(listOf("gpt-4o", "o3")), viewModel.fetchState)
         assertEquals(
             listOf(
                 Call("updateProviderEndpoint", updateRequest(apiKey = "sk-2")),
@@ -476,7 +476,7 @@ class ProviderDetailViewModelTest {
         viewModel.check()
         advanceUntilIdle()
 
-        assertFalse(viewModel.fetching)
+        assertEquals(ModelFetchState.Idle, viewModel.fetchState)
         assertNull(viewModel.checkResult)
         assertTrue(api.calls.all { it.name == "updateProviderEndpoint" })
     }
@@ -490,7 +490,7 @@ class ProviderDetailViewModelTest {
         viewModel.addFetched(listOf("gpt-4o", "o3"))
         advanceUntilIdle()
 
-        assertNull(viewModel.fetched)
+        assertEquals(ModelFetchState.Idle, viewModel.fetchState)
         assertEquals(
             listOf("gpt-4o", "gpt-4o-mini", "o3"),
             viewModel.endpoint.models.map { it.id },
@@ -558,15 +558,39 @@ class ProviderDetailViewModelTest {
 
         viewModel.addModel("o3")
         advanceUntilIdle()
-        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.error)
+        assertEquals(listOf(failureNotice(engineDisconnectedFailure())), viewModel.errors)
 
         viewModel.addFetched(listOf("gpt-4o"))
         advanceUntilIdle()
 
-        assertNull(viewModel.error)
-        assertNull(viewModel.fetched)
+        assertEquals(emptyList(), viewModel.errors)
+        assertEquals(ModelFetchState.Idle, viewModel.fetchState)
         assertEquals(stored.endpoints.single().models, viewModel.endpoint.models)
         assertEquals(listOf("newModels"), api.calls.map { it.name })
+    }
+
+    @Test
+    fun fetchingAndAddingModelsKeepEachOthersOutcome() = runTest {
+        api.onNewModels = { _, _, _ -> throw ServiceException(engineDisconnectedFailure()) }
+        api.onFetchModels = { listOf("o3") }
+        val viewModel = viewModel()
+        val addFailure = failureNotice(engineDisconnectedFailure())
+        val fetchFailure = failureNotice(requestTimeoutFailure())
+
+        viewModel.fetchModels()
+        viewModel.addModel("o4")
+        advanceUntilIdle()
+        assertEquals(ModelFetchState.Picking(listOf("o3")), viewModel.fetchState)
+        assertEquals(listOf(addFailure), viewModel.errors)
+
+        api.onFetchModels = { throw ServiceException(requestTimeoutFailure()) }
+        viewModel.fetchModels()
+        advanceUntilIdle()
+        assertEquals(listOf(addFailure, fetchFailure), viewModel.errors)
+
+        viewModel.addModel("o4")
+        assertEquals(ModelFetchState.Failed(fetchFailure), viewModel.fetchState)
+        assertEquals(listOf(fetchFailure), viewModel.errors)
     }
 
     @Test
@@ -611,11 +635,11 @@ class ProviderDetailViewModelTest {
 
         viewModel.rename.open()
         assertFalse(viewModel.rename.changed)
-        viewModel.rename.draft = "Work"
+        viewModel.rename.change("Work")
         viewModel.rename.save()
         advanceUntilIdle()
         viewModel.rename.open()
-        viewModel.rename.draft = "  "
+        viewModel.rename.change("  ")
         assertTrue(viewModel.rename.changed)
         viewModel.rename.save()
         advanceUntilIdle()
@@ -628,6 +652,64 @@ class ProviderDetailViewModelTest {
             },
             api.calls,
         )
+    }
+
+    @Test
+    fun aRenameThatEndsAfterItsDialogClosedLeavesTheNextDialogAsItIs() = runTest {
+        val outcomes =
+            listOf(
+                Result.success(stored.copy(name = "First")),
+                Result.failure(ServiceException(engineDisconnectedFailure())),
+            )
+        for (outcome in outcomes) {
+            val answer = CompletableDeferred<Provider>()
+            api.onUpdateProvider = { answer.await() }
+            val viewModel = viewModel()
+            viewModel.rename.open()
+            viewModel.rename.change("First")
+            viewModel.rename.save()
+            advanceUntilIdle()
+            viewModel.rename.change("Ignored")
+            assertTrue(viewModel.rename.saving)
+            assertEquals("First", viewModel.rename.draft)
+
+            viewModel.rename.close()
+            viewModel.rename.open()
+            viewModel.rename.change("Second")
+            val reopened = viewModel.rename.state
+            answer.completeWith(outcome)
+            advanceUntilIdle()
+
+            assertEquals(reopened, viewModel.rename.state)
+            assertEquals(outcome.getOrDefault(stored).name, viewModel.provider.name)
+            assertEquals(emptyList(), viewModel.failures())
+        }
+    }
+
+    @Test
+    fun aReopenedRenameKeepsSavingWhileTheFirstOneFails() = runTest {
+        val first = CompletableDeferred<Provider>()
+        val second = CompletableDeferred<Provider>()
+        api.onUpdateProvider = { if (it.name == "First") first.await() else second.await() }
+        val viewModel = viewModel()
+        viewModel.rename.open()
+        viewModel.rename.change("First")
+        viewModel.rename.save()
+        advanceUntilIdle()
+        viewModel.rename.close()
+        viewModel.rename.open()
+        viewModel.rename.change("Second")
+        viewModel.rename.save()
+
+        first.completeExceptionally(ServiceException(engineDisconnectedFailure()))
+        advanceUntilIdle()
+        assertTrue(viewModel.rename.saving)
+        assertNull(viewModel.rename.error)
+
+        second.complete(stored.copy(name = "Second"))
+        advanceUntilIdle()
+        assertEquals(ProviderRenameState.Closed, viewModel.rename.state)
+        assertEquals("Second", viewModel.provider.name)
     }
 
     @Test
@@ -683,8 +765,7 @@ class ProviderDetailViewModelTest {
         viewModel.autoSave.discard()
         viewModel.fetchModels()
         advanceUntilIdle()
-        assertEquals(failureNotice(requestTimeoutFailure()), viewModel.error)
-        assertNull(viewModel.fetched)
+        assertEquals(listOf(failureNotice(requestTimeoutFailure())), viewModel.errors)
 
         viewModel.check()
         advanceUntilIdle()
@@ -694,7 +775,7 @@ class ProviderDetailViewModelTest {
         )
 
         viewModel.rename.open()
-        viewModel.rename.draft = "Work"
+        viewModel.rename.change("Work")
         viewModel.rename.save()
         advanceUntilIdle()
         assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.rename.error)
@@ -711,7 +792,7 @@ class ProviderDetailViewModelTest {
         val viewModel = viewModel()
 
         viewModel.rename.open()
-        viewModel.rename.draft = "Work"
+        viewModel.rename.change("Work")
         viewModel.rename.close()
         viewModel.rename.save()
         viewModel.fetchModels()
@@ -719,7 +800,7 @@ class ProviderDetailViewModelTest {
         viewModel.dismissFetched()
 
         assertFalse(viewModel.rename.changed)
-        assertNull(viewModel.fetched)
+        assertEquals(ModelFetchState.Idle, viewModel.fetchState)
         assertEquals(listOf(Call("fetchModels", OPENAI_ENDPOINT)), api.calls)
     }
 
@@ -779,7 +860,7 @@ class ProviderDetailViewModelTest {
         val viewModel = viewModel(renamed)
 
         viewModel.rename.open()
-        viewModel.rename.draft = " "
+        viewModel.rename.change(" ")
         assertTrue(viewModel.rename.changed)
         viewModel.rename.save()
         advanceUntilIdle()
@@ -861,15 +942,14 @@ class ProviderDetailViewModelTest {
 
         viewModel.offerFormats()
         advanceUntilIdle()
-        assertNull(viewModel.formats.provider)
+        assertEquals(FormatAdditionState.Closed, viewModel.formats.state)
         assertEquals(listOf(engineDisconnectedFailure()), viewModel.failures())
 
         api.onUpdateProviderEndpoint = { req -> current.applied(req).also { current = it } }
         api.onAddProviderEndpoint = { current.copy(endpoints = current.endpoints + messages) }
         viewModel.offerFormats()
         advanceUntilIdle()
-        viewModel.formats.add(ApiFormat.ANTHROPIC_MESSAGES)
-        viewModel.formats.add(ApiFormat.ANTHROPIC_MESSAGES)
+        repeat(2) { viewModel.formats.add(ApiFormat.ANTHROPIC_MESSAGES) }
         advanceUntilIdle()
 
         val request =
@@ -882,8 +962,9 @@ class ProviderDetailViewModelTest {
             listOf(Call("addProviderEndpoint", request)),
             api.calls.filter { it.name == "addProviderEndpoint" },
         )
-        assertEquals(messages.id, viewModel.formats.addedEndpointId)
-        assertNull(viewModel.formats.provider)
+        assertEquals(FormatAdditionState.Added(messages.id), viewModel.formats.state)
+        viewModel.formats.finish()
+        assertEquals(FormatAdditionState.Closed, viewModel.formats.state)
         assertEquals(viewModel.provider, changes.last())
         assertEquals(2, viewModel.provider.endpoints.size)
     }

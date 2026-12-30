@@ -1,6 +1,4 @@
-use lemma_core::wire::{
-    ListMessagesReply, Message, Reply, SendInputReply, Session, SessionControl,
-};
+use lemma_core::wire::{ListMessagesReply, Message, Reply, SendInputReply, Session};
 
 use crate::outbox::PendingCall;
 
@@ -8,13 +6,8 @@ use crate::outbox::PendingCall;
 #[derive(Debug)]
 pub(crate) enum CallAnswer {
     Loaded(ListMessagesReply),
-    /// Who controls the session a surface left before its first load was answered.
-    LoadAbandoned(SessionControl),
     Started(SendInputReply),
-    Queued {
-        text: String,
-        reply: SendInputReply,
-    },
+    Queued { text: String, reply: SendInputReply },
     Aborted,
     LeafSelected(Session),
     Labeled(Box<Message>),
@@ -39,12 +32,6 @@ impl PendingCall {
             Self::Load => match reply {
                 Reply::ListMessages(reply) => Ok(CallAnswer::Loaded(reply)),
                 _ => Err(MismatchedReply { call: Self::Load }),
-            },
-            Self::AbandonedLoad => match reply {
-                Reply::ListMessages(reply) => Ok(CallAnswer::LoadAbandoned(reply.control)),
-                _ => Err(MismatchedReply {
-                    call: Self::AbandonedLoad,
-                }),
             },
             Self::Start(start) => match reply {
                 Reply::SendInput(reply) => Ok(CallAnswer::Started(reply)),
@@ -105,7 +92,6 @@ mod tests {
         };
         for call in [
             PendingCall::Load,
-            PendingCall::AbandonedLoad,
             PendingCall::Start(start),
             PendingCall::Queue("text".to_owned()),
             PendingCall::Abort,

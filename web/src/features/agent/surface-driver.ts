@@ -4,7 +4,6 @@ import type { RetryEffect } from "@/gen/surface/RetryEffect";
 import type { SurfaceEffect } from "@/gen/surface/SurfaceEffect";
 import type { SurfaceInput } from "@/gen/surface/SurfaceInput";
 import type { SurfaceOutput } from "@/gen/surface/SurfaceOutput";
-import type { SurfacePhase } from "@/gen/surface/SurfacePhase";
 import type { TreeRow } from "@/gen/surface/TreeRow";
 import type { WatchEffect } from "@/gen/surface/WatchEffect";
 import type { Reply } from "@/gen/wire/Reply";
@@ -38,10 +37,8 @@ export interface SurfaceDriver {
     /** The session tree; the same rows until its revision grows. */
     tree: () => readonly TreeRow[];
     /**
-     * Leaves the session and frees its surface. Watches and delays end with it;
-     * a change the user made still reaches the engine. The answer to a first
-     * load still under way tells whether the session has to be freed, so the
-     * surface stays until it arrives.
+     * Leaves the session and frees its surface. Watches, loads, and delays end
+     * with it; a change the user made still reaches the engine.
      */
     close: () => void;
 }
@@ -57,8 +54,6 @@ export function createSurfaceDriver(
     const surface = new SessionSurfaceHandle(sessionId);
     const closing = new AbortController();
     const watches = new Map<number, AbortController>();
-    let firstLoads = 0;
-    let phase: SurfacePhase["case"] = "loading";
     let treeRevision = 0;
     let treeRows: readonly TreeRow[] | null = null;
 
@@ -78,36 +73,13 @@ export function createSurfaceDriver(
     };
 
     const call = async (effect: CallEffect) => {
-        const isLoad = effect.request.method === "listMessages";
-        if (isLoad && phase !== "ready") {
-            await firstLoad(effect);
-            return;
-        }
-        const input = await answer(effect, isLoad ? closing.signal : undefined);
+        const signal =
+            effect.request.method === "listMessages"
+                ? closing.signal
+                : undefined;
+        const input = await answer(effect, signal);
         if (input !== undefined) {
             apply(input);
-        }
-    };
-
-    const firstLoad = async (effect: CallEffect) => {
-        firstLoads += 1;
-        const input = await answer(effect);
-        firstLoads -= 1;
-        if (!closing.signal.aborted) {
-            if (input !== undefined) {
-                apply(input);
-            }
-            return;
-        }
-        if (input !== undefined) {
-            performAll(surface.apply(input, Date.now()));
-        }
-        freeSurface();
-    };
-
-    const freeSurface = () => {
-        if (firstLoads === 0) {
-            surface.destroy();
         }
     };
 
@@ -179,7 +151,6 @@ export function createSurfaceDriver(
             treeRevision = output.status.treeRevision;
             treeRows = null;
         }
-        phase = output.status.phase.case;
         ports.show(output);
         performAll(output);
     };
@@ -193,7 +164,7 @@ export function createSurfaceDriver(
         close: () => {
             apply({ case: "close" });
             closing.abort();
-            freeSurface();
+            surface.destroy();
         },
     };
 }

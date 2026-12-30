@@ -99,14 +99,15 @@ impl SessionSurface {
         {
             self.outbox.push(SurfaceEffect::StopWatch(ticket));
         }
-        match self.lifecycle {
-            Lifecycle::Opening => self.outbox.abandon_loads(),
+        let may_hold_control = match self.lifecycle {
+            Lifecycle::Opening => self.is_loading(),
             Lifecycle::Ready { .. } | Lifecycle::LoadFailed(_) | Lifecycle::Retrying => {
-                self.outbox.drop_calls();
-                if self.control != ComposerControl::Observing {
-                    self.release_control();
-                }
+                self.control != ComposerControl::Observing
             }
+        };
+        self.outbox.drop_calls();
+        if may_hold_control {
+            self.release_control();
         }
         self.forget_control();
         self.inspection = None;

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TurnTarget } from "@/gen/surface/TurnTarget";
 import type { ListMessagesReply } from "@/gen/wire/ListMessagesReply";
 import type { Message } from "@/gen/wire/Message";
+import type { Request } from "@/gen/wire/Request";
 import type { SendInputReply } from "@/gen/wire/SendInputReply";
 import type { SendInputRequest } from "@/gen/wire/SendInputRequest";
 import type { Session } from "@/gen/wire/Session";
@@ -54,21 +55,29 @@ const rpc = vi.hoisted(() => ({
         vi.fn<(req: { sessionId?: string; text: string }) => Promise<void>>(),
 }));
 
+const loadSignals = vi.hoisted((): (AbortSignal | undefined)[] => []);
+
 const createSession = vi.fn<() => Promise<string>>();
 
 vi.mock("@/rpc/clients", async () => {
     const { executeWith } = await import("@/testing/engine");
+    const execute = executeWith({
+        listMessages: rpc.listMessages,
+        setSessionLeaf: rpc.setSessionLeaf,
+        setMessageLabel: rpc.setMessageLabel,
+        sendInput: rpc.sendInput,
+        abortSession: rpc.abortSession,
+        takeControl: rpc.takeControl,
+        releaseControl: rpc.releaseControl,
+    });
     return {
         agentClient: {
-            execute: executeWith({
-                listMessages: rpc.listMessages,
-                setSessionLeaf: rpc.setSessionLeaf,
-                setMessageLabel: rpc.setMessageLabel,
-                sendInput: rpc.sendInput,
-                abortSession: rpc.abortSession,
-                takeControl: rpc.takeControl,
-                releaseControl: rpc.releaseControl,
-            }),
+            execute: (request: Request, signal?: AbortSignal) => {
+                if (request.method === "listMessages") {
+                    loadSignals.push(signal);
+                }
+                return execute(request);
+            },
             watchSession: rpc.watchSession,
         },
         sessionClient: { getDraft: rpc.getDraft, setDraft: rpc.setDraft },
@@ -147,6 +156,7 @@ const savedTexts = () => rpc.setDraft.mock.calls.map(([{ text }]) => text);
 
 beforeEach(() => {
     vi.resetAllMocks();
+    loadSignals.length = 0;
     rpc.listMessages.mockResolvedValue(wireMessages());
     rpc.sendInput.mockResolvedValue({
         messageId: "u-sent",
@@ -823,28 +833,24 @@ describe("control", () => {
         expect(order.slice(2)).toEqual(["free s1"]);
     });
 
-    it("frees a session left while it loads only once the load gave control", async () => {
-        const [granted, denied] = [
-            Promise.withResolvers<ListMessagesReply>(),
-            Promise.withResolvers<ListMessagesReply>(),
-        ];
-        rpc.listMessages
-            .mockReturnValueOnce(granted.promise)
-            .mockReturnValueOnce(denied.promise);
+    it("aborts an unfinished first load and frees the session at once when leaving", async () => {
+        const pending = Promise.withResolvers<ListMessagesReply>();
+        rpc.listMessages.mockReturnValueOnce(pending.promise);
+
         state().open("s1", followSession);
         state().open("s2", followSession);
-        state().open("s3", followSession);
-        await vi.advanceTimersByTimeAsync(0);
-        expect(rpc.releaseControl).not.toHaveBeenCalled();
-
-        granted.resolve(TREE);
-        denied.resolve(wireMessages({ control: "elsewhere" }));
         await vi.advanceTimersByTimeAsync(0);
 
+        expect(loadSignals[0]?.aborted).toBe(true);
         expect(rpc.releaseControl).toHaveBeenCalledExactlyOnceWith({
             sessionId: "s1",
         });
-        expect(state()).toMatchObject({ sessionId: "s3", turns: [] });
+
+        pending.resolve(TREE);
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(rpc.releaseControl).toHaveBeenCalledTimes(1);
+        expect(state()).toMatchObject({ sessionId: "s2", turns: [] });
     });
 
     it("explains an edit it cannot make and leaves the session as it is", async () => {

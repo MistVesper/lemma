@@ -19,9 +19,6 @@ pub(crate) struct Outbox {
 #[derive(Debug)]
 pub(crate) enum PendingCall {
     Load,
-    /// The first load of a surface that was closed before the answer, which tells whether the
-    /// engine gave this client control.
-    AbandonedLoad,
     Start(Start),
     /// Queues this text on the running turn.
     Queue(String),
@@ -78,15 +75,6 @@ impl Outbox {
 
     pub(crate) fn drop_calls(&mut self) {
         self.calls.clear();
-    }
-
-    /// Drops every call except loads, whose answers then only tell who controls the session.
-    pub(crate) fn abandon_loads(&mut self) {
-        self.calls
-            .retain(|_, call| matches!(call, PendingCall::Load | PendingCall::AbandonedLoad));
-        for call in self.calls.values_mut() {
-            *call = PendingCall::AbandonedLoad;
-        }
     }
 
     /// Watches session `session_id` from `cursor`.

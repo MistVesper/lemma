@@ -14,7 +14,6 @@ use crate::surface_effect::SurfaceEffect;
 use crate::touched::Touched;
 
 use super::SessionSurface;
-use super::lifecycle::Lifecycle;
 
 /// What the last row of the session list asks of the loaded messages.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -173,16 +172,6 @@ impl SessionSurface {
             session_id: self.session_id.clone(),
         };
         self.outbox.send(Request::ReleaseControl(request));
-    }
-
-    /// Frees the session when the first load gave this client control after the surface was
-    /// closed. A surface that is loading again wants to keep it.
-    pub(super) fn load_abandoned(&mut self, control: SessionControl) {
-        let is_closed = matches!(self.lifecycle, Lifecycle::Opening) && !self.is_loading();
-        if is_closed && control == SessionControl::Yours {
-            self.outbox.drop_calls();
-            self.release_control();
-        }
     }
 
     pub(super) fn forget_control(&mut self) {

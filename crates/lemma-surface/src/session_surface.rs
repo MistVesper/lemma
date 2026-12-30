@@ -156,7 +156,6 @@ impl SessionSurface {
         };
         match call.pair(*answer.reply) {
             Ok(CallAnswer::Loaded(reply)) => self.loaded(reply),
-            Ok(CallAnswer::LoadAbandoned(control)) => self.load_abandoned(control),
             Ok(CallAnswer::Started(reply)) => self.start_accepted(reply.message_id),
             Ok(CallAnswer::Queued { text, reply }) => self.queue_accepted(text, reply, now_ms),
             Ok(CallAnswer::Aborted) => {}
@@ -201,7 +200,7 @@ impl SessionSurface {
             }
             PendingCall::TakeControl => self.control_refused(failure),
             PendingCall::Abort | PendingCall::SetLabel => self.notify(failure),
-            PendingCall::AbandonedLoad | PendingCall::ReclaimControl => {}
+            PendingCall::ReclaimControl => {}
         }
         if has_lost_control {
             self.lose_control();
@@ -225,8 +224,7 @@ impl SessionSurface {
                 self.lifecycle.is_loading()
                     || self.outbox.awaits(|call| match call {
                         PendingCall::Load | PendingCall::Queue(_) | PendingCall::SelectLeaf => true,
-                        PendingCall::AbandonedLoad
-                        | PendingCall::Start(_)
+                        PendingCall::Start(_)
                         | PendingCall::Abort
                         | PendingCall::SetLabel
                         | PendingCall::TakeControl

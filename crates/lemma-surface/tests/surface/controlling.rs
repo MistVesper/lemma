@@ -5,10 +5,10 @@ use lemma_core::wire::{
 };
 use lemma_surface::{
     CallEffect, ClientFailure, ComposerControl, DockView, EditAvailability, InputRejection,
-    SurfaceEffect, SurfaceInput, SurfacePhase, TurnState,
+    SessionSurface, SurfaceEffect, SurfaceInput, SurfacePhase, TurnState,
 };
 
-use crate::host::{Host, refusal};
+use crate::host::{Host, NOW, refusal};
 use crate::messages::{
     answer, failed, failure, session_at, settled, snapshot, step_started, turn_started, user,
 };
@@ -554,27 +554,21 @@ fn editing_waits_until_control_is_granted() {
 }
 
 #[test]
-fn closing_before_the_first_load_is_answered_frees_only_a_session_it_gave_control_of() {
-    for (control, is_freed) in [
-        (SessionControl::Yours, true),
-        (SessionControl::Elsewhere, false),
-        (SessionControl::Free, false),
-    ] {
-        let mut host = Host::loading();
-        let (ticket, _) = host.call();
+fn closing_during_the_first_load_frees_the_session_at_once_and_ignores_a_late_reply() {
+    let mut unopened = SessionSurface::new("s1".to_owned());
+    assert_eq!(unopened.apply(SurfaceInput::Close, NOW).effects, []);
 
-        host.apply(SurfaceInput::Close);
-        assert_eq!(host.effects(), [], "nobody knows yet who has control");
-        let late = ListMessagesReply {
-            control,
-            ..snapshot(one_turn(), None)
-        };
-        host.reply(ticket, Reply::ListMessages(late));
+    let mut host = Host::loading();
+    let (ticket, _) = host.call();
 
-        assert_eq!(is_release(host.effects().first()), is_freed, "{control:?}");
-        assert!(host.turns.is_empty(), "the session stays closed");
-        assert_eq!(host.status().phase, SurfacePhase::Loading);
-    }
+    host.apply(SurfaceInput::Close);
+    assert!(is_release(host.effects().last()));
+    assert!(host.turns.is_empty(), "the session stays closed");
+    assert_eq!(host.status().phase, SurfacePhase::Loading);
+
+    host.reply(ticket, Reply::ListMessages(snapshot(one_turn(), None)));
+    assert_eq!(host.effects(), []);
+    assert!(host.turns.is_empty());
 }
 
 #[test]
@@ -582,6 +576,7 @@ fn a_load_left_unanswered_by_a_close_does_not_free_a_session_opened_again() {
     let mut host = Host::loading();
     let (left, _) = host.call();
     host.apply(SurfaceInput::Close);
+    assert!(is_release(host.effects().last()));
     host.apply(SurfaceInput::Load);
     let (current, _) = host.call();
 

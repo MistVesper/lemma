@@ -1593,3 +1593,31 @@ it("returns to the open provider and format when creating is canceled", async ()
 
     expect(openTab()).toBe("Anthropic");
 });
+
+it("explains in the picker why picked models could not be saved", async () => {
+    const user = userEvent.setup();
+    rpc.fetchModels.mockResolvedValue(["m1", "m9"]);
+    rpc.updateProviderEndpoint.mockRejectedValueOnce(offline());
+    renderPanel();
+    await screen.findByRole("heading", { name: "Acme" });
+    await user.click(fetchModels());
+    const dialog = within(
+        await screen.findByRole("dialog", { name: "Add models" }),
+    );
+    await user.click(dialog.getByRole("checkbox", { name: "m9" }));
+    await user.click(dialog.getByRole("button", { name: "Add 1 model" }));
+
+    expect((await dialog.findByRole("alert")).textContent).toContain(
+        OFFLINE_TEXT,
+    );
+    await user.click(dialog.getByRole("button", { name: "Add 1 model" }));
+
+    expect(
+        await screen.findByRole("switch", { name: "Enable m9" }),
+    ).toBeDefined();
+    await vi.waitFor(() => {
+        expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    await saved();
+    expect(screen.queryByRole("button", { name: "Save failed" })).toBeNull();
+});

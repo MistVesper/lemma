@@ -4,6 +4,7 @@ import type { StoreApi } from "zustand";
 import type { ClientFailure } from "@/gen/surface/ClientFailure";
 import type { Provider } from "@/gen/wire/Provider";
 import type { ProviderEndpoint } from "@/gen/wire/ProviderEndpoint";
+import { toFailure } from "@/rpc/errors";
 import { fieldFailure } from "@/store/save-queue";
 
 import { connectionOf, connectionPatch } from "./connection";
@@ -15,7 +16,7 @@ export interface EndpointDrafts {
     connection: Partial<ConnectionValues>;
     /** The connection fields the engine refused. */
     failure: ClientFailure | undefined;
-    /** The model fields the engine refused. */
+    /** Why the last save of the models failed. */
     modelsFailure: ClientFailure | undefined;
 }
 
@@ -136,8 +137,8 @@ export const hasUnstoredInput = (
     });
 
 /**
- * Runs `save`, keeping the fields it names as refused in `slot` of `endpointId`
- * unless the drafts of that endpoint were discarded meanwhile.
+ * Runs `save` and records in `slot` of `endpointId` why it failed, unless the
+ * drafts of that endpoint were discarded meanwhile.
  */
 export async function markRefusal(
     drafts: StoreApi<ProviderDrafts>,
@@ -151,7 +152,8 @@ export async function markRefusal(
     } catch (cause) {
         if (drafts.getState().endpoints[endpointId] !== undefined) {
             changeEndpointDrafts(drafts, endpointId, () => ({
-                [slot]: fieldFailure(cause),
+                [slot]:
+                    slot === "failure" ? fieldFailure(cause) : toFailure(cause),
             }));
         }
         throw cause;

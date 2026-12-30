@@ -62,17 +62,17 @@ export interface SaveQueue {
     hasUnsaved: () => boolean;
 }
 
-/**
- * The failure of `cause` when it names refused fields, which the form shows
- * beside them and only an edit resolves.
- */
+/** Whether `failure` names refused fields, which only an edit resolves. */
+export function namesFields(failure: ClientFailure): boolean {
+    return (
+        failure.case === "answered" && typeof failure.value.reason !== "string"
+    );
+}
+
+/** The failure of `cause` when it names refused fields. */
 export function fieldFailure(cause: unknown): ClientFailure | undefined {
     const failure = toFailure(cause);
-    if (failure?.case !== "answered") {
-        return undefined;
-    }
-    const { reason } = failure.value;
-    return typeof reason === "string" ? undefined : failure;
+    return failure !== undefined && namesFields(failure) ? failure : undefined;
 }
 
 export function createSaveQueue(): SaveQueue {

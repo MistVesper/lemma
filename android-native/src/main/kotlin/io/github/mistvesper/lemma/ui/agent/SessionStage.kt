@@ -215,14 +215,17 @@ internal fun SessionStage(
     }
 }
 
-/** Opens the endpoint [endpointId], or the provider list when it was deleted. */
+/** Opens the endpoint [endpointId], or the provider list when it is absent or deleted. */
 private fun List<Provider>?.openEndpoint(
-    endpointId: String,
+    endpointId: String?,
     onOpenEndpoint: (String) -> Unit,
     onManageProviders: () -> Unit,
 ) {
-    if (orEmpty().any { it.hasEndpoint(endpointId) }) onOpenEndpoint(endpointId)
-    else onManageProviders()
+    if (endpointId != null && orEmpty().any { it.hasEndpoint(endpointId) }) {
+        onOpenEndpoint(endpointId)
+    } else {
+        onManageProviders()
+    }
 }
 
 /** The display name of the model [choice] names, or the request to select one. */

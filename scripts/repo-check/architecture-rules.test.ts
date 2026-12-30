@@ -9,6 +9,7 @@ import {
 } from "./architecture-rules.ts";
 
 const LINTS = "[lints]\nworkspace = true\n";
+const WORKSPACE_CARGO = '[workspace.dependencies]\nserde = "1.0"\n';
 
 function manifest(name: string, body: string) {
     return {
@@ -53,7 +54,7 @@ void test("checkCrateArchitecture enforces flat layout, workspace lints, version
 void test("checkCrateArchitecture matches normal dependencies with CRATE_DAG exactly", () => {
     assert.deepEqual(
         architectureProblems(
-            "",
+            WORKSPACE_CARGO,
             manifest(
                 "lemma-session",
                 "[dependencies]\nlemma-core.workspace = true\n[dependencies.lemma-fs]\nworkspace = true\n",
@@ -64,7 +65,7 @@ void test("checkCrateArchitecture matches normal dependencies with CRATE_DAG exa
     );
     assert.deepEqual(
         architectureProblems(
-            "",
+            WORKSPACE_CARGO,
             manifest(
                 "lemma-session",
                 "[dependencies]\nlemma-core.workspace = true\n[target.'cfg(windows)'.dependencies]\nlemma-workspace.workspace = true\n[dev-dependencies]\nlemma-fs.workspace = true\n",
@@ -82,7 +83,7 @@ void test("checkCrateArchitecture keeps dev and build dependencies within CRATE_
         "[dependencies]\nlemma-core.workspace = true\nlemma-http.workspace = true\n";
     assert.deepEqual(
         architectureProblems(
-            "",
+            WORKSPACE_CARGO,
             manifest(
                 "lemma-ai",
                 `${deps}[dev-dependencies]\nlemma-http = { workspace = true, features = ["test-util"] }\n[build-dependencies]\nlemma-core.workspace = true\n`,
@@ -92,7 +93,7 @@ void test("checkCrateArchitecture keeps dev and build dependencies within CRATE_
     );
     assert.deepEqual(
         architectureProblems(
-            "",
+            WORKSPACE_CARGO,
             manifest(
                 "lemma-ai",
                 `${deps}[dev-dependencies]\nlemma-provider.workspace = true\n[build-dependencies.renamed]\npackage = "lemma-engine"\nworkspace = true\n`,
@@ -107,7 +108,7 @@ void test("checkCrateArchitecture keeps dev and build dependencies within CRATE_
 
 void test("checkCrateArchitecture keeps external crates with their owners", () => {
     const problems = architectureProblems(
-        "",
+        WORKSPACE_CARGO,
         manifest(
             "lemma-fs",
             "[dependencies]\nreqwest.workspace = true\nrusqlite.workspace = true\n[dev-dependencies]\nscraper.workspace = true\n[target.'cfg(windows)'.dependencies]\nwindows-sys.workspace = true\n[target.'cfg(not(windows))'.dependencies.libc]\nworkspace = true\n",
@@ -144,7 +145,7 @@ void test("checkCrateArchitecture keeps pure crates free of I/O, async runtimes,
     }
     assert.deepEqual(
         architectureProblems(
-            "",
+            WORKSPACE_CARGO,
             manifest(
                 "lemma-core",
                 '[dependencies]\nuuid.workspace = true\n[dependencies.chrono]\nworkspace = true\nfeatures = [\n    "clock",\n]\n[dev-dependencies]\ntokio.workspace = true\n',
@@ -156,6 +157,19 @@ void test("checkCrateArchitecture keeps pure crates free of I/O, async runtimes,
             "crates/lemma-core/Cargo.toml: pure crate lemma-core cannot have tokio as a dev dependency",
         ],
     );
+});
+
+void test("checkCrateArchitecture fails closed when [workspace.dependencies] is missing or empty", () => {
+    for (const workspaceCargoToml of [
+        "",
+        "[workspace]\nmembers = []\n",
+        "[workspace.dependencies]\n# empty\n[workspace.lints]\n",
+    ]) {
+        assert.deepEqual(
+            architectureProblems(workspaceCargoToml, manifest("lemma-fs", "")),
+            ["Cargo.toml: missing or empty [workspace.dependencies] section"],
+        );
+    }
 });
 
 void test("checkCrateDag accepts CRATE_DAG and rejects cycles, unknown crates, and missing manifests", () => {

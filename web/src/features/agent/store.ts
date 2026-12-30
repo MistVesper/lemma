@@ -237,7 +237,10 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
             apply({ case: "selectLeaf", value: messageId }),
         rewind: (questionId) => {
             const { sessionId, drafts } = get();
-            const draft = drafts[sessionId ?? ""] ?? "";
+            if (sessionId === null) {
+                return;
+            }
+            const draft = drafts[sessionId] ?? "";
             apply({ case: "rewind", value: { questionId, draft } });
         },
         cancelRewind: () => apply({ case: "cancelRewind" }),

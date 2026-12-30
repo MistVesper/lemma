@@ -7,6 +7,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.mistvesper.lemma.client.EngineOpener
 import io.github.mistvesper.lemma.client.LemmaApi
+import io.github.mistvesper.lemma.client.ServiceException
+import io.github.mistvesper.lemma.client.detail
+import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.UiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -47,8 +50,20 @@ class AppViewModel(private val engineOpener: EngineOpener) : ViewModel() {
                     AppState.Ready(engineOpener.open())
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Throwable) {
-                    AppState.Failed(UiText.Resource(R.string.common_engine_start_failed))
+                } catch (e: ServiceException) {
+                    AppState.Failed(
+                        FailureNotice(
+                            UiText.Resource(R.string.common_engine_start_failed),
+                            e.failure.detail,
+                        )
+                    )
+                } catch (e: Throwable) {
+                    AppState.Failed(
+                        FailureNotice(
+                            UiText.Resource(R.string.common_engine_start_failed),
+                            e.message ?: e::class.simpleName.orEmpty(),
+                        )
+                    )
                 }
         }
     }

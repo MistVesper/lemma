@@ -165,8 +165,31 @@ it.each([
 
     expect(result.current).toMatchObject({
         params: [],
+        webSearchMode: "off",
         builtinWebSearch: false,
         turnTarget: undefined,
     });
     expect(storedRequest()).toBeNull();
 });
+
+it.each([
+    ["stored builtin", "builtin", "off"],
+    ["stored tool", "tool", "tool"],
+] as const)(
+    "resolves webSearchMode without a selected model when %s",
+    (_label, storedMode, expected) => {
+        localStorage.setItem(
+            sessionRequestKey("s1"),
+            SESSION_REQUEST_CODEC.serialize({
+                webSearchMode: storedMode,
+                params: {},
+            }),
+        );
+        const { result } = renderHook(() =>
+            useSessionRequest("s1", chat(0.7), null),
+        );
+
+        expect(result.current.builtinWebSearch).toBe(false);
+        expect(result.current.webSearchMode).toBe(expected);
+    },
+);

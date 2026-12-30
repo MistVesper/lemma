@@ -8,7 +8,7 @@ import { Button } from "@/ui/primitives/button";
 interface ComposerDockProps {
     dock: DockView;
     /** Name of the model a retry runs on. */
-    retryModel: string;
+    retryModel?: string | undefined;
     onCancelRewind: () => void;
     onRetry: () => void;
     onSwitchModel: () => void;
@@ -56,7 +56,10 @@ export function ComposerDock({
     const labels: Record<FailureAction, string> = {
         newSession: t("sidebar.newSession"),
         openProviderSettings: t("session.openProviderSettings"),
-        retry: t("session.retryWithModel", { model: retryModel }),
+        retry:
+            retryModel === undefined
+                ? t("common.retry")
+                : t("session.retryWithModel", { model: retryModel }),
         switchModel: t("session.switchModelRetry"),
     };
 

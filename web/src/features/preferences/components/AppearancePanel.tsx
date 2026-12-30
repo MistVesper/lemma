@@ -17,7 +17,8 @@ import { ThemePreviewTiles } from "./ThemePreviewTiles";
 export function AppearancePanel() {
     const { t } = useTranslation();
     const { theme, setTheme } = useTheme();
-    const transitionTimerRef = useRef<number | undefined>(undefined);
+    const transitionFrameRef = useRef<number | undefined>(undefined);
+    const transitionTokenRef = useRef(0);
     const [language, setLanguage] = useState(languagePreference);
     const languages: { value: LanguagePreference; label: string }[] = [
         { value: "system", label: t("language.system") },
@@ -27,19 +28,49 @@ export function AppearancePanel() {
 
     useEffect(
         () => () => {
-            window.clearTimeout(transitionTimerRef.current);
+            transitionTokenRef.current += 1;
+            if (transitionFrameRef.current !== undefined) {
+                window.cancelAnimationFrame(transitionFrameRef.current);
+            }
             document.documentElement.classList.remove("theme-transition");
         },
         [],
     );
 
     const handleThemeChange = (next: ThemePreference) => {
-        window.clearTimeout(transitionTimerRef.current);
+        const token = transitionTokenRef.current + 1;
+        transitionTokenRef.current = token;
+        if (transitionFrameRef.current !== undefined) {
+            window.cancelAnimationFrame(transitionFrameRef.current);
+        }
         document.documentElement.classList.add("theme-transition");
         setTheme(next);
-        transitionTimerRef.current = window.setTimeout(() => {
+        transitionFrameRef.current = window.requestAnimationFrame(() => {
+            transitionFrameRef.current = undefined;
+            if (transitionTokenRef.current !== token) {
+                return;
+            }
+            const animations = document.documentElement.getAnimations({
+                subtree: true,
+            });
+            if (animations.length === 0) {
+                document.documentElement.classList.remove("theme-transition");
+                return;
+            }
+            void waitForThemeTransition(animations, token);
+        });
+    };
+
+    const waitForThemeTransition = async (
+        animations: readonly Animation[],
+        token: number,
+    ) => {
+        await Promise.allSettled(
+            animations.map((animation) => animation.finished),
+        );
+        if (transitionTokenRef.current === token) {
             document.documentElement.classList.remove("theme-transition");
-        }, 220);
+        }
     };
 
     const handleLanguageChange = (next: LanguagePreference) => {

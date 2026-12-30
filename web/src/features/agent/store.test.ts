@@ -574,6 +574,12 @@ describe("tree, rewind, labels, and inspection", () => {
         state().rewind("u1");
         await openReady("s2");
         expect(state().drafts).toEqual({ s1: "unsent thought" });
+
+        state().reset();
+        state().setDraft("", "new session draft");
+        state().rewind("u1");
+        expect(state().drafts[""]).toBe("new session draft");
+        expect(state().status.dock).toBeUndefined();
     });
 
     it("follows the detail of the inspected step while it streams", async () => {

@@ -262,13 +262,31 @@ function checkWorkspaceCargoVersions(
     workspaceCargoToml: string,
     problems: string[],
 ): void {
+    const header = /^\[workspace\.dependencies\]\s*$/mu.exec(
+        workspaceCargoToml,
+    );
+    if (header === null) {
+        problems.push(
+            "Cargo.toml: missing or empty [workspace.dependencies] section",
+        );
+        return;
+    }
+    const tail = workspaceCargoToml.slice(header.index + header[0].length);
+    const nextSection = /^\[/mu.exec(tail);
     const section =
-        workspaceCargoToml
-            .split(/^\[workspace\.dependencies\]\s*$/mu)[1]
-            ?.split(/^\[/mu)[0] ?? "";
-    for (const match of section.matchAll(
-        /^([a-z0-9_-]+)\s*=\s*(?:"([^"]+)"|\{[^}]*version\s*=\s*"([^"]+)")/gmu,
-    )) {
+        nextSection === null ? tail : tail.slice(0, nextSection.index);
+    const matches = [
+        ...section.matchAll(
+            /^([a-z0-9_-]+)\s*=\s*(?:"([^"]+)"|\{[^}]*version\s*=\s*"([^"]+)")/gmu,
+        ),
+    ];
+    if (matches.length === 0) {
+        problems.push(
+            "Cargo.toml: missing or empty [workspace.dependencies] section",
+        );
+        return;
+    }
+    for (const match of matches) {
         const dep = match[1] ?? "";
         const version = match[2] ?? match[3] ?? "";
         if (!CARGO_EXACT_SEGMENTS.test(version)) {

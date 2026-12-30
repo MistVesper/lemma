@@ -33,7 +33,7 @@ internal fun ComposerDock(
     onRestore: () -> Unit,
     onRetry: (questionId: String) -> Unit,
     onSwitchModel: () -> Unit,
-    onOpenEndpoint: (endpointId: String) -> Unit,
+    onOpenEndpoint: (endpointId: String?) -> Unit,
     onNewSession: () -> Unit,
 ) {
     when (dock) {
@@ -47,18 +47,22 @@ internal fun ComposerDock(
             }
         is DockView.TurnFailed -> {
             val turn = dock.v1
-            if (turn.actions.isEmpty()) return
+            val actions =
+                turn.actions.filter { action ->
+                    action != FailureAction.RETRY || (model != null && turn.questionId != null)
+                }
+            if (actions.isEmpty()) return
             DockSection(message = null) {
-                turn.actions.forEachIndexed { index, action ->
+                actions.forEach { action ->
                     ComposerAction(
-                        text = action.label(model ?: turn.model?.model),
-                        primary = index == 0,
+                        text = action.label(model),
+                        primary = action == FailureAction.RETRY,
                         onClick = {
                             when (action) {
                                 FailureAction.RETRY -> turn.questionId?.let(onRetry)
                                 FailureAction.SWITCH_MODEL -> onSwitchModel()
                                 FailureAction.OPEN_PROVIDER_SETTINGS ->
-                                    turn.model?.let { onOpenEndpoint(it.endpointId) }
+                                    onOpenEndpoint(turn.model?.endpointId)
                                 FailureAction.NEW_SESSION -> onNewSession()
                             }
                         },

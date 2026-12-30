@@ -1,3 +1,5 @@
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use std::mem;
 
 use lemma_core::wire::{
@@ -7,11 +9,12 @@ use lemma_core::wire::{
 
 use crate::activity::Activity;
 use crate::client_failure::ClientFailure;
+use crate::input_rejection::InputRejection;
 use crate::outbox::{PendingCall, Start};
 use crate::question::Question;
 use crate::surface_input::{RegenerateInput, SubmitInput, TurnTarget};
-use crate::surface_status::SurfacePhase;
 
+use super::lifecycle::Lifecycle;
 use super::{HeldInput, SessionSurface, Urgency};
 
 impl SessionSurface {
@@ -44,7 +47,7 @@ impl SessionSurface {
             self.held.push(input);
             return;
         }
-        if matches!(self.phase, SurfacePhase::LoadFailed(_)) {
+        if matches!(self.lifecycle, Lifecycle::LoadFailed(_)) {
             self.restore_draft(input.text);
             return;
         }
@@ -52,7 +55,7 @@ impl SessionSurface {
             self.queue(input);
             return;
         }
-        let rewind = self.rewind.take();
+        let rewind = self.lifecycle.take_rewind();
         let branch = rewind.as_ref().map_or(BranchTarget::ActiveLeaf, |rewind| {
             branch_under(rewind.parent_id.clone())
         });
@@ -64,16 +67,22 @@ impl SessionSurface {
         self.start(start, input.text, input.target, branch, now_ms);
     }
 
-    pub(super) fn regenerate(&mut self, input: RegenerateInput, now_ms: i64) {
+    /// # Errors
+    ///
+    /// Why the question cannot be asked again; without a target nothing is asked for.
+    pub(super) fn regenerate(
+        &mut self,
+        input: RegenerateInput,
+        now_ms: i64,
+    ) -> Result<(), InputRejection> {
         let Some(target) = input.target else {
-            return;
+            return Ok(());
         };
-        if !self.is_free() {
-            return;
-        }
-        let Some((text, parent_id)) = self.transcript.tree.question(&input.question_id) else {
-            return;
-        };
+        self.ensure_free()?;
+        let tree = &self.transcript.tree;
+        let (text, parent_id) = tree
+            .question(&input.question_id)
+            .ok_or(InputRejection::UnknownMessage)?;
         self.cancel_rewind();
         let start = Start {
             leaf_id: self.transcript.tree.leaf_id().map(str::to_owned),
@@ -82,6 +91,7 @@ impl SessionSurface {
         };
         self.transcript.tree.select(parent_id.as_deref());
         self.start(start, text, target, branch_under(parent_id), now_ms);
+        Ok(())
     }
 
     /// Sends `text` as the question of a new turn under the active leaf and shows it at once.
@@ -130,7 +140,9 @@ impl SessionSurface {
         let question = self.transcript.tail.question.take();
         self.transcript.drop_remains();
         self.transcript.tree.select(start.leaf_id.as_deref());
-        self.rewind = start.rewind;
+        self.lifecycle = Lifecycle::Ready {
+            rewind: start.rewind,
+        };
         let typed = question.filter(|_| start.typed);
         self.return_held(typed.map(|question| question.text));
         let may_have_started = failure == ClientFailure::EngineDisconnected;

@@ -14,8 +14,13 @@ pub(crate) trait SseParser: Send + 'static {
     /// extracts token usage from APIs providing usage metrics on the last chunk.
     fn on_eof(&mut self) -> Option<Usage>;
     /// Events emitted at stream closure, ahead of the `Done` a terminal event without one
-    /// earns, or ahead of the failure a stream without a terminal event ends with.
-    fn flush(&mut self) -> Vec<StreamEvent>;
+    /// earns, or ahead of the failure a stream without a terminal event ends with. May change
+    /// the stop reason, so the stream layer reads `on_stop_reason` afterwards.
+    ///
+    /// # Errors
+    /// Fails when a stream that carried its terminal event left content the format does not
+    /// allow.
+    fn flush(&mut self) -> Result<Vec<StreamEvent>, ModelError>;
     /// Stop reason reported for the `Done` the stream layer emits at EOF; APIs with a
     /// terminal event of their own leave the default.
     fn on_stop_reason(&self) -> StopReason {
@@ -78,9 +83,9 @@ fn events_from_boxed_sse(bytes: ByteStream, parser: Box<dyn SseParser>) -> BoxEv
                     }
                     None => {
                         let usage = parser.on_eof();
-                        let stop_reason = parser.on_stop_reason();
-                        let mut events = parser.flush();
+                        let mut events = parser.flush()?;
                         tail = if parser.saw_terminal() {
+                            let stop_reason = parser.on_stop_reason();
                             events.push(StreamEvent::Done { stop_reason, usage });
                             Tail::Finished
                         } else if parser.saw_event() {

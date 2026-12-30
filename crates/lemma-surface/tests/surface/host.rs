@@ -4,13 +4,13 @@ use std::mem;
 
 use lemma_core::wire::{
     InputDisposition, ListMessagesReply, Message, Reply, Request, SendInputReply, SendInputRequest,
-    SessionEvent, SessionEventKind, SessionFrame, WatchSessionRequest,
+    SessionEvent, SessionEventKind, SessionEvents, SessionFrame, SessionReset, WatchSessionRequest,
 };
-use lemma_core::{TurnParams, WebSearchMode};
+use lemma_core::{Failure, FailureReason, TurnParams, WebSearchMode};
 use lemma_surface::{
-    CallReply, ClientFailure, DetailPatch, EffectFailure, ModelChoice, RegenerateInput,
-    RewindInput, SessionSurface, StepDetail, SubmitInput, SurfaceEffect, SurfaceInput,
-    SurfaceOutput, SurfaceStatus, TurnTarget, TurnView, WatchBatch,
+    CallReply, ClientFailure, DetailPatch, EditAvailability, EffectFailure, InputRejection,
+    LabelInput, ModelChoice, RegenerateInput, RewindInput, SessionSurface, StepDetail, SubmitInput,
+    SurfaceEffect, SurfaceInput, SurfaceOutput, SurfaceStatus, TurnTarget, TurnView, WatchBatch,
 };
 
 use crate::messages::{self, ENDPOINT, MODEL};
@@ -105,6 +105,44 @@ impl Host {
         }));
     }
 
+    pub(crate) fn select_leaf(&mut self, message_id: &str) {
+        self.apply(SurfaceInput::SelectLeaf(message_id.to_owned()));
+    }
+
+    pub(crate) fn set_label(&mut self, message_id: &str, label: &str) {
+        self.apply(SurfaceInput::SetLabel(LabelInput {
+            message_id: message_id.to_owned(),
+            label: label.to_owned(),
+        }));
+    }
+
+    /// Asserts that a regeneration, another leaf, and a rewind of question `u1` are refused for
+    /// `rejection`, which the user is told as `reason`, and that nothing changes.
+    pub(crate) fn refuses_edits(
+        &mut self,
+        rejection: InputRejection,
+        reason: Option<FailureReason>,
+    ) {
+        let expected: Vec<_> = reason.map(refusal).into_iter().collect();
+        let (turns, status) = (self.turns.clone(), self.status().clone());
+        assert_eq!(
+            status.edit,
+            EditAvailability::Blocked(rejection),
+            "status before the edits"
+        );
+        let edits: [fn(&mut Self); 3] = [
+            |host| host.regenerate("u1"),
+            |host| host.select_leaf("u1"),
+            |host| host.rewind("u1", "draft"),
+        ];
+        for edit in edits {
+            edit(self);
+            assert_eq!(self.output.rejected, Some(rejection), "reason");
+            assert_eq!(self.effects(), expected, "notice");
+            assert_eq!((&self.turns, self.status()), (&turns, &status), "view");
+        }
+    }
+
     /// Takes the pending effects.
     pub(crate) fn effects(&mut self) -> Vec<SurfaceEffect> {
         mem::take(&mut self.effects)
@@ -196,24 +234,20 @@ impl Host {
                 }
             })
             .collect();
-        self.deliver(ticket, events, false);
+        let epoch = EPOCH;
+        self.deliver(
+            ticket,
+            SessionFrame::Events(SessionEvents { epoch, events }),
+        );
     }
 
     pub(crate) fn reset(&mut self, ticket: i32) {
         self.seq = 0;
-        self.deliver(ticket, Vec::new(), true);
+        self.deliver(ticket, SessionFrame::Reset(SessionReset { epoch: EPOCH }));
     }
 
-    fn deliver(&mut self, ticket: i32, events: Vec<SessionEvent>, reset: bool) {
-        self.apply(SurfaceInput::FrameArrived(WatchBatch {
-            ticket,
-            frame: SessionFrame {
-                events,
-                epoch: EPOCH,
-                reset,
-                last_outcome: None,
-            },
-        }));
+    fn deliver(&mut self, ticket: i32, frame: SessionFrame) {
+        self.apply(SurfaceInput::FrameArrived(WatchBatch { ticket, frame }));
     }
 
     pub(crate) fn status(&self) -> &SurfaceStatus {
@@ -247,6 +281,11 @@ impl Host {
     pub(crate) fn tree_ids(&self) -> Vec<String> {
         self.surface.tree().into_iter().map(|row| row.id).collect()
     }
+}
+
+/// The notice that the session did not take an action for `reason`.
+pub(crate) fn refusal(reason: FailureReason) -> SurfaceEffect {
+    SurfaceEffect::Notify(ClientFailure::Answered(Failure::new(reason, String::new())))
 }
 
 pub(crate) fn target() -> TurnTarget {

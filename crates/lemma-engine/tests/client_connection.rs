@@ -14,9 +14,10 @@ use lemma_core::FailureReason;
 use lemma_core::wire::{
     AbortSessionRequest, ClientFrame, CreateSessionRequest, DeleteSessionRequest, GetDraftRequest,
     ListMessagesRequest, ReleaseControlRequest, RenameSessionRequest, Reply, Request,
-    SendInputRequest, ServerFrame, Session, SessionControl, SessionEventKind, SessionFrame,
-    SessionListFrame, SetDraftRequest, SetMessageLabelRequest, SetSessionDirectoriesRequest,
-    SetSessionLeafRequest, TakeControlRequest, TurnOutcome, WatchFrame, WatchRequest,
+    SendInputRequest, ServerFrame, Session, SessionControl, SessionEventKind, SessionEvents,
+    SessionFrame, SessionListFrame, SessionReset, SetDraftRequest, SetMessageLabelRequest,
+    SetSessionDirectoriesRequest, SetSessionLeafRequest, TakeControlRequest, TurnOutcome,
+    WatchFrame, WatchRequest,
 };
 use lemma_engine::{ClientConnection, Engine};
 use tokio::time;
@@ -52,6 +53,13 @@ impl Client {
     async fn next(&self) -> Result<Option<ServerFrame>, Box<dyn Error>> {
         let line = time::timeout(Duration::from_secs(10), self.0.next()).await?;
         Ok(line.map(|line| serde_json::from_str(&line)).transpose()?)
+    }
+
+    async fn next_events(&self, watch_id: i64) -> Result<SessionEvents, Box<dyn Error>> {
+        match self.next_session_frame(watch_id).await? {
+            SessionFrame::Events(batch) => Ok(batch),
+            reset @ SessionFrame::Reset(_) => Err(format!("no events: {reset:?}").into()),
+        }
     }
 
     async fn next_session_frame(&self, watch_id: i64) -> Result<SessionFrame, Box<dyn Error>> {
@@ -141,7 +149,7 @@ async fn a_watch_sends_one_batch_per_pull_until_it_ends() -> Result<(), Box<dyn 
     );
     chat.send(chat.input("hang", "hi")).await;
     client.watch(8, chat.watch_request(0, 0))?;
-    let first = client.next_session_frame(8).await?;
+    let first = client.next_events(8).await?;
     assert!(
         matches!(&first.events[0].kind, SessionEventKind::TurnStarted(_)),
         "{first:?}"
@@ -155,7 +163,7 @@ async fn a_watch_sends_one_batch_per_pull_until_it_ends() -> Result<(), Box<dyn 
     assert!(client.is_quiet().await, "no batch without a pull");
 
     client.pull(8)?;
-    let rest = client.next_session_frame(8).await?;
+    let rest = client.next_events(8).await?;
     assert_eq!(
         rest.events.last().map(|event| &event.kind),
         Some(&SessionEventKind::TurnAborted),
@@ -181,14 +189,18 @@ async fn cancelling_a_watch_releases_the_run_it_received() -> Result<(), Box<dyn
     let client = Client::connect(&chat.engine);
     chat.send(chat.input("answer", "hi")).await;
     client.watch(1, chat.watch_request(0, 0))?;
-    let mut received = client.next_session_frame(1).await?;
-    while received.last_outcome.is_none() {
+    let mut received = client.next_events(1).await?;
+    while !received
+        .events
+        .iter()
+        .any(|event| event.kind == SessionEventKind::TurnDone)
+    {
         client.pull(1)?;
-        received = client.next_session_frame(1).await?;
+        received = client.next_events(1).await?;
     }
     let replayed = next_frame(&chat.watch(0, 0)).await;
     assert!(
-        replayed.is_some_and(|frame| !frame.reset),
+        replayed.is_some_and(|frame| matches!(frame, SessionFrame::Events(_))),
         "the open watch keeps the run in memory"
     );
 
@@ -197,7 +209,7 @@ async fn cancelling_a_watch_releases_the_run_it_received() -> Result<(), Box<dyn
     let released = async {
         while next_frame(&chat.watch(0, 0))
             .await
-            .is_some_and(|frame| !frame.reset)
+            .is_some_and(|frame| matches!(frame, SessionFrame::Events(_)))
         {
             time::sleep(Duration::from_millis(1)).await;
         }
@@ -221,8 +233,7 @@ async fn a_client_that_stops_pulling_is_reset_after_four_mebibytes_of_tool_outpu
     let client = Client::connect(&chat.engine);
     chat.send(chat.input("flood", "hi")).await;
     client.watch(1, chat.watch_request(0, 0))?;
-    let first = client.next_session_frame(1).await?;
-    assert!(!first.reset, "{first:?}");
+    let first = client.next_events(1).await?;
 
     let list = started(chat.engine.watch(WatchRequest::WatchSessions));
     chat.release_tool()?;
@@ -237,12 +248,8 @@ async fn a_client_that_stops_pulling_is_reset_after_four_mebibytes_of_tool_outpu
 
     client.pull(1)?;
     let second = client.next_session_frame(1).await?;
-    assert!(
-        second.reset && second.events.is_empty() && second.epoch == first.epoch,
-        "the host read nothing ahead of the pull: {} events, reset {}",
-        second.events.len(),
-        second.reset
-    );
+    let expected = SessionFrame::Reset(SessionReset { epoch: first.epoch });
+    assert!(second == expected, "the host read events ahead of the pull");
     client.pull(1)?;
     assert_eq!(client.next().await?, Some(ended(1)));
     chat.engine.close().await;

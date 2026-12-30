@@ -9,7 +9,7 @@ use lemma_workspace::CancelToken;
 use tokio::sync::watch;
 use uuid::Uuid;
 
-use crate::agent::session_event::{EndedRun, TurnOutcome};
+use crate::agent::session_event::EndedRun;
 
 use self::list_cursor::ListCursor;
 pub use self::list_cursor::SessionListChange;
@@ -87,19 +87,6 @@ impl SessionTable {
     pub(crate) fn active_message_id(&self, session_id: Uuid) -> Option<Uuid> {
         let table = self.table.borrow();
         table.rows.get(&session_id)?.row.active_message_id
-    }
-
-    /// Whether `session_id` is running and, when it is idle, how its latest run ended.
-    pub(crate) fn run_state(&self, session_id: Uuid) -> (bool, Option<TurnOutcome>) {
-        let table = self.table.borrow();
-        let Some(RevisedRow { row, .. }) = table.rows.get(&session_id) else {
-            return (false, None);
-        };
-        if row.active_message_id.is_some() {
-            return (true, None);
-        }
-        let outcome = row.last_run.as_ref().map(|run| run.outcome.clone());
-        (false, outcome)
     }
 
     /// Lists the created `session` under the control of `creator`.
@@ -292,6 +279,8 @@ mod tests {
     use futures::{FutureExt, StreamExt};
     use lemma_session::SessionError;
 
+    use crate::agent::session_event::TurnOutcome;
+
     use super::*;
 
     type Changes = Pin<Box<dyn Stream<Item = SessionListChange> + Send>>;
@@ -432,19 +421,19 @@ mod tests {
             outcome: TurnOutcome::Done,
             ended_at: at(5),
         };
+        let runs = || {
+            let row = table.find(listed.id);
+            row.map(|row| (row.active_message_id, row.last_run))
+        };
         table.record_run(&listed, Some(message_id), None);
-        assert_eq!(table.run_state(listed.id), (true, None));
+        assert_eq!(runs(), Some((Some(message_id), None)));
 
         table.record_run(&listed, None, Some(ended.clone()));
-        assert_eq!(table.run_state(listed.id), (false, Some(TurnOutcome::Done)));
+        assert_eq!(runs(), Some((None, Some(ended.clone()))));
         table.record_run(&listed, Some(message_id), None);
 
-        assert_eq!(table.run_state(listed.id), (true, None));
-        assert_eq!(
-            table.find(listed.id).and_then(|row| row.last_run),
-            Some(ended)
-        );
-        assert_eq!(table.run_state(Uuid::nil()), (false, None), "unlisted");
+        assert_eq!(runs(), Some((Some(message_id), Some(ended))));
+        assert_eq!(table.active_message_id(Uuid::nil()), None, "unlisted");
         Ok(())
     }
 

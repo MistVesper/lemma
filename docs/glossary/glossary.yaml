@@ -264,8 +264,8 @@ sections:
           - crates/lemma-core/src/wire/watch_frame.rs
           - crates/lemma-engine/src/agent/session_watch.rs
         def:
-          en: "The `(epoch, after_seq)` pair sent in `WatchSessionRequest` to resume a session's `WatchSession` stream. `epoch` (`>= 1`) changes whenever a session leaves memory (`0` skips the epoch check), and `seq` increases monotonically from `1` within an epoch (`after_seq: 0` replays from the start of the active or retained latest run). When a cursor is stale, lands inside omitted tool output, or lags past tool-output retention, the engine emits a `SessionFrame` with `reset: true` so the client reloads the session messages."
-          zh: "随 `WatchSessionRequest` 发送的 `(epoch, after_seq)` 对，用于续接会话的 `WatchSession` 事件流。`epoch`（`>= 1`）在会话离开内存后变更（传入 `0` 跳过 epoch 校验），`seq` 在同一 epoch 内自 `1` 起单调递增（`after_seq: 0` 从当前或保留的最近一次运行起点重放）。当游标过期、落入已省略的工具输出或滞后超过工具输出保留上限时，引擎发送 `reset: true` 的 `SessionFrame`，触发客户端重新加载会话消息。"
+          en: "The `(epoch, after_seq)` pair sent in `WatchSessionRequest` to resume a session's `WatchSession` stream. `epoch` (`>= 1`) changes whenever a session leaves memory (`0` skips the epoch check), and `seq` increases monotonically from `1` within an epoch (`after_seq: 0` replays from the start of the active or retained latest run). When a cursor is stale, lands inside omitted tool output, or lags past tool-output retention, the engine emits `SessionFrame::Reset` so the client reloads the session messages."
+          zh: "随 `WatchSessionRequest` 发送的 `(epoch, after_seq)` 对，用于续接会话的 `WatchSession` 事件流。`epoch`（`>= 1`）在会话离开内存后变更（传入 `0` 跳过 epoch 校验），`seq` 在同一 epoch 内自 `1` 起单调递增（`after_seq: 0` 从当前或保留的最近一次运行起点重放）。当游标过期、落入已省略的工具输出或滞后超过工具输出保留上限时，引擎发送 `SessionFrame::Reset`，触发客户端重新加载会话消息。"
       - en: session control
         zh: 会话控制权
         anchors:

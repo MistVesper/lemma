@@ -162,10 +162,10 @@ export const wireEvent = (
 ): SessionEvent => ({ seq, occurredAt, kind });
 
 /** A batch of the first epoch. */
-export const wireFrame = (
-    events: SessionEvent[],
-    init: Partial<SessionFrame> = {},
-): SessionFrame => ({ events, epoch: 1, reset: false, ...init });
+export const wireFrame = (events: SessionEvent[]): SessionFrame => ({
+    case: "events",
+    value: { epoch: 1, events },
+});
 
 /** A disabled web provider without an API key, named after its id. */
 export const wireWebProvider = (

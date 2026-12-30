@@ -109,7 +109,8 @@ impl SessionHandle {
     /// Stores the session's draft under the session lock, so that a session being deleted
     /// cannot gain a new one.
     pub(crate) async fn set_draft(&self, text: &str) -> Result<(), SessionError> {
-        let _state = self.state.lock().await;
+        let state = self.state.lock().await;
+        state.ensure_present()?;
         let session_id = self.session_id;
         self.sessions.set_draft(Some(session_id), text).await?;
         self.table.set_draft(session_id, text);

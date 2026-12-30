@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use chat::{Chat, events_until, next_frame, started};
 use common::{assert_internal, next_list};
-use lemma_core::wire::{SessionEventKind, WatchRequest, WatchSessionRequest};
+use lemma_core::wire::{SessionEventKind, SessionFrame, WatchRequest, WatchSessionRequest};
 use lemma_engine::Watch;
 use tokio::time;
 
@@ -27,7 +27,7 @@ async fn watch_finished_run(chat: &Chat) -> Watch {
 async fn replays(chat: &Chat) -> bool {
     next_frame(&chat.watch(0, 0))
         .await
-        .is_some_and(|frame| !frame.reset)
+        .is_some_and(|frame| matches!(frame, SessionFrame::Events(_)))
 }
 
 #[tokio::test]

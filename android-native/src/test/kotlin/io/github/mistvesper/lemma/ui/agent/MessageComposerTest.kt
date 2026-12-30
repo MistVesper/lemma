@@ -1,19 +1,25 @@
 package io.github.mistvesper.lemma.ui.agent
 
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.surface.ComposerControl
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import org.junit.Rule
@@ -33,24 +39,36 @@ class MessageComposerTest {
 
     private val focusRequester = FocusRequester()
 
+    private val taps = mutableListOf<String>()
+
     private fun showRunningComposer(model: String = MODEL) {
+        showComposer(model = model, turnRunning = true)
+    }
+
+    private fun showComposer(
+        model: String = MODEL,
+        turnRunning: Boolean = false,
+        control: ComposerControl = ComposerControl.ACTIVE,
+        enabled: Boolean = true,
+    ) {
         compose.setContent {
             LemmaTheme {
                 MessageComposer(
                     value = "Look at the tests first",
                     onValueChange = {},
-                    control = ComposerControl.ACTIVE,
-                    onTakeControl = {},
-                    turnRunning = true,
+                    control = control,
+                    onTakeControl = { taps += "take over" },
+                    turnRunning = turnRunning,
                     hasModel = true,
-                    onSend = {},
+                    onSend = { taps += "send" },
                     onSteer = {},
                     onStop = null,
                     modelLabel = model,
                     modelProtocolBadge = BADGE,
-                    onOpenModelPicker = {},
+                    onOpenModelPicker = { taps += "model" },
                     onSetUpProvider = null,
                     focusRequester = focusRequester,
+                    enabled = enabled,
                     header = {},
                 )
             }
@@ -105,5 +123,48 @@ class MessageComposerTest {
 
         assertFalse(isCut("gpt-5.4-mini"))
         assertFalse(isCut(BADGE))
+    }
+
+    @Test
+    fun aDisabledComposerShowsItsTextButTakesAndSendsNone() {
+        showComposer(control = ComposerControl.OBSERVING, enabled = false)
+
+        compose.onNodeWithText("Look at the tests first").assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Send").assertIsNotEnabled()
+        compose.onNodeWithText("Take over").assertDoesNotExist()
+    }
+
+    @Test
+    fun aLockedComposerIsTakenOverByATapAnywhereAndItsButtonStandsInTheCorner() {
+        showComposer(control = ComposerControl.OBSERVING)
+
+        val button = compose.onNodeWithText("Take over", useUnmergedTree = true).getBoundsInRoot()
+        val hint =
+            compose.onNodeWithText("Controlled elsewhere", useUnmergedTree = true).getBoundsInRoot()
+        val send = compose.onNodeWithContentDescription("Send").getBoundsInRoot()
+        assertTrue(hint.right <= button.left)
+        assertTrue(button.right in send.left..send.right)
+        assertTrue(button.top >= send.top && button.bottom <= send.bottom)
+
+        compose.onNodeWithText("Take over").performTouchInput {
+            click(topLeft + percentOffset(0.1f, 0.1f))
+        }
+
+        assertEquals(listOf("take over"), taps)
+    }
+
+    @Test
+    fun aComposerThatIsBeingTakenOverTakesNoTaps() {
+        showComposer(control = ComposerControl.TAKING_CONTROL)
+
+        compose.onNodeWithText("Controlled elsewhere").assertDoesNotExist()
+        compose.onNodeWithText("Taking over…").assertIsNotEnabled()
+        val model = compose.onNodeWithText(MODEL, useUnmergedTree = true).getBoundsInRoot()
+        compose.onRoot().performTouchInput {
+            click(Offset(model.left.toPx() + 1f, (model.top.toPx() + model.bottom.toPx()) / 2))
+        }
+
+        assertEquals(emptyList(), taps)
     }
 }

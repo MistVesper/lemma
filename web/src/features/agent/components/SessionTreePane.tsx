@@ -27,7 +27,8 @@ const FILTERS = [
  * Branch tree drawer of the open session with combobox search, filter pills,
  * WAI-ARIA `role="tree"` keyboard navigation, fork rails, and inline labeling.
  * Escape in a non-empty search clears it; otherwise Escape reaches the drawer
- * and closes it.
+ * and closes it. A label being written stays open when the session stops taking
+ * labels, and saving it then tells why it is refused.
  */
 export function SessionTreePane({
     onSelectRow,
@@ -41,7 +42,8 @@ export function SessionTreePane({
     const pathCount = useActiveSessionStore((state) => state.status.pathCount);
     const setLabel = useActiveSessionStore((state) => state.setLabel);
     const canLabel = useActiveSessionStore(
-        (state) => state.status.control === "active",
+        ({ status }) =>
+            status.phase.case === "ready" && status.control === "active",
     );
     const treeId = useId();
     const rowRefs = useRef<Map<number, HTMLDivElement>>(new Map());
@@ -189,7 +191,7 @@ export function SessionTreePane({
                                 row={row}
                                 title={title}
                                 active={index === safeCursor}
-                                isEditing={canLabel && editingId === row.id}
+                                isEditing={editingId === row.id}
                                 draft={draft}
                                 rowRef={(el) => {
                                     if (el === null) {

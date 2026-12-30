@@ -20,21 +20,22 @@ pub(super) struct Parser {
     saw_terminal: bool,
 }
 
-impl Default for Parser {
-    fn default() -> Self {
+impl Parser {
+    pub(super) fn new(step: u32) -> Self {
         Self {
             usage: None,
             stop: StopReason::Stop,
-            tools: ToolSlots::default(),
+            tools: ToolSlots::new(step),
             citations: WebSearchTracker::default(),
             saw_event: false,
             saw_terminal: false,
         }
     }
-}
 
-impl Parser {
-    pub(super) async fn parse_json(bytes: ByteStream) -> Result<BoxEventStream, ModelError> {
+    pub(super) async fn parse_json(
+        bytes: ByteStream,
+        step: u32,
+    ) -> Result<BoxEventStream, ModelError> {
         let raw = lemma_http::collect_bytes(bytes).await?;
         let mut chunk: StreamChunk = serde_json::from_slice(&raw)
             .map_err(|e| error::endpoint_mismatch(format!("bad completion json: {e}")))?;
@@ -59,11 +60,12 @@ impl Parser {
                 }
             }
         }
-        let mut parser = Self::default();
+        let mut parser = Self::new(step);
         let mut events = parser.parse_chunk(chunk, true)?;
+        parser.saw_terminal = true;
+        events.extend(parser.flush()?);
         let usage = parser.on_eof();
         let stop_reason = parser.on_stop_reason();
-        events.extend(parser.flush());
         events.push(StreamEvent::Done { stop_reason, usage });
         Ok(sse::stream_events(events))
     }
@@ -128,7 +130,7 @@ impl Parser {
             self.saw_terminal = true;
             self.stop = stream_chunk::map_finish_reason(reason);
             if reason == "tool_calls" {
-                self.tools.end_pending(&mut events);
+                self.tools.end_pending(&mut events)?;
             }
         }
         Ok(events)
@@ -141,13 +143,10 @@ impl SseParser for Parser {
             self.saw_event = true;
             self.saw_terminal = true;
             let mut events = Vec::new();
-            if self.stop == StopReason::Stop && self.tools.has_started() {
-                self.stop = StopReason::ToolUse;
-            }
-            self.tools.end_pending(&mut events);
+            self.tools.end_pending(&mut events)?;
             self.citations.flush_synthetic("web_search_0", &mut events);
             events.push(StreamEvent::Done {
-                stop_reason: self.stop,
+                stop_reason: self.on_stop_reason(),
                 usage: self.usage(),
             });
             return Ok(events);
@@ -178,11 +177,15 @@ impl SseParser for Parser {
         }
     }
 
-    fn flush(&mut self) -> Vec<StreamEvent> {
+    fn flush(&mut self) -> Result<Vec<StreamEvent>, ModelError> {
         let mut events = Vec::new();
-        self.tools.end_pending(&mut events);
+        if self.saw_terminal {
+            self.tools.end_pending(&mut events)?;
+        } else {
+            self.tools.end_started(&mut events);
+        }
         self.citations.flush_synthetic("web_search_0", &mut events);
-        events
+        Ok(events)
     }
 
     fn saw_event(&self) -> bool {

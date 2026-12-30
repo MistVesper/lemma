@@ -88,13 +88,14 @@ impl Outbox {
                 epoch: cursor.epoch,
             },
         }));
-        Link::Watching(ticket)
+        Link::Watching { ticket, cursor }
     }
 
-    pub(crate) fn retry_after(&mut self, delay_ms: i64) -> Link {
+    /// Waits `delay_ms` before watching from `resume`, or loading the messages without one.
+    pub(crate) fn retry_after(&mut self, delay_ms: i64, resume: Option<Cursor>) -> Link {
         let ticket = self.next_ticket();
         self.push(SurfaceEffect::RetryAfter(RetryEffect { ticket, delay_ms }));
-        Link::Retrying(ticket)
+        Link::Retrying { ticket, resume }
     }
 
     fn next_ticket(&mut self) -> i32 {

@@ -37,7 +37,7 @@ export interface SurfaceDriver {
     /** The session tree; the same rows until its revision grows. */
     tree: () => readonly TreeRow[];
     /**
-     * Leaves the session and frees its surface. Loads, watches, and delays end
+     * Leaves the session and frees its surface. Watches, loads, and delays end
      * with it; a change the user made still reaches the engine.
      */
     close: () => void;
@@ -57,17 +57,29 @@ export function createSurfaceDriver(
     let treeRevision = 0;
     let treeRows: readonly TreeRow[] | null = null;
 
-    const call = async ({ ticket, request }: CallEffect) => {
-        const signal =
-            request.method === "listMessages" ? closing.signal : undefined;
+    const answer = async (
+        { ticket, request }: CallEffect,
+        signal?: AbortSignal,
+    ): Promise<SurfaceInput | undefined> => {
         try {
             const reply = await ports.execute(request, signal);
-            apply({ case: "callReplied", value: { ticket, reply } });
+            return { case: "callReplied", value: { ticket, reply } };
         } catch (error) {
             const failure = toFailure(error);
-            if (failure !== undefined) {
-                apply({ case: "callFailed", value: { ticket, failure } });
-            }
+            return failure === undefined
+                ? undefined
+                : { case: "callFailed", value: { ticket, failure } };
+        }
+    };
+
+    const call = async (effect: CallEffect) => {
+        const signal =
+            effect.request.method === "listMessages"
+                ? closing.signal
+                : undefined;
+        const input = await answer(effect, signal);
+        if (input !== undefined) {
+            apply(input);
         }
     };
 
@@ -124,6 +136,12 @@ export function createSurfaceDriver(
         }
     };
 
+    const performAll = ({ effects }: SurfaceOutput) => {
+        for (const effect of effects) {
+            perform(effect);
+        }
+    };
+
     const apply = (input: SurfaceInput) => {
         if (closing.signal.aborted) {
             return;
@@ -134,9 +152,7 @@ export function createSurfaceDriver(
             treeRows = null;
         }
         ports.show(output);
-        for (const effect of output.effects) {
-            perform(effect);
-        }
+        performAll(output);
     };
 
     return {

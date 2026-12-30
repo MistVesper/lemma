@@ -10,8 +10,8 @@ export interface ComposerLock {
 
 /**
  * Layer over the composer of a session this client does not control: a click
- * anywhere asks for control, and its pill says so or shows that the request is
- * on its way.
+ * anywhere asks for control, which the button in the place of send names until
+ * it shows that the request is on its way.
  */
 export function ComposerLockOverlay({
     takingControl,
@@ -21,10 +21,13 @@ export function ComposerLockOverlay({
 
     return (
         <ComposerOverlay
+            hint={
+                takingControl ? undefined : t("session.controlledElsewhereHint")
+            }
             label={
                 takingControl
                     ? t("session.takingControl")
-                    : t("session.observingHint")
+                    : t("session.takeOver")
             }
             busy={takingControl}
             onClick={onTakeControl}

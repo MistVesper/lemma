@@ -21,6 +21,7 @@ export const EMPTY_VIEW: SessionView = {
     status: {
         phase: { case: "loading" },
         control: "active",
+        edit: { case: "blocked", value: "notLoaded" },
         pathCount: 0,
         treeRevision: 0,
     },

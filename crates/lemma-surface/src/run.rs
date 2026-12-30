@@ -1,3 +1,5 @@
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use lemma_core::wire::{SessionEvent, SessionEventKind};
 
 use crate::outbox::Outbox;
@@ -10,8 +12,6 @@ use crate::transcript::Transcript;
 #[derive(Debug)]
 pub(crate) struct Run {
     pub(crate) link: Link,
-    /// Where the watch resumes; `None` when the messages have to be loaded again first.
-    pub(crate) cursor: Option<Cursor>,
     /// Broken watches since the last frame.
     pub(crate) failures: i32,
     /// Whether the end of the current turn has not arrived.
@@ -22,12 +22,13 @@ pub(crate) struct Run {
 }
 
 /// What a [`Run`] waits for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy)]
 pub(crate) enum Link {
-    /// Frames of the watch with this ticket.
-    Watching(i32),
-    /// The delay with this ticket.
-    Retrying(i32),
+    /// Frames of watch `ticket`, which has delivered the events up to `cursor`.
+    Watching { ticket: i32, cursor: Cursor },
+    /// Delay `ticket`, after which the watch resumes; without a position to resume from, the
+    /// messages are loaded again first.
+    Retrying { ticket: i32, resume: Option<Cursor> },
     /// The messages of the session.
     Reloading,
 }
@@ -44,7 +45,6 @@ impl Run {
     pub(crate) fn new(link: Link) -> Self {
         Self {
             link,
-            cursor: Some(Cursor::default()),
             failures: 0,
             turn_open: true,
             queued_count: 0,
@@ -56,15 +56,24 @@ impl Run {
     /// The failures stay, because loading messages does not prove that the watch works.
     pub(crate) fn restart(&mut self, link: Link) {
         self.link = link;
-        self.cursor = Some(Cursor::default());
         self.turn_open = true;
         self.queued_count = 0;
     }
 
-    /// Waits longer after each failure before the next attempt.
-    pub(crate) fn retry(&mut self, outbox: &mut Outbox) {
+    /// Waits longer after each failure before the next attempt, which resumes from `resume`.
+    pub(crate) fn retry(&mut self, resume: Option<Cursor>, outbox: &mut Outbox) {
         self.failures = self.failures.saturating_add(1);
-        self.link = outbox.retry_after(reconnect_delay_ms(self.failures));
+        self.link = outbox.retry_after(reconnect_delay_ms(self.failures), resume);
+    }
+
+    /// The position a watch of the run resumes from; `None` while the messages have to be loaded
+    /// again first.
+    pub(crate) fn resume(&self) -> Option<Cursor> {
+        match self.link {
+            Link::Watching { cursor, .. } => Some(cursor),
+            Link::Retrying { resume, .. } => resume,
+            Link::Reloading => None,
+        }
     }
 
     /// Whether the last turn ended and none waits; a queued turn starts in the frame that ends

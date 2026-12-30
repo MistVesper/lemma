@@ -222,10 +222,10 @@ impl SseParser for Parser {
         self.usage.usage()
     }
 
-    fn flush(&mut self) -> Vec<StreamEvent> {
+    fn flush(&mut self) -> Result<Vec<StreamEvent>, ModelError> {
         let mut out = self.block_stop();
         self.searches.flush(&mut out);
-        out
+        Ok(out)
     }
 
     fn saw_event(&self) -> bool {

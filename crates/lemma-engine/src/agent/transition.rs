@@ -1,3 +1,5 @@
+#![deny(clippy::wildcard_enum_match_arm)]
+
 mod draft;
 
 use std::collections::VecDeque;
@@ -12,7 +14,7 @@ use uuid::Uuid;
 use crate::agent::agent_error::AgentError;
 use crate::agent::run::Run;
 use crate::agent::send_input::InputDelivery;
-use crate::agent::session_event::{SessionEventKind, TurnOutcome};
+use crate::agent::session_event::{EndedRun, SessionEventKind, TurnOutcome};
 use crate::agent::stream::{StepEnd, StepOutcome};
 use crate::agent::tool_runtime::ToolOutcome;
 use crate::agent::turn::Turn;
@@ -36,7 +38,7 @@ pub(crate) struct UserInput {
     pub(crate) cancel: CancelToken,
 }
 
-/// What an active run reports back or is told to do.
+/// What an active run reports back.
 #[derive(Debug)]
 pub(crate) enum Input {
     /// A model step ended.
@@ -51,8 +53,6 @@ pub(crate) enum Input {
         started_at: DateTime<Utc>,
         outcome: ToolOutcome,
     },
-    /// The user aborted the run; its work in flight still reports back.
-    Abort,
     /// The run was aborted before its next work started.
     Stopped,
     /// The run cannot continue.
@@ -64,12 +64,16 @@ pub(crate) enum Input {
 pub(crate) struct Change {
     pub(crate) messages: Vec<Arc<StoredMessage>>,
     pub(crate) events: Vec<(DateTime<Utc>, SessionEventKind)>,
-    /// The run after the change; `None` once it has ended.
-    pub(crate) run: Option<Run>,
-    /// Outcome of the run this change ended.
-    pub(crate) outcome: Option<TurnOutcome>,
-    /// Instant the change took effect.
-    pub(crate) at: DateTime<Utc>,
+    pub(crate) after: RunAfter,
+}
+
+/// What a [`Change`] leaves of the run.
+#[derive(Debug)]
+pub(crate) enum RunAfter {
+    /// The run goes on, with its turn or the next queued one.
+    Active(Run),
+    /// The change ended the run.
+    Ended(EndedRun),
 }
 
 /// Starts a run on an idle session, or queues the input on `run`.
@@ -88,25 +92,41 @@ pub(crate) fn accept(
     let mut draft = Draft::new(tree, now, new_id);
     let Some(run) = run else {
         draft.leaf_id = tree.resolve_branch_parent(input.branch)?;
-        draft.begin_turn(Run {
+        return Ok(draft.begin_turn(Run {
             turn: input.turn,
             steer: VecDeque::new(),
             follow_up: VecDeque::new(),
             directories: input.directories,
             shell: input.shell,
             cancel: input.cancel,
-        });
-        return Ok(draft.change);
+        }));
     };
     let mut run = run.clone();
     match (input.delivery, input.branch) {
         (InputDelivery::Steer, BranchTarget::ActiveLeaf) => run.steer.push_back(input.turn),
         (InputDelivery::FollowUp, BranchTarget::ActiveLeaf) => run.follow_up.push_back(input.turn),
-        _ => return Err(AgentError::SessionBusy),
+        (InputDelivery::Start, _) | (_, BranchTarget::Root | BranchTarget::Message(_)) => {
+            return Err(AgentError::SessionBusy);
+        }
     }
-    draft.queue_updated(&run);
-    draft.change.run = Some(run);
-    Ok(draft.change)
+    draft.queue_updated(&run, now.to_utc());
+    Ok(draft.keep(run))
+}
+
+/// Empties the queue of `run`, whose work in flight still reports back.
+pub(crate) fn abort(run: &Run, at: DateTime<Utc>) -> Change {
+    let mut run = run.clone();
+    let mut events = Vec::new();
+    if run.has_queued() {
+        run.clear_queue();
+        let items = run.queued();
+        events.push((at, SessionEventKind::QueueUpdated { items }));
+    }
+    Change {
+        messages: Vec::new(),
+        events,
+        after: RunAfter::Active(run),
+    }
 }
 
 /// Applies `input` to the active `run`; `now` is in the time zone of the host.
@@ -131,21 +151,21 @@ pub(crate) fn settle(
             draft.reply(message_id, Some(&run.turn), outcome, started_at);
             match end {
                 StepEnd::Failed(failure) => {
-                    draft.finish(next, TurnOutcome::Error { failure }, ended_at);
+                    draft.finish(next, TurnOutcome::Error { failure }, ended_at)
                 }
                 StepEnd::Aborted => draft.finish(next, TurnOutcome::Aborted, ended_at),
-                StepEnd::Completed if calls_tools => draft.change.run = Some(next),
+                StepEnd::Completed if calls_tools => draft.keep(next),
                 StepEnd::Completed if run.cancel.is_cancelled() => {
-                    draft.finish(next, TurnOutcome::Done, at);
+                    draft.finish(next, TurnOutcome::Done, at)
                 }
                 StepEnd::Completed => {
                     if let Some(turn) = next.steer.pop_front() {
-                        draft.begin_queued_turn(Run { turn, ..next });
+                        draft.begin_queued_turn(Run { turn, ..next })
                     } else if let Some(turn) = next.follow_up.pop_front() {
                         draft.event(at, SessionEventKind::TurnDone);
-                        draft.begin_queued_turn(Run { turn, ..next });
+                        draft.begin_queued_turn(Run { turn, ..next })
                     } else {
-                        draft.finish(next, TurnOutcome::Done, at);
+                        draft.finish(next, TurnOutcome::Done, at)
                     }
                 }
             }
@@ -167,28 +187,20 @@ pub(crate) fn settle(
                             draft.unrun_call(skipped, SKIPPED_BY_STEER);
                         }
                     }
-                    draft.begin_queued_turn(Run { turn, ..next });
+                    draft.begin_queued_turn(Run { turn, ..next })
                 }
-                None => draft.change.run = Some(next),
+                None => draft.keep(next),
             }
-        }
-        Input::Abort => {
-            if run.has_queued() {
-                next.clear_queue();
-                draft.queue_updated(&next);
-            }
-            draft.change.run = Some(next);
         }
         Input::Stopped => {
             draft.close(Some(&run.turn), StepEnd::Aborted);
-            draft.finish(next, TurnOutcome::Aborted, at);
+            draft.finish(next, TurnOutcome::Aborted, at)
         }
         Input::Failed(failure) => {
             draft.close(Some(&run.turn), StepEnd::Failed(failure.clone()));
-            draft.finish(next, TurnOutcome::Error { failure }, at);
+            draft.finish(next, TurnOutcome::Error { failure }, at)
         }
     }
-    draft.change
 }
 
 /// Messages that close a turn an earlier engine left open at the active leaf.
@@ -203,7 +215,7 @@ pub(crate) fn close_interrupted(
     let mut draft: Draft<'_, _> = Draft::new(tree, at.fixed_offset(), new_id);
     let interrupted = Failure::new(FailureReason::ReplyInterrupted, INTERRUPTED.to_owned());
     draft.close(None, StepEnd::Failed(interrupted));
-    draft.change.messages
+    draft.messages
 }
 
 pub(crate) fn tool_call_started(block_index: u32, call: &ToolCall) -> SessionEventKind {
@@ -309,8 +321,9 @@ mod tests {
         }
 
         fn abort(&mut self) -> Result<Change, &'static str> {
-            self.run.as_ref().ok_or("no active run")?.cancel.cancel();
-            self.settle(Input::Abort)
+            let run = self.run.as_ref().ok_or("no active run")?;
+            run.cancel.cancel();
+            Ok(abort(run, self.now.to_utc()))
         }
 
         fn close_interrupted(&mut self) -> Vec<Arc<StoredMessage>> {
@@ -322,7 +335,10 @@ mod tests {
             for message in change.messages {
                 self.tree.push(message);
             }
-            self.run = change.run;
+            self.run = match change.after {
+                RunAfter::Active(run) => Some(run),
+                RunAfter::Ended(_) => None,
+            };
         }
     }
 
@@ -439,11 +455,11 @@ mod tests {
         change
             .events
             .iter()
-            .filter_map(|(_, kind)| match kind {
-                SessionEventKind::QueueUpdated { items } => {
-                    Some(items.iter().map(|item| item.message_id.as_u128()).collect())
-                }
-                _ => None,
+            .filter_map(|(_, kind)| {
+                let SessionEventKind::QueueUpdated { items } = kind else {
+                    return None;
+                };
+                Some(items.iter().map(|item| item.message_id.as_u128()).collect())
             })
             .collect()
     }
@@ -486,17 +502,22 @@ mod tests {
             .collect()
     }
 
-    fn run_state(run: Option<&Run>) -> Option<(u128, Vec<u128>)> {
-        run.map(|run| {
-            let queued = run.queued();
-            (
-                run.turn.message_id.as_u128(),
-                queued
-                    .iter()
-                    .map(|item| item.message_id.as_u128())
-                    .collect(),
-            )
-        })
+    /// The message `change` leaves the run working on and those queued behind it.
+    fn active(change: &Change) -> Option<(u128, Vec<u128>)> {
+        let RunAfter::Active(run) = &change.after else {
+            return None;
+        };
+        let queued = run.queued();
+        let queued = queued.iter().map(|item| item.message_id.as_u128());
+        Some((run.turn.message_id.as_u128(), queued.collect()))
+    }
+
+    /// How and when `change` ended the run.
+    fn ended(change: &Change) -> Option<(&TurnOutcome, DateTime<Utc>)> {
+        match &change.after {
+            RunAfter::Active(_) => None,
+            RunAfter::Ended(run) => Some((&run.outcome, run.ended_at)),
+        }
     }
 
     /// The directories and the date recorded with the user message that ends `change`.
@@ -583,7 +604,7 @@ mod tests {
         assert_eq!(events(&change), ["TurnStarted", "MessageSettled"]);
         assert_eq!(saved(&change.messages), [("user", MessageStatus::Done)]);
         assert_eq!(parents(&change.messages), [None]);
-        assert_eq!(run_state(change.run.as_ref()), Some((1, vec![])));
+        assert_eq!(active(&change), Some((1, vec![])));
         Ok(())
     }
 
@@ -698,7 +719,7 @@ mod tests {
             change.events,
             [(at(NOW), SessionEventKind::QueueUpdated { items })]
         );
-        assert_eq!(run_state(change.run.as_ref()), Some((1, vec![3, 5, 2, 4])));
+        assert_eq!(active(&change), Some((1, vec![3, 5, 2, 4])));
         Ok(())
     }
 
@@ -715,8 +736,7 @@ mod tests {
             [("assistant", MessageStatus::Done)]
         );
         assert_eq!(parents(&change.messages), [Some(1)]);
-        assert_eq!(run_state(change.run.as_ref()), Some((1, vec![2])));
-        assert_eq!(change.outcome, None);
+        assert_eq!(active(&change), Some((1, vec![2])));
         Ok(())
     }
 
@@ -732,8 +752,7 @@ mod tests {
             [("assistant", MessageStatus::Done)]
         );
         assert_eq!(parents(&change.messages), [Some(1)]);
-        assert_eq!(run_state(change.run.as_ref()), None);
-        assert_eq!(change.outcome, Some(TurnOutcome::Done));
+        assert_eq!(ended(&change), Some((&TurnOutcome::Done, at(NOW))));
         Ok(())
     }
 
@@ -761,8 +780,10 @@ mod tests {
             ]
         );
         assert_eq!(parents(&change.messages), [Some(1), Some(11)]);
-        assert_eq!(run_state(change.run.as_ref()), Some((2, vec![])));
-        let active = change.run.ok_or("run ended")?.turn;
+        assert_eq!(active(&change), Some((2, vec![])));
+        let RunAfter::Active(Run { turn: active, .. }) = change.after else {
+            return Err("run ended".into());
+        };
         assert_eq!(active.endpoint_id, "vendor-2:anthropic-messages");
         assert_eq!(active.model, "model-2");
         Ok(())
@@ -793,7 +814,7 @@ mod tests {
             ]
         );
         assert_eq!(parents(&change.messages), [Some(1), Some(11)]);
-        assert_eq!(run_state(change.run.as_ref()), Some((2, vec![])));
+        assert_eq!(active(&change), Some((2, vec![])));
         Ok(())
     }
 
@@ -817,12 +838,8 @@ mod tests {
         assert_eq!(parents(&change.messages), [Some(1)]);
         assert_eq!(change.messages[0].body.content(), [text("partial")]);
         assert_eq!(change.messages[0].failure, Some(failure()));
-        assert_eq!(run_state(change.run.as_ref()), None);
-        assert_eq!(
-            change.outcome,
-            Some(TurnOutcome::Error { failure: failure() })
-        );
-        assert_eq!(change.at, at(ENDED));
+        let outcome = TurnOutcome::Error { failure: failure() };
+        assert_eq!(ended(&change), Some((&outcome, at(ENDED))));
         Ok(())
     }
 
@@ -845,9 +862,7 @@ mod tests {
         );
         assert_eq!(parents(&change.messages), [Some(1)]);
         assert_eq!(change.messages[0].body.content(), [text("partial")]);
-        assert_eq!(run_state(change.run.as_ref()), None);
-        assert_eq!(change.outcome, Some(TurnOutcome::Aborted));
-        assert_eq!(change.at, at(ENDED));
+        assert_eq!(ended(&change), Some((&TurnOutcome::Aborted, at(ENDED))));
         Ok(())
     }
 
@@ -868,8 +883,7 @@ mod tests {
             saved(&change.messages),
             [("assistant", MessageStatus::Done)]
         );
-        assert_eq!(run_state(change.run.as_ref()), None);
-        assert_eq!(change.outcome, Some(TurnOutcome::Done));
+        assert_eq!(ended(&change), Some((&TurnOutcome::Done, at(NOW))));
         Ok(())
     }
 
@@ -884,8 +898,7 @@ mod tests {
         assert_eq!(saved(&change.messages), [("tool", MessageStatus::Done)]);
         assert_eq!(results(&change.messages), [("c1", "ok", false)]);
         assert_eq!(parents(&change.messages), [Some(11)]);
-        assert_eq!(run_state(change.run.as_ref()), Some((1, vec![])));
-        assert_eq!(change.outcome, None);
+        assert_eq!(active(&change), Some((1, vec![])));
         Ok(())
     }
 
@@ -933,7 +946,7 @@ mod tests {
             [Some(11), Some(9001), Some(9002), Some(9003)]
         );
         assert_eq!(queue_updates(&change), [vec![2]]);
-        assert_eq!(run_state(change.run.as_ref()), Some((3, vec![2])));
+        assert_eq!(active(&change), Some((3, vec![2])));
         Ok(())
     }
 
@@ -949,7 +962,7 @@ mod tests {
 
         assert_eq!(events(&change), ["MessageSettled"]);
         assert_eq!(saved(&change.messages), [("tool", MessageStatus::Done)]);
-        assert_eq!(run_state(change.run.as_ref()), Some((1, vec![2])));
+        assert_eq!(active(&change), Some((1, vec![2])));
         Ok(())
     }
 
@@ -964,8 +977,7 @@ mod tests {
         assert_eq!(events(&change), ["QueueUpdated"]);
         assert_eq!(queue_updates(&change), [Vec::<u128>::new()]);
         assert!(change.messages.is_empty(), "an abort saves nothing");
-        assert_eq!(run_state(change.run.as_ref()), Some((1, vec![])));
-        assert_eq!(change.outcome, None);
+        assert_eq!(active(&change), Some((1, vec![])));
         Ok(())
     }
 
@@ -977,7 +989,7 @@ mod tests {
 
         assert_eq!(events(&change), [""; 0]);
         assert!(change.messages.is_empty(), "an abort saves nothing");
-        assert_eq!(run_state(change.run.as_ref()), Some((1, vec![])));
+        assert_eq!(active(&change), Some((1, vec![])));
         Ok(())
     }
 
@@ -1022,8 +1034,7 @@ mod tests {
         );
         assert_eq!(reply.model.as_deref(), Some("model-1"));
         assert_eq!(reply.api_format, Some(ApiFormat::AnthropicMessages));
-        assert_eq!(run_state(change.run.as_ref()), None);
-        assert_eq!(change.outcome, Some(TurnOutcome::Aborted));
+        assert_eq!(ended(&change), Some((&TurnOutcome::Aborted, at(NOW))));
         Ok(())
     }
 
@@ -1061,11 +1072,8 @@ mod tests {
         );
         let reply = change.messages.last().ok_or("no reply")?;
         assert_eq!(reply.failure, Some(failure()));
-        assert_eq!(run_state(change.run.as_ref()), None);
-        assert_eq!(
-            change.outcome,
-            Some(TurnOutcome::Error { failure: failure() })
-        );
+        let outcome = TurnOutcome::Error { failure: failure() };
+        assert_eq!(ended(&change), Some((&outcome, at(NOW))));
         Ok(())
     }
 

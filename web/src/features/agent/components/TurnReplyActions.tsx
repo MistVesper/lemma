@@ -13,7 +13,7 @@ function RegenerateButton({ onRegenerate }: { onRegenerate: () => void }) {
     const { t } = useTranslation();
     const [spins, setSpins] = useState(0);
     const disabled = useActiveSessionStore(
-        ({ status }) => status.run !== undefined || status.control !== "active",
+        ({ status }) => status.edit.case !== "available",
     );
 
     return (
@@ -34,9 +34,9 @@ function RegenerateButton({ onRegenerate }: { onRegenerate: () => void }) {
 
 /**
  * Actions of a settled reply: copy, regenerate (its icon spins once per click,
- * and it stays disabled while the session runs or another client may be writing
- * in it), and `meta`. Only the regenerate button follows the session status, so
- * turns keep their rendering when it changes.
+ * and it stays disabled while the session takes no edits), and `meta`. Only the
+ * regenerate button follows the session status, so turns keep their rendering
+ * when it changes.
  */
 export function TurnReplyActions({
     text,

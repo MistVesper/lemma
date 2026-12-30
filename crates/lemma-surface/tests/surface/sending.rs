@@ -261,3 +261,25 @@ fn a_new_question_leaves_a_failed_turn_behind() {
 
     assert_eq!(host.status().dock, None);
 }
+
+#[test]
+fn a_reply_to_another_request_undoes_the_call_like_a_failure() {
+    let mut host = answered();
+    host.submit("q2");
+    let (ticket, _) = host.sent();
+
+    host.reply(ticket, Reply::AbortSession);
+
+    assert_eq!(host.questions(), ["q1"]);
+    assert_eq!(host.status().run, None);
+    let effects = host.effects();
+    let [
+        SurfaceEffect::RestoreDraft(draft),
+        SurfaceEffect::Notify(ClientFailure::Answered(reason)),
+    ] = &effects[..]
+    else {
+        panic!("{effects:?}");
+    };
+    assert_eq!(draft, "q2");
+    assert_eq!(reason.reason, FailureReason::Internal);
+}

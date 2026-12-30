@@ -959,7 +959,7 @@ async fn openai_keeps_argument_fragments_sent_before_the_call_name() -> Result<(
                 name: "bash".to_owned()
             },
             StreamEvent::ToolCallDelta {
-                delta: "\"ls\"}".to_owned()
+                delta: "{\"command\":\"ls\"}".to_owned()
             },
             StreamEvent::ToolCallEnd {
                 call: call("c1", "bash", json!({ "command": "ls" }))

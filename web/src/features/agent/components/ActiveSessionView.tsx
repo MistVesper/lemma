@@ -52,7 +52,9 @@ export function ActiveSessionView({
     const { t } = useTranslation();
     const drawerId = useId();
     const {
+        phase,
         control,
+        edit,
         run,
         dock,
         pathCount,
@@ -73,6 +75,8 @@ export function ActiveSessionView({
     const { model, selectModel } = useModelSelection(providers, lastModel);
     const request = useSessionRequest(sessionId, providers, model);
     const { turnTarget } = request;
+    const isReady = phase.case === "ready";
+    const canEdit = edit.case === "available";
     const [modelPickerOpen, setModelPickerOpen] = useState(false);
     const [focusTrigger, setFocusTrigger] = useState(0);
     const rightPane = useSessionRightPane();
@@ -93,7 +97,7 @@ export function ActiveSessionView({
     }, []);
 
     const selectTreeRow = (row: TreeRow) => {
-        if (run !== undefined || control !== "active") {
+        if (!canEdit) {
             return;
         }
         if (row.kind === "answer") {
@@ -149,7 +153,7 @@ export function ActiveSessionView({
                     }
                     streaming={run !== undefined}
                     focusTrigger={focusTrigger}
-                    disabled={turnTarget === undefined}
+                    disabled={turnTarget === undefined || !isReady}
                     dock={
                         shownDock === undefined ? undefined : (
                             <ComposerDock
@@ -186,12 +190,12 @@ export function ActiveSessionView({
                         )
                     }
                     lock={
-                        control === "active"
-                            ? undefined
-                            : {
+                        isReady && control !== "active"
+                            ? {
                                   takingControl: control === "takingControl",
                                   onTakeControl: takeControl,
                               }
+                            : undefined
                     }
                     paramsPane={{
                         open: rightPane.pane?.mode === "params",
@@ -199,9 +203,7 @@ export function ActiveSessionView({
                     }}
                     footerControls={
                         <>
-                            {renderDirectoryControl(
-                                control === "active" && run === undefined,
-                            )}
+                            {renderDirectoryControl(canEdit)}
                             <PickerTrigger
                                 label={t("session.treeButton", {
                                     count: pathCount,

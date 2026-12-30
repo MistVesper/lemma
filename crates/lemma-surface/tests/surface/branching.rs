@@ -1,10 +1,11 @@
 use lemma_core::FailureReason;
-use lemma_core::wire::{BranchTarget, InputDelivery, Reply, Request};
+use lemma_core::wire::{BranchTarget, InputDelivery, Reply, Request, Session};
 use lemma_surface::{
-    ClientFailure, DockView, LabelInput, RegenerateInput, SurfaceEffect, SurfaceInput,
+    ClientFailure, DockView, EditAvailability, InputRejection, LabelInput, RegenerateInput,
+    SurfaceEffect, SurfaceInput, SurfacePhase,
 };
 
-use crate::host::Host;
+use crate::host::{Host, refusal};
 use crate::messages::{answer, failed, failure, session_at, snapshot, user};
 
 fn two_turns() -> Host {
@@ -209,6 +210,7 @@ fn regenerating_without_a_model_changes_nothing() {
     }));
 
     assert_eq!(host.effects(), []);
+    assert_eq!(host.output.rejected, None);
     assert_eq!(host.status().dock, Some(DockView::Rewinding));
 }
 
@@ -217,13 +219,86 @@ fn branches_stay_put_while_a_turn_runs() {
     let mut host = Host::running(vec![user("u1", None, "q1")], "u1");
     host.effects();
 
-    host.rewind("u1", "draft");
-    host.regenerate("u1");
-    host.apply(SurfaceInput::SelectLeaf("u1".to_owned()));
+    host.refuses_edits(InputRejection::RunActive, Some(FailureReason::SessionBusy));
     host.apply(SurfaceInput::Load);
 
     assert_eq!(host.effects(), []);
+    assert_eq!(host.output.rejected, None);
     assert_eq!(host.questions(), ["q1"]);
+    host.set_label("u1", "pinned");
+    assert_eq!(host.output.rejected, None, "a label does not wait");
+    assert!(matches!(host.call().1, Request::SetMessageLabel(_)));
+}
+
+#[test]
+fn branches_stay_put_while_a_call_decides_what_they_are() {
+    let mut switching = two_turns();
+    switching.select_leaf("a1");
+    let (ticket, _) = switching.call();
+    switching.refuses_edits(
+        InputRejection::AwaitingCall,
+        Some(FailureReason::SessionBusy),
+    );
+    switching.reply(ticket, Reply::SetSessionLeaf(session_at("a1")));
+    assert_eq!(switching.status().edit, EditAvailability::Available);
+
+    let mut sending = two_turns();
+    sending.submit("q3");
+    sending.effects();
+    sending.refuses_edits(
+        InputRejection::AwaitingCall,
+        Some(FailureReason::SessionBusy),
+    );
+}
+
+#[test]
+fn a_session_that_is_not_loaded_refuses_edits_without_a_notice() {
+    let mut loading = Host::loading();
+    let (ticket, _) = loading.call();
+    loading.refuses_edits(InputRejection::NotLoaded, None);
+    loading.set_label("a1", "pinned");
+    assert_eq!(loading.output.rejected, Some(InputRejection::NotLoaded));
+    assert_eq!(loading.effects(), []);
+
+    loading.fail_call(ticket, ClientFailure::RequestTimeout);
+    loading.refuses_edits(InputRejection::NotLoaded, None);
+}
+
+#[test]
+fn a_failed_load_drops_the_rewind() {
+    let mut host = two_turns();
+    host.rewind("u2", "unsent thought");
+    host.apply(SurfaceInput::Load);
+    host.effects();
+    let failure = ClientFailure::EngineDisconnected;
+
+    host.fail_call(2, failure.clone());
+
+    assert_eq!(host.status().phase, SurfacePhase::LoadFailed(failure));
+    assert_eq!(host.status().dock, None);
+    assert_eq!(host.questions(), ["q1", "q2"]);
+    host.apply(SurfaceInput::CancelRewind);
+    assert_eq!(host.effects(), []);
+}
+
+#[test]
+fn actions_with_nothing_to_do_are_not_refused() {
+    let mut host = two_turns();
+    for input in [
+        SurfaceInput::Stop,
+        SurfaceInput::CancelRewind,
+        SurfaceInput::TakeControl,
+        SurfaceInput::Listed(Session {
+            id: "s2".to_owned(),
+            ..session_at("a1")
+        }),
+        SurfaceInput::RetryElapsed(99),
+        SurfaceInput::WatchEnded(99),
+    ] {
+        host.apply(input);
+        assert_eq!(host.output.rejected, None);
+        assert_eq!(host.effects(), []);
+    }
 }
 
 #[test]
@@ -260,14 +335,17 @@ fn ids_the_session_does_not_have_change_nothing() {
     let mut host = two_turns();
     let shown = host.output.status.clone();
 
-    host.rewind("a1", "a reply is no question");
-    host.regenerate("gone");
-    host.apply(SurfaceInput::SelectLeaf("gone".to_owned()));
-    host.apply(SurfaceInput::SetLabel(LabelInput {
-        message_id: "gone".to_owned(),
-        label: "pinned".to_owned(),
-    }));
+    let edits: [fn(&mut Host); 4] = [
+        |host| host.rewind("a1", "a reply is no question"),
+        |host| host.regenerate("gone"),
+        |host| host.select_leaf("gone"),
+        |host| host.set_label("gone", "pinned"),
+    ];
+    for edit in edits {
+        edit(&mut host);
 
-    assert_eq!(host.effects(), []);
-    assert_eq!(host.status(), &shown);
+        assert_eq!(host.output.rejected, Some(InputRejection::UnknownMessage));
+        assert_eq!(host.effects(), [refusal(FailureReason::MessageNotFound)]);
+        assert_eq!(host.status(), &shown);
+    }
 }

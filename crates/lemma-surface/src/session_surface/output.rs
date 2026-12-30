@@ -1,11 +1,14 @@
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use crate::activity::Activity;
 use crate::dock_view::{DockView, FailedTurn};
 use crate::failure_action;
+use crate::input_rejection::InputRejection;
 use crate::model_choice::ModelChoice;
 use crate::step_detail::DetailPatch;
 use crate::step_view::StepState;
 use crate::surface_output::SurfaceOutput;
-use crate::surface_status::{RunView, SurfacePhase, SurfaceStatus};
+use crate::surface_status::{RunView, SurfaceStatus};
 use crate::touched::{DetailReach, Touched};
 use crate::turn_view::{ReplyView, TurnState};
 
@@ -13,7 +16,11 @@ use super::SessionSurface;
 
 impl SessionSurface {
     /// Collects what changed since the last output; `touched` bounds what is compared.
-    pub(super) fn output(&mut self, touched: Touched) -> SurfaceOutput {
+    pub(super) fn output(
+        &mut self,
+        touched: Touched,
+        rejected: Option<InputRejection>,
+    ) -> SurfaceOutput {
         let turns = if touched.turns {
             let open = self.is_turn_open();
             self.turns.update(&self.transcript, open)
@@ -24,6 +31,7 @@ impl SessionSurface {
             turns,
             status: self.status(),
             detail: self.detail_patch(touched.detail),
+            rejected,
             effects: self.outbox.take_effects(),
         }
     }
@@ -52,8 +60,9 @@ impl SessionSurface {
 
     fn status(&self) -> SurfaceStatus {
         SurfaceStatus {
-            phase: self.phase.clone(),
+            phase: self.lifecycle.phase(),
             control: self.control,
+            edit: self.edit_availability(),
             run: self.run_view(),
             dock: self.dock_view(),
             path_count: self.transcript.tree.path_count(),
@@ -91,11 +100,11 @@ impl SessionSurface {
     }
 
     fn dock_view(&self) -> Option<DockView> {
-        if self.rewind.is_some() {
+        if self.lifecycle.is_rewinding() {
             return Some(DockView::Rewinding);
         }
         if !self.is_active()
-            || self.phase != SurfacePhase::Ready
+            || !self.lifecycle.is_ready()
             || !matches!(self.activity, Activity::Idle)
         {
             return None;

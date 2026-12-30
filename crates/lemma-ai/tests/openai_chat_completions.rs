@@ -3,6 +3,7 @@
 
 mod common;
 
+use std::collections::HashSet;
 use std::error::Error;
 
 use lemma_ai::{
@@ -15,8 +16,8 @@ use lemma_core::{
 use serde_json::json;
 
 use crate::common::{
-    ScriptedTransport, assert_classified, assistant, call, collect, delta, done, endpoint, text,
-    thinking, tool_result, user,
+    ScriptedTransport, assert_classified, assistant, call, collect, collect_outcomes, delta, done,
+    endpoint, text, thinking, tool_result, user,
 };
 
 fn json_request() -> ModelRequest {
@@ -44,9 +45,6 @@ async fn openai_chat_json_emits_only_real_tool_calls_and_deduplicated_citations(
                     {"id":"ds-1","type":"deepseek_web_search","function":{"name":"deepseek_web_search","arguments":"{}"}},
                     {"id":"ds-2","type":"deepseek_read_url","function":{"name":"read_url","arguments":"{}"}},
                     {"id":"call-2","type":"function","function":{"name":"deepseek_web_search","arguments":"{}"}},
-                    {"id":"","type":"function","function":{"name":"no_id","arguments":"{}"}},
-                    {"id":"call-3","type":"function","function":{"name":"","arguments":"{}"}},
-                    {"id":"call-9","type":"function","function":null},
                     {"id":"call-4","type":"function","function":{"name":"bash","arguments":"not json"}},
                     {"id":"call-5","type":"function","function":{"name":"list_files"}}
                 ],
@@ -484,7 +482,7 @@ async fn openai_chat_keeps_tool_calls_streamed_without_an_index_apart() -> Resul
 }
 
 #[tokio::test]
-async fn openai_chat_starts_a_slot_for_a_first_fragment_without_index_and_id()
+async fn openai_chat_joins_the_fragments_of_a_call_without_index_and_id()
 -> Result<(), Box<dyn Error>> {
     let sse = concat!(
         "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"function\":{\"name\":\"bash\"}}]}}]}\n\n",
@@ -499,11 +497,12 @@ async fn openai_chat_starts_a_slot_for_a_first_fragment_without_index_and_id()
     )
     .await?;
 
-    assert_eq!(
-        events,
-        [done(StopReason::Stop, None)],
-        "a call without an id never starts"
-    );
+    let (started, ended) = started_and_ended(&events);
+    let [id] = started[..] else {
+        return Err(format!("expected one call: {events:?}").into());
+    };
+    assert_eq!(ended, [&call(id, "bash", json!({}))]);
+    assert_eq!(events.last(), Some(&done(StopReason::ToolUse, None)));
     Ok(())
 }
 
@@ -649,4 +648,205 @@ fn ask_streaming() -> ModelRequest {
         },
         ..Default::default()
     }
+}
+
+/// Asserts that `events` hold exactly the calls `bash` and `read_file`, each complete under an
+/// id synthesized for `step` and its slot, and end with a tool use stop.
+fn assert_synthesized_calls(events: &[StreamEvent], step: u32) -> Result<(), Box<dyn Error>> {
+    let (started, _) = started_and_ended(events);
+    let [first, second] = started[..] else {
+        return Err(format!("expected two calls: {events:?}").into());
+    };
+    for (slot, id) in [first, second].into_iter().enumerate() {
+        let suffix = id
+            .strip_prefix(&format!("call_{step}_{slot}_"))
+            .ok_or_else(|| format!("unexpected id {id}"))?;
+        assert_eq!(suffix.len(), 8, "suffix of {id}");
+        assert!(
+            suffix.chars().all(|digit| digit.is_ascii_hexdigit()),
+            "suffix of {id}"
+        );
+    }
+    assert_eq!(
+        events,
+        [
+            StreamEvent::ToolCallStart {
+                id: first.to_owned(),
+                name: "bash".to_owned(),
+            },
+            StreamEvent::ToolCallDelta {
+                delta: r#"{"command":"ls"}"#.to_owned(),
+            },
+            StreamEvent::ToolCallEnd {
+                call: call(first, "bash", json!({ "command": "ls" })),
+            },
+            StreamEvent::ToolCallStart {
+                id: second.to_owned(),
+                name: "read_file".to_owned(),
+            },
+            StreamEvent::ToolCallEnd {
+                call: ToolCall::from_raw_arguments(second, "read_file", "", None),
+            },
+            done(StopReason::ToolUse, None),
+        ],
+        "events of the calls without an id"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_chat_gives_each_streamed_call_without_an_id_a_unique_one()
+-> Result<(), Box<dyn Error>> {
+    let calls = concat!(
+        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[",
+        "{\"index\":0,\"id\":\"\",\"function\":{\"name\":\"bash\",\"arguments\":\"{\\\"command\\\":\"}},",
+        "{\"index\":1,\"function\":{\"name\":\"read_file\"}}]}}]}\n\n",
+        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[",
+        "{\"index\":0,\"function\":{\"name\":\"\",\"arguments\":\"\\\"ls\\\"}\"}}]}}]}\n\n",
+    );
+    let endings = [
+        "data: {\"choices\":[{\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n",
+        "data: [DONE]\n\n",
+        "data: {\"choices\":[{\"finish_reason\":\"stop\"}]}\n\n",
+    ];
+    let mut seen = HashSet::new();
+    for ending in endings {
+        let request = ModelRequest {
+            step: 3,
+            ..ask_streaming()
+        };
+
+        let events = collect(
+            &ScriptedTransport::streaming(&format!("{calls}{ending}")),
+            endpoint(ApiFormat::OpenAiChatCompletions),
+            request,
+        )
+        .await?;
+
+        assert_synthesized_calls(&events, 3)?;
+        for id in started_and_ended(&events).0 {
+            assert!(seen.insert(id.to_owned()), "{id} repeats");
+        }
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_chat_json_gives_each_call_without_an_id_a_unique_one() -> Result<(), Box<dyn Error>>
+{
+    let body = r#"{"choices":[{"message":{"tool_calls":[
+        {"id":"","type":"function","function":{"name":"bash","arguments":"{\"command\":\"ls\"}"}},
+        {"type":"function","function":{"name":"read_file"}}
+    ]}}]}"#;
+
+    let events = collect(
+        &ScriptedTransport::streaming(body),
+        endpoint(ApiFormat::OpenAiChatCompletions),
+        ModelRequest {
+            step: 2,
+            ..json_request()
+        },
+    )
+    .await?;
+
+    assert_synthesized_calls(&events, 2)
+}
+
+#[tokio::test]
+async fn openai_chat_rejects_a_call_without_a_name() -> Result<(), Box<dyn Error>> {
+    let unnamed = "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"function\":{\"name\":\"\",\"arguments\":\"{}\"}}]}}]}\n\n";
+    let bodies = [
+        format!("{unnamed}data: {{\"choices\":[{{\"finish_reason\":\"tool_calls\"}}]}}\n\n"),
+        format!("{unnamed}data: [DONE]\n\n"),
+        format!("{unnamed}data: {{\"choices\":[{{\"finish_reason\":\"stop\"}}]}}\n\n"),
+    ];
+    for body in bodies {
+        let error = collect(
+            &ScriptedTransport::streaming(&body),
+            endpoint(ApiFormat::OpenAiChatCompletions),
+            ask_streaming(),
+        )
+        .await
+        .err()
+        .ok_or_else(|| format!("accepted {body}"))?;
+
+        assert_classified(
+            &error,
+            &Failure::new(FailureReason::EndpointMismatch, String::new()),
+        );
+    }
+
+    let error = collect(
+        &ScriptedTransport::streaming(
+            r#"{"choices":[{"message":{"tool_calls":[{"id":"c1","type":"function","function":null}]}}]}"#,
+        ),
+        endpoint(ApiFormat::OpenAiChatCompletions),
+        json_request(),
+    )
+    .await
+    .err()
+    .ok_or("accepted a JSON call without a name")?;
+    assert_classified(
+        &error,
+        &Failure::new(FailureReason::EndpointMismatch, String::new()),
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_chat_reports_a_stream_cut_inside_a_call_as_interrupted()
+-> Result<(), Box<dyn Error>> {
+    let fragments = [
+        json!({ "index": 0, "id": "c1", "function": { "name": "bash", "arguments": "{}" } }),
+        json!({ "index": 1, "function": { "name": "bash", "arguments": "{" } }),
+        json!({ "index": 2, "id": "c3" }),
+    ];
+    let sse: String = fragments
+        .iter()
+        .map(|call| json!({ "choices": [{ "delta": { "tool_calls": [call] } }] }))
+        .map(|chunk| format!("data: {chunk}\n\n"))
+        .collect();
+
+    let mut outcomes = collect_outcomes(
+        &ScriptedTransport::streaming(&sse),
+        endpoint(ApiFormat::OpenAiChatCompletions),
+        ask_streaming(),
+    )
+    .await?;
+
+    let Some(Err(error)) = outcomes.pop() else {
+        return Err("a stream without a terminal event ended normally".into());
+    };
+    assert_classified(
+        &error,
+        &Failure::new(FailureReason::ReplyInterrupted, String::new()),
+    );
+    let events: Vec<StreamEvent> = outcomes.into_iter().collect::<Result<_, _>>()?;
+    let (started, ended) = started_and_ended(&events);
+    assert_eq!(started, ["c1"]);
+    assert_eq!(ended, [&call("c1", "bash", json!({}))]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_chat_drops_every_fragment_of_a_call_deepseek_runs() -> Result<(), Box<dyn Error>> {
+    let fragments = [
+        json!({ "index": 0, "id": "ds-1", "type": "deepseek_web_search", "function": { "name": "deepseek_web_search", "arguments": "" } }),
+        json!({ "index": 0, "function": { "arguments": "{\"query\":\"rust\"}" } }),
+    ];
+    let sse: String = fragments
+        .iter()
+        .map(|call| json!({ "choices": [{ "delta": { "tool_calls": [call] } }] }))
+        .map(|chunk| format!("data: {chunk}\n\n"))
+        .collect();
+
+    let events = collect(
+        &ScriptedTransport::streaming(&format!("{sse}data: [DONE]\n\n")),
+        endpoint(ApiFormat::OpenAiChatCompletions),
+        ask_streaming(),
+    )
+    .await?;
+
+    assert_eq!(events, [done(StopReason::Stop, None)]);
+    Ok(())
 }

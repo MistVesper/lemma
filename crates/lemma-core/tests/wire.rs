@@ -8,9 +8,10 @@ use lemma_core::wire::{
     DirectoryEntry, EndedRun, EnvVar, Environment, InputDelivery, ListDirectoriesReply,
     ListDirectoriesRequest, Message, MessageRole, MessageStatus, Model, Provider, ProviderEndpoint,
     Reply, Request, SendInputRequest, ServerFrame, Session, SessionControl, SessionEvent,
-    SessionEventKind, SessionFrame, SessionListFrame, SetSessionDirectoriesRequest, ShellOption,
-    TakeControlRequest, ToolResult, TurnOutcome, UpdateEnvironmentRequest,
-    UpdateProviderEndpointRequest, WatchFrame, WatchRequest, WatchSessionRequest, Workspace,
+    SessionEventKind, SessionEvents, SessionFrame, SessionListFrame, SessionReset,
+    SetSessionDirectoriesRequest, ShellOption, TakeControlRequest, ToolResult, TurnOutcome,
+    UpdateEnvironmentRequest, UpdateProviderEndpointRequest, WatchFrame, WatchRequest,
+    WatchSessionRequest, Workspace,
 };
 use lemma_core::{
     ApiFormat, Failure, FailureReason, Field, FieldRule, FieldViolation, ModelCapabilities,
@@ -479,7 +480,8 @@ fn server_frames_carry_a_result_a_batch_an_end_or_an_error() -> Result<(), serde
     assert_line(
         &ServerFrame::Batch {
             id: 2,
-            batch: WatchFrame::WatchSession(SessionFrame {
+            batch: WatchFrame::WatchSession(SessionFrame::Events(SessionEvents {
+                epoch: 5,
                 events: vec![SessionEvent {
                     seq: 1,
                     occurred_at: 1_700_000_000_000,
@@ -506,16 +508,16 @@ fn server_frames_carry_a_result_a_batch_an_end_or_an_error() -> Result<(), serde
                         content_filtered: false,
                     })),
                 }],
-                epoch: 5,
-                reset: false,
-                last_outcome: Some(TurnOutcome::Done),
-            }),
+            })),
         },
         &json!({
             "id": 2,
             "batch": {
                 "case": "watchSession",
                 "value": {
+                    "case": "events",
+                    "value": {
+                    "epoch": 5,
                     "events": [{
                         "seq": 1,
                         "occurredAt": 1_700_000_000_000_i64,
@@ -536,11 +538,22 @@ fn server_frames_carry_a_result_a_batch_an_end_or_an_error() -> Result<(), serde
                                 "contentFiltered": false
                             }
                         }
-                    }],
-                    "epoch": 5,
-                    "reset": false,
-                    "lastOutcome": { "case": "done" }
+                    }]
+                    }
                 }
+            }
+        }),
+    )?;
+    assert_line(
+        &ServerFrame::Batch {
+            id: 2,
+            batch: WatchFrame::WatchSession(SessionFrame::Reset(SessionReset { epoch: 6 })),
+        },
+        &json!({
+            "id": 2,
+            "batch": {
+                "case": "watchSession",
+                "value": { "case": "reset", "value": { "epoch": 6 } }
             }
         }),
     )?;

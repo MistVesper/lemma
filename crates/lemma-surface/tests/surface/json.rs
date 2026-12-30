@@ -61,12 +61,28 @@ fn outputs_leave_out_what_did_not_change() -> Result<(), Error> {
             "status": {
                 "phase": { "case": "ready" },
                 "control": "active",
+                "edit": { "case": "available" },
                 "pathCount": 1,
                 "treeRevision": host.status().tree_revision,
                 "lastModel": { "endpointId": "p1:openai-responses", "model": "m1" },
             },
             "effects": [],
         })
+    );
+    Ok(())
+}
+
+#[test]
+fn a_refused_edit_writes_its_reason() -> Result<(), Error> {
+    let mut host = Host::loading();
+    host.regenerate("u1");
+
+    let written = serde_json::to_value(&host.output)?;
+
+    assert_eq!(written["rejected"], "notLoaded");
+    assert_eq!(
+        written["status"]["edit"],
+        json!({ "case": "blocked", "value": "notLoaded" })
     );
     Ok(())
 }

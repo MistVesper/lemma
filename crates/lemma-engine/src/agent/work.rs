@@ -74,7 +74,7 @@ mod tests {
     use crate::agent::send_input::InputDelivery;
     use crate::agent::stream::{StepEnd, StepOutcome};
     use crate::agent::tool_runtime::ToolOutcome;
-    use crate::agent::transition::{self, Change, Input, UserInput};
+    use crate::agent::transition::{self, Change, Input, RunAfter, UserInput};
 
     use super::*;
 
@@ -140,7 +140,10 @@ mod tests {
             for message in change.messages {
                 self.tree.push(message);
             }
-            self.run = change.run;
+            self.run = match change.after {
+                RunAfter::Active(run) => Some(run),
+                RunAfter::Ended(_) => None,
+            };
         }
 
         /// The next work, with messages named by number.

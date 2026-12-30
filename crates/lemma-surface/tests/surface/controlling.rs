@@ -4,11 +4,11 @@ use lemma_core::wire::{
     SessionEventKind,
 };
 use lemma_surface::{
-    CallEffect, ClientFailure, ComposerControl, DockView, LabelInput, SurfaceEffect, SurfaceInput,
-    TurnState,
+    CallEffect, ClientFailure, ComposerControl, DockView, EditAvailability, InputRejection,
+    SessionSurface, SurfaceEffect, SurfaceInput, SurfacePhase, TurnState,
 };
 
-use crate::host::Host;
+use crate::host::{Host, NOW, refusal};
 use crate::messages::{
     answer, failed, failure, session_at, settled, snapshot, step_started, turn_started, user,
 };
@@ -91,20 +91,23 @@ fn a_session_another_client_controls_opens_locked_with_the_draft_of_that_client(
 
     assert_eq!(host.status().control, ComposerControl::Observing);
     assert_eq!(host.effects(), [replaces("their draft")]);
-    host.rewind("u1", "their draft");
-    host.regenerate("u1");
-    host.apply(SurfaceInput::SelectLeaf("a1".to_owned()));
-    host.apply(SurfaceInput::SetLabel(LabelInput {
-        message_id: "a1".to_owned(),
-        label: "pinned".to_owned(),
-    }));
-    assert_eq!(host.effects(), []);
+    host.refuses_edits(
+        InputRejection::NotInControl,
+        Some(FailureReason::SessionControlledElsewhere),
+    );
+    host.set_label("a1", "pinned");
+    assert_eq!(host.output.rejected, Some(InputRejection::NotInControl));
+    assert_eq!(
+        host.effects(),
+        [refusal(FailureReason::SessionControlledElsewhere)]
+    );
     assert_eq!(host.questions(), ["q1", "q2"]);
     host.submit("mine");
     assert_eq!(
         host.effects(),
         [SurfaceEffect::RestoreDraft("mine".to_owned())]
     );
+    assert_eq!(host.output.rejected, None, "the text is back already");
 }
 
 #[test]
@@ -533,4 +536,73 @@ fn closing_frees_the_session_unless_another_client_controls_it() {
     let mut observer = observing();
     observer.apply(SurfaceInput::Close);
     assert_eq!(observer.effects(), []);
+}
+
+#[test]
+fn editing_waits_until_control_is_granted() {
+    let mut host = observing();
+    host.apply(SurfaceInput::TakeControl);
+    let (ticket, _) = host.call();
+    host.refuses_edits(
+        InputRejection::NotInControl,
+        Some(FailureReason::SessionControlledElsewhere),
+    );
+
+    host.reply(ticket, Reply::TakeControl(session_at("a1")));
+
+    assert_eq!(host.status().edit, EditAvailability::Available);
+}
+
+#[test]
+fn closing_during_the_first_load_frees_the_session_at_once_and_ignores_a_late_reply() {
+    let mut unopened = SessionSurface::new("s1".to_owned());
+    assert_eq!(unopened.apply(SurfaceInput::Close, NOW).effects, []);
+
+    let mut host = Host::loading();
+    let (ticket, _) = host.call();
+
+    host.apply(SurfaceInput::Close);
+    assert!(is_release(host.effects().last()));
+    assert!(host.turns.is_empty(), "the session stays closed");
+    assert_eq!(host.status().phase, SurfacePhase::Loading);
+
+    host.reply(ticket, Reply::ListMessages(snapshot(one_turn(), None)));
+    assert_eq!(host.effects(), []);
+    assert!(host.turns.is_empty());
+}
+
+#[test]
+fn a_load_left_unanswered_by_a_close_does_not_free_a_session_opened_again() {
+    let mut host = Host::loading();
+    let (left, _) = host.call();
+    host.apply(SurfaceInput::Close);
+    assert!(is_release(host.effects().last()));
+    host.apply(SurfaceInput::Load);
+    let (current, _) = host.call();
+
+    host.reply(left, Reply::ListMessages(snapshot(one_turn(), None)));
+    assert_eq!(host.effects(), []);
+    host.reply(current, Reply::ListMessages(snapshot(one_turn(), None)));
+
+    assert_eq!(host.effects(), []);
+    assert_eq!(host.questions(), ["q1"]);
+    host.apply(SurfaceInput::Close);
+    assert!(is_release(host.effects().last()));
+}
+
+#[test]
+fn closing_after_a_failed_load_frees_the_session() {
+    let mut failed = Host::loading();
+    let (ticket, _) = failed.call();
+    failed.fail_call(ticket, ClientFailure::RequestTimeout);
+    failed.apply(SurfaceInput::Close);
+    assert!(is_release(failed.effects().last()));
+
+    let mut retrying = Host::loading();
+    let (ticket, _) = retrying.call();
+    retrying.fail_call(ticket, ClientFailure::RequestTimeout);
+    retrying.apply(SurfaceInput::Load);
+    retrying.effects();
+    retrying.apply(SurfaceInput::Close);
+    assert!(is_release(retrying.effects().last()));
 }

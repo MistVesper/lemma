@@ -20,6 +20,7 @@ use lemma_core::{
 };
 use lemma_engine::agent::{
     Agent, AgentError, InputDelivery, SendInputRequest, SessionEvent, SessionListChange,
+    WatchFrame as AgentFrame,
 };
 use lemma_engine::{Engine, Watch};
 use lemma_http::HttpTransport;
@@ -283,7 +284,10 @@ pub(crate) fn watch_events(
     after_seq: u64,
 ) -> Result<impl Stream<Item = SessionEvent> + Send + 'static + use<>, AgentError> {
     let frames = agent.watch_session_frames(session_id, after_seq, 0)?;
-    Ok(frames.flat_map(|frame| stream::iter(frame.events)))
+    Ok(frames.flat_map(|frame| match frame {
+        AgentFrame::Events { events, .. } => stream::iter(events),
+        AgentFrame::Reset { .. } => stream::iter(Vec::new()),
+    }))
 }
 
 /// Appends `messages` to the log of `session_id` as an earlier engine run would have.

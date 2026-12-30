@@ -12,7 +12,10 @@ interface ComposerFrameProps {
     input: ReactNode;
     footerStart: ReactNode;
     footerEnd: ReactNode;
-    /** Layer over the input and footer, which it dims and makes inert. */
+    /**
+     * Layer over the input and footer, which it dims and makes inert; it takes
+     * the place of `footerEnd`, which it hides.
+     */
     overlay?: ReactNode;
 }
 
@@ -50,7 +53,12 @@ export function ComposerFrame({
                         <div className="flex min-w-0 flex-auto flex-wrap items-center gap-1">
                             {footerStart}
                         </div>
-                        <div className="ml-auto flex min-w-0 shrink-0 items-center gap-2">
+                        <div
+                            className={cn(
+                                "ml-auto flex min-w-0 shrink-0 items-center gap-2 transition-opacity duration-fast motion-reduce:transition-none",
+                                covered && "pointer-events-none opacity-0",
+                            )}
+                        >
                             {footerEnd}
                         </div>
                     </div>

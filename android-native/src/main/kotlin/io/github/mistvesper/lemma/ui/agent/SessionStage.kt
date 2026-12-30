@@ -134,6 +134,7 @@ internal fun SessionStage(
             onOpenModelPicker = openModelPicker,
             onSetUpProvider = onManageProviders.takeIf { offersModel == false },
             focusRequester = composerFocus,
+            enabled = viewModel.takesText,
         ) {
             status?.dock?.let {
                 ComposerDock(
@@ -188,7 +189,7 @@ internal fun SessionStage(
                 OpenedTree(
                     session = it,
                     navigable = viewModel.canEditSession,
-                    labelable = viewModel.control == ComposerControl.ACTIVE,
+                    labelable = viewModel.takesLabels,
                     onSelect = { row ->
                         closeSheet()
                         if (row.kind == TreeRowKind.QUESTION) {
@@ -238,6 +239,16 @@ private fun List<Provider>.nameOf(choice: ModelChoice?): String =
 @ReadOnlyComposable
 private fun List<Provider>.protocolBadgeOf(choice: ModelChoice?): String? =
     choice?.let { distinguishingFormat(it) }?.shortLabel()
+
+/** Whether the composer takes text: the open session is loaded, or the next one starts with it. */
+private val AgentViewModel.takesText: Boolean
+    get() {
+        val phase = openSession?.status?.phase
+        return phase == null || phase == SurfacePhase.Ready
+    }
+
+private val AgentViewModel.takesLabels: Boolean
+    get() = openSession?.status?.phase == SurfacePhase.Ready && control == ComposerControl.ACTIVE
 
 /** Whether the button of the composer stops the running turn, since there is no text to send. */
 private val AgentViewModel.stopsInComposer: Boolean

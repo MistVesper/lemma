@@ -1,15 +1,16 @@
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use std::mem;
 
+use lemma_core::FailureReason;
 use lemma_core::wire::{
     ReleaseControlRequest, Request, Session, SessionControl, TakeControlRequest,
 };
-use lemma_core::{Failure, FailureReason};
 
 use crate::client_failure::ClientFailure;
 use crate::composer_control::ComposerControl;
 use crate::outbox::PendingCall;
 use crate::surface_effect::SurfaceEffect;
-use crate::surface_status::SurfacePhase;
 use crate::touched::Touched;
 
 use super::SessionSurface;
@@ -34,9 +35,9 @@ impl SessionSurface {
         if session.id != self.session_id {
             return Touched::NOTHING;
         }
-        let had_rewind = self.rewind.is_some();
+        let had_rewind = self.lifecycle.is_rewinding();
         self.remember(&session);
-        if self.phase == SurfacePhase::Ready {
+        if self.lifecycle.is_ready() {
             self.control_reported(session.control, session.draft);
         }
         if had_rewind {
@@ -67,7 +68,7 @@ impl SessionSurface {
     }
 
     pub(super) fn take_control(&mut self) {
-        if self.phase != SurfacePhase::Ready || self.control != ComposerControl::Observing {
+        if !self.lifecycle.is_ready() || self.control != ComposerControl::Observing {
             return;
         }
         self.control = ComposerControl::TakingControl;
@@ -165,15 +166,15 @@ impl SessionSurface {
         }
     }
 
-    /// Frees the session unless this client only observes it. A request for control still on its
-    /// way counts, because the engine may grant it.
+    /// Frees the session.
     pub(super) fn release_control(&mut self) {
-        if self.control != ComposerControl::Observing {
-            let request = ReleaseControlRequest {
-                session_id: self.session_id.clone(),
-            };
-            self.outbox.send(Request::ReleaseControl(request));
-        }
+        let request = ReleaseControlRequest {
+            session_id: self.session_id.clone(),
+        };
+        self.outbox.send(Request::ReleaseControl(request));
+    }
+
+    pub(super) fn forget_control(&mut self) {
         self.control = ComposerControl::Active;
         self.last_row = None;
         self.follow = Follow::Nothing;
@@ -191,7 +192,7 @@ impl SessionSurface {
 
     /// Selects the leaf from before a pending rewind, whose draft the composer no longer shows.
     pub(super) fn drop_rewind(&mut self) {
-        if let Some(rewind) = self.rewind.take() {
+        if let Some(rewind) = self.lifecycle.take_rewind() {
             self.transcript.tree.select(rewind.leaf_id.as_deref());
         }
     }
@@ -200,8 +201,7 @@ impl SessionSurface {
     fn refuse_held(&mut self) {
         if !self.held.is_empty() {
             self.return_held(None);
-            let reason = FailureReason::SessionControlledElsewhere;
-            self.notify(ClientFailure::Answered(Failure::new(reason, String::new())));
+            self.notify_refusal(FailureReason::SessionControlledElsewhere);
         }
     }
 

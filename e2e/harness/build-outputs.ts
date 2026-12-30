@@ -40,15 +40,11 @@ export function requireBuildOutputs(): void {
 }
 
 function engineAddon(): string {
-    switch (process.platform) {
-        case "win32": {
-            return "lemma_napi.dll";
-        }
-        case "darwin": {
-            return "liblemma_napi.dylib";
-        }
-        default: {
-            return "liblemma_napi.so";
-        }
+    if (process.platform === "win32") {
+        return "lemma_napi.dll";
     }
+    if (process.platform === "darwin") {
+        return "liblemma_napi.dylib";
+    }
+    return "liblemma_napi.so";
 }

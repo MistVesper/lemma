@@ -1,8 +1,10 @@
 package io.github.mistvesper.lemma.ui.provider
 
+import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -11,11 +13,15 @@ import androidx.compose.ui.test.performTextInput
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.fieldFailure
+import io.github.mistvesper.lemma.client.sampleProvider
 import io.github.mistvesper.lemma.client.violation
 import io.github.mistvesper.lemma.core.Field
 import io.github.mistvesper.lemma.core.FieldRule
+import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -57,6 +63,30 @@ class NewProviderScreenTest {
         compose.onNodeWithText(BASE_URL_ERROR).assertExists()
         field(3).performScrollTo().performTextInput("https://api.example.com")
         compose.onNodeWithText(BASE_URL_ERROR).assertDoesNotExist()
+    }
+
+    @Test
+    fun aProviderCreatedAfterTheActivityIsRecreatedOpensThroughTheNewCallback() {
+        val answer = CompletableDeferred<Provider>()
+        api.onCreateProvider = { answer.await() }
+        val viewModel = NewProviderViewModel(api) {}
+        val openedPerActivity = mutableListOf<MutableList<String>>()
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            val opened = remember { mutableListOf<String>().also { openedPerActivity += it } }
+            LemmaTheme {
+                NewProviderScreen(viewModel, onBack = {}, onOpenEndpoint = { opened += it })
+            }
+        }
+        compose.onNodeWithText("Create").performClick()
+
+        restoration.emulateSavedInstanceStateRestore()
+        val provider = sampleProvider("openai")
+        compose.runOnIdle { answer.complete(provider) }
+        compose.waitForIdle()
+
+        val expected = listOf(emptyList<String>(), listOf(provider.endpoints.first().id))
+        assertEquals(expected, openedPerActivity.map { it.toList() })
     }
 
     @Test

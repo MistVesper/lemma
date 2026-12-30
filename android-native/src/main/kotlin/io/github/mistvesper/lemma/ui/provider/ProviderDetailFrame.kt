@@ -19,8 +19,8 @@ import io.github.mistvesper.lemma.ui.components.FailureNoticeText
 
 /**
  * The page of a provider named [title] at its endpoint [subtitle], whose edits save themselves
- * through [autoSave]: [content] scrolls under the top bar with its [actions] and any [error] of a
- * request.
+ * through [autoSave]: [content] scrolls under the top bar with its [actions] and the [errors] of
+ * requests.
  */
 @Composable
 internal fun ProviderDetailFrame(
@@ -29,7 +29,7 @@ internal fun ProviderDetailFrame(
     autoSave: AutoSave,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    error: FailureNotice? = null,
+    errors: List<FailureNotice> = emptyList(),
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -42,10 +42,12 @@ internal fun ProviderDetailFrame(
         actions = actions,
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            FailureNoticeText(
-                error,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
+            errors.forEach { error ->
+                FailureNoticeText(
+                    error,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
             Column(
                 modifier =
                     Modifier.weight(1f)

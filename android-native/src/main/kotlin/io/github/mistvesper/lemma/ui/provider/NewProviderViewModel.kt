@@ -1,7 +1,6 @@
 package io.github.mistvesper.lemma.ui.provider
 
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
@@ -27,7 +26,7 @@ private val INLINE_FIELDS =
 
 /**
  * The form that creates a provider; the engine checks the ID and the base URL, and a blank name
- * saves the ID as the name. [onCreate] and [created] receive the stored provider.
+ * saves the ID as the name. [onCreate] receives the stored provider.
  */
 internal class NewProviderViewModel(
     private val api: LemmaApi,
@@ -45,45 +44,44 @@ internal class NewProviderViewModel(
     var baseUrl by mutableStateOf("")
         private set
 
-    var saving by mutableStateOf(false)
+    var submission by mutableStateOf<CreateProviderState>(CreateProviderState.Editing)
         private set
 
-    /** How many saves failed, so that the page can show the violations of each. */
-    var failedSaves by mutableIntStateOf(0)
-        private set
+    val saving: Boolean
+        get() = submission is CreateProviderState.Saving
 
-    /** The violation the last save reported for the identifier, until the identifier changes. */
-    var identifierError by mutableStateOf<UiText?>(null)
-        private set
+    val identifierError: UiText?
+        get() = refused?.identifierError
 
-    /** The violation the last save reported for the base URL, until the base URL changes. */
-    var baseUrlError by mutableStateOf<UiText?>(null)
-        private set
+    val baseUrlError: UiText?
+        get() = refused?.baseUrlError
 
     /** What the last save reported apart from the fields shown inline. */
-    var error by mutableStateOf<FailureNotice?>(null)
-        private set
+    val error: FailureNotice?
+        get() = refused?.error
 
-    /** The stored provider once saving succeeds, which opens its page. */
-    var created by mutableStateOf<Provider?>(null)
-        private set
+    val created: Provider?
+        get() = (submission as? CreateProviderState.Created)?.provider
+
+    private val refused: CreateProviderState.Refused?
+        get() = submission as? CreateProviderState.Refused
+
+    private var nextAttempt = 0L
 
     fun changeIdentifier(value: String) {
         identifier = value
-        identifierError = null
+        refused?.let { submission = it.copy(identifierError = null) }
     }
 
     fun changeBaseUrl(value: String) {
         baseUrl = value
-        baseUrlError = null
+        refused?.let { submission = it.copy(baseUrlError = null) }
     }
 
+    /** Creates the provider unless it is being created or already stored. */
     fun save() {
-        if (saving) return
-        saving = true
-        identifierError = null
-        baseUrlError = null
-        error = null
+        if (saving || created != null) return
+        submission = CreateProviderState.Saving
         val id = identifier.trim()
         viewModelScope.launch {
             try {
@@ -100,19 +98,18 @@ internal class NewProviderViewModel(
                         )
                     )
                 onCreate(provider)
-                created = provider
+                submission = CreateProviderState.Created(provider)
             } catch (e: ServiceException) {
-                show(e.failure)
-            } finally {
-                saving = false
+                submission = refusal(e.failure)
             }
         }
     }
 
-    private fun show(failure: ClientFailure) {
-        identifierError = fieldText(failure, Field.ProviderIdentifier)
-        baseUrlError = fieldText(failure, Field.ProviderBaseUrl)
-        error = otherNotice(failure, INLINE_FIELDS)
-        failedSaves++
-    }
+    private fun refusal(failure: ClientFailure) =
+        CreateProviderState.Refused(
+            attemptId = ++nextAttempt,
+            identifierError = fieldText(failure, Field.ProviderIdentifier),
+            baseUrlError = fieldText(failure, Field.ProviderBaseUrl),
+            error = otherNotice(failure, INLINE_FIELDS),
+        )
 }

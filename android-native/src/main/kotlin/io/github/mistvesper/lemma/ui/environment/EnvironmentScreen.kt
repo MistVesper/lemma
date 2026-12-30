@@ -56,7 +56,7 @@ internal fun EnvironmentScreen(
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
-                    val draft = viewModel.draft
+                    val draft = state.draft
                     Text(
                         text = stringResource(R.string.environment_description),
                         style = LemmaTheme.typography.body,

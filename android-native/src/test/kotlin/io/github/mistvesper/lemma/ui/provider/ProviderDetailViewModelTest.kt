@@ -377,13 +377,13 @@ class ProviderDetailViewModelTest {
         viewModel.addModel("o4")
         advanceUntilIdle()
 
-        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.error)
+        assertEquals(listOf(failureNotice(engineDisconnectedFailure())), viewModel.errors)
         assertEquals(stored.endpoints.single().models, viewModel.endpoint.models)
 
         gate.complete(Unit)
         advanceUntilIdle()
 
-        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.error)
+        assertEquals(listOf(failureNotice(engineDisconnectedFailure())), viewModel.errors)
         assertEquals(
             listOf("o4", "gpt-4o", "gpt-4o-mini"),
             viewModel.endpoint.models.map { it.id },
@@ -399,7 +399,7 @@ class ProviderDetailViewModelTest {
         viewModel.addFetched(listOf("o4"))
         advanceUntilIdle()
 
-        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.error)
+        assertEquals(listOf(failureNotice(engineDisconnectedFailure())), viewModel.errors)
         assertEquals(stored.endpoints.single().models, viewModel.endpoint.models)
         assertEquals(emptyList(), changes)
         assertEquals(2, api.calls.size)
@@ -451,12 +451,11 @@ class ProviderDetailViewModelTest {
         viewModel.fetchModels()
         viewModel.fetchModels()
         advanceUntilIdle()
-        assertTrue(viewModel.fetching)
+        assertEquals(ModelFetchState.Fetching, viewModel.fetchState)
         reply.complete(listOf("gpt-4o", "o3"))
         advanceUntilIdle()
 
-        assertFalse(viewModel.fetching)
-        assertEquals(listOf("gpt-4o", "o3"), viewModel.fetched)
+        assertEquals(ModelFetchState.Picking(listOf("gpt-4o", "o3")), viewModel.fetchState)
         assertEquals(
             listOf(
                 Call("updateProviderEndpoint", updateRequest(apiKey = "sk-2")),
@@ -477,7 +476,7 @@ class ProviderDetailViewModelTest {
         viewModel.check()
         advanceUntilIdle()
 
-        assertFalse(viewModel.fetching)
+        assertEquals(ModelFetchState.Idle, viewModel.fetchState)
         assertNull(viewModel.checkResult)
         assertTrue(api.calls.all { it.name == "updateProviderEndpoint" })
     }
@@ -491,7 +490,7 @@ class ProviderDetailViewModelTest {
         viewModel.addFetched(listOf("gpt-4o", "o3"))
         advanceUntilIdle()
 
-        assertNull(viewModel.fetched)
+        assertEquals(ModelFetchState.Idle, viewModel.fetchState)
         assertEquals(
             listOf("gpt-4o", "gpt-4o-mini", "o3"),
             viewModel.endpoint.models.map { it.id },
@@ -559,15 +558,39 @@ class ProviderDetailViewModelTest {
 
         viewModel.addModel("o3")
         advanceUntilIdle()
-        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.error)
+        assertEquals(listOf(failureNotice(engineDisconnectedFailure())), viewModel.errors)
 
         viewModel.addFetched(listOf("gpt-4o"))
         advanceUntilIdle()
 
-        assertNull(viewModel.error)
-        assertNull(viewModel.fetched)
+        assertEquals(emptyList(), viewModel.errors)
+        assertEquals(ModelFetchState.Idle, viewModel.fetchState)
         assertEquals(stored.endpoints.single().models, viewModel.endpoint.models)
         assertEquals(listOf("newModels"), api.calls.map { it.name })
+    }
+
+    @Test
+    fun fetchingAndAddingModelsKeepEachOthersOutcome() = runTest {
+        api.onNewModels = { _, _, _ -> throw ServiceException(engineDisconnectedFailure()) }
+        api.onFetchModels = { listOf("o3") }
+        val viewModel = viewModel()
+        val addFailure = failureNotice(engineDisconnectedFailure())
+        val fetchFailure = failureNotice(requestTimeoutFailure())
+
+        viewModel.fetchModels()
+        viewModel.addModel("o4")
+        advanceUntilIdle()
+        assertEquals(ModelFetchState.Picking(listOf("o3")), viewModel.fetchState)
+        assertEquals(listOf(addFailure), viewModel.errors)
+
+        api.onFetchModels = { throw ServiceException(requestTimeoutFailure()) }
+        viewModel.fetchModels()
+        advanceUntilIdle()
+        assertEquals(listOf(addFailure, fetchFailure), viewModel.errors)
+
+        viewModel.addModel("o4")
+        assertEquals(ModelFetchState.Failed(fetchFailure), viewModel.fetchState)
+        assertEquals(listOf(fetchFailure), viewModel.errors)
     }
 
     @Test
@@ -742,8 +765,7 @@ class ProviderDetailViewModelTest {
         viewModel.autoSave.discard()
         viewModel.fetchModels()
         advanceUntilIdle()
-        assertEquals(failureNotice(requestTimeoutFailure()), viewModel.error)
-        assertNull(viewModel.fetched)
+        assertEquals(listOf(failureNotice(requestTimeoutFailure())), viewModel.errors)
 
         viewModel.check()
         advanceUntilIdle()
@@ -778,7 +800,7 @@ class ProviderDetailViewModelTest {
         viewModel.dismissFetched()
 
         assertFalse(viewModel.rename.changed)
-        assertNull(viewModel.fetched)
+        assertEquals(ModelFetchState.Idle, viewModel.fetchState)
         assertEquals(listOf(Call("fetchModels", OPENAI_ENDPOINT)), api.calls)
     }
 

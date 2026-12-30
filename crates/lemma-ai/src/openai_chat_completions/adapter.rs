@@ -39,6 +39,7 @@ impl OpenAiChatCompletions {
         };
         let url = format!("{}{}", connection::base_url(endpoint), path);
         let streaming = req.wire.stream == Some(true);
+        let step = req.step;
         let body = build_body(&req)?;
         let headers = connection::credential_headers(endpoint);
         upstream_request::post_stream(
@@ -49,9 +50,9 @@ impl OpenAiChatCompletions {
             body,
             |bytes| async move {
                 if streaming {
-                    Ok(sse::events_from_sse(bytes, Parser::default()))
+                    Ok(sse::events_from_sse(bytes, Parser::new(step)))
                 } else {
-                    Parser::parse_json(bytes).await
+                    Parser::parse_json(bytes, step).await
                 }
             },
         )

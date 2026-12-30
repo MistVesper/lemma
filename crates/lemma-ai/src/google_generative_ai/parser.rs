@@ -67,8 +67,8 @@ impl Parser {
             ));
         }
         let usage = parser.on_eof();
+        events.extend(parser.flush()?);
         let stop_reason = parser.on_stop_reason();
-        events.extend(parser.flush());
         events.push(StreamEvent::Done { stop_reason, usage });
         Ok(sse::stream_events(events))
     }
@@ -185,10 +185,10 @@ impl SseParser for Parser {
         self.usage.take().map(Into::into)
     }
 
-    fn flush(&mut self) -> Vec<StreamEvent> {
+    fn flush(&mut self) -> Result<Vec<StreamEvent>, ModelError> {
         let mut events = Vec::new();
         self.grounding.flush(&mut events);
-        events
+        Ok(events)
     }
 
     fn on_stop_reason(&self) -> StopReason {

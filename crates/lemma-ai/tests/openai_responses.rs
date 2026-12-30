@@ -420,8 +420,6 @@ async fn openai_responses_waits_for_the_call_id_and_name_before_emitting_a_tool_
         r#"{"type":"response.output_item.done","output_index":1,"item":{"type":"function_call","id":"fc_2","call_id":"call_2","name":"bash","arguments":"{\"cmd\":\"ls\"}"}}"#,
         r#"{"type":"response.function_call_arguments.delta","output_index":2,"item_id":"fc_3","delta":"{}"}"#,
         r#"{"type":"response.output_item.done","output_index":2,"item":{"type":"function_call","call_id":"call_3","name":"bash"}}"#,
-        r#"{"type":"response.output_item.added","output_index":3,"item":{"type":"function_call","id":"fc_4","call_id":"call_4","arguments":""}}"#,
-        r#"{"type":"response.output_item.done","output_index":3,"item":{"type":"function_call","id":"fc_4","call_id":"call_4","arguments":"{}"}}"#,
         r#"{"type":"response.completed","response":{"status":"completed","usage":{"input_tokens":11,"output_tokens":6}}}"#,
     ]));
 
@@ -472,6 +470,9 @@ async fn openai_responses_waits_for_the_call_id_and_name_before_emitting_a_tool_
             StreamEvent::ToolCallStart {
                 id: "call_3".to_owned(),
                 name: "bash".to_owned(),
+            },
+            StreamEvent::ToolCallDelta {
+                delta: "{}".to_owned(),
             },
             StreamEvent::ToolCallEnd {
                 call: ToolCall::from_value("call_3", "bash", json!({}), None),
@@ -1015,5 +1016,108 @@ async fn openai_responses_discards_negative_token_counters() -> Result<(), Box<d
     .await?;
 
     assert_eq!(events, [done(StopReason::Stop, Some(Usage::default()))]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_responses_rejects_a_call_without_a_call_id_or_a_name() -> Result<(), Box<dyn Error>>
+{
+    let completed = r#"{"type":"response.completed","response":{"status":"completed"}}"#;
+    let bodies = [
+        r#"{"type":"response.output_item.done","output_index":0,"item":{"type":"function_call","id":"fc_1","name":"bash","arguments":"{}"}}"#,
+        r#"{"type":"response.output_item.done","output_index":0,"item":{"type":"function_call","id":"fc_1","call_id":"call_1","arguments":"{}"}}"#,
+        r#"{"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","id":"fc_1","name":"bash","arguments":"{}"}}"#,
+        r#"{"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","id":"fc_1","call_id":"call_1","arguments":"{}"}}"#,
+    ];
+    for body in bodies {
+        let error = collect(
+            &ScriptedTransport::streaming(&sse(&[body, completed])),
+            endpoint(ApiFormat::OpenAiResponses),
+            streaming_request(),
+        )
+        .await
+        .err()
+        .ok_or_else(|| format!("accepted {body}"))?;
+
+        assert_classified(
+            &error,
+            &Failure::new(FailureReason::EndpointMismatch, String::new()),
+        );
+    }
+
+    let error = collect(
+        &ScriptedTransport::streaming(
+            r#"{"status":"completed","output":[{"type":"function_call","id":"fc_1","name":"bash","arguments":"{}"}]}"#,
+        ),
+        endpoint(ApiFormat::OpenAiResponses),
+        json_request(),
+    )
+    .await
+    .err()
+    .ok_or("accepted a JSON call without a call id")?;
+    assert_classified(
+        &error,
+        &Failure::new(FailureReason::EndpointMismatch, String::new()),
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_responses_reports_a_stream_cut_inside_a_call_as_interrupted()
+-> Result<(), Box<dyn Error>> {
+    let transport = ScriptedTransport::streaming(&sse(&[
+        r#"{"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","id":"fc_1","name":"bash","arguments":""}}"#,
+        r#"{"type":"response.function_call_arguments.delta","output_index":0,"item_id":"fc_1","delta":"{\"command\":"}"#,
+    ]));
+
+    let outcomes = collect_outcomes(
+        &transport,
+        endpoint(ApiFormat::OpenAiResponses),
+        streaming_request(),
+    )
+    .await?;
+
+    let [Err(error)] = &outcomes[..] else {
+        return Err(format!("expected only the interruption: {outcomes:?}").into());
+    };
+    assert_classified(
+        error,
+        &Failure::new(FailureReason::ReplyInterrupted, String::new()),
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_responses_ignores_events_of_a_call_that_ended() -> Result<(), Box<dyn Error>> {
+    let transport = ScriptedTransport::streaming(&sse(&[
+        r#"{"type":"response.output_item.done","item":{"type":"function_call","id":"fc_1","call_id":"call_1","name":"read_file","arguments":"{\"path\":\"a.txt\"}"}}"#,
+        r#"{"type":"response.function_call_arguments.delta","item_id":"fc_1","delta":"{}"}"#,
+        r#"{"type":"response.output_item.done","item":{"type":"function_call","id":"fc_1","call_id":"call_1","name":"read_file","arguments":"{}"}}"#,
+        r#"{"type":"response.completed","response":{"status":"completed"}}"#,
+    ]));
+
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiResponses),
+        streaming_request(),
+    )
+    .await?;
+
+    assert_eq!(
+        events,
+        [
+            StreamEvent::ToolCallStart {
+                id: "call_1".to_owned(),
+                name: "read_file".to_owned(),
+            },
+            StreamEvent::ToolCallDelta {
+                delta: r#"{"path":"a.txt"}"#.to_owned(),
+            },
+            StreamEvent::ToolCallEnd {
+                call: signed_call("call_1", "fc_1"),
+            },
+            done(StopReason::ToolUse, None),
+        ]
+    );
     Ok(())
 }

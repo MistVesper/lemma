@@ -89,7 +89,7 @@ impl Parser {
         &mut self,
         kind: &str,
         snapshot: Option<ResponseSnapshot>,
-    ) -> Vec<StreamEvent> {
+    ) -> Result<Vec<StreamEvent>, ModelError> {
         let mut incomplete_max_tokens = kind == "response.incomplete";
         let mut content_filtered = false;
         if let Some(resp) = snapshot {
@@ -110,9 +110,9 @@ impl Parser {
             }
         }
         let mut out = Vec::new();
-        self.tools.end_pending(&mut out);
+        self.tools.end_pending(&mut out)?;
         self.searches.flush(&mut out);
-        self.stop = if self.tools.called_tool {
+        self.stop = if self.tools.has_started() {
             StopReason::ToolUse
         } else if content_filtered {
             StopReason::ContentFilter
@@ -125,7 +125,7 @@ impl Parser {
             stop_reason: self.stop,
             usage: self.usage.take(),
         });
-        out
+        Ok(out)
     }
 }
 
@@ -177,7 +177,7 @@ impl SseParser for Parser {
             },
             "response.completed" | "response.incomplete" => {
                 self.saw_terminal = true;
-                Ok(self.finish_response(&event.kind, event.response))
+                self.finish_response(&event.kind, event.response)
             }
             "response.failed" | "error" => {
                 Err(error::classify(ApiFormat::OpenAiResponses, None, data))
@@ -191,18 +191,18 @@ impl SseParser for Parser {
     }
 
     fn on_stop_reason(&self) -> StopReason {
-        if self.tools.called_tool {
+        if self.tools.has_started() {
             StopReason::ToolUse
         } else {
             self.stop
         }
     }
 
-    fn flush(&mut self) -> Vec<StreamEvent> {
+    fn flush(&mut self) -> Result<Vec<StreamEvent>, ModelError> {
         let mut events = Vec::new();
-        self.tools.end_pending(&mut events);
+        self.tools.end_started(&mut events);
         self.searches.flush(&mut events);
-        events
+        Ok(events)
     }
 
     fn saw_event(&self) -> bool {

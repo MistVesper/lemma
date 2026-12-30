@@ -4,6 +4,7 @@ import type { RetryEffect } from "@/gen/surface/RetryEffect";
 import type { SurfaceEffect } from "@/gen/surface/SurfaceEffect";
 import type { SurfaceInput } from "@/gen/surface/SurfaceInput";
 import type { SurfaceOutput } from "@/gen/surface/SurfaceOutput";
+import type { SurfacePhase } from "@/gen/surface/SurfacePhase";
 import type { TreeRow } from "@/gen/surface/TreeRow";
 import type { WatchEffect } from "@/gen/surface/WatchEffect";
 import type { Reply } from "@/gen/wire/Reply";
@@ -37,8 +38,10 @@ export interface SurfaceDriver {
     /** The session tree; the same rows until its revision grows. */
     tree: () => readonly TreeRow[];
     /**
-     * Leaves the session and frees its surface. Loads, watches, and delays end
-     * with it; a change the user made still reaches the engine.
+     * Leaves the session and frees its surface. Watches and delays end with it;
+     * a change the user made still reaches the engine. The answer to a first
+     * load still under way tells whether the session has to be freed, so the
+     * surface stays until it arrives.
      */
     close: () => void;
 }
@@ -54,20 +57,57 @@ export function createSurfaceDriver(
     const surface = new SessionSurfaceHandle(sessionId);
     const closing = new AbortController();
     const watches = new Map<number, AbortController>();
+    let firstLoads = 0;
+    let phase: SurfacePhase["case"] = "loading";
     let treeRevision = 0;
     let treeRows: readonly TreeRow[] | null = null;
 
-    const call = async ({ ticket, request }: CallEffect) => {
-        const signal =
-            request.method === "listMessages" ? closing.signal : undefined;
+    const answer = async (
+        { ticket, request }: CallEffect,
+        signal?: AbortSignal,
+    ): Promise<SurfaceInput | undefined> => {
         try {
             const reply = await ports.execute(request, signal);
-            apply({ case: "callReplied", value: { ticket, reply } });
+            return { case: "callReplied", value: { ticket, reply } };
         } catch (error) {
             const failure = toFailure(error);
-            if (failure !== undefined) {
-                apply({ case: "callFailed", value: { ticket, failure } });
+            return failure === undefined
+                ? undefined
+                : { case: "callFailed", value: { ticket, failure } };
+        }
+    };
+
+    const call = async (effect: CallEffect) => {
+        const isLoad = effect.request.method === "listMessages";
+        if (isLoad && phase !== "ready") {
+            await firstLoad(effect);
+            return;
+        }
+        const input = await answer(effect, isLoad ? closing.signal : undefined);
+        if (input !== undefined) {
+            apply(input);
+        }
+    };
+
+    const firstLoad = async (effect: CallEffect) => {
+        firstLoads += 1;
+        const input = await answer(effect);
+        firstLoads -= 1;
+        if (!closing.signal.aborted) {
+            if (input !== undefined) {
+                apply(input);
             }
+            return;
+        }
+        if (input !== undefined) {
+            performAll(surface.apply(input, Date.now()));
+        }
+        freeSurface();
+    };
+
+    const freeSurface = () => {
+        if (firstLoads === 0) {
+            surface.destroy();
         }
     };
 
@@ -124,6 +164,12 @@ export function createSurfaceDriver(
         }
     };
 
+    const performAll = ({ effects }: SurfaceOutput) => {
+        for (const effect of effects) {
+            perform(effect);
+        }
+    };
+
     const apply = (input: SurfaceInput) => {
         if (closing.signal.aborted) {
             return;
@@ -133,10 +179,9 @@ export function createSurfaceDriver(
             treeRevision = output.status.treeRevision;
             treeRows = null;
         }
+        phase = output.status.phase.case;
         ports.show(output);
-        for (const effect of output.effects) {
-            perform(effect);
-        }
+        performAll(output);
     };
 
     return {
@@ -148,7 +193,7 @@ export function createSurfaceDriver(
         close: () => {
             apply({ case: "close" });
             closing.abort();
-            surface.destroy();
+            freeSurface();
         },
     };
 }

@@ -225,10 +225,14 @@ session:
     platforms: [web, android]
     en: "Switch model"
     zh: "切换模型"
-  observingHint:
+  controlledElsewhereHint:
     platforms: [web, android]
-    en: "Read-only here · Take over"
-    zh: "当前窗口只读 · 接管"
+    en: "Controlled elsewhere"
+    zh: "另一窗口控制"
+  takeOver:
+    platforms: [web, android]
+    en: "Take over"
+    zh: "接管输入"
   takingControl:
     platforms: [web, android]
     en: "Taking over…"

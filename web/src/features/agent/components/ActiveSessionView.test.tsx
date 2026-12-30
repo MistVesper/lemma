@@ -141,6 +141,12 @@ const composer = () =>
         name: "Type a message…",
     });
 
+/** Waits until the open session is loaded, which unlocks the composer. */
+const composerReady = () =>
+    waitFor(() => {
+        expect(composer().disabled).toBe(false);
+    });
+
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 
 const regenerateButtons = () =>
@@ -261,11 +267,15 @@ it("renders loading skeleton and retryable error state when listMessages fails",
     render(viewOf());
 
     expect(screen.getByRole("status", { name: "Loading…" })).toBeDefined();
+    expect(composer().disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Take over" })).toBeNull();
     expect(
         await screen.findByText("Connection failed. Try again."),
     ).toBeDefined();
+    expect(composer().disabled).toBe(true);
     await user.click(button("Retry"));
     expect(await screen.findByText("Recovered turn")).toBeDefined();
+    expect(composer().disabled).toBe(false);
 });
 
 it("keeps settled turns from re-rendering and a timeline expanded while a turn starts, streams, and ends", async () => {
@@ -604,6 +614,64 @@ it("toggles the tree with Ctrl+K, switches branches, rewinds, restores, and repo
     expect(composer().value).toBe("");
 });
 
+it("takes no edits while a branch switch is on its way", async () => {
+    const user = userEvent.setup();
+    const switching = Promise.withResolvers<Session>();
+    rpc.setSessionLeaf.mockReturnValueOnce(switching.promise);
+    rpc.listMessages.mockResolvedValue(
+        history(
+            [
+                question("u1", "First question"),
+                answer("a1", "First reply", "u1"),
+                answer("a1b", "Alt reply", "u1"),
+            ],
+            "a1",
+        ),
+    );
+    render(viewOf());
+    await screen.findByText("First reply");
+    await user.click(button("Tree · 2 paths"));
+
+    await user.click(button(/Alt reply/u));
+
+    expect(regenerateButtons()[0]?.disabled).toBe(true);
+    expect(directoryAccess()).toBe("readonly");
+    expect(composer().disabled).toBe(false);
+    await user.click(button(/First question/u));
+    expect(composer().value).toBe("");
+    expect(rpc.setSessionLeaf).toHaveBeenCalledOnce();
+
+    await act(async () => {
+        switching.resolve(wireSession({ id: "c1", leafId: "a1b" }));
+        await switching.promise;
+    });
+    await waitFor(() => {
+        expect(directoryAccess()).toBe("editable");
+    });
+    expect(regenerateButtons()[0]?.disabled).toBe(false);
+});
+
+it("says why a label written before another client took over is not saved", async () => {
+    const user = userEvent.setup();
+    await renderAnswered();
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    await user.click(screen.getAllByRole("button", { name: "Add label" })[0]!);
+    const field = screen.getByRole("textbox", { name: "Label" });
+    await user.type(field, "important");
+
+    await listRow({ leafId: "a1" });
+    expect(screen.queryByRole("button", { name: "Add label" })).toBeNull();
+    await user.type(field, "{Enter}");
+
+    expect(
+        await screen.findByText(
+            "Another window controls this session. Take over to make changes.",
+        ),
+    ).toBeDefined();
+    expect(rpc.setMessageLabel).not.toHaveBeenCalled();
+    expect(screen.queryByRole("textbox", { name: "Label" })).toBeNull();
+});
+
 it("retries a failed turn with the selected model and offers no retry without one", async () => {
     const user = userEvent.setup();
     rpc.listMessages.mockResolvedValue(
@@ -754,6 +822,7 @@ it("isolates unsent drafts per session, trims on send, and closes the pane acros
         .mockResolvedValueOnce("")
         .mockResolvedValueOnce("  draft for c1  ");
     const { rerender } = render(viewOf());
+    await composerReady();
     await user.type(composer(), "  draft for c1  ");
     await user.click(button(/^Tree/u));
     expect(screen.getByRole("tree")).toBeDefined();
@@ -764,10 +833,12 @@ it("isolates unsent drafts per session, trims on send, and closes the pane acros
     });
     expect(screen.queryByRole("tree")).toBeNull();
     expect(composer().value).toBe("");
+    await composerReady();
     await user.type(composer(), "draft for c2");
 
     rerender(viewOf());
     expect(composer().value).toBe("  draft for c1  ");
+    await composerReady();
     await user.click(button("Send"));
     await waitFor(() => {
         expect(rpc.sendInput).toHaveBeenCalledOnce();
@@ -882,7 +953,7 @@ it("mirrors the draft of another client, stops its run, and focuses the composer
 
     const taking = Promise.withResolvers<Session>();
     rpc.takeControl.mockReturnValueOnce(taking.promise);
-    await user.click(button("Read-only here · Take over"));
+    await user.click(button("Take over"));
     expect(button("Taking over…").getAttribute("aria-busy")).toBe("true");
     expect(isLocked()).toBe(true);
     await act(async () => {

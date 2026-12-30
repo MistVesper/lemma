@@ -1,11 +1,12 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { ReplyView } from "@/gen/surface/ReplyView";
 import type { TurnView as Turn } from "@/gen/surface/TurnView";
 import { surfaceStep, surfaceTurn } from "@/testing/surface";
 
+import { useActiveSessionStore } from "../store";
 import { TurnView } from "./TurnView";
 import type { TurnViewProps } from "./TurnView";
 
@@ -34,6 +35,16 @@ const renderTurn = (turn: Partial<Turn>, props: Partial<TurnViewProps> = {}) =>
             {...props}
         />,
     );
+
+beforeEach(() => {
+    useActiveSessionStore.setState(({ status }) => ({
+        status: { ...status, edit: { case: "available" } },
+    }));
+});
+
+afterEach(() => {
+    useActiveSessionStore.getState().reset();
+});
 
 /** The rows of the token breakdown on screen, such as `["Input", "1,240"]`. */
 const breakdown = async () =>

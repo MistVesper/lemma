@@ -29,9 +29,9 @@ export type FollowSession = (
 ) => () => void;
 
 /**
- * The open session and the composer drafts of every session. Actions the
- * session cannot take in its current state change nothing, and their failures
- * show as toasts.
+ * The open session and the composer drafts of every session. An edit the
+ * session cannot take in its current state changes nothing, and it shows as a
+ * toast like a failed action does.
  */
 export interface ActiveSessionState extends SessionView {
     sessionId: string | null;

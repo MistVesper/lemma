@@ -822,4 +822,47 @@ describe("control", () => {
         await vi.advanceTimersByTimeAsync(0);
         expect(order.slice(2)).toEqual(["free s1"]);
     });
+
+    it("frees a session left while it loads only once the load gave control", async () => {
+        const [granted, denied] = [
+            Promise.withResolvers<ListMessagesReply>(),
+            Promise.withResolvers<ListMessagesReply>(),
+        ];
+        rpc.listMessages
+            .mockReturnValueOnce(granted.promise)
+            .mockReturnValueOnce(denied.promise);
+        state().open("s1", followSession);
+        state().open("s2", followSession);
+        state().open("s3", followSession);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(rpc.releaseControl).not.toHaveBeenCalled();
+
+        granted.resolve(TREE);
+        denied.resolve(wireMessages({ control: "elsewhere" }));
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(rpc.releaseControl).toHaveBeenCalledExactlyOnceWith({
+            sessionId: "s1",
+        });
+        expect(state()).toMatchObject({ sessionId: "s3", turns: [] });
+    });
+
+    it("explains an edit it cannot make and leaves the session as it is", async () => {
+        const toast = vi.spyOn(failureToast, "showFailureToast");
+        await openReady("s1", { ...TREE, control: "elsewhere" });
+
+        state().setLabel("a1", "pinned");
+        state().regenerate("u1", TARGET);
+
+        const refused: unknown = expect.objectContaining({
+            failure: rpcFailure("session_controlled_elsewhere").failure,
+        });
+        expect(toast.mock.calls.map(([error]) => error)).toEqual([
+            refused,
+            refused,
+        ]);
+        expect(rpc.setMessageLabel).not.toHaveBeenCalled();
+        expect(rpc.sendInput).not.toHaveBeenCalled();
+        expect(questions()).toEqual(["first q", "second q"]);
+    });
 });

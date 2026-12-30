@@ -182,12 +182,19 @@ it("disables the input without a model", () => {
 it("asks for control on a click anywhere on the locked composer", async () => {
     const user = userEvent.setup();
     const onTakeControl = vi.fn<() => void>();
-    renderComposer({ lock: { takingControl: false, onTakeControl } });
-
-    const lock = screen.getByRole("button", {
-        name: "Read-only here · Take over",
+    const { rerender } = renderComposer({
+        lock: { takingControl: false, onTakeControl },
     });
-    await user.click(lock);
+
+    expect(screen.getByText("Controlled elsewhere")).toBeDefined();
+    await user.click(screen.getByRole("button", { name: "Take over" }));
+    expect(onTakeControl).toHaveBeenCalledOnce();
+
+    rerender({ lock: { takingControl: true, onTakeControl } });
+    expect(screen.queryByText("Controlled elsewhere")).toBeNull();
+    const taking = screen.getByRole("button", { name: "Taking over…" });
+    expect(taking.getAttribute("aria-busy")).toBe("true");
+    await user.click(taking);
     expect(onTakeControl).toHaveBeenCalledOnce();
 });
 

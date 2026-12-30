@@ -20,6 +20,7 @@ import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.failureNotice
 import io.github.mistvesper.lemma.surface.ClientFailure
 import io.github.mistvesper.lemma.surface.ComposerControl
+import io.github.mistvesper.lemma.surface.EditAvailability
 import io.github.mistvesper.lemma.surface.LabelInput
 import io.github.mistvesper.lemma.surface.ModelChoice
 import io.github.mistvesper.lemma.surface.RegenerateInput
@@ -95,9 +96,15 @@ internal class AgentViewModel(
     val control: ComposerControl
         get() = openSession?.status?.control ?: ComposerControl.ACTIVE
 
-    /** Whether the user can retry, branch, or change directories: idle and active here. */
+    /**
+     * Whether the user can retry, branch, or change directories: the open session takes edits, or
+     * none is open and the directories are those of the session to create.
+     */
     val canEditSession: Boolean
-        get() = !turnRunning && control == ComposerControl.ACTIVE
+        get() {
+            val edit = openSession?.status?.edit ?: EditAvailability.Available
+            return !startingTurn && edit == EditAvailability.Available
+        }
 
     init {
         val restoredId = savedState.get<String>(KEY_OPEN_SESSION) ?: settings.getOpenSessionId()

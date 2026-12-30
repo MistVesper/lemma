@@ -13,7 +13,9 @@ import io.github.mistvesper.lemma.surface.CallReply
 import io.github.mistvesper.lemma.surface.ClientFailure
 import io.github.mistvesper.lemma.surface.ComposerControl
 import io.github.mistvesper.lemma.surface.DetailPatch
+import io.github.mistvesper.lemma.surface.EditAvailability
 import io.github.mistvesper.lemma.surface.EffectFailure
+import io.github.mistvesper.lemma.surface.InputRejection
 import io.github.mistvesper.lemma.surface.ModelChoice
 import io.github.mistvesper.lemma.surface.StepDetail
 import io.github.mistvesper.lemma.surface.SurfaceEffect
@@ -71,6 +73,7 @@ internal class OpenSession(
             SurfaceStatus(
                 phase = SurfacePhase.Loading,
                 control = ComposerControl.ACTIVE,
+                edit = EditAvailability.Blocked(InputRejection.NOT_LOADED),
                 run = null,
                 dock = null,
                 pathCount = 0,

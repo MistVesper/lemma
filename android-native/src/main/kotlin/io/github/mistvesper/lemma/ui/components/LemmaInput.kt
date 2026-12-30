@@ -43,8 +43,9 @@ private const val MAX_LINES = 6
 /**
  * A box of [header] sections above a message field and a footer row of [footer] controls with a
  * round button, squarer while pressed, that shows [actionIcon] and calls [onAction] while
- * [actionEnabled]; [focusRequester] moves the keyboard focus into the field. An [overlay] covers
- * the field and the footer, which are dimmed and read-only below it.
+ * [actionEnabled]; [focusRequester] moves the keyboard focus into the field. Unless [enabled], the
+ * field and the footer are dimmed, and the field and the round button take no input. An [overlay]
+ * covers and dims them the same way and takes the place of the round button.
  */
 @Composable
 fun LemmaInput(
@@ -59,8 +60,10 @@ fun LemmaInput(
     overlay: (@Composable BoxScope.() -> Unit)?,
     header: @Composable ColumnScope.() -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     footer: @Composable RowScope.() -> Unit,
 ) {
+    val isOpen = enabled && overlay == null
     val state = rememberSyncedTextFieldState(value = value, onValueChange = onValueChange)
     val interactionSource = remember { MutableInteractionSource() }
     val border =
@@ -75,7 +78,7 @@ fun LemmaInput(
     ) {
         header()
         Box {
-            Column(modifier = Modifier.alpha(if (overlay == null) 1f else DISABLED_ALPHA)) {
+            Column(modifier = Modifier.alpha(if (isOpen) 1f else DISABLED_ALPHA)) {
                 Box(
                     modifier =
                         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp)
@@ -89,7 +92,7 @@ fun LemmaInput(
                     }
                     BasicTextField(
                         state = state,
-                        enabled = overlay == null,
+                        enabled = isOpen,
                         textStyle =
                             LemmaTheme.typography.reading.copy(color = LemmaTheme.colors.text),
                         cursorBrush = SolidColor(LemmaTheme.colors.text),
@@ -108,8 +111,9 @@ fun LemmaInput(
                     ActionButton(
                         icon = actionIcon,
                         description = actionDescription,
-                        enabled = actionEnabled,
+                        enabled = isOpen && actionEnabled,
                         onClick = onAction,
+                        modifier = Modifier.alpha(if (overlay == null) 1f else 0f),
                     )
                 }
             }
@@ -124,6 +128,7 @@ private fun ActionButton(
     description: String,
     enabled: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
     IconButton(
@@ -131,6 +136,7 @@ private fun ActionButton(
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onClick()
         },
+        modifier = modifier,
         shapes =
             IconButtonDefaults.shapes(shape = CircleShape, pressedShape = LemmaTheme.shapes.lg),
         enabled = enabled,

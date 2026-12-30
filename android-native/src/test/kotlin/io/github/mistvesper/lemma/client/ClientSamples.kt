@@ -22,8 +22,10 @@ import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.core.SessionControl
 import io.github.mistvesper.lemma.core.SessionEvent
 import io.github.mistvesper.lemma.core.SessionEventKind
+import io.github.mistvesper.lemma.core.SessionEvents
 import io.github.mistvesper.lemma.core.SessionFrame
 import io.github.mistvesper.lemma.core.SessionListFrame
+import io.github.mistvesper.lemma.core.SessionReset
 import io.github.mistvesper.lemma.core.ShellOption
 import io.github.mistvesper.lemma.core.StepStart
 import io.github.mistvesper.lemma.core.ToolCallOutput
@@ -320,21 +322,27 @@ fun sampleSessionListFrame(
 ): SessionListFrame =
     SessionListFrame(reset = reset, sessions = sessions.toList(), deleted = deleted)
 
-/**
- * Wraps [events] into one [SessionFrame] frame with optional [epoch], [reset], and [lastOutcome].
- */
-fun sampleWatchFrame(
-    vararg events: SessionEvent,
-    epoch: Long = 1L,
-    reset: Boolean = false,
-    lastOutcome: TurnOutcome? = null,
-): SessionFrame =
-    SessionFrame(
-        events = events.toList(),
-        epoch = epoch,
-        reset = reset,
-        lastOutcome = lastOutcome,
-    )
+/** Wraps [events] into one [SessionFrame] of [epoch]. */
+fun sampleWatchFrame(vararg events: SessionEvent, epoch: Long = 1L): SessionFrame =
+    SessionFrame.Events(SessionEvents(epoch = epoch, events = events.toList()))
+
+/** The [SessionFrame] on which the client loads the messages again. */
+fun sampleResetFrame(epoch: Long): SessionFrame = SessionFrame.Reset(SessionReset(epoch))
+
+val SessionFrame.epoch: Long
+    get() =
+        when (this) {
+            is SessionFrame.Events -> v1.epoch
+            is SessionFrame.Reset -> v1.epoch
+        }
+
+/** The events of this frame, none for a reset. */
+val SessionFrame.events: List<SessionEvent>
+    get() =
+        when (this) {
+            is SessionFrame.Events -> v1.events
+            is SessionFrame.Reset -> emptyList()
+        }
 
 /** Default minimal watch frame ending a turn immediately. */
 fun defaultDoneFrame(): SessionFrame = sampleTurnFrame(sampleMessage("message-1", MessageRole.USER))

@@ -499,12 +499,32 @@ class SessionStageTest {
         val viewModel = showStage()
         compose.runOnIdle { viewModel.selectSession(sampleSession("trip", "Trip")) }
         compose.onNodeWithText(unreachable).assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
 
         api.onListMessages = { sampleMessageTree(listOf(userMessage("q1", "Recovered"))) }
         compose.onNodeWithText("Retry").performClick()
 
         waitForText("Recovered")
         compose.onNodeWithText(unreachable).assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).assertIsEnabled()
+    }
+
+    @Test
+    fun aSessionThatLoadsTakesNoTextAndOffersNoTakeover() {
+        val loading = CompletableDeferred<ListMessagesReply>()
+        api.onListMessages = { loading.await() }
+        val viewModel = showStage()
+        compose.onNode(hasSetTextAction()).assertIsEnabled()
+        compose.runOnIdle { viewModel.selectSession(sampleSession("trip", "Trip")) }
+
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Send").assertIsNotEnabled()
+        compose.onNodeWithText("Take over").assertDoesNotExist()
+        loading.complete(
+            sampleMessageTree(listOf(userMessage("q1", "Hi")), control = SessionControl.ELSEWHERE)
+        )
+
+        waitForText("Take over")
     }
 
     @Test
@@ -1317,6 +1337,48 @@ class SessionStageTest {
 
     @Test
     @Config(qualifiers = TALL_SCREEN)
+    fun aLabelWrittenBeforeAnotherClientTookOverIsRefusedWithItsReason() {
+        val viewModel = showForkedSession()
+        openTree()
+        scrollTreeTo("Coast road?")
+        compose.onNodeWithText("Coast road?").performTouchInput { longClick() }
+        compose
+            .onNode(hasSetTextAction() and hasAnySibling(hasText("Label")))
+            .performTextInput("Plan B")
+
+        val row = sampleSession("trip", "Trip")
+        compose.runOnIdle {
+            viewModel.followListed(
+                listOf(row.copy(leafId = "a3", control = SessionControl.ELSEWHERE))
+            )
+        }
+        compose.onNodeWithText("Save").performClick()
+
+        waitForText("Another window controls this session. Take over to make changes.")
+        assertTrue(api.calls.none { it.name == "setMessageLabel" })
+    }
+
+    @Test
+    @Config(qualifiers = TALL_SCREEN)
+    fun whileALeafSwitchIsOnItsWayTheTreeAndTheRepliesTakeNoEdits() {
+        val switching = CompletableDeferred<Unit>()
+        api.onSetSessionLeaf = { _, _ -> switching.await() }
+        val viewModel = showForkedSession()
+        openTree()
+        compose.onNodeWithText("Scenic").performClick()
+        compose.waitUntil { !viewModel.canEditSession }
+
+        openTree()
+        compose.onNodeWithText("Coast road?").performClick()
+
+        compose.onNodeWithText("Tree · 2 paths").assertIsDisplayed()
+        compose.onNodeWithText("Restore branch").assertDoesNotExist()
+        switching.complete(Unit)
+        compose.waitUntil { viewModel.canEditSession }
+    }
+
+    @Test
+    @Config(qualifiers = TALL_SCREEN)
     fun whileATurnRunsTappingRowsLeavesThePathAlone() {
         api.onWatchSession = { _, _, _ -> flow { awaitCancellation() } }
         showForkedSession(forkedTree(running = true))
@@ -1348,8 +1410,10 @@ class SessionStageTest {
         compose.onNodeWithText("Stop").performClick()
         compose.waitUntil { api.calls.any { it.name == "abortSession" } }
 
-        compose.onNodeWithText("Read-only here · Take over").performClick()
+        compose.onNodeWithText("Controlled elsewhere").assertIsDisplayed()
+        compose.onNodeWithText("Take over").performClick()
         waitForText("Taking over…")
+        compose.onNodeWithText("Controlled elsewhere").assertDoesNotExist()
         taking.complete(sampleSession("trip", "Trip").copy(draft = "typed elsewhere"))
         compose.waitUntil { viewModel.control == ComposerControl.ACTIVE }
 

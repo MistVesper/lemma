@@ -18,6 +18,7 @@ import io.github.mistvesper.lemma.client.sampleMessageTree
 import io.github.mistvesper.lemma.client.sampleModel
 import io.github.mistvesper.lemma.client.sampleProvider
 import io.github.mistvesper.lemma.client.sampleQueueUpdated
+import io.github.mistvesper.lemma.client.sampleResetFrame
 import io.github.mistvesper.lemma.client.sampleSession
 import io.github.mistvesper.lemma.client.sampleSessionListFrame
 import io.github.mistvesper.lemma.client.sampleStepStarted
@@ -676,7 +677,7 @@ class AgentViewModelTest {
             val reply = stepOf("a1", "q1", textOf("Recovered"))
             sampleMessageTree(listOf(askOf("q1", text = "Hello"), reply))
         }
-        frames.send(sampleWatchFrame(epoch = 2L, reset = true))
+        frames.send(sampleResetFrame(epoch = 2L))
         advanceUntilIdle()
 
         assertEquals(listOf<Pair<String, String?>>("Hello" to "Recovered"), viewModel.shown)
@@ -1119,6 +1120,46 @@ class AgentViewModelTest {
         viewModel.labelMessage("q2", "Plan")
         advanceUntilIdle()
         assertEquals(failureNotice(gone), viewModel.error)
+    }
+
+    @Test
+    fun aSessionTakesNoEditsUntilItIsLoadedNorWhileALeafSwitchIsOnItsWay() = runTest {
+        val loading = CompletableDeferred<ListMessagesReply>()
+        api.onListMessages = { loading.await() }
+        val viewModel = viewModel()
+        assertTrue(viewModel.canEditSession, "the directories of a new session can change")
+        open(viewModel, trip)
+        assertFalse(viewModel.canEditSession)
+        loading.complete(forkedTree())
+        advanceUntilIdle()
+        assertTrue(viewModel.canEditSession)
+
+        val switching = CompletableDeferred<Unit>()
+        api.onSetSessionLeaf = { _, _ -> switching.await() }
+        viewModel.switchLeaf("a2")
+        advanceUntilIdle()
+        assertFalse(viewModel.canEditSession)
+        assertFalse(viewModel.turnRunning)
+        switching.complete(Unit)
+        advanceUntilIdle()
+
+        assertTrue(viewModel.canEditSession)
+    }
+
+    @Test
+    fun aLabelSavedAfterAnotherClientTookOverIsRefusedWithItsReason() = runTest {
+        api.onListMessages = { forkedTree() }
+        val viewModel = viewModel()
+        open(viewModel, trip)
+        viewModel.followListed(listOf(trip.copy(leafId = "a3", control = SessionControl.ELSEWHERE)))
+        advanceUntilIdle()
+
+        viewModel.labelMessage("q2", "Plan")
+        advanceUntilIdle()
+
+        val refusal = answeredFailure(FailureReason.SessionControlledElsewhere)
+        assertEquals(failureNotice(refusal), viewModel.error)
+        assertEquals(0, api.calls.count { it.name == "setMessageLabel" })
     }
 
     private fun TestScope.listElsewhere(draft: String) {

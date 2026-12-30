@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -43,7 +44,8 @@ import io.github.mistvesper.lemma.ui.components.controlSurface
  * the send button, which queues a follow-up while [turnRunning]; both need a model, told by
  * [hasModel]. A set [onStop] turns the send button into one that stops the turn. While no provider
  * offers a model, a set [onSetUpProvider] leads to the provider settings from a button in place of
- * the model. Without [control] everything below the [header] is locked until a tap calls
+ * the model. Unless [enabled], as while the session loads, the field takes no text and nothing can
+ * be sent. Without [control] everything below the [header] is locked until a tap calls
  * [onTakeControl], and the field takes the focus once the control arrives.
  */
 @Composable
@@ -62,10 +64,11 @@ internal fun MessageComposer(
     onOpenModelPicker: () -> Unit,
     onSetUpProvider: (() -> Unit)?,
     focusRequester: FocusRequester,
+    enabled: Boolean = true,
     header: @Composable ColumnScope.() -> Unit,
 ) {
     val isActive = control == ComposerControl.ACTIVE
-    val canSend = isActive && hasModel && value.isNotBlank()
+    val canSend = enabled && isActive && hasModel && value.isNotBlank()
     val haptics = LocalHapticFeedback.current
     var awaitsControl by remember { mutableStateOf(false) }
     SideEffect(control) {
@@ -86,20 +89,10 @@ internal fun MessageComposer(
         actionEnabled = onStop != null || canSend,
         onAction = onStop ?: onSend,
         focusRequester = focusRequester,
-        overlay =
-            if (isActive) {
-                null
-            } else {
-                {
-                    ComposerLockOverlay(
-                        takingControl = control == ComposerControl.TAKING_CONTROL,
-                        onTakeControl = onTakeControl,
-                        modifier = Modifier.matchParentSize(),
-                    )
-                }
-            },
+        overlay = composerLock(enabled, control, onTakeControl),
         header = header,
         modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp),
+        enabled = enabled,
     ) {
         Box(modifier = Modifier.weight(1f)) {
             modelLabel?.let {
@@ -124,6 +117,24 @@ internal fun MessageComposer(
         }
     }
 }
+
+/** The layer that locks an [enabled] composer; null while this client has [control]. */
+private fun composerLock(
+    enabled: Boolean,
+    control: ComposerControl,
+    onTakeControl: () -> Unit,
+): (@Composable BoxScope.() -> Unit)? =
+    if (!enabled || control == ComposerControl.ACTIVE) {
+        null
+    } else {
+        {
+            ComposerLockOverlay(
+                takingControl = control == ComposerControl.TAKING_CONTROL,
+                onTakeControl = onTakeControl,
+                modifier = Modifier.matchParentSize(),
+            )
+        }
+    }
 
 /** What the round button does: stop the turn while it [stops], else send the text. */
 @StringRes

@@ -26,6 +26,7 @@ import io.github.mistvesper.lemma.ui.components.LemmaTextField
 /**
  * The dialog editing a session title, focused and starting from [title]; [titleError] is the
  * violation the engine reported for the title and [error] what it reported apart from the title.
+ * Nothing more can be saved while it is [saving].
  */
 @Composable
 internal fun RenameSessionDialog(
@@ -34,6 +35,7 @@ internal fun RenameSessionDialog(
     error: FailureNotice?,
     onSave: (String) -> Unit,
     onDismiss: () -> Unit,
+    saving: Boolean = false,
 ) {
     var value by rememberSaveable { mutableStateOf(title) }
     val focusRequester = remember { FocusRequester() }
@@ -43,6 +45,7 @@ internal fun RenameSessionDialog(
         confirmLabel = stringResource(R.string.common_save),
         onConfirm = { onSave(value) },
         onDismiss = onDismiss,
+        confirmEnabled = !saving,
     ) {
         Spacer(modifier = Modifier.height(16.dp))
         Column {

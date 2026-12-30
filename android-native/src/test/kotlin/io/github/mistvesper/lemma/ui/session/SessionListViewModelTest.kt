@@ -39,7 +39,10 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -228,9 +231,11 @@ class SessionListViewModelTest {
         advanceUntilIdle()
 
         assertEquals(Call("renameSession", "work", ""), calls("renameSession").last())
-        assertEquals(work, viewModel.renaming)
-        assertEquals(failureText(violation), viewModel.renameTitleError)
-        assertNull(viewModel.renameError)
+        val dialog = assertNotNull(viewModel.renaming)
+        assertEquals(work, dialog.session)
+        assertFalse(dialog.saving)
+        assertEquals(failureText(violation), dialog.titleError)
+        assertNull(dialog.error)
     }
 
     @Test
@@ -263,14 +268,87 @@ class SessionListViewModelTest {
         viewModel.renameSession("Paris")
         advanceUntilIdle()
 
-        assertEquals(trip, viewModel.renaming)
-        assertNull(viewModel.renameTitleError)
-        assertEquals(failureNotice(gone), viewModel.renameError)
+        val dialog = assertNotNull(viewModel.renaming)
+        assertEquals(trip, dialog.session)
+        assertNull(dialog.titleError)
+        assertEquals(failureNotice(gone), dialog.error)
 
         viewModel.closeRename()
 
         assertNull(viewModel.renaming)
-        assertNull(viewModel.renameError)
+    }
+
+    @Test
+    fun theOutcomeOfARenameReachesOnlyTheDialogThatStartedIt() = runTest {
+        val viewModel = viewModel(agent(), trip, work)
+        val gone = notFoundFailure(FailureReason.SessionNotFound)
+
+        for (refused in listOf(false, true)) {
+            api.calls.clear()
+            val answered = CompletableDeferred<Unit>()
+            api.onRenameSession = { id, title ->
+                answered.await()
+                if (refused) throw ServiceException(gone)
+                sampleSession(id, title)
+            }
+            viewModel.openRename(trip)
+            viewModel.renameSession("Paris")
+            viewModel.renameSession("Paris")
+            advanceUntilIdle()
+            assertEquals(true, viewModel.renaming?.saving)
+            assertEquals(listOf(Call("renameSession", "trip", "Paris")), calls("renameSession"))
+
+            viewModel.closeRename()
+            viewModel.openRename(work)
+            val opened = assertNotNull(viewModel.renaming)
+            answered.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(opened, viewModel.renaming)
+            assertEquals(RenameDialogState(opened.attemptId, work), opened)
+        }
+    }
+
+    @Test
+    fun aSessionDeletedElsewhereIsLeftWithItsRenameDialogAndDraft() = runTest {
+        val agent = agent()
+        val viewModel = viewModel(agent, trip, work)
+        val frames =
+            listOf(
+                trip to sampleSessionListFrame(deleted = listOf("trip")),
+                work to sampleSessionListFrame(reset = true),
+            )
+
+        for ((session, frame) in frames) {
+            viewModel.selectSession(session)
+            advanceUntilIdle()
+            viewModel.openRename(session)
+            agent.changeInput("typed")
+
+            api.sessionFrames.trySend(frame)
+            advanceUntilIdle()
+
+            assertNull(agent.openSession)
+            assertNull(settings.getOpenSessionId())
+            assertEquals("", agent.input)
+            assertNull(viewModel.renaming)
+            assertEquals(emptyList(), api.draftWrites)
+            assertNull(agent.error)
+        }
+    }
+
+    @Test
+    fun aDeletedSessionLeavesTheOpenOneAndItsRenameDialogAlone() = runTest {
+        val agent = agent()
+        val viewModel = viewModel(agent, trip, work)
+        viewModel.selectSession(work)
+        advanceUntilIdle()
+        viewModel.openRename(work)
+
+        list(deleted = listOf("trip"))
+
+        assertEquals("work", agent.openSession?.id)
+        assertEquals(work, viewModel.renaming?.session)
     }
 
     @Test

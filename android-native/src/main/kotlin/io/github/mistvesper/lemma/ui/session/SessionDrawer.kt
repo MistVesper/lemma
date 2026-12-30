@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,8 +47,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.core.Session
-import io.github.mistvesper.lemma.i18n.FailureNotice
-import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.FailureNoticeText
 import io.github.mistvesper.lemma.ui.components.LemmaButton
@@ -63,17 +62,15 @@ internal val SESSION_DRAWER_WIDTH = 280.dp
 /**
  * The drawer listing sessions by recency under explicit [state], each with its time or its marker,
  * and the new session and settings buttons; a back gesture closes the open [drawerState]. Deleting
- * a session asks for confirmation first, and the rename dialog of [renaming] stays open while the
- * engine rejects the title.
+ * a session asks for confirmation first, unless the session is gone meanwhile, and the rename
+ * dialog of [renaming] stays open while the engine rejects the title.
  */
 @Composable
 internal fun SessionDrawer(
     drawerState: DrawerState,
     state: SessionListState,
     currentSessionId: String?,
-    renaming: Session?,
-    renameTitleError: UiText?,
-    renameError: FailureNotice?,
+    renaming: RenameDialogState?,
     onRetry: () -> Unit,
     onNewSession: () -> Unit,
     onSelectSession: (Session) -> Unit,
@@ -196,29 +193,34 @@ internal fun SessionDrawer(
         }
     }
 
-    renaming?.let { session ->
-        RenameSessionDialog(
-            title = session.title,
-            titleError = renameTitleError,
-            error = renameError,
-            onSave = onRename,
-            onDismiss = onCloseRename,
-        )
+    renaming?.let { rename ->
+        key(rename.attemptId) {
+            RenameSessionDialog(
+                title = rename.session.title,
+                titleError = rename.titleError,
+                error = rename.error,
+                onSave = onRename,
+                onDismiss = onCloseRename,
+                saving = rename.saving,
+            )
+        }
     }
-    deleting?.let { session ->
-        LemmaConfirmDialog(
-            title = stringResource(R.string.session_delete_title),
-            description = stringResource(R.string.session_delete_description),
-            confirmLabel = stringResource(R.string.common_delete),
-            dismissLabel = stringResource(R.string.common_cancel),
-            onConfirm = {
-                deleting = null
-                onDeleteSession(session)
-            },
-            onDismiss = { deleting = null },
-            destructive = true,
-        )
-    }
+    deleting
+        ?.takeIf { state.mayList(it.id) }
+        ?.let { session ->
+            LemmaConfirmDialog(
+                title = stringResource(R.string.session_delete_title),
+                description = stringResource(R.string.session_delete_description),
+                confirmLabel = stringResource(R.string.common_delete),
+                dismissLabel = stringResource(R.string.common_cancel),
+                onConfirm = {
+                    deleting = null
+                    onDeleteSession(session)
+                },
+                onDismiss = { deleting = null },
+                destructive = true,
+            )
+        }
 }
 
 @Composable

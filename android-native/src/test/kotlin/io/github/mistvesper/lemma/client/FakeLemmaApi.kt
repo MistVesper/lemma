@@ -201,6 +201,7 @@ class FakeLemmaApi : LemmaApi {
     override suspend fun deleteSession(id: String) {
         calls += Call("deleteSession", id)
         onDeleteSession(id)
+        drafts.remove(id)
     }
 
     override suspend fun takeControl(id: String): Session {

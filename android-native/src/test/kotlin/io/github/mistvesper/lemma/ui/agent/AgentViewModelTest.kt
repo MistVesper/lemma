@@ -1092,7 +1092,7 @@ class AgentViewModelTest {
         viewModel.rewind("q3")
         advanceUntilIdle()
 
-        viewModel.closeSession("trip")
+        sessions.deleteSession(trip)
         advanceUntilIdle()
 
         assertNull(viewModel.openSession)

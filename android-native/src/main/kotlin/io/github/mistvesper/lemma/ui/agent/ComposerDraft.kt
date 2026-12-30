@@ -55,7 +55,7 @@ internal class ComposerDraft(
         drafts.flush()
     }
 
-    /** Deletes the draft of [sessionId], whose session is gone. */
+    /** Drops the draft of [sessionId], whose session the engine deleted. */
     fun forget(sessionId: String) {
         drafts.forget(sessionId)
     }

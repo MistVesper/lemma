@@ -66,6 +66,7 @@ jobs:
   check:
     name: check
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     needs:
       - repo
       - rust

@@ -102,10 +102,10 @@ it("keeps the selection in the order the engine stores it, for every caller", ()
     expect(storedRecent()).toEqual(["/work/b", "/work/a"]);
 });
 
-it("remembers the eight directories chosen last", () => {
+it("remembers every chosen directory in recency order", () => {
     const { result } = renderSelection();
 
-    for (let i = 1; i <= 9; i++) {
+    for (let i = 1; i <= 10; i++) {
         act(() => {
             result.current.selectDirectories([`/work/dir-${i}`]);
         });
@@ -114,7 +114,13 @@ it("remembers the eight directories chosen last", () => {
         result.current.selectDirectories(["/work/dir-5"]);
     });
 
-    expect(storedRecent()).toEqual(
-        [5, 9, 8, 7, 6, 4, 3, 2].map((i) => `/work/dir-${i}`),
+    const expected = [5, 10, 9, 8, 7, 6, 4, 3, 2, 1].map(
+        (i) => `/work/dir-${i}`,
     );
+    expect(storedRecent()).toEqual(expected);
+    expect(result.current.recentDirectories).toEqual([
+        ...expected,
+        "C:\\work\\docs",
+        "C:\\work\\project",
+    ]);
 });

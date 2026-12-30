@@ -12,7 +12,6 @@ import type { StoredCodec } from "@/store/useStoredValue";
 import { useSessionStore } from "./store";
 
 const RECENT_DIRECTORIES_KEY = "lemma.recentDirectories";
-const MAX_RECENT_DIRECTORIES = 8;
 
 interface NewSessionDirectories {
     /** Directories the next session is bound to, in the order of the engine. */
@@ -83,12 +82,7 @@ export function useNewSessionDirectories(): NewSessionDirectories {
     const selectDirectories = (directories: string[]) => {
         setSelected(directories.toSorted());
         if (directories.length > 0) {
-            setStoredRecent(
-                [...new Set([...directories, ...storedRecent])].slice(
-                    0,
-                    MAX_RECENT_DIRECTORIES,
-                ),
-            );
+            setStoredRecent([...new Set([...directories, ...storedRecent])]);
         }
     };
 

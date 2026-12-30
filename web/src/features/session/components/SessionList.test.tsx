@@ -245,7 +245,7 @@ it("highlights Default workspace when new-session directory is undefined", async
     expect(isCurrent(defaultToggle)).toBe(true);
 });
 
-it("collapses and expands directory groups and reveals overflow sessions", async () => {
+it("lists all sessions in an open directory group and collapses or expands it", async () => {
     const user = userEvent.setup();
     list(
         session("s1", "One", 1000, "/work/many"),
@@ -258,9 +258,6 @@ it("collapses and expands directory groups and reveals overflow sessions", async
     renderList({ activeSessionId: undefined });
 
     expect(await screen.findByText("One")).toBeDefined();
-    expect(screen.queryByText("Five")).toBeNull();
-    const moreButton = screen.getByRole("button", { name: "2 more" });
-    await user.click(moreButton);
     expect(screen.getByText("Five")).toBeDefined();
     expect(screen.getByText("Six")).toBeDefined();
     expect(screen.queryByRole("button", { name: "2 more" })).toBeNull();
@@ -271,6 +268,7 @@ it("collapses and expands directory groups and reveals overflow sessions", async
     expect(screen.queryByText("One")).toBeNull();
     await user.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText("Six")).toBeDefined();
 });
 
 it("renders running, failed, finished, and hover-time trailing indicators", async () => {

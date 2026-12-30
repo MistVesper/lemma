@@ -8,16 +8,6 @@ sidebar:
     platforms: [web, android]
     en: "Default workspace"
     zh: "默认工作区"
-  moreSessions:
-    platforms: [web]
-    surface: session-grouping
-    plural: count
-    params: { count: number }
-    en:
-      one: "{count} more"
-      other: "{count} more"
-    zh:
-      other: "还有 {count} 个"
   newInDirectory:
     platforms: [web]
     surface: session-grouping

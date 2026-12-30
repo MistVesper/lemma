@@ -17,19 +17,23 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.R
+import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.surface.DockView
 import io.github.mistvesper.lemma.surface.FailureAction
 import io.github.mistvesper.lemma.theme.LemmaTheme
+import io.github.mistvesper.lemma.ui.components.FailureNoticeText
 
 /**
  * The [dock] notice atop the composer: the rewind banner, whose action calls [onRestore], or the
  * actions that resolve a failed turn, where a retry asks its question again on [model] and shortens
- * a long model name to leave room for the other actions.
+ * a long model name to leave room for the other actions. Switching the model is offered while it
+ * [canSwitchModel].
  */
 @Composable
 internal fun ComposerDock(
     dock: DockView,
     model: String?,
+    canSwitchModel: Boolean,
     onRestore: () -> Unit,
     onRetry: (questionId: String) -> Unit,
     onSwitchModel: () -> Unit,
@@ -49,7 +53,12 @@ internal fun ComposerDock(
             val turn = dock.v1
             val actions =
                 turn.actions.filter { action ->
-                    action != FailureAction.RETRY || (model != null && turn.questionId != null)
+                    when (action) {
+                        FailureAction.RETRY -> model != null && turn.questionId != null
+                        FailureAction.SWITCH_MODEL -> canSwitchModel
+                        FailureAction.OPEN_PROVIDER_SETTINGS,
+                        FailureAction.NEW_SESSION -> true
+                    }
                 }
             if (actions.isEmpty()) return
             DockSection(message = null) {
@@ -76,6 +85,24 @@ internal fun ComposerDock(
     }
 }
 
+/** The [notice] why the providers could not be loaded, whose action calls [onRetry]. */
+@Composable
+internal fun ProvidersFailedDock(notice: FailureNotice, onRetry: () -> Unit) {
+    ComposerSection {
+        FailureNoticeText(
+            notice,
+            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp),
+        )
+        DockActions {
+            ComposerAction(
+                text = stringResource(R.string.common_retry),
+                primary = true,
+                onClick = onRetry,
+            )
+        }
+    }
+}
+
 /** A composer section with a [message], announced when it appears, above the [actions]. */
 @Composable
 private fun DockSection(message: String?, actions: @Composable RowScope.() -> Unit) {
@@ -93,13 +120,18 @@ private fun DockSection(message: String?, actions: @Composable RowScope.() -> Un
                         .padding(start = 14.dp, end = 14.dp, top = 8.dp),
             )
         }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
-            verticalAlignment = Alignment.CenterVertically,
-            content = actions,
-        )
+        DockActions(actions)
     }
+}
+
+@Composable
+private fun DockActions(actions: @Composable RowScope.() -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+        verticalAlignment = Alignment.CenterVertically,
+        content = actions,
+    )
 }
 
 @Composable

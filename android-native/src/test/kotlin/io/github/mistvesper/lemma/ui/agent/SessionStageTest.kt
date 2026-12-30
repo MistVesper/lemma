@@ -447,7 +447,7 @@ class SessionStageTest {
 
     @Test
     fun aFailureOutsideATurnShowsAsASnackbarThatGoesAway() {
-        api.onListProviders = { throw ServiceException(engineDisconnectedFailure()) }
+        api.onGetDraft = { throw ServiceException(engineDisconnectedFailure()) }
         val viewModel = showStage()
 
         compose.onNodeWithText(unreachable).assertIsDisplayed()
@@ -460,7 +460,7 @@ class SessionStageTest {
 
     @Test
     fun aFailureWithADetailOffersToCopyItFromTheSnackbar() {
-        api.onListProviders = { throw ServiceException(generalFailure("db: closed")) }
+        api.onGetDraft = { throw ServiceException(generalFailure("db: closed")) }
         showStage()
 
         compose.onNodeWithText("Internal error").assertIsDisplayed()
@@ -474,11 +474,44 @@ class SessionStageTest {
 
     @Test
     fun aFailureWithoutADetailOffersNoCopy() {
-        api.onListProviders = { throw ServiceException(engineDisconnectedFailure()) }
+        api.onGetDraft = { throw ServiceException(engineDisconnectedFailure()) }
         showStage()
 
         compose.onNodeWithText(unreachable).assertIsDisplayed()
         compose.onNodeWithText("Copy details").assertDoesNotExist()
+    }
+
+    @Test
+    fun providersThatCannotLoadShowWhyUntilARetryLoadsThem() {
+        val listed = api.onListProviders
+        api.onListProviders = { throw ServiceException(engineDisconnectedFailure()) }
+        val viewModel = showStage()
+
+        compose.mainClock.advanceTimeBy(10_000)
+        compose.onNodeWithText(unreachable).assertIsDisplayed()
+        compose.onNodeWithText("Type a message…").assertIsDisplayed()
+        compose.onNodeWithText("Set up a model to start").assertDoesNotExist()
+        compose.onNodeWithText("Open provider settings").assertDoesNotExist()
+        assertNull(viewModel.error)
+
+        api.onListProviders = listed
+        compose.onNodeWithText("Retry").performClick()
+
+        compose.onNodeWithText("gpt-4o").assertIsDisplayed()
+        compose.onNodeWithText(unreachable).assertDoesNotExist()
+        compose.onNodeWithText("Retry").assertDoesNotExist()
+    }
+
+    @Test
+    fun aFirstMessageCanBeStoppedWhileItsSessionIsCreated() {
+        api.onCreateSession = { awaitCancellation() }
+        showStage()
+        send("Hello")
+
+        compose.onNodeWithContentDescription("Stop").assertIsEnabled().performClick()
+
+        compose.onNode(hasSetTextAction() and hasText("Hello")).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Send").assertIsEnabled()
     }
 
     @Test

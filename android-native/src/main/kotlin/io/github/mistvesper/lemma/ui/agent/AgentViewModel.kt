@@ -1,6 +1,5 @@
 package io.github.mistvesper.lemma.ui.agent
 
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -8,13 +7,9 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.mistvesper.lemma.client.LemmaApi
-import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.core.FailureReason
-import io.github.mistvesper.lemma.core.Model
 import io.github.mistvesper.lemma.core.Provider
-import io.github.mistvesper.lemma.core.ProviderEndpoint
 import io.github.mistvesper.lemma.core.Session
-import io.github.mistvesper.lemma.core.TurnParams
 import io.github.mistvesper.lemma.data.SettingsRepository
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.failureNotice
@@ -27,13 +22,9 @@ import io.github.mistvesper.lemma.surface.RegenerateInput
 import io.github.mistvesper.lemma.surface.RewindInput
 import io.github.mistvesper.lemma.surface.SubmitInput
 import io.github.mistvesper.lemma.surface.SurfaceInput
-import io.github.mistvesper.lemma.surface.TurnTarget
-import io.github.mistvesper.lemma.uniffi.pickModel
-import io.github.mistvesper.lemma.uniffi.webSearchModeFor
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 
 private const val KEY_OPEN_SESSION = "open_session"
 
@@ -50,47 +41,60 @@ internal class AgentViewModel(
     defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     private val surfaceLane = defaultDispatcher.limitedParallelism(1)
-    private var startingTurn by mutableStateOf(false)
+    private val stageState = mutableStateOf<StageState>(StageState.NewSession)
     private val draft =
         ComposerDraft(api, viewModelScope, openSession = { openSession }) { error = it }
+    private val models =
+        ModelSelection(api, viewModelScope, settings, lastModel = { openSession?.lastModel }) {
+            error = failureNotice(it)
+        }
     val directories =
         SessionDirectories(api, viewModelScope, savedState, openSession = { openSession }) {
+            error = failureNotice(it)
+        }
+    private val creation =
+        SessionCreation(api, draft, directories, stageState, openCreated = ::openCreated) {
             error = failureNotice(it)
         }
 
     /** The closings of the sessions left here, which reopening one of them waits for. */
     private val closings = mutableMapOf<String, Job>()
 
-    /** The model picked for the open session, until another one opens. */
-    private var picked by mutableStateOf<ModelChoice?>(null)
-
-    var openSession by mutableStateOf<OpenSession?>(null)
+    var stage by stageState
         private set
+
+    val openSession: OpenSession?
+        get() = (stage as? StageState.Open)?.session
 
     val input: String
         get() = draft.text
 
-    /** Every provider; null until they are read. */
-    var providers by mutableStateOf<List<Provider>?>(null)
-        private set
+    val providersState: ProvidersState
+        get() = models.providersState
+
+    /** Every provider; empty until they are loaded. */
+    val providers: List<Provider>
+        get() = models.providers
 
     var error by mutableStateOf<FailureNotice?>(null)
         private set
 
-    /**
-     * The model of the next turn: the picked one, else that of the latest reply, else the saved
-     * one, else the first one offered; null when no endpoint offers any.
-     */
-    val selection: ModelChoice? by derivedStateOf {
-        pickModel(providers.orEmpty(), picked ?: openSession?.lastModel, settings.getModelChoice())
-    }
+    /** The model of the next turn; null when no endpoint offers any. */
+    val selection: ModelChoice?
+        get() = models.current
 
     /** The tokens the selected model accepts; null while none is selected. */
     val contextWindow: Long?
-        get() = selectedModel()?.second?.contextWindow
+        get() = selection?.let(providers::modelOf)?.contextWindow
 
+    /** Whether a turn runs, or the session it starts is being created. */
     val turnRunning: Boolean
-        get() = startingTurn || openSession?.status?.run != null
+        get() =
+            when (val current = stage) {
+                StageState.NewSession -> false
+                is StageState.Creating -> true
+                is StageState.Open -> current.session.status.run != null
+            }
 
     /** Whether the user can write in the composer and change the open session. */
     val control: ComposerControl
@@ -101,10 +105,12 @@ internal class AgentViewModel(
      * none is open and the directories are those of the session to create.
      */
     val canEditSession: Boolean
-        get() {
-            val edit = openSession?.status?.edit ?: EditAvailability.Available
-            return !startingTurn && edit == EditAvailability.Available
-        }
+        get() =
+            when (val current = stage) {
+                StageState.NewSession -> true
+                is StageState.Creating -> false
+                is StageState.Open -> current.session.status.edit == EditAvailability.Available
+            }
 
     init {
         val restoredId = savedState.get<String>(KEY_OPEN_SESSION) ?: settings.getOpenSessionId()
@@ -112,13 +118,12 @@ internal class AgentViewModel(
     }
 
     fun loadProviders() {
-        viewModelScope.launch {
-            try {
-                providers = api.listProviders().providers
-            } catch (e: ServiceException) {
-                error = failureNotice(e.failure)
-            }
-        }
+        models.load()
+    }
+
+    /** Loads the providers again after they could not be loaded. */
+    fun retryProviders() {
+        models.retry()
     }
 
     fun newSession() {
@@ -159,37 +164,23 @@ internal class AgentViewModel(
     }
 
     fun selectModel(choice: ModelChoice) {
-        settings.setModelChoice(choice)
-        picked = choice
+        models.pick(choice)
     }
 
     /**
      * Sends the input to the open session, or to the one [createSession] returns for the
-     * directories picked for it.
+     * directories picked for it; does nothing while that one is being created.
      */
     fun send(createSession: suspend (directories: List<String>) -> Session) {
-        if (startingTurn) return
-        val submit = submitInput() ?: return
-        openSession?.let { session ->
-            changeInput("")
-            session.apply(SurfaceInput.Submit(submit))
-            return
-        }
-        startingTurn = true
-        viewModelScope.launch {
-            try {
-                val pickedDirectories = directories.ofNewSession
-                val created = createSession(pickedDirectories)
-                directories.resetNewSessionIfUnchanged(pickedDirectories)
-                changeInput("")
-                val session = open(created.id)
-                session.directories = BoundDirectories.Known(created.directories)
-                session.apply(SurfaceInput.Submit(submit))
-            } catch (e: ServiceException) {
-                error = failureNotice(e.failure)
-            } finally {
-                startingTurn = false
-            }
+        when (val current = stage) {
+            StageState.NewSession ->
+                submitInput()?.let { creation.start(viewModelScope, it, createSession) }
+            is StageState.Creating -> Unit
+            is StageState.Open ->
+                submitInput()?.let { submit ->
+                    changeInput("")
+                    current.session.apply(SurfaceInput.Submit(submit))
+                }
         }
     }
 
@@ -201,8 +192,13 @@ internal class AgentViewModel(
         session.apply(SurfaceInput.Steer(submit))
     }
 
+    /** Stops the running turn, or keeps the session being created from asking its question. */
     fun stop() {
-        openSession?.apply(SurfaceInput.Stop)
+        when (val current = stage) {
+            StageState.NewSession -> Unit
+            is StageState.Creating -> creation.cancel(current)
+            is StageState.Open -> current.session.apply(SurfaceInput.Stop)
+        }
     }
 
     /** Asks for control of the open session, in which another client may be writing. */
@@ -216,7 +212,7 @@ internal class AgentViewModel(
     }
 
     fun regenerate(questionId: String) {
-        val target = turnTarget() ?: return
+        val target = selection?.let(providers::turnTargetOf) ?: return
         openSession?.apply(SurfaceInput.Regenerate(RegenerateInput(questionId, target)))
     }
 
@@ -249,6 +245,12 @@ internal class AgentViewModel(
         open(sessionId).onLoadFailed = { if (it.isSessionNotFound) closeSession(sessionId) }
     }
 
+    private fun openCreated(created: Session, submit: SubmitInput) {
+        val session = open(created.id)
+        session.directories = BoundDirectories.Known(created.directories)
+        session.apply(SurfaceInput.Submit(submit))
+    }
+
     private fun open(sessionId: String): OpenSession {
         leave()
         savedState[KEY_OPEN_SESSION] = sessionId
@@ -262,44 +264,25 @@ internal class AgentViewModel(
                 host = draft,
                 after = closings.remove(sessionId),
             )
-        openSession = session
+        stage = StageState.Open(session)
         draft.open(sessionId)
         session.apply(SurfaceInput.Load)
         return session
     }
 
-    /** Saves the input and closes the open session, which returns its unsent text to its draft. */
+    /**
+     * Saves the input and empties the stage: the open session closes, which returns its unsent text
+     * to its draft, and a session being created goes on in the background.
+     */
     private fun leave() {
         draft.flush()
         val left = openSession
-        openSession = null
-        picked = null
+        stage = StageState.NewSession
+        models.resetPick()
         left?.let { closings[it.id] = it.close() }
     }
 
-    /** The trimmed input with what its turn runs on; null while it is blank or without a model. */
-    private fun submitInput(): SubmitInput? {
-        val text = input.trim().ifEmpty { null } ?: return null
-        return turnTarget()?.let { SubmitInput(text, it) }
-    }
-
-    private fun turnTarget(): TurnTarget? {
-        val (endpoint, model) = selectedModel() ?: return null
-        return TurnTarget(
-            choice = ModelChoice(endpoint.id, model.id),
-            webSearchMode =
-                webSearchModeFor(null, endpoint.apiFormat, model.capabilities, model.params),
-            params = TurnParams.ModelDefaults,
-        )
-    }
-
-    /** The endpoint and the model [selection] names, which it always picks from [providers]. */
-    private fun selectedModel(): Pair<ProviderEndpoint, Model>? {
-        val choice = selection ?: return null
-        val endpoint =
-            providers.orEmpty().flatMap { it.endpoints }.first { it.id == choice.endpointId }
-        return endpoint to endpoint.models.first { it.id == choice.model }
-    }
+    private fun submitInput(): SubmitInput? = providers.submitInputOf(input, selection)
 }
 
 /** Whether the engine has no session with the requested ID. */

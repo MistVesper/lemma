@@ -955,6 +955,167 @@ class AgentViewModelTest {
     }
 
     @Test
+    fun providersThatFailedToLoadAreLoadedOnceAtATimeOnRetry() = runTest {
+        val refused = ProvidersState.Failed(failureNotice(engineDisconnectedFailure()))
+        api.onListProviders = { throw ServiceException(engineDisconnectedFailure()) }
+        val viewModel = viewModel()
+        assertEquals(refused, viewModel.providersState)
+        assertNull(viewModel.error)
+
+        val loading = CompletableDeferred<List<Provider>>()
+        api.onListProviders = { loading.await() }
+        viewModel.retryProviders()
+        viewModel.retryProviders()
+        viewModel.loadProviders()
+        advanceUntilIdle()
+        assertEquals(ProvidersState.Loading, viewModel.providersState)
+        assertEquals(2, api.calls.count { it.name == "listProviders" })
+        loading.complete(listOf(openai))
+        advanceUntilIdle()
+
+        assertEquals(ProvidersState.Ready(listOf(openai)), viewModel.providersState)
+        api.onListProviders = { throw ServiceException(engineDisconnectedFailure()) }
+        viewModel.loadProviders()
+        advanceUntilIdle()
+        assertEquals(ProvidersState.Ready(listOf(openai)), viewModel.providersState)
+        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.error)
+    }
+
+    /** Sends [text], whose session is created once the returned deferred completes. */
+    private fun TestScope.sendSlowly(
+        viewModel: AgentViewModel,
+        text: String,
+    ): CompletableDeferred<Session> {
+        val creating = CompletableDeferred<Session>()
+        api.onCreateSession = { creating.await() }
+        send(viewModel, text)
+        return creating
+    }
+
+    private fun TestScope.finish(creating: CompletableDeferred<Session>, id: String) {
+        creating.complete(sampleSession(id, ""))
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun aSessionCreatedAfterAnotherOpenedAsksItsQuestionInTheBackground() = runTest {
+        api.drafts["work"] = "work draft"
+        val viewModel = viewModel()
+        viewModel.directories.add("/a")
+        val creating = sendSlowly(viewModel, "Hello")
+        open(viewModel, work)
+        api.calls.clear()
+
+        finish(creating, "session-1")
+
+        assertEquals("work", viewModel.openSession?.id)
+        assertEquals("work", settings.getOpenSessionId())
+        assertEquals("work draft", viewModel.input)
+        assertFalse(viewModel.turnRunning)
+        val request = sendRequests().single()
+        assertEquals("session-1" to "Hello", request.sessionId to request.content)
+        assertEquals(standard, ModelChoice(request.endpointId, request.model))
+        assertEquals(
+            listOf(Call("sendInput", request), Call("releaseControl", "session-1")),
+            api.calls,
+        )
+
+        viewModel.newSession()
+        advanceUntilIdle()
+        assertEquals("", viewModel.input)
+        assertEquals(BoundDirectories.Known(emptyList()), viewModel.directories.bound)
+        assertEquals(mapOf<String?, String>("work" to "work draft"), api.drafts)
+    }
+
+    @Test
+    fun aQuestionTypedWhileTheSessionBeforeItIsCreatedStaysInTheComposer() = runTest {
+        val viewModel = viewModel()
+        val creating = sendSlowly(viewModel, "Hello")
+        viewModel.newSession()
+        advanceUntilIdle()
+        viewModel.changeInput("second question")
+
+        finish(creating, "session-1")
+
+        assertEquals(StageState.NewSession, viewModel.stage)
+        assertEquals("second question", viewModel.input)
+        assertEquals("second question", api.drafts[null])
+        assertEquals(listOf("Hello"), sendRequests().map { it.content })
+        assertTrue(Call("releaseControl", "session-1") in api.calls)
+    }
+
+    @Test
+    fun aSentQuestionLeavesTheComposerOfTheNewSessionOpenedMeanwhile() = runTest {
+        val viewModel = viewModel()
+        val creating = sendSlowly(viewModel, "Hello")
+        viewModel.newSession()
+        advanceUntilIdle()
+        assertEquals("Hello", viewModel.input)
+
+        finish(creating, "session-1")
+
+        assertEquals("", viewModel.input)
+        assertNull(api.drafts[null])
+    }
+
+    @Test
+    fun anEarlierCreationLeavesTheLaterOneRunning() = runTest {
+        val viewModel = viewModel()
+        val first = sendSlowly(viewModel, "Hello")
+        viewModel.newSession()
+        advanceUntilIdle()
+        val second = sendSlowly(viewModel, "Hello")
+
+        finish(first, "session-1")
+        assertTrue(viewModel.turnRunning)
+        assertFalse(viewModel.canEditSession)
+        assertEquals("Hello", viewModel.input)
+        assertEquals("Hello", api.drafts[null])
+        finish(second, "session-2")
+
+        assertEquals("session-2", viewModel.openSession?.id)
+        assertEquals("", viewModel.input)
+        assertEquals(listOf("session-1", "session-2"), sendRequests().map { it.sessionId })
+    }
+
+    @Test
+    fun stoppingACreationKeepsTheDraftAndAsksNothing() = runTest {
+        val viewModel = viewModel()
+        val creating = sendSlowly(viewModel, "Hello")
+        assertTrue(viewModel.turnRunning)
+
+        viewModel.stop()
+        assertFalse(viewModel.turnRunning)
+        finish(creating, "session-1")
+
+        assertEquals(StageState.NewSession, viewModel.stage)
+        assertEquals("Hello", viewModel.input)
+        assertEquals("Hello", api.drafts[null])
+        assertEquals(emptyList(), sendRequests())
+        assertEquals(Call("releaseControl", "session-1"), api.calls.last())
+    }
+
+    @Test
+    fun aQuestionRefusedInTheBackgroundBecomesTheDraftOfItsSession() = runTest {
+        val viewModel = viewModel()
+        val creating = sendSlowly(viewModel, "Hello")
+        open(viewModel, work)
+        val saving = CompletableDeferred<Unit>()
+        api.onSendInput = { throw ServiceException(engineDisconnectedFailure()) }
+        api.onSetDraft = { sessionId, _ -> if (sessionId == "session-1") saving.await() }
+
+        finish(creating, "session-1")
+        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.error)
+        assertFalse(Call("releaseControl", "session-1") in api.calls)
+        saving.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals("Hello", api.drafts["session-1"])
+        assertEquals(Call("releaseControl", "session-1"), api.calls.last())
+        assertEquals("", viewModel.input)
+    }
+
+    @Test
     fun sessionActionsWithoutAnOpenSessionDoNothing() = runTest {
         val viewModel = viewModel()
         viewModel.changeInput("draft")

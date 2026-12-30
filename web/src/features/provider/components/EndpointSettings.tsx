@@ -15,6 +15,7 @@ import { SettingsSection } from "@/ui/composites/SettingsSection";
 
 import { clearFieldViolations } from "../clear-field-violations";
 import { changedFields, connectionOf } from "../connection";
+import { changeEndpointDrafts, endpointDrafts } from "../provider-drafts";
 import type { ProviderDrafts } from "../provider-drafts";
 import type { ProviderEdits } from "../provider-edits";
 import { useProviderStore } from "../store";
@@ -66,7 +67,9 @@ export function EndpointSettings({
     onCheck,
 }: EndpointSettingsProps) {
     const { t } = useTranslation();
-    const { connection, failure, modelsFailure } = useStore(drafts);
+    const { connection, failure, modelsFailure } = useStore(drafts, (state) =>
+        endpointDrafts(state, endpoint.id),
+    );
     const values = { ...connectionOf(endpoint), ...connection };
     const missingKey = keyRequired && values.apiKey.trim() === "";
 
@@ -118,19 +121,23 @@ export function EndpointSettings({
                         }
                         baseUrlError={baseUrlError}
                         onChange={(typed) =>
-                            drafts.setState({
-                                connection: {
-                                    ...connection,
-                                    ...changedFields(typed, values),
-                                },
-                                failure:
-                                    typed.baseUrl === values.baseUrl
-                                        ? failure
-                                        : clearFieldViolations(
-                                              failure,
-                                              "provider_base_url",
-                                          ),
-                            })
+                            changeEndpointDrafts(
+                                drafts,
+                                endpoint.id,
+                                (current) => ({
+                                    connection: {
+                                        ...current.connection,
+                                        ...changedFields(typed, values),
+                                    },
+                                    failure:
+                                        typed.baseUrl === values.baseUrl
+                                            ? current.failure
+                                            : clearFieldViolations(
+                                                  current.failure,
+                                                  "provider_base_url",
+                                              ),
+                                }),
+                            )
                         }
                     />
                 </CommitUnit>

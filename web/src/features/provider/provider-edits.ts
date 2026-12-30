@@ -2,19 +2,31 @@ import type { StoreApi } from "zustand";
 
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import { readyValue } from "@/store/loaded-hook";
-import { fieldFailure } from "@/store/save-queue";
 import type { SaveQueue } from "@/store/save-queue";
 import type { UnsavedEdits } from "@/ui/hooks/useUnsavedGuard";
 
 import { changedFields } from "./connection";
 import type { ModelsChange } from "./models-change";
 import {
+    changeEndpointDrafts,
+    clearEndpointDrafts,
+    clearNameDraft,
+    clearProviderDrafts,
+    endpointDrafts,
     hasFields,
+    hasUnstoredInput,
+    markRefusal,
     newConnection,
     newName,
-    NO_DRAFTS,
+    providerNameDraft,
 } from "./provider-drafts";
 import type { ProviderDrafts } from "./provider-drafts";
+import {
+    discardSaves,
+    isEndpointKey,
+    isProviderKey,
+    saveKeys,
+} from "./provider-save-keys";
 import { useProviderStore } from "./store";
 
 /**
@@ -73,38 +85,25 @@ export function providerEdits(
         readyValue(useProviderStore.getState().data)?.list.find(
             (item) => item.id === id,
         );
-    const storedEndpoint = () =>
-        stored()?.endpoints.find((item) => item.id === endpointId);
+    const storedEndpoint = (owner = endpointId) =>
+        stored()?.endpoints.find((item) => item.id === owner);
 
     const hasDrafts = () => {
         const provider = stored();
-        const endpoint = storedEndpoint();
-        const { name, connection } = drafts.getState();
         return (
             provider !== undefined &&
-            endpoint !== undefined &&
-            (newName(provider, name) !== undefined ||
-                hasFields(newConnection(endpoint, connection)))
+            hasUnstoredInput(drafts.getState(), provider)
         );
     };
 
-    /** Runs `save`, keeping the fields it names as refused in `slot`. */
-    const marking = async (
-        slot: "failure" | "modelsFailure",
-        save: () => Promise<void>,
-    ) => {
-        drafts.setState({ [slot]: undefined });
-        try {
-            await save();
-        } catch (cause) {
-            drafts.setState({ [slot]: fieldFailure(cause) });
-            throw cause;
-        }
-    };
+    const hasFailures = () =>
+        [...queue.unsavedKeys()].some(
+            (key) => isProviderKey(key, id) && queue.hasFailed(key),
+        );
 
     const saveName = async () => {
         const provider = stored();
-        const { name: sent } = drafts.getState();
+        const sent = providerNameDraft(drafts.getState(), id);
         if (provider === undefined) {
             return;
         }
@@ -112,62 +111,62 @@ export function providerEdits(
         if (name !== undefined) {
             await rename(id, name);
         }
-        drafts.setState(({ name: typed }) => ({
-            name: typed === sent ? null : typed,
-        }));
+        clearNameDraft(drafts, id, sent);
     };
 
-    const saveConnection = async () => {
-        const endpoint = storedEndpoint();
-        const { connection: sent } = drafts.getState();
+    const saveConnection = async (owner: string) => {
+        const endpoint = storedEndpoint(owner);
+        const { connection: sent } = endpointDrafts(drafts.getState(), owner);
         if (endpoint === undefined) {
             return;
         }
         const patch = newConnection(endpoint, sent);
         if (hasFields(patch)) {
-            await marking("failure", () => updateEndpoint(endpointId, patch));
+            await markRefusal(drafts, owner, "failure", () =>
+                updateEndpoint(owner, patch),
+            );
         }
-        drafts.setState(({ connection }) => ({
+        changeEndpointDrafts(drafts, owner, ({ connection }) => ({
             connection: changedFields(connection, sent),
         }));
     };
 
-    /** Queues `save` for `draft`, or drops the refused edit the user took back. */
-    const commitDraft = (
-        key: string,
-        draft: unknown,
-        changed: boolean,
-        save: () => Promise<void>,
-        clear: Partial<ProviderDrafts>,
-    ) => {
-        if (changed || queue.isBusy()) {
-            queue.commit(key, save, draft);
-        } else {
-            queue.discard(key);
-            drafts.setState(clear);
-        }
-    };
-
     const queueName = () => {
         const provider = stored();
-        const { name } = drafts.getState();
-        if (provider !== undefined && name !== null) {
-            const changed = newName(provider, name) !== undefined;
-            commitDraft("name", name, changed, saveName, { name: null });
+        const name = providerNameDraft(drafts.getState(), id);
+        if (provider === undefined || name === null) {
+            return;
+        }
+        if (newName(provider, name) !== undefined || queue.isBusy()) {
+            queue.commit(saveKeys.name(id), saveName, name);
+        } else {
+            queue.discard(saveKeys.name(id));
+            clearNameDraft(drafts, id, name);
         }
     };
 
-    const queueConnection = () => {
-        const endpoint = storedEndpoint();
-        const { connection } = drafts.getState();
-        if (endpoint !== undefined && hasFields(connection)) {
-            commitDraft(
-                "connection",
-                connection,
-                hasFields(newConnection(endpoint, connection)),
-                saveConnection,
-                { connection: {}, failure: undefined },
-            );
+    const queueConnection = (owner: string) => {
+        const endpoint = storedEndpoint(owner);
+        const { connection } = endpointDrafts(drafts.getState(), owner);
+        if (endpoint === undefined || !hasFields(connection)) {
+            return;
+        }
+        const key = saveKeys.connection(owner);
+        if (hasFields(newConnection(endpoint, connection)) || queue.isBusy()) {
+            queue.commit(key, () => saveConnection(owner), connection);
+        } else {
+            queue.discard(key);
+            changeEndpointDrafts(drafts, owner, () => ({
+                connection: {},
+                failure: undefined,
+            }));
+        }
+    };
+
+    const queueDrafts = () => {
+        queueName();
+        for (const endpoint of stored()?.endpoints ?? []) {
+            queueConnection(endpoint.id);
         }
     };
 
@@ -175,66 +174,63 @@ export function providerEdits(
         if (!hasDrafts()) {
             return true;
         }
-        queueName();
-        queueConnection();
+        queueDrafts();
         await queue.flush();
-        return !queue.hasFailed("name") && !queue.hasFailed("connection");
+        return (
+            !queue.hasFailed(saveKeys.name(id)) &&
+            !queue.hasFailed(saveKeys.connection(endpointId))
+        );
     };
 
     const discard = () => {
-        queue.discard();
-        drafts.setState(NO_DRAFTS);
+        discardSaves(queue, (key) => isProviderKey(key, id));
+        clearProviderDrafts(drafts, id);
+    };
+
+    const discardEndpoint = () => {
+        discardSaves(queue, (key) => isEndpointKey(key, endpointId));
+        clearEndpointDrafts(drafts, endpointId);
     };
 
     const leaveEndpoint = async () => {
         const left = await storeDrafts();
         if (left) {
-            drafts.setState({ failure: undefined, modelsFailure: undefined });
+            changeEndpointDrafts(drafts, endpointId, () => ({
+                failure: undefined,
+                modelsFailure: undefined,
+            }));
         }
         return left;
     };
 
-    /** Drops the saves and the drafts of the open endpoint alone. */
-    const discardEndpoint = () => {
-        for (const key of queue.unsavedKeys()) {
-            if (
-                key === "connection" ||
-                key === `enabled:${endpointId}` ||
-                key.startsWith(`models:${endpointId}:`)
-            ) {
-                queue.discard(key);
-            }
-        }
-        drafts.setState({
-            connection: {},
-            failure: undefined,
-            modelsFailure: undefined,
-        });
-    };
-
     return {
-        exist: () => hasDrafts() || queue.hasUnsaved(),
-        save: () => {
-            queueName();
-            queueConnection();
-            return queue.flush();
+        exist: () => hasDrafts() || queue.isBusy() || hasFailures(),
+        save: async () => {
+            queueDrafts();
+            await queue.flush();
+            return !hasFailures();
         },
         discard,
         commitName: () => {
-            if (!queue.isRefused("name", drafts.getState().name)) {
+            const name = providerNameDraft(drafts.getState(), id);
+            if (!queue.isRefused(saveKeys.name(id), name)) {
                 queueName();
             }
         },
         commitConnection: () => {
-            const { connection } = drafts.getState();
-            if (!queue.isRefused("connection", connection)) {
-                queueConnection();
+            const { connection } = endpointDrafts(
+                drafts.getState(),
+                endpointId,
+            );
+            const key = saveKeys.connection(endpointId);
+            if (!queue.isRefused(key, connection)) {
+                queueConnection(endpointId);
             }
         },
         storeDrafts,
         setEnabled: async (enabled) => {
             if (await storeDrafts()) {
-                queue.commit(`enabled:${endpointId}`, () =>
+                queue.commit(saveKeys.enabled(endpointId), () =>
                     updateEndpoint(endpointId, { enabled }),
                 );
             }
@@ -246,7 +242,7 @@ export function providerEdits(
             if (!left || source === undefined) {
                 return false;
             }
-            queue.commit(`add:${apiFormat}`, async () => {
+            queue.commit(saveKeys.addEndpoint(id, apiFormat), async () => {
                 await addEndpoint(id, apiFormat, source.baseUrl);
             });
             await queue.flush();
@@ -257,7 +253,7 @@ export function providerEdits(
         },
         removeEndpoint: () => {
             discardEndpoint();
-            queue.commit(`remove:${endpointId}`, async () => {
+            queue.commit(saveKeys.removeEndpoint(endpointId), async () => {
                 await removeEndpoint(endpointId);
                 discardEndpoint();
             });
@@ -267,17 +263,22 @@ export function providerEdits(
                 return false;
             }
             let changed = false;
-            queue.commit(`models:${endpointId}:${key}`, async () => {
-                await marking("modelsFailure", async () => {
-                    const endpoint = storedEndpoint();
-                    if (endpoint === undefined) {
-                        return;
-                    }
-                    const models = change(endpoint.models);
-                    if (models !== endpoint.models) {
-                        await updateEndpoint(endpointId, { models });
-                    }
-                });
+            queue.commit(saveKeys.models(endpointId, key), async () => {
+                await markRefusal(
+                    drafts,
+                    endpointId,
+                    "modelsFailure",
+                    async () => {
+                        const endpoint = storedEndpoint();
+                        if (endpoint === undefined) {
+                            return;
+                        }
+                        const models = change(endpoint.models);
+                        if (models !== endpoint.models) {
+                            await updateEndpoint(endpointId, { models });
+                        }
+                    },
+                );
                 changed = true;
             });
             await queue.flush();
@@ -285,11 +286,14 @@ export function providerEdits(
         },
         reset: () => {
             discard();
-            queue.commit("reset", () => reset(id));
+            queue.commit(saveKeys.reset(id), () => reset(id));
         },
         remove: () => {
             discard();
-            queue.commit("remove", () => remove(id));
+            queue.commit(saveKeys.removeProvider(id), async () => {
+                await remove(id);
+                discard();
+            });
         },
     };
 }

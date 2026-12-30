@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -30,6 +30,10 @@ interface NewProviderFormProps {
     onCancel: () => void;
 }
 
+type FormStatus =
+    | { case: "editing"; failure: ClientFailure | undefined }
+    | { case: "saving" };
+
 const ON_SCREEN_FIELDS = ["provider_identifier", "provider_base_url"] as const;
 
 /** Blank custom provider page; saving creates the provider. */
@@ -52,10 +56,19 @@ export function NewProviderForm({
         baseUrl: "",
         apiPath: "",
     });
-    const [busy, setBusy] = useState(false);
-    const [failure, setFailure] = useState<ClientFailure | undefined>(
-        undefined,
-    );
+    const [status, setStatus] = useState<FormStatus>({
+        case: "editing",
+        failure: undefined,
+    });
+    const mounted = useRef(false);
+    useEffect(() => {
+        mounted.current = true;
+        return () => {
+            mounted.current = false;
+        };
+    }, []);
+    const saving = status.case === "saving";
+    const failure = status.case === "editing" ? status.failure : undefined;
     const title = name.trim() === "" ? identifier.trim() : name.trim();
     const filled = [
         identifier,
@@ -70,10 +83,23 @@ export function NewProviderForm({
         discard: () => {},
     });
 
+    const clearViolations = (field: (typeof ON_SCREEN_FIELDS)[number]) =>
+        setStatus((current) =>
+            current.case === "editing"
+                ? {
+                      case: "editing",
+                      failure: clearFieldViolations(current.failure, field),
+                  }
+                : current,
+        );
+
     const handleSave = async () => {
+        if (status.case === "saving") {
+            return;
+        }
         const trimmedIdentifier = identifier.trim();
-        setBusy(true);
-        setFailure(undefined);
+        setStatus({ case: "saving" });
+        let refused: ClientFailure | undefined;
         try {
             await onSave({
                 apiFormat,
@@ -84,9 +110,10 @@ export function NewProviderForm({
                 apiPath: connection.apiPath.trim(),
             });
         } catch (e) {
-            setFailure(toFailure(e));
-        } finally {
-            setBusy(false);
+            refused = toFailure(e);
+        }
+        if (mounted.current) {
+            setStatus({ case: "editing", failure: refused });
         }
     };
 
@@ -115,7 +142,7 @@ export function NewProviderForm({
                     <div className="flex items-center gap-2">
                         <Button
                             type="button"
-                            disabled={busy}
+                            loading={saving}
                             onClick={() => void handleSave()}
                         >
                             {t("provider.createAction")}
@@ -123,7 +150,7 @@ export function NewProviderForm({
                         <Button
                             type="button"
                             variant="outline"
-                            disabled={busy}
+                            disabled={saving}
                             onClick={onCancel}
                         >
                             {t("common.cancel")}
@@ -142,12 +169,7 @@ export function NewProviderForm({
                         value={identifier}
                         onChange={(e) => {
                             setIdentifier(e.target.value);
-                            setFailure(
-                                clearFieldViolations(
-                                    failure,
-                                    "provider_identifier",
-                                ),
-                            );
+                            clearViolations("provider_identifier");
                         }}
                         placeholder={t("provider.identifierPlaceholder")}
                         aria-invalid={identifierLines.length > 0}
@@ -187,12 +209,7 @@ export function NewProviderForm({
                     onChange={(edited) => {
                         setConnection(edited);
                         if (edited.baseUrl !== connection.baseUrl) {
-                            setFailure(
-                                clearFieldViolations(
-                                    failure,
-                                    "provider_base_url",
-                                ),
-                            );
+                            clearViolations("provider_base_url");
                         }
                     }}
                 />

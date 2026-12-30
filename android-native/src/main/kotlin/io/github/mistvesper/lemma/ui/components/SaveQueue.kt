@@ -9,7 +9,9 @@ import io.github.mistvesper.lemma.surface.ClientFailure
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 
 /** How long a save runs before [SaveStatus.Saving] shows. */
@@ -50,20 +52,25 @@ internal class SaveQueue(private val scope: CoroutineScope) {
         var discarded = false
     }
 
+    private class FailedSave(val entry: Entry, val failure: ClientFailure)
+
+    private sealed interface Execution {
+        data object Idle : Execution
+
+        class Running(val entry: Entry, val worker: Job) : Execution
+    }
+
     private val waiting = LinkedHashMap<String, Entry>()
-    private var failures by mutableStateOf(emptyMap<String, Pair<Entry, ClientFailure>>())
-    private var running: Entry? = null
-    private var worker by mutableStateOf<Job?>(null)
-    private var statusTimer: Job? = null
-    private var minimumSaving: Job? = null
-    private var succeeded = false
+    private var failures by mutableStateOf(emptyMap<String, FailedSave>())
+    private var execution by mutableStateOf<Execution>(Execution.Idle)
+    private var pill: PillPhase = PillPhase.None
 
     var status by mutableStateOf<SaveStatus>(SaveStatus.Idle)
         private set
 
     /** Whether a save runs or waits. */
     val isBusy: Boolean
-        get() = worker != null
+        get() = execution is Execution.Running
 
     val hasFailures: Boolean
         get() = failures.isNotEmpty()
@@ -83,15 +90,15 @@ internal class SaveQueue(private val scope: CoroutineScope) {
 
     /** Waits for every queued save and returns whether no failure is left. */
     suspend fun flush(): Boolean {
-        worker?.join()
+        (execution as? Execution.Running)?.worker?.join()
         return failures.isEmpty()
     }
 
     /** Runs the failed saves again whose failure names no refused field. */
     fun retry() {
         failures.values
-            .filterNot { (_, failure) -> failure.refusesFields }
-            .forEach { (entry, _) -> enqueue(Entry(entry.key, entry.save)) }
+            .filterNot { it.failure.refusesFields }
+            .forEach { enqueue(Entry(it.entry.key, it.entry.save)) }
         start()
     }
 
@@ -104,67 +111,105 @@ internal class SaveQueue(private val scope: CoroutineScope) {
             waiting.remove(key)
             failures = failures - key
         }
-        running?.takeIf { key == null || it.key == key }?.discarded = true
-        if (!isBusy && status is SaveStatus.Failed) settle()
+        (execution as? Execution.Running)
+            ?.entry
+            ?.takeIf { key == null || it.key == key }
+            ?.discarded = true
+        refreshStatus()
     }
 
     private fun enqueue(entry: Entry) {
         failures = failures - entry.key
         waiting[entry.key] = entry
+        refreshStatus()
     }
 
     private fun start() {
-        if (isBusy || waiting.isEmpty()) return
-        statusTimer?.cancel()
-        if (status != SaveStatus.Saving) {
-            statusTimer = scope.launch {
-                delay(SHOW_DELAY_MILLIS)
-                status = SaveStatus.Saving
-                minimumSaving = scope.launch { delay(MIN_SAVING_MILLIS) }
-            }
-        }
-        val job = scope.launch(start = CoroutineStart.LAZY) { runWaiting() }
-        worker = job
-        job.start()
+        val first = waiting.values.firstOrNull()
+        if (isBusy || first == null) return
+        announceRun()
+        val worker = scope.launch(start = CoroutineStart.LAZY) { runWaiting() }
+        execution = Execution.Running(first, worker)
+        worker.start()
     }
 
     private suspend fun runWaiting() {
+        val worker = currentCoroutineContext().job
+        var succeeded = false
         while (waiting.isNotEmpty()) {
             val entry = waiting.values.first()
             waiting.remove(entry.key)
-            running = entry
+            execution = Execution.Running(entry, worker)
             try {
                 entry.save()
                 succeeded = true
             } catch (e: ServiceException) {
                 if (!entry.discarded && entry.key !in waiting) {
-                    failures = failures + (entry.key to (entry to e.failure))
+                    failures = failures + (entry.key to FailedSave(entry, e.failure))
+                    refreshStatus()
                 }
             }
         }
-        running = null
-        worker = null
-        settle()
+        execution = Execution.Idle
+        settleAfterMinimum(succeeded)
     }
 
-    /** Shows the outcome of the saves once [SaveStatus.Saving] was readable. */
-    private fun settle() {
-        statusTimer?.cancel()
-        statusTimer = scope.launch {
-            if (status == SaveStatus.Saving) minimumSaving?.join()
-            val saved = succeeded
-            succeeded = false
-            status =
-                when {
-                    failures.isNotEmpty() ->
-                        SaveStatus.Failed(failures.mapValues { (_, failed) -> failed.second })
-                    saved -> SaveStatus.Saved
-                    else -> SaveStatus.Idle
-                }
-            if (status == SaveStatus.Saved) {
-                delay(SAVED_HOLD_MILLIS)
-                status = SaveStatus.Idle
-            }
+    private fun announceRun() {
+        when (val current = pill) {
+            PillPhase.None,
+            is PillPhase.DelaySaving -> show(PillPhase.DelaySaving(launchShowSaving()))
+            is PillPhase.Saving -> show(PillPhase.Saving(current.minimum))
+            is PillPhase.Saved -> show(PillPhase.Saved(launchShowSaving()))
         }
+    }
+
+    private fun launchShowSaving(): Job = scope.launch {
+        delay(SHOW_DELAY_MILLIS)
+        show(PillPhase.Saving(minimum = scope.launch { delay(MIN_SAVING_MILLIS) }))
+    }
+
+    /** Settles once [SaveStatus.Saving] was readable. */
+    private fun settleAfterMinimum(succeeded: Boolean) {
+        val minimum = (pill as? PillPhase.Saving)?.minimum
+        if (minimum == null || minimum.isCompleted) {
+            settle(succeeded)
+            return
+        }
+        val settle = scope.launch {
+            minimum.join()
+            settle(succeeded)
+        }
+        show(PillPhase.Saving(minimum, settle))
+    }
+
+    private fun settle(succeeded: Boolean) {
+        if (!succeeded || hasFailures) {
+            show(PillPhase.None)
+            return
+        }
+        val hold = scope.launch {
+            delay(SAVED_HOLD_MILLIS)
+            show(PillPhase.None)
+        }
+        show(PillPhase.Saved(hold))
+    }
+
+    private fun show(next: PillPhase) {
+        pill.cancelTransition()
+        pill = next
+        refreshStatus()
+    }
+
+    private fun refreshStatus() {
+        val failed =
+            if (failures.isEmpty()) null
+            else SaveStatus.Failed(failures.mapValues { (_, failed) -> failed.failure })
+        status =
+            when (pill) {
+                is PillPhase.Saving -> SaveStatus.Saving
+                is PillPhase.Saved -> failed ?: SaveStatus.Saved
+                PillPhase.None,
+                is PillPhase.DelaySaving -> failed ?: SaveStatus.Idle
+            }
     }
 }

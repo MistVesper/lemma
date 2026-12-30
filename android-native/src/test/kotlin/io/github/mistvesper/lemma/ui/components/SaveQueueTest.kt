@@ -160,6 +160,49 @@ class SaveQueueTest {
     }
 
     @Test
+    fun savingTheOnlyFailedKeyAgainHidesItsFailureAtOnce() = runTest {
+        val restarts =
+            listOf<SaveQueue.() -> Unit>(
+                { commit("a", saving(SHOW_DELAY_MILLIS + 10)) },
+                { retry() },
+            )
+        for (restart in restarts) {
+            val queue = queue()
+            var failing = true
+            queue.commit("a") {
+                delay(if (failing) 0 else SHOW_DELAY_MILLIS + 10)
+                if (failing) throw ServiceException(offline)
+            }
+            runCurrent()
+            assertEquals(SaveStatus.Failed(mapOf("a" to offline)), queue.status)
+
+            failing = false
+            queue.restart()
+            assertEquals(SaveStatus.Idle, queue.status)
+            pass(SHOW_DELAY_MILLIS - 1)
+            assertEquals(SaveStatus.Idle, queue.status)
+            pass(1)
+            assertEquals(SaveStatus.Saving, queue.status)
+        }
+    }
+
+    @Test
+    fun aFailureShowsWhileALaterKeyStillRuns() = runTest {
+        val queue = queue()
+
+        queue.commit("a", saving(10, offline))
+        queue.commit("b", saving(SHOW_DELAY_MILLIS * 2))
+        pass(10)
+        assertTrue(queue.isBusy)
+        assertEquals(SaveStatus.Failed(mapOf("a" to offline)), queue.status)
+
+        pass(SHOW_DELAY_MILLIS - 10)
+        assertEquals(SaveStatus.Saving, queue.status)
+        pass(MIN_SAVING_MILLIS)
+        assertEquals(SaveStatus.Failed(mapOf("a" to offline)), queue.status)
+    }
+
+    @Test
     fun discardingEveryFailureReturnsToIdle() = runTest {
         val queue = queue()
         queue.commit("a", saving(0, offline))

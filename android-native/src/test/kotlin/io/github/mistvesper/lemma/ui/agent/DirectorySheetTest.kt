@@ -1,5 +1,7 @@
 package io.github.mistvesper.lemma.ui.agent
 
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -40,6 +42,7 @@ import io.github.mistvesper.lemma.data.inMemoryPreferences
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -69,14 +72,17 @@ class DirectorySheetTest {
     private val trip = sampleSession("trip", "Trip", directories = listOf("/home/code"))
     private val workspaces = mutableListOf<Workspace>()
 
+    private fun agent(openSessionId: String?) =
+        AgentViewModel(
+            api = api,
+            settings =
+                SettingsRepository(inMemoryPreferences()).apply { setOpenSessionId(openSessionId) },
+            savedState = SavedStateHandle(),
+            defaultDispatcher = Dispatchers.Main.immediate,
+        )
+
     private fun showStage(): AgentViewModel {
-        val viewModel =
-            AgentViewModel(
-                api = api,
-                settings = SettingsRepository(inMemoryPreferences()),
-                savedState = SavedStateHandle(),
-                defaultDispatcher = Dispatchers.Main.immediate,
-            )
+        val viewModel = agent(openSessionId = null)
         compose.setContent {
             LemmaTheme {
                 SessionStage(
@@ -114,6 +120,35 @@ class DirectorySheetTest {
     private fun workspaceRow(name: String) = compose.onNode(hasText(name) and isToggleable())
 
     private fun workspacePath() = compose.onNode(hasText("/workspaces/", substring = true))
+
+    @Test
+    fun aRestoredSessionOffersNoDirectoriesUntilTheListTellsThem() {
+        api.onListWorkspaces = { listOf(sampleWorkspace("lab")) }
+        val viewModel = agent(openSessionId = "trip")
+        compose.setContent {
+            LemmaTheme {
+                DirectorySheet(
+                    directories = viewModel.directories,
+                    enabled = viewModel.canEditSession,
+                    snackbar = remember { SnackbarHostState() },
+                    onDismiss = {},
+                )
+            }
+        }
+
+        inSheet("Directories").assertIsDisplayed()
+        assertTrue(viewModel.canEditSession)
+        val changing =
+            listOf("Workspaces", "lab", "Directories on this device", "Add current directory")
+        for (text in changing + "Default workspace") inSheet(text).assertDoesNotExist()
+
+        compose.runOnIdle { viewModel.followListed(listOf(trip)) }
+
+        inSheet("/home/code").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Remove code").assertIsEnabled()
+        for (text in changing) inSheet(text).assertExists()
+        workspaceRow("lab").assertIsOff()
+    }
 
     @Test
     fun directoriesAreFoundByWalkingAndPickedForANewSession() {

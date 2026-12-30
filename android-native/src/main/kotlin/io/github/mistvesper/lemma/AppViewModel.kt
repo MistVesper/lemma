@@ -6,7 +6,6 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.mistvesper.lemma.client.EngineOpener
-import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.detail
 import io.github.mistvesper.lemma.i18n.FailureNotice
@@ -26,14 +25,6 @@ class AppViewModel(private val engineOpener: EngineOpener) : ViewModel() {
     init {
         open()
     }
-
-    /** Returns the ready [LemmaApi], or null while opening or failed. */
-    fun readyApi(): LemmaApi? =
-        when (val current = state) {
-            is AppState.Ready -> current.api
-            AppState.Opening,
-            is AppState.Failed -> null
-        }
 
     /** Reopens the engine after [AppState.Failed]; does nothing in other states. */
     fun retry() {

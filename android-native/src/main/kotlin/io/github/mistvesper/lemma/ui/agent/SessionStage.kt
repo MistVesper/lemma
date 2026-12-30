@@ -64,7 +64,8 @@ internal fun SessionStage(
     val status = session?.status
     val directories = viewModel.directories
     val providers = viewModel.providers
-    val offersModel = providers?.any { it.offersModel }
+    val providersState = viewModel.providersState
+    val offersModel = providersState.offersModel
     val selection = viewModel.selection
     SideEffect(Unit) { viewModel.loadProviders() }
     FailureSnackbar(viewModel.error, snackbar, viewModel::dismissError)
@@ -92,7 +93,7 @@ internal fun SessionStage(
                     key(session?.id) {
                         MessageList(
                             turns = session?.turns.orEmpty(),
-                            providers = providers.orEmpty(),
+                            providers = providers,
                             canRegenerate = viewModel.canEditSession,
                             onRegenerate = viewModel::regenerate,
                             onOpenStep = { sheet = SessionSheet.Step(it) },
@@ -130,16 +131,23 @@ internal fun SessionStage(
             onSteer = viewModel::steer,
             onStop = viewModel::stop.takeIf { viewModel.stopsInComposer },
             modelLabel = if (offersModel == true) providers.nameOf(selection) else null,
-            modelProtocolBadge = providers.orEmpty().protocolBadgeOf(selection),
+            modelProtocolBadge = providers.protocolBadgeOf(selection),
             onOpenModelPicker = openModelPicker,
             onSetUpProvider = onManageProviders.takeIf { offersModel == false },
             focusRequester = composerFocus,
             enabled = viewModel.takesText,
         ) {
+            when (providersState) {
+                ProvidersState.Loading,
+                is ProvidersState.Ready -> Unit
+                is ProvidersState.Failed ->
+                    ProvidersFailedDock(providersState.notice, onRetry = viewModel::retryProviders)
+            }
             status?.dock?.let {
                 ComposerDock(
                     dock = it,
                     model = selection?.model,
+                    canSwitchModel = offersModel != null,
                     onRestore = viewModel::cancelRewind,
                     onRetry = viewModel::regenerate,
                     onSwitchModel = openModelPicker,
@@ -168,7 +176,7 @@ internal fun SessionStage(
     when (val activeSheet = sheet) {
         SessionSheet.ModelPicker ->
             ModelPickerSheet(
-                providers = providers.orEmpty(),
+                providers = providers,
                 selection = selection,
                 onSelect = { choice ->
                     viewModel.selectModel(choice)
@@ -217,12 +225,12 @@ internal fun SessionStage(
 }
 
 /** Opens the endpoint [endpointId], or the provider list when it is absent or deleted. */
-private fun List<Provider>?.openEndpoint(
+private fun List<Provider>.openEndpoint(
     endpointId: String?,
     onOpenEndpoint: (String) -> Unit,
     onManageProviders: () -> Unit,
 ) {
-    if (endpointId != null && orEmpty().any { it.hasEndpoint(endpointId) }) {
+    if (endpointId != null && any { it.hasEndpoint(endpointId) }) {
         onOpenEndpoint(endpointId)
     } else {
         onManageProviders()
@@ -250,9 +258,15 @@ private val AgentViewModel.takesText: Boolean
 private val AgentViewModel.takesLabels: Boolean
     get() = openSession?.status?.phase == SurfacePhase.Ready && control == ComposerControl.ACTIVE
 
-/** Whether the button of the composer stops the running turn, since there is no text to send. */
+/**
+ * Whether the button of the composer stops the running turn: there is no text to send, or the text
+ * already waits for its session to be created.
+ */
 private val AgentViewModel.stopsInComposer: Boolean
-    get() = turnRunning && control == ComposerControl.ACTIVE && input.isBlank()
+    get() =
+        turnRunning &&
+            control == ComposerControl.ACTIVE &&
+            (stage is StageState.Creating || input.isBlank())
 
 /** The title of the open session, or the app name while none [isOpen]. */
 @Composable

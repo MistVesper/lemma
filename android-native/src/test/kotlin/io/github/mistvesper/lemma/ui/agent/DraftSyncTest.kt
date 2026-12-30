@@ -162,7 +162,74 @@ class DraftSyncTest {
         drafts.flush()
         runCurrent()
 
-        assertEquals(listOf<Pair<String?, String>>("s1" to ""), api.draftWrites)
+        assertEquals("", drafts.textOf("s1"))
+        assertEquals(emptyList(), api.draftWrites)
+    }
+
+    @Test
+    fun aForgottenKeyIgnoresTheOutcomeOfItsStartedSave() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        api.onSetDraft = { _, _ ->
+            gate.await()
+            throw ServiceException(answeredFailure(FailureReason.SessionNotFound))
+        }
+        val drafts = drafts()
+
+        drafts.change("s1", "started")
+        drafts.flush()
+        drafts.change("s1", "")
+        drafts.forget("s1")
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals("", drafts.textOf("s1"))
+        assertEquals(listOf<Pair<String?, String>>("s1" to "started"), api.draftWrites)
+        assertEquals(emptyList(), saveFailures)
+    }
+
+    @Test
+    fun theTextOfAFailedSaveStaysTheDraftUntilItIsSaved() = runTest {
+        api.drafts["s1"] = "old"
+        var failing = true
+        api.onSetDraft = { _, _ ->
+            if (failing) throw ServiceException(engineDisconnectedFailure())
+        }
+        val drafts = drafts()
+
+        drafts.change("s1", "important")
+        drafts.flush()
+        runCurrent()
+        assertEquals("important", drafts.textOf("s1"))
+
+        drafts.open("s1") { loaded += it }
+        runCurrent()
+        assertEquals(listOf("important"), loaded)
+
+        failing = false
+        drafts.change("s1", "important!")
+        drafts.change("s1", "important")
+        drafts.flush()
+        runCurrent()
+        assertEquals("important", api.drafts["s1"])
+        assertEquals(
+            listOf<Pair<String?, String>>("s1" to "important", "s1" to "important"),
+            api.draftWrites,
+        )
+        assertEquals(listOf(engineDisconnectedFailure()), saveFailures)
+    }
+
+    @Test
+    fun aClearedDraftWhoseSaveFailedStaysClearedWhenItsSessionReopens() = runTest {
+        api.drafts["s1"] = "old"
+        api.onSetDraft = { _, _ -> throw ServiceException(engineDisconnectedFailure()) }
+        val drafts = drafts()
+
+        drafts.change("s1", "")
+        drafts.open("s1") { loaded += it }
+        runCurrent()
+
+        assertEquals("", drafts.textOf("s1"))
+        assertEquals(emptyList(), loaded)
     }
 
     @Test
@@ -193,5 +260,11 @@ class DraftSyncTest {
 
         assertEquals(listOf<Pair<String?, String>>("s1" to "mine"), api.draftWrites)
         assertEquals(emptyList(), saveFailures)
+
+        api.onSetDraft = { _, _ -> }
+        drafts.change("s1", "mine")
+        drafts.flush()
+        runCurrent()
+        assertEquals("mine", api.drafts["s1"])
     }
 }

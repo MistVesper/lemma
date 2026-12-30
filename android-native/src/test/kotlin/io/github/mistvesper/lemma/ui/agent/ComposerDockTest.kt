@@ -38,6 +38,7 @@ class ComposerDockTest {
         vararg actions: FailureAction,
         questionId: String? = "q1",
         turnModel: ModelChoice? = model?.let { ModelChoice(OPENAI_ENDPOINT, it) },
+        canSwitchModel: Boolean = true,
     ) {
         val turn =
             FailedTurn(
@@ -51,6 +52,7 @@ class ComposerDockTest {
                 ComposerDock(
                     dock = DockView.TurnFailed(turn),
                     model = model,
+                    canSwitchModel = canSwitchModel,
                     onRestore = {},
                     onRetry = { calls += "retry $it" },
                     onSwitchModel = { calls += "switch" },
@@ -100,6 +102,19 @@ class ComposerDockTest {
         compose.onNodeWithText("Switch model").assertIsDisplayed().performClick()
         compose.onNodeWithText("Open provider settings").assertIsDisplayed().performClick()
         assertEquals(listOf("switch", "open null"), calls)
+    }
+
+    @Test
+    fun offersNoSwitchWhileTheModelsAreUnknown() {
+        showFailedTurn(
+            model = null,
+            FailureAction.SWITCH_MODEL,
+            FailureAction.OPEN_PROVIDER_SETTINGS,
+            canSwitchModel = false,
+        )
+
+        compose.onNodeWithText("Switch model").assertDoesNotExist()
+        compose.onNodeWithText("Open provider settings").assertIsDisplayed()
     }
 
     @Test

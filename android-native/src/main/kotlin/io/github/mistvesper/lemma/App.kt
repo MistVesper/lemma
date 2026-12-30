@@ -1,5 +1,9 @@
 package io.github.mistvesper.lemma
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -9,10 +13,8 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -21,12 +23,12 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
-import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import io.github.mistvesper.lemma.client.EngineOpener
+import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.data.SettingsRepository
 import io.github.mistvesper.lemma.i18n.FailureNotice
@@ -46,7 +48,6 @@ import io.github.mistvesper.lemma.ui.session.SessionScreen
 import io.github.mistvesper.lemma.ui.settings.SettingsScreen
 import io.github.mistvesper.lemma.ui.webprovider.WebProviderScreen
 import io.github.mistvesper.lemma.ui.webprovider.WebProviderViewModel
-import kotlinx.coroutines.flow.first
 
 /**
  * The app over one [settings] store and one [engineOpener] for the whole process; a back press with
@@ -61,17 +62,6 @@ fun App(
     onBackAtRoot: () -> Unit = {},
 ) {
     val appViewModel = viewModel { AppViewModel(engineOpener) }
-    val gate = appViewModel.state.route()
-    val navController = rememberNavController()
-    val startRoute = remember { gate }
-
-    LaunchedEffect(gate) {
-        val current = navController.currentBackStackEntryFlow.first()
-        if (!current.destination.hasRoute(gate::class)) {
-            navController.navigate(gate) { popUpTo(navController.graph.id) { inclusive = true } }
-        }
-    }
-
     val theme by settings.theme.collectAsState()
     val language by settings.language.collectAsState()
     val dark = theme.isDark(isSystemInDarkTheme())
@@ -79,43 +69,62 @@ fun App(
     AppLocale(language.tag) {
         LemmaTheme(darkTheme = dark) {
             val motion = MaterialTheme.motionScheme
-            NavHost(
-                navController = navController,
-                startDestination = startRoute,
+            AnimatedContent(
+                targetState = appViewModel.state,
                 modifier = modifier.fillMaxSize().background(LemmaTheme.colors.canvas),
-                enterTransition = { pageEnter(forward = true, motion) },
-                exitTransition = { pageExit(forward = true, motion) },
-                popEnterTransition = { pageEnter(forward = false, motion) },
-                popExitTransition = { pageExit(forward = false, motion) },
-                predictivePopEnterTransition = { seekablePopEnter() },
-                predictivePopExitTransition = { seekablePopExit() },
-            ) {
-                appRoutes(navController, appViewModel, settings, onBackAtRoot)
+                transitionSpec = {
+                    fadeIn(motion.fastEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec())
+                },
+                label = "AppState",
+                contentKey = { it::class.java.name },
+            ) { appState ->
+                when (appState) {
+                    AppState.Opening -> LoadingIndicator()
+                    is AppState.Failed ->
+                        LoadFailure(
+                            notice = appState.notice,
+                            onRetry = appViewModel::retry,
+                            modifier = Modifier.safeDrawingPadding().padding(24.dp),
+                        )
+                    is AppState.Ready -> AppPages(appState.api, settings, onBackAtRoot)
+                }
             }
         }
     }
 }
 
+/** The pages over the opened engine [api], whose back stack outlives a recreated activity. */
+@Composable
+private fun AppPages(api: LemmaApi, settings: SettingsRepository, onBackAtRoot: () -> Unit) {
+    val navController = rememberNavController()
+    val motion = MaterialTheme.motionScheme
+    NavHost(
+        navController = navController,
+        startDestination = SessionRoute,
+        modifier = Modifier.fillMaxSize(),
+        enterTransition = { pageEnter(forward = true, motion) },
+        exitTransition = { pageExit(forward = true, motion) },
+        popEnterTransition = { pageEnter(forward = false, motion) },
+        popExitTransition = { pageExit(forward = false, motion) },
+        predictivePopEnterTransition = { seekablePopEnter() },
+        predictivePopExitTransition = { seekablePopExit() },
+    ) {
+        appRoutes(navController, api, settings, onBackAtRoot)
+        settingsRoutes(navController, api, settings)
+        providerGraph(navController, api)
+    }
+}
+
 private fun NavGraphBuilder.appRoutes(
     navController: NavController,
-    appViewModel: AppViewModel,
+    api: LemmaApi,
     settings: SettingsRepository,
     onBackAtRoot: () -> Unit,
 ) {
-    composable<OpeningRoute> { LoadingIndicator() }
-    composable<EngineFailedRoute> {
-        val failed = appViewModel.state as? AppState.Failed ?: return@composable
-        LoadFailure(
-            notice = failed.notice,
-            onRetry = appViewModel::retry,
-            modifier = Modifier.safeDrawingPadding().padding(24.dp),
-        )
-    }
     composable<SessionRoute> {
-        val ready = appViewModel.state as? AppState.Ready ?: return@composable
-        val agent = viewModel { AgentViewModel(ready.api, settings, createSavedStateHandle()) }
+        val agent = viewModel { AgentViewModel(api, settings, createSavedStateHandle()) }
         LifecycleEventEffect(Lifecycle.Event.ON_STOP) { agent.flushDrafts() }
-        val sessions = viewModel { SessionListViewModel(ready.api, agent.asSessionActions()) }
+        val sessions = viewModel { SessionListViewModel(api, agent.asSessionActions()) }
         SessionScreen(
             sessions = sessions,
             openSessionId = agent.openSession?.id,
@@ -138,13 +147,11 @@ private fun NavGraphBuilder.appRoutes(
             )
         }
     }
-    settingsRoutes(navController, appViewModel, settings)
-    providerGraph(navController, appViewModel::readyApi)
 }
 
 private fun NavGraphBuilder.settingsRoutes(
     navController: NavController,
-    appViewModel: AppViewModel,
+    api: LemmaApi,
     settings: SettingsRepository,
 ) {
     composable<SettingsRoute> {
@@ -159,16 +166,14 @@ private fun NavGraphBuilder.settingsRoutes(
         )
     }
     composable<WebProviderRoute> {
-        val ready = appViewModel.state as? AppState.Ready ?: return@composable
         WebProviderScreen(
-            viewModel = viewModel { WebProviderViewModel(ready.api) },
+            viewModel = viewModel { WebProviderViewModel(api) },
             onBack = { navController.navigateUp() },
         )
     }
     composable<EnvironmentRoute> {
-        val ready = appViewModel.state as? AppState.Ready ?: return@composable
         EnvironmentScreen(
-            viewModel = viewModel { EnvironmentViewModel(ready.api) },
+            viewModel = viewModel { EnvironmentViewModel(api) },
             onBack = { navController.navigateUp() },
         )
     }
@@ -189,13 +194,6 @@ private fun AgentViewModel.asSessionActions(): SessionAgentActions =
         override fun closeSession(sessionId: String) = this@asSessionActions.closeSession(sessionId)
 
         override fun showError(notice: FailureNotice) = this@asSessionActions.showError(notice)
-    }
-
-private fun AppState.route(): Any =
-    when (this) {
-        AppState.Opening -> OpeningRoute
-        is AppState.Failed -> EngineFailedRoute
-        is AppState.Ready -> SessionRoute
     }
 
 @Composable

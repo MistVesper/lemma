@@ -146,6 +146,20 @@ class SessionScreenTest {
     }
 
     @Test
+    fun theDeletionOfASessionThatIsGoneIsNoLongerAskedFor() {
+        showSession()
+        compose.onNodeWithContentDescription("Show sessions").performClick()
+        compose.onAllNodesWithContentDescription("More actions")[1].performClick()
+        compose.onNodeWithText("Delete").performClick()
+        compose.onNodeWithText("Delete session?").assertIsDisplayed()
+
+        api.sessionFrames.trySend(sampleSessionListFrame(deleted = listOf("old")))
+
+        compose.onNodeWithText("Delete session?").assertDoesNotExist()
+        compose.onNodeWithText("Trip").assertIsDisplayed()
+    }
+
+    @Test
     fun aRenameTheEngineRejectsKeepsTheDialogOpenWithTheViolation() {
         api.onRenameSession = { _, _ ->
             throw ServiceException(

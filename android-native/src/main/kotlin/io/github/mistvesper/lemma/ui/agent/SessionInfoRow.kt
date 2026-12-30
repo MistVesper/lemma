@@ -26,32 +26,34 @@ import io.github.mistvesper.lemma.theme.LemmaTheme
 
 /**
  * A composer section with a button that names the [directories] and opens them, and one that sums
- * up the usage of the session with [status] and opens its details; a button without a text to show
- * is left out.
+ * up the usage of the session with [status] and opens its details; the button of unknown
+ * directories or of a usage without a text is left out.
  */
 @Composable
 internal fun SessionInfoRow(
-    directories: List<String>?,
+    directories: BoundDirectories,
     status: SurfaceStatus?,
     contextWindow: Long?,
     onOpenDirectories: () -> Unit,
     onOpenUsage: () -> Unit,
 ) {
     val usage = status?.let { usageSummary(it, contextWindow) }
-    if (directories == null && usage == null) return
+    if (directories == BoundDirectories.Unknown && usage == null) return
     ComposerSection {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(modifier = Modifier.weight(1f)) {
-                directories?.let {
-                    InfoButton(
-                        text = directoriesText(it),
-                        icon = R.drawable.icon_folder,
-                        clickLabel = stringResource(R.string.session_choose_other_directory),
-                        onClick = onOpenDirectories,
-                    )
+                when (directories) {
+                    BoundDirectories.Unknown -> Unit
+                    is BoundDirectories.Known ->
+                        InfoButton(
+                            text = directoriesText(directories.paths),
+                            icon = R.drawable.icon_folder,
+                            clickLabel = stringResource(R.string.session_choose_other_directory),
+                            onClick = onOpenDirectories,
+                        )
                 }
             }
             usage?.let {

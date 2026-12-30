@@ -1,6 +1,8 @@
 package io.github.mistvesper.lemma.ui.session
 
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -37,5 +39,24 @@ class RenameSessionDialogTest {
         val violation = compose.onNodeWithText("Title is required").getUnclippedBoundsInRoot()
         val fieldPadding = 14.dp
         assertTrue(violation.top - title.bottom >= fieldPadding + 4.dp)
+    }
+
+    @Test
+    fun nothingMoreCanBeSavedWhileASaveRuns() {
+        compose.setContent {
+            LemmaTheme {
+                RenameSessionDialog(
+                    title = "Trip",
+                    titleError = null,
+                    error = null,
+                    onSave = {},
+                    onDismiss = {},
+                    saving = true,
+                )
+            }
+        }
+
+        compose.onNodeWithText("Save").assertIsNotEnabled()
+        compose.onNodeWithText("Cancel").assertIsEnabled()
     }
 }

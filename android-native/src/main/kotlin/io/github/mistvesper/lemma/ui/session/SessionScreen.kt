@@ -53,8 +53,6 @@ internal fun SessionScreen(
                 state = sessions.state,
                 currentSessionId = openSessionId,
                 renaming = sessions.renaming,
-                renameTitleError = sessions.renameTitleError,
-                renameError = sessions.renameError,
                 onRetry = sessions::retry,
                 onNewSession = {
                     scope.launch { drawerState.close() }

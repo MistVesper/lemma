@@ -55,9 +55,18 @@ internal class ComposerDraft(
         drafts.flush()
     }
 
-    /** Deletes the draft of [sessionId], whose session is gone. */
+    /** Drops the draft of [sessionId], whose session the engine deleted. */
     fun forget(sessionId: String) {
         drafts.forget(sessionId)
+    }
+
+    /**
+     * Clears the draft of the new session once a session was created from [submittedDraft], unless
+     * other text was typed since; the composer shows that draft while [isNewSessionActive].
+     */
+    fun clearNewSessionIfUnchanged(submittedDraft: String, isNewSessionActive: Boolean) {
+        if (drafts.textOf(null) != submittedDraft) return
+        if (isNewSessionActive) change("") else drafts.change(null, "")
     }
 
     override fun replaceDraft(sessionId: String, text: String) {

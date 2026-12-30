@@ -59,12 +59,9 @@ internal class SessionDirectories(
     var listing by mutableStateOf<ListDirectoriesReply?>(null)
         private set
 
-    /** The directories in use, empty for a scratch directory; null until the engine told them. */
-    val bound: List<String>?
-        get() {
-            val session = openSession() ?: return ofNewSession
-            return session.directories
-        }
+    /** The directories in use, which are always known for the session not created yet. */
+    val bound: BoundDirectories
+        get() = openSession()?.directories ?: BoundDirectories.Known(ofNewSession)
 
     /** Lists the workspaces and the place last shown, or the start place, again. */
     fun load() {
@@ -121,22 +118,19 @@ internal class SessionDirectories(
         }
     }
 
-    fun add(path: String) {
-        change(openSession()) { (it + path).distinct() }
-    }
+    fun add(path: String): DirectoryChangeResult = change(openSession()) { (it + path).distinct() }
 
-    fun remove(path: String) {
-        change(openSession()) { it - path }
-    }
+    fun remove(path: String): DirectoryChangeResult = change(openSession()) { it - path }
 
     /** Returns the tools to the scratch directory. */
-    fun clear() {
-        change(openSession()) { emptyList() }
-    }
+    fun clear(): DirectoryChangeResult = change(openSession()) { emptyList() }
 
-    /** Forgets the directories picked for a new session once that session is created. */
-    fun resetNewSession() {
-        storeNewSession(emptyList())
+    /**
+     * Forgets the directories picked for a new session once that session is created with
+     * [expected], unless others were picked since.
+     */
+    fun resetNewSessionIfUnchanged(expected: List<String>) {
+        if (ofNewSession == expected) storeNewSession(emptyList())
     }
 
     private suspend fun listWorkspaces() {
@@ -148,12 +142,13 @@ internal class SessionDirectories(
     }
 
     /** Applies [transform] to the directories of [session], or to the picked ones when null. */
-    private fun change(session: OpenSession?, transform: (List<String>) -> List<String>) {
-        if (session == null) {
-            storeNewSession(transform(ofNewSession))
-        } else {
-            session.changeDirectories(transform)
-        }
+    private fun change(
+        session: OpenSession?,
+        transform: (List<String>) -> List<String>,
+    ): DirectoryChangeResult {
+        if (session != null) return session.changeDirectories(transform)
+        storeNewSession(transform(ofNewSession))
+        return DirectoryChangeResult.Queued
     }
 
     private fun storeNewSession(directories: List<String>) {

@@ -10,6 +10,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -123,6 +124,28 @@ class AppTest {
         Espresso.pressBack()
         compose.onNodeWithContentDescription("Show sessions").assertIsDisplayed()
         assertEquals(1, backsAtRoot)
+    }
+
+    @Test
+    fun aRecreatedActivityKeepsTheOpenPageAndThePagesBelowIt() {
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent { App(settings, FakeEngineOpener(client)) }
+
+        for ((page, content) in
+            listOf("Appearance" to "Dark", "AI providers" to "No providers yet")) {
+            compose.onNodeWithContentDescription("Show sessions").performClick()
+            compose.onNodeWithText("Settings").performClick()
+            compose.onNodeWithText(page).performClick()
+            compose.onNode(settingsTitle).assertDoesNotExist()
+
+            restoration.emulateSavedInstanceStateRestore()
+
+            compose.onNodeWithText(content).assertIsDisplayed()
+            Espresso.pressBack()
+            compose.onNode(settingsTitle).assertIsDisplayed()
+            Espresso.pressBack()
+            compose.onNodeWithContentDescription("Show sessions").assertIsDisplayed()
+        }
     }
 
     private fun openSettings() {

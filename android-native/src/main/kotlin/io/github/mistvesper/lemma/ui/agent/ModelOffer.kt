@@ -38,7 +38,8 @@ internal fun List<Provider>.distinguishingFormat(choice: ModelChoice): ApiFormat
     return if (sharing > 1) endpointOf(choice)?.apiFormat else null
 }
 
-private fun List<Provider>.endpointOf(choice: ModelChoice): ProviderEndpoint? = flatMap {
+/** The endpoint [choice] names; null when there is none. */
+internal fun List<Provider>.endpointOf(choice: ModelChoice): ProviderEndpoint? = flatMap {
     it.endpoints
 }
     .find { it.id == choice.endpointId }

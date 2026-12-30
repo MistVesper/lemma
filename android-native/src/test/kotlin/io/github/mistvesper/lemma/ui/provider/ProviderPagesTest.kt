@@ -124,7 +124,7 @@ class ProviderPagesTest {
             navController = rememberNavController()
             LemmaTheme {
                 NavHost(navController = navController, startDestination = ProviderGraph) {
-                    providerGraph(navController) { api }
+                    providerGraph(navController, api)
                 }
             }
         }

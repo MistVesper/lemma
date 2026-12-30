@@ -89,8 +89,8 @@ internal class OpenSession(
     var detail by mutableStateOf<StepDetail?>(null)
         private set
 
-    /** The directories the tools work in, as last reported; null until the engine told them. */
-    var directories by mutableStateOf<List<String>?>(null)
+    /** The directories the tools work in, as last reported. */
+    var directories by mutableStateOf<BoundDirectories>(BoundDirectories.Unknown)
 
     /** Receives why the messages could not be loaded, after unsent text returned to [host]. */
     var onLoadFailed: (ClientFailure) -> Unit = {}
@@ -108,21 +108,30 @@ internal class OpenSession(
 
     /** Takes over [row], which the session list delivered for this session. */
     fun follow(row: Session) {
-        directories = row.directories
+        directories = BoundDirectories.Known(row.directories)
         apply(SurfaceInput.Listed(row))
     }
 
-    /** Replaces the directories by [change] of them once the changes before it are done. */
-    fun changeDirectories(change: (List<String>) -> List<String>) {
-        scope.launch {
-            rebinding.withLock {
-                val bound = directories ?: return@withLock
+    /**
+     * Replaces the directories by [change] of them once the changes before it are done; refused
+     * until the engine reported them.
+     */
+    fun changeDirectories(change: (List<String>) -> List<String>): DirectoryChangeResult {
+        if (directories == BoundDirectories.Unknown) return DirectoryChangeResult.RejectedUnknown
+        scope.launch { rebinding.withLock { rebind(change) } }
+        return DirectoryChangeResult.Queued
+    }
+
+    private suspend fun rebind(change: (List<String>) -> List<String>) {
+        when (val current = directories) {
+            BoundDirectories.Unknown -> Unit
+            is BoundDirectories.Known ->
                 try {
-                    directories = api.setSessionDirectories(id, change(bound)).directories
+                    val changed = api.setSessionDirectories(id, change(current.paths))
+                    directories = BoundDirectories.Known(changed.directories)
                 } catch (e: ServiceException) {
                     host.notify(e.failure)
                 }
-            }
         }
     }
 

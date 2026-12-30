@@ -19,6 +19,9 @@ pub(crate) struct Outbox {
 #[derive(Debug)]
 pub(crate) enum PendingCall {
     Load,
+    /// The first load of a surface that was closed before the answer, which tells whether the
+    /// engine gave this client control.
+    AbandonedLoad,
     Start(Start),
     /// Queues this text on the running turn.
     Queue(String),
@@ -77,6 +80,15 @@ impl Outbox {
         self.calls.clear();
     }
 
+    /// Drops every call except loads, whose answers then only tell who controls the session.
+    pub(crate) fn abandon_loads(&mut self) {
+        self.calls
+            .retain(|_, call| matches!(call, PendingCall::Load | PendingCall::AbandonedLoad));
+        for call in self.calls.values_mut() {
+            *call = PendingCall::AbandonedLoad;
+        }
+    }
+
     /// Watches session `session_id` from `cursor`.
     pub(crate) fn watch(&mut self, session_id: &str, cursor: Cursor) -> Link {
         let ticket = self.next_ticket();
@@ -88,13 +100,14 @@ impl Outbox {
                 epoch: cursor.epoch,
             },
         }));
-        Link::Watching(ticket)
+        Link::Watching { ticket, cursor }
     }
 
-    pub(crate) fn retry_after(&mut self, delay_ms: i64) -> Link {
+    /// Waits `delay_ms` before watching from `resume`, or loading the messages without one.
+    pub(crate) fn retry_after(&mut self, delay_ms: i64, resume: Option<Cursor>) -> Link {
         let ticket = self.next_ticket();
         self.push(SurfaceEffect::RetryAfter(RetryEffect { ticket, delay_ms }));
-        Link::Retrying(ticket)
+        Link::Retrying { ticket, resume }
     }
 
     fn next_ticket(&mut self) -> i32 {

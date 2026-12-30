@@ -137,3 +137,21 @@ fn frames_and_delays_of_an_earlier_watch_are_ignored() {
 
     assert_eq!(host.effects(), []);
 }
+
+#[test]
+fn a_watch_that_breaks_twice_before_a_frame_resumes_from_the_same_event() {
+    let mut host = running();
+    let (ticket, _) = host.watch();
+    host.frame(ticket, vec![step_started("a1", "u1"), text_delta(0, "He")]);
+
+    host.fail_watch(ticket, ClientFailure::EngineDisconnected);
+    let (retry, _) = host.delay();
+    host.apply(SurfaceInput::RetryElapsed(retry));
+    let (ticket, _) = host.watch();
+    host.fail_watch(ticket, ClientFailure::EngineDisconnected);
+    let (retry, _) = host.delay();
+    host.apply(SurfaceInput::RetryElapsed(retry));
+
+    let (_, request) = host.watch();
+    assert_eq!((request.after_seq, request.epoch), (2, EPOCH));
+}

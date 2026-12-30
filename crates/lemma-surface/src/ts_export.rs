@@ -24,6 +24,9 @@ fn the_types_of_the_surface_export_as_typescript() -> Result<(), Box<dyn Error>>
     let input = exported("SurfaceInput")?;
     let turn = exported("TurnView")?;
     let status = exported("SurfaceStatus")?;
+    let output = exported("SurfaceOutput")?;
+    let edit = exported("EditAvailability")?;
+    let rejection = exported("InputRejection")?;
     let usage = exported("Usage")?;
     let row = exported("TreeRow")?;
     let choice = exported("ModelChoice")?;
@@ -35,6 +38,11 @@ fn the_types_of_the_surface_export_as_typescript() -> Result<(), Box<dyn Error>>
         (&turn, "askedAt: number"),
         (&turn, "usage?: Usage"),
         (&status, "contextTokens?: number"),
+        (&status, "edit: EditAvailability"),
+        (&output, "rejected?: InputRejection"),
+        (&edit, r#"{ "case": "available" }"#),
+        (&edit, r#"{ "case": "blocked", "value": InputRejection }"#),
+        (&rejection, r#""notInControl""#),
         (&status, "totalUsage?: Usage"),
         (&usage, "input: number"),
         (&usage, "cache_read?: number"),

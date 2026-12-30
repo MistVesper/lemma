@@ -8,11 +8,14 @@
 
 mod activity;
 mod block_text;
+mod call_answer;
 mod client_failure;
 mod code_language;
 mod composer_control;
 mod dock_view;
+mod edit_availability;
 mod failure_action;
+mod input_rejection;
 mod inspection;
 mod listed_session;
 mod live_tail;
@@ -55,7 +58,9 @@ mod wasm;
 pub use client_failure::ClientFailure;
 pub use composer_control::ComposerControl;
 pub use dock_view::{DockView, FailedTurn};
+pub use edit_availability::EditAvailability;
 pub use failure_action::FailureAction;
+pub use input_rejection::InputRejection;
 pub use listed_session::{ListedSession, SessionMarker};
 pub use model_choice::{ModelChoice, pick_model};
 pub use reconnect_delay::reconnect_delay_ms;

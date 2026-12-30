@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::input_rejection::InputRejection;
 use crate::step_detail::DetailPatch;
 use crate::surface_effect::SurfaceEffect;
 use crate::surface_status::SurfaceStatus;
@@ -19,6 +20,10 @@ pub struct SurfaceOutput {
     /// Change of the inspected step; absent when it is unchanged or none is inspected.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<DetailPatch>,
+    /// Why the session did not take the input; absent when it did. The effects already tell the
+    /// user.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rejected: Option<InputRejection>,
     /// What the client does next, in order.
     pub effects: Vec<SurfaceEffect>,
 }

@@ -1,22 +1,36 @@
 /** Quiet period after the last change before a non-empty draft is saved. */
 export const DRAFT_SAVE_DELAY_MS = 300;
 
+/** Whether the engine stored a draft or left it to the client in control. */
+export type DraftSaveOutcome = "saved" | "refused";
+
 interface DraftSyncPorts {
     read: (sessionKey: string) => Promise<string>;
-    save: (sessionKey: string, text: string) => Promise<unknown>;
+    save: (sessionKey: string, text: string) => Promise<DraftSaveOutcome>;
     onSaveFailed: (error: unknown) => void;
+}
+
+/** What is known of the draft of one session. */
+interface DraftEntry {
+    /** The text last sent to or reported by the engine; undefined if unknown. */
+    stored: string | undefined;
+    /** Grows with every change, so that a read can tell it was overtaken. */
+    revision: number;
+    /** Ends with the last queued read or save. */
+    queue: Promise<unknown>;
+    /** Whether a failure was reported that no later save has settled. */
+    failing: boolean;
+    /** The change whose quiet period is running. */
+    waiting: { text: string; timer: ReturnType<typeof setTimeout> } | null;
 }
 
 interface DraftSync {
     /**
-     * Saves each key whose draft differs between `previous` and `next`: empty
-     * text at once, other text after `DRAFT_SAVE_DELAY_MS` without a further
-     * change of that key.
+     * Saves `text`, which the user left in the composer: empty text at once,
+     * other text after `DRAFT_SAVE_DELAY_MS` without a further change, and
+     * stored text not at all.
      */
-    follow: (
-        previous: Readonly<Record<string, string>>,
-        next: Readonly<Record<string, string>>,
-    ) => void;
+    edit: (sessionKey: string, text: string) => void;
     /**
      * Reads the stored draft of `sessionKey` after saving its last change; null
      * when the local text is newer, because that save failed or the key changed
@@ -30,6 +44,11 @@ interface DraftSync {
     adopt: (sessionKey: string, text: string) => void;
     /** Drops the change of `sessionKey` still waiting for its quiet period. */
     cancel: (sessionKey: string) => void;
+    /**
+     * Drops everything known of a deleted session: unsent saves never run, and
+     * the outcome of a sent one is ignored.
+     */
+    forget: (sessionKey: string) => void;
     /** Saves every draft still waiting for its quiet period. */
     flush: () => void;
     /** Resolves once the queued reads and saves of `sessionKey` have ended. */
@@ -42,117 +61,147 @@ interface DraftSync {
  * the first failure of a key until one of its saves succeeds.
  */
 export function createDraftSync(ports: DraftSyncPorts): DraftSync {
-    const waiting = new Map<
-        string,
-        { text: string; timer: ReturnType<typeof setTimeout> }
-    >();
-    const stored = new Map<string, string>();
-    const revisions = new Map<string, number>();
-    const queues = new Map<string, Promise<unknown>>();
-    const failing = new Set<string>();
+    const entries = new Map<string, DraftEntry>();
 
-    const settled = (sessionKey: string) =>
-        queues.get(sessionKey) ?? Promise.resolve();
+    const entryOf = (sessionKey: string): DraftEntry => {
+        const known = entries.get(sessionKey);
+        if (known !== undefined) {
+            return known;
+        }
+        const entry: DraftEntry = {
+            stored: undefined,
+            revision: 0,
+            queue: Promise.resolve(),
+            failing: false,
+            waiting: null,
+        };
+        entries.set(sessionKey, entry);
+        return entry;
+    };
 
-    const enqueue = <T>(sessionKey: string, task: () => Promise<T>) => {
-        const run = settled(sessionKey).then(task);
-        queues.set(
-            sessionKey,
-            run.catch(() => null),
-        );
+    const enqueue = <T>(entry: DraftEntry, task: () => Promise<T>) => {
+        const run = entry.queue.then(task);
+        entry.queue = run.catch(() => null);
         return run;
     };
 
-    const save = (sessionKey: string, text: string) => {
-        stored.set(sessionKey, text);
-        void enqueue(sessionKey, () => ports.save(sessionKey, text)).then(
-            () => failing.delete(sessionKey),
-            (error: unknown) => {
-                if (stored.get(sessionKey) === text) {
-                    stored.delete(sessionKey);
-                }
-                if (!failing.has(sessionKey)) {
-                    failing.add(sessionKey);
-                    ports.onSaveFailed(error);
-                }
-            },
-        );
-    };
-
-    const cancel = (sessionKey: string) => {
-        clearTimeout(waiting.get(sessionKey)?.timer);
-        waiting.delete(sessionKey);
-    };
-
-    const saveWaiting = (sessionKey: string) => {
-        const pending = waiting.get(sessionKey);
-        if (pending !== undefined) {
-            cancel(sessionKey);
-            save(sessionKey, pending.text);
-        }
-    };
-
-    const revise = (sessionKey: string) => {
-        revisions.set(sessionKey, (revisions.get(sessionKey) ?? 0) + 1);
-        cancel(sessionKey);
-    };
-
-    const change = (sessionKey: string, text: string) => {
-        revise(sessionKey);
-        if (stored.get(sessionKey) === text) {
+    const saveNow = async (
+        sessionKey: string,
+        entry: DraftEntry,
+        text: string,
+    ) => {
+        const isForgotten = () => entries.get(sessionKey) !== entry;
+        if (isForgotten()) {
             return;
         }
-        if (text === "") {
-            save(sessionKey, text);
-            return;
+        try {
+            const outcome = await ports.save(sessionKey, text);
+            switch (outcome) {
+                case "saved":
+                    entry.failing = false;
+                    break;
+                case "refused":
+                    dropStored(entry, text);
+                    break;
+            }
+        } catch (error) {
+            dropStored(entry, text);
+            if (!entry.failing && !isForgotten()) {
+                entry.failing = true;
+                ports.onSaveFailed(error);
+            }
         }
-        const timer = setTimeout(
-            () => saveWaiting(sessionKey),
-            DRAFT_SAVE_DELAY_MS,
-        );
-        waiting.set(sessionKey, { text, timer });
+    };
+
+    const save = (sessionKey: string, entry: DraftEntry, text: string) => {
+        entry.stored = text;
+        void enqueue(entry, () => saveNow(sessionKey, entry, text));
+    };
+
+    const saveWaiting = (sessionKey: string, entry: DraftEntry) => {
+        const { waiting } = entry;
+        if (waiting !== null) {
+            stopWaiting(entry);
+            save(sessionKey, entry, waiting.text);
+        }
+    };
+
+    const revise = (sessionKey: string): DraftEntry => {
+        const entry = entryOf(sessionKey);
+        entry.revision += 1;
+        stopWaiting(entry);
+        return entry;
     };
 
     return {
-        follow: (previous, next) => {
-            if (previous === next) {
+        edit: (sessionKey, text) => {
+            const entry = revise(sessionKey);
+            if (entry.stored === text) {
                 return;
             }
-            for (const sessionKey of new Set([
-                ...Object.keys(previous),
-                ...Object.keys(next),
-            ])) {
-                const text = next[sessionKey] ?? "";
-                if (text !== (previous[sessionKey] ?? "")) {
-                    change(sessionKey, text);
-                }
+            if (text === "") {
+                save(sessionKey, entry, text);
+                return;
             }
+            const timer = setTimeout(
+                () => saveWaiting(sessionKey, entry),
+                DRAFT_SAVE_DELAY_MS,
+            );
+            entry.waiting = { text, timer };
         },
         load: async (sessionKey) => {
-            saveWaiting(sessionKey);
-            const revision = revisions.get(sessionKey);
-            const text = await enqueue(sessionKey, () =>
-                ports.read(sessionKey),
-            );
+            const entry = entryOf(sessionKey);
+            saveWaiting(sessionKey, entry);
+            const { revision } = entry;
+            const text = await enqueue(entry, () => ports.read(sessionKey));
             if (
-                revisions.get(sessionKey) !== revision ||
-                failing.has(sessionKey)
+                entries.get(sessionKey) !== entry ||
+                entry.revision !== revision ||
+                entry.failing
             ) {
                 return null;
             }
-            stored.set(sessionKey, text);
+            entry.stored = text;
             return text;
         },
         adopt: (sessionKey, text) => {
-            revise(sessionKey);
-            stored.set(sessionKey, text);
+            const entry = revise(sessionKey);
+            entry.stored = text;
+            entry.failing = false;
         },
-        cancel,
-        flush: () => {
-            for (const sessionKey of waiting.keys()) {
-                saveWaiting(sessionKey);
+        cancel: (sessionKey) => {
+            const entry = entries.get(sessionKey);
+            if (entry !== undefined) {
+                stopWaiting(entry);
             }
         },
-        settled,
+        forget: (sessionKey) => {
+            const entry = entries.get(sessionKey);
+            if (entry !== undefined) {
+                stopWaiting(entry);
+                entries.delete(sessionKey);
+            }
+        },
+        flush: () => {
+            for (const [sessionKey, entry] of entries) {
+                saveWaiting(sessionKey, entry);
+            }
+        },
+        settled: (sessionKey) =>
+            entries.get(sessionKey)?.queue ?? Promise.resolve(),
     };
+}
+
+function stopWaiting(entry: DraftEntry): void {
+    if (entry.waiting !== null) {
+        clearTimeout(entry.waiting.timer);
+        entry.waiting = null;
+    }
+}
+
+/** Forgets that `text` is stored, unless a later text took its place. */
+function dropStored(entry: DraftEntry, text: string): void {
+    if (entry.stored === text) {
+        entry.stored = undefined;
+    }
 }

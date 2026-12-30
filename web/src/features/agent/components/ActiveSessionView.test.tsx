@@ -44,8 +44,8 @@ import * as formatDurationModule from "@/ui/lib/format-duration";
 import { toast, Toaster } from "@/ui/primitives/sonner";
 import { TooltipProvider } from "@/ui/primitives/tooltip";
 
+import type { FollowSession } from "../active-session-state";
 import { useActiveSessionStore } from "../store";
-import type { FollowSession } from "../store";
 import { ActiveSessionView } from "./ActiveSessionView";
 import * as composerModule from "./SessionComposer";
 

@@ -5,73 +5,24 @@ import type { TreeRow } from "@/gen/surface/TreeRow";
 import type { TurnTarget } from "@/gen/surface/TurnTarget";
 import type { Reply } from "@/gen/wire/Reply";
 import type { Request } from "@/gen/wire/Request";
-import type { Session } from "@/gen/wire/Session";
 import { i18n } from "@/i18n";
 import { failureText } from "@/i18n/failure-text";
 import { agentClient, sessionClient } from "@/rpc/clients";
 import { RpcError, toFailure } from "@/rpc/errors";
 import { showFailureTextToast, showFailureToast } from "@/store/failure-toast";
 
+import type { ActiveSessionState, FollowSession } from "./active-session-state";
 import { createDraftSync } from "./draft-sync";
 import { adoptDraftRequest, forgetSessionRequest } from "./session-request";
 import { EMPTY_VIEW, outputPatch } from "./session-view";
-import type { SessionView } from "./session-view";
 import { createSurfaceDriver } from "./surface-driver";
 import type { SurfaceDriver } from "./surface-driver";
-
-/**
- * Subscribes to listed updates of `sessionId` and returns an unsubscribe
- * handle.
- */
-export type FollowSession = (
-    sessionId: string,
-    onRow: (session: Session) => void,
-) => () => void;
-
-/**
- * The open session and the composer drafts of every session. An edit the
- * session cannot take in its current state changes nothing, and it shows as a
- * toast like a failed action does.
- */
-export interface ActiveSessionState extends SessionView {
-    sessionId: string | null;
-    /** Composer text by session id, `""` for the session not created yet. */
-    drafts: Record<string, string>;
-    setDraft: (sessionKey: string, text: string) => void;
-    loadDraft: (sessionKey: string) => Promise<void>;
-    flushDrafts: () => void;
-    /** Creates a session, opens it, and asks its first question `content`. */
-    startNewSession: (input: {
-        createSession: () => Promise<string>;
-        followSession: FollowSession;
-        target: TurnTarget;
-        content: string;
-    }) => Promise<string>;
-    open: (sessionId: string, followSession: FollowSession) => void;
-    retryLoad: () => void;
-    submit: (text: string, target: TurnTarget) => void;
-    steer: (text: string, target: TurnTarget) => void;
-    regenerate: (questionId: string, target: TurnTarget) => void;
-    stop: () => void;
-    /** Asks for control of a session another client may be writing in. */
-    takeControl: () => void;
-    selectLeaf: (messageId: string) => void;
-    rewind: (questionId: string) => void;
-    cancelRewind: () => void;
-    setLabel: (messageId: string, label: string) => void;
-    inspect: (stepId: string | null) => void;
-    /** The session tree; the same rows until `status.treeRevision` grows. */
-    tree: () => readonly TreeRow[];
-    /** Closes the open session, if any; drafts stay. */
-    reset: () => void;
-}
 
 const NO_ROWS: readonly TreeRow[] = [];
 
 export const useActiveSessionStore = create<ActiveSessionState>()((
     set,
     get,
-    api,
 ) => {
     const draftSync = createDraftSync({
         read: (sessionKey) => sessionClient.getDraft(draftSession(sessionKey)),
@@ -81,10 +32,12 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
                     ...draftSession(sessionKey),
                     text,
                 });
+                return "saved";
             } catch (error) {
-                if (!isControlledElsewhere(error)) {
-                    throw error;
+                if (isControlledElsewhere(error)) {
+                    return "refused";
                 }
+                throw error;
             }
         },
         onSaveFailed: (error) => {
@@ -100,21 +53,18 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
             }
         },
     });
-    api.subscribe((state, previous) => {
-        draftSync.follow(previous.drafts, state.drafts);
-    });
     globalThis.addEventListener("pagehide", draftSync.flush);
 
     let driver: SurfaceDriver | null = null;
     let unfollow: (() => void) | null = null;
 
-    const setDraft = (sessionKey: string, text: string) =>
+    /** Shows `text` in the composer of `sessionKey` without saving it. */
+    const showDraft = (sessionKey: string, text: string) =>
         set(({ drafts }) => ({ drafts: withDraft(drafts, sessionKey, text) }));
 
-    const restoreDraft = (sessionKey: string, text: string) => {
-        if ((get().drafts[sessionKey] ?? "") === "") {
-            setDraft(sessionKey, text);
-        }
+    const setDraft = (sessionKey: string, text: string) => {
+        showDraft(sessionKey, text);
+        draftSync.edit(sessionKey, text);
     };
 
     const apply = (input: SurfaceInput) => driver?.apply(input);
@@ -158,14 +108,21 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
                 }
             },
             replaceDraft: (text) => {
-                if (!isActive()) {
+                showDraft(sessionId, text);
+                if (isActive()) {
+                    draftSync.edit(sessionId, text);
+                } else {
                     draftSync.adopt(sessionId, text);
                 }
-                setDraft(sessionId, text);
             },
             restoreDraft: (text) => {
-                restoreDraft(sessionId, text);
-                if (!isActive()) {
+                if ((get().drafts[sessionId] ?? "") !== "") {
+                    return;
+                }
+                showDraft(sessionId, text);
+                if (isActive()) {
+                    draftSync.edit(sessionId, text);
+                } else {
                     draftSync.cancel(sessionId);
                 }
             },
@@ -192,6 +149,13 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
         }
     };
 
+    const reset = () => {
+        leave();
+        unfollow = null;
+        driver = null;
+        set({ sessionId: null, ...EMPTY_VIEW });
+    };
+
     return {
         sessionId: null,
         ...EMPTY_VIEW,
@@ -201,7 +165,7 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
             try {
                 const text = await draftSync.load(sessionKey);
                 if (text !== null) {
-                    setDraft(sessionKey, text);
+                    showDraft(sessionKey, text);
                 }
             } catch (error) {
                 showFailureToast(error, i18n.t);
@@ -251,14 +215,21 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
             apply({ case: "inspect", value: stepId });
         },
         tree: () => driver?.tree() ?? NO_ROWS,
-        reset: () => {
-            leave();
-            unfollow = null;
-            driver = null;
-            set({ sessionId: null, ...EMPTY_VIEW });
+        reset,
+        forget: (sessionId) => {
+            if (get().sessionId === sessionId) {
+                reset();
+            }
+            draftSync.forget(sessionId);
+            showDraft(sessionId, "");
+            forgetSessionRequest(sessionId);
         },
     };
 });
+
+export function forgetSession(sessionId: string): void {
+    useActiveSessionStore.getState().forget(sessionId);
+}
 
 /** `drafts` with `text` under `key`, or without `key` when `text` is empty. */
 function withDraft(
@@ -284,17 +255,4 @@ function isControlledElsewhere(error: unknown): boolean {
         failure?.case === "answered" &&
         failure.value.reason === "session_controlled_elsewhere"
     );
-}
-
-/**
- * Drops what the client keeps for a deleted session: its view when it is open,
- * its unsent draft, and its request choices.
- */
-export function forgetSession(sessionId: string): void {
-    const store = useActiveSessionStore.getState();
-    if (store.sessionId === sessionId) {
-        store.reset();
-    }
-    store.setDraft(sessionId, "");
-    forgetSessionRequest(sessionId);
 }

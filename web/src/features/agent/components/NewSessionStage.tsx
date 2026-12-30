@@ -7,9 +7,9 @@ import { showFailureToast } from "@/store/failure-toast";
 import type { Loadable } from "@/store/loaded-hook";
 import { Wordmark } from "@/ui/composites/Wordmark";
 
+import type { FollowSession } from "../active-session-state";
 import { offeredProviders } from "../offered-models";
 import { useActiveSessionStore } from "../store";
-import type { FollowSession } from "../store";
 import { useModelSelection } from "../useModelSelection";
 import { useSessionRequest } from "../useSessionRequest";
 import { AgentComposer } from "./AgentComposer";

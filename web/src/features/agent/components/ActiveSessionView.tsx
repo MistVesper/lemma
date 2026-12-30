@@ -10,6 +10,10 @@ import { PickerTrigger } from "@/ui/composites/PickerTrigger";
 import { StatusDot } from "@/ui/primitives/status-dot";
 
 import { visibleDock } from "../active-session-chrome";
+import type {
+    ActiveSessionState,
+    FollowSession,
+} from "../active-session-state";
 import {
     contextWindowOf,
     offeredProviders,
@@ -17,7 +21,6 @@ import {
 } from "../offered-models";
 import { paneParams } from "../param-surfaces";
 import { useActiveSessionStore } from "../store";
-import type { ActiveSessionState, FollowSession } from "../store";
 import { useModelSelection } from "../useModelSelection";
 import { useSessionRequest } from "../useSessionRequest";
 import { useSessionRightPane } from "../useSessionRightPane";

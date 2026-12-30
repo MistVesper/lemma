@@ -25,8 +25,8 @@ import {
 import { toast, Toaster } from "@/ui/primitives/sonner";
 import { TooltipProvider } from "@/ui/primitives/tooltip";
 
+import type { FollowSession } from "../active-session-state";
 import { useActiveSessionStore } from "../store";
-import type { FollowSession } from "../store";
 import { NewSessionStage } from "./NewSessionStage";
 
 const rpc = vi.hoisted(() => ({

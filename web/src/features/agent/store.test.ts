@@ -25,8 +25,8 @@ import {
 } from "@/testing/run-events";
 import { wireMessages, wireSession } from "@/testing/wire";
 
+import type { FollowSession } from "./active-session-state";
 import { forgetSession, useActiveSessionStore } from "./store";
-import type { FollowSession } from "./store";
 
 const TARGET: TurnTarget = {
     choice: { endpointId: "p1:openai-chat-completions", model: "m1" },
@@ -171,6 +171,9 @@ beforeEach(() => {
 afterEach(() => {
     state().reset();
     followers.clear();
+    for (const sessionKey of ["", "s1", "s2", "s-new"]) {
+        forgetSession(sessionKey);
+    }
     useActiveSessionStore.setState({ drafts: {} });
     localStorage.clear();
     vi.useRealTimers();
@@ -785,6 +788,38 @@ describe("control", () => {
         expect(state().drafts.s1).toBe("theirs");
         expect(savedTexts()).toEqual(["mine"]);
         expect(toast).not.toHaveBeenCalled();
+    });
+
+    it("saves a refused draft again once this client regained control", async () => {
+        const toast = vi.spyOn(failureToast, "showFailureTextToast");
+        await openReady("s1", wireMessages());
+        rpc.setDraft.mockRejectedValueOnce(
+            rpcFailure("session_controlled_elsewhere"),
+        );
+        state().setDraft("s1", "mine");
+        await vi.advanceTimersByTimeAsync(300);
+        expect(savedTexts()).toEqual(["mine"]);
+
+        rpc.takeControl.mockResolvedValueOnce(wireSession({ id: "s1" }));
+        await listElsewhere({ control: "free" });
+        expect(rpc.takeControl).toHaveBeenCalledOnce();
+        expect(control()).toBe("active");
+        state().setDraft("s1", "mine");
+        await vi.advanceTimersByTimeAsync(300);
+
+        expect(savedTexts()).toEqual(["mine", "mine"]);
+        expect(toast).not.toHaveBeenCalled();
+    });
+
+    it("sends no draft of a session forgotten during the quiet period", async () => {
+        await openReady("s1");
+        state().setDraft("s1", "unsent");
+
+        forgetSession("s1");
+        await vi.advanceTimersByTimeAsync(1000);
+
+        expect(state().drafts).toEqual({});
+        expect(rpc.setDraft).not.toHaveBeenCalled();
     });
 
     it("stops a run it only observes and leaves without freeing the session", async () => {

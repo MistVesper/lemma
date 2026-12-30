@@ -68,7 +68,9 @@ const renderDialog = (model: Model | null) => {
     const onClose = vi.fn<() => void>();
     render(
         <ModelEditDialog
-            model={model}
+            flow={
+                model === null ? undefined : { model, open: true, version: 1 }
+            }
             apiFormat="openai-chat-completions"
             capabilityCatalog={capCatalog}
             paramCatalog={paramCatalog}

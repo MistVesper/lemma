@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
@@ -10,6 +10,7 @@ import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
 import type { Provider } from "@/gen/wire/Provider";
 import type { UpdateProviderEndpointRequest } from "@/gen/wire/UpdateProviderEndpointRequest";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
+import { mapReady } from "@/store/loaded-hook";
 import { rpcFailure } from "@/testing/engine";
 import {
     wireCapabilities,
@@ -1424,4 +1425,199 @@ it("filters predefined and custom providers by name or identifier and keeps New 
     expect(screen.getByRole("button", { name: /^DeepSeek/u })).toBeDefined();
     expect(screen.getByRole("button", { name: /^Gateway/u })).toBeDefined();
     expect(screen.getByRole("button", { name: /^Beta/u })).toBeDefined();
+});
+
+it("drops what is typed for a provider while it is deleted", async () => {
+    const user = userEvent.setup();
+    const deleting = Promise.withResolvers<undefined>();
+    rpc.deleteProvider.mockReturnValueOnce(deleting.promise);
+    renderPanel();
+    await screen.findByRole("heading", { name: "Acme" });
+    await user.click(screen.getByRole("button", { name: "Delete provider" }));
+    await user.click(
+        (await confirmation("Delete provider?")).getByRole("button", {
+            name: "Delete provider",
+        }),
+    );
+    await vi.waitFor(() => {
+        expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+
+    await user.type(screen.getByLabelText("API key"), "-lost");
+    await user.type(screen.getByLabelText("Provider name"), " lost");
+    deleting.resolve(undefined);
+
+    expect(await screen.findByRole("heading", { name: "Beta" })).toBeDefined();
+    expect(screen.getByLabelText("API key")).toHaveProperty("value", "");
+    expect(screen.getByLabelText("Provider name")).toHaveProperty(
+        "value",
+        "Beta",
+    );
+    await leaveField();
+    await saved();
+    expect(rpc.updateProviderEndpoint).not.toHaveBeenCalled();
+    expect(rpc.updateProvider).not.toHaveBeenCalled();
+});
+
+it("keeps the refused edits of a vanished provider away from the next one", async () => {
+    const user = userEvent.setup();
+    rpc.updateProviderEndpoint.mockRejectedValueOnce(
+        rpcFailure({
+            invalid_fields: [{ field: "provider_base_url", rule: "malformed" }],
+        }),
+    );
+    renderPanel();
+    await user.type(await screen.findByLabelText("API key"), "-secret");
+    await user.type(screen.getByLabelText("Base URL"), "?{Enter}");
+    expect(
+        await screen.findByText("Base URL is not in a valid format"),
+    ).toBeDefined();
+    await user.type(screen.getByLabelText("Provider name"), " 2");
+
+    act(() => {
+        useProviderStore.setState(({ data }) => ({
+            data: mapReady(data, (catalog) => ({
+                ...catalog,
+                list: catalog.list.filter(({ id }) => id !== "acme"),
+            })),
+        }));
+    });
+
+    expect(await screen.findByRole("heading", { name: "Beta" })).toBeDefined();
+    expect(screen.queryByText("Base URL is not in a valid format")).toBeNull();
+    expect(screen.getByLabelText("API key")).toHaveProperty("value", "");
+    expect(screen.getByLabelText("Base URL")).toHaveProperty(
+        "value",
+        "https://api.example.com",
+    );
+    expect(screen.getByLabelText("Provider name")).toHaveProperty(
+        "value",
+        "Beta",
+    );
+
+    await user.type(screen.getByLabelText("Request path"), "/v2/chat{Enter}");
+    await vi.waitFor(() => {
+        expect(rpc.updateProviderEndpoint.mock.lastCall?.[0]).toEqual({
+            endpointId: "beta:openai-chat-completions",
+            apiPath: "/v2/chat",
+        });
+    });
+});
+
+const chatKeySaved = (apiKey: string): Provider => {
+    const [chat, ...others] = multiFormatProvider().endpoints;
+    return {
+        ...multiFormatProvider(),
+        endpoints: [{ ...chat!, apiKey }, ...others],
+    };
+};
+
+it("keeps what is typed while another endpoint opens on its own endpoint", async () => {
+    const user = userEvent.setup();
+    listMultiFormatProvider();
+    const saving = Promise.withResolvers<Provider>();
+    rpc.updateProviderEndpoint
+        .mockReturnValueOnce(saving.promise)
+        .mockResolvedValue(chatKeySaved("sk-1-2"));
+    renderPanel();
+    await screen.findByRole("heading", { name: "DeepSeek" });
+    await user.type(screen.getByLabelText("API key"), "sk-1");
+    await pickFormat("Anthropic");
+    await user.type(screen.getByLabelText("API key"), "-2");
+    saving.resolve(chatKeySaved("sk-1"));
+
+    await vi.waitFor(() => expect(openTab()).toBe("Anthropic"));
+    expect(screen.getByLabelText("API key")).toHaveProperty("value", "sk-ds");
+    await pickFormat("Chat Completions");
+    await vi.waitFor(() => expect(openTab()).toBe("Chat Completions"));
+    expect(screen.getByLabelText("API key")).toHaveProperty("value", "sk-1-2");
+    expect(rpc.updateProviderEndpoint.mock.lastCall?.[0]).toEqual({
+        endpointId: "deepseek:openai-chat-completions",
+        apiKey: "sk-1-2",
+    });
+});
+
+/** Starts creating "Corp" and leaves for Beta before the engine answers. */
+const leaveWhileCreating = async () => {
+    const user = userEvent.setup();
+    const creating = Promise.withResolvers<Provider>();
+    rpc.createProvider.mockReturnValueOnce(creating.promise);
+    renderTwoProviders();
+    await user.click(
+        await screen.findByRole("button", { name: "New provider" }),
+    );
+    await editName("Corp");
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    await user.click(screen.getByRole("button", { name: /^Beta/u }));
+    await answerDiscard("Discard");
+    expect(screen.getByRole("heading", { name: "Beta" })).toBeDefined();
+    return creating;
+};
+
+it("lists a provider created in the background without opening it", async () => {
+    const creating = await leaveWhileCreating();
+
+    creating.resolve(provider("corp", "Corp"));
+
+    expect(await screen.findByRole("button", { name: /^Corp/u })).toBeDefined();
+    expect(screen.getByRole("heading", { name: "Beta" })).toBeDefined();
+});
+
+it("keeps a newer provider form open once an earlier creation ends", async () => {
+    const user = userEvent.setup();
+    const creating = await leaveWhileCreating();
+    await user.click(screen.getByRole("button", { name: "New provider" }));
+    expect(screen.getByLabelText("Provider name")).toHaveProperty("value", "");
+    await editName("Newer");
+
+    creating.resolve(provider("corp", "Corp"));
+
+    expect(await screen.findByRole("button", { name: /^Corp/u })).toBeDefined();
+    expect(screen.getByRole("heading", { name: "Newer" })).toBeDefined();
+    expect(screen.getByLabelText("Provider name")).toHaveProperty(
+        "value",
+        "Newer",
+    );
+});
+
+it("returns to the open provider and format when creating is canceled", async () => {
+    const user = userEvent.setup();
+    listMultiFormatProvider();
+    renderPanel();
+    await screen.findByRole("heading", { name: "DeepSeek" });
+    await pickFormat("Anthropic");
+    await vi.waitFor(() => expect(openTab()).toBe("Anthropic"));
+
+    await user.click(screen.getByRole("button", { name: "New provider" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(openTab()).toBe("Anthropic");
+});
+
+it("explains in the picker why picked models could not be saved", async () => {
+    const user = userEvent.setup();
+    rpc.fetchModels.mockResolvedValue(["m1", "m9"]);
+    rpc.updateProviderEndpoint.mockRejectedValueOnce(offline());
+    renderPanel();
+    await screen.findByRole("heading", { name: "Acme" });
+    await user.click(fetchModels());
+    const dialog = within(
+        await screen.findByRole("dialog", { name: "Add models" }),
+    );
+    await user.click(dialog.getByRole("checkbox", { name: "m9" }));
+    await user.click(dialog.getByRole("button", { name: "Add 1 model" }));
+
+    expect((await dialog.findByRole("alert")).textContent).toContain(
+        OFFLINE_TEXT,
+    );
+    await user.click(dialog.getByRole("button", { name: "Add 1 model" }));
+
+    expect(
+        await screen.findByRole("switch", { name: "Enable m9" }),
+    ).toBeDefined();
+    await vi.waitFor(() => {
+        expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    await saved();
+    expect(screen.queryByRole("button", { name: "Save failed" })).toBeNull();
 });

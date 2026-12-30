@@ -215,27 +215,107 @@ it("awaits an engine that is still opening instead of the stop grace period", as
     proc.emit("exit", 0);
     await stopped;
 
-    expect(await failure).toEqual(
-        new Error("engine exited before ready (code 0)"),
-    );
+    expect(await failure).toEqual(new Error("engine stopped before ready"));
     expect(exits).toEqual([]);
 });
 
-it("does not report an exit as a crash when the engine announces readiness after a stop", async () => {
-    const exits: string[] = [];
-    engine.onExit((detail) => {
-        exits.push(detail);
-    });
-    const started = engine.start();
-    const stopped = engine.stop();
+/** Starts and stops the engine before it is ready, collecting any crash. */
+const stopWhileOpening = () => {
+    vi.useFakeTimers();
+    const onCrash = vi.fn<(detail: string) => void>();
+    engine.onExit(onCrash);
+    const failure = engine.start().catch((err: unknown) => err);
+    const onStopped = vi.fn<() => void>();
+    const stopped = engine.stop().then(onStopped);
+    return { failure, stopped, onStopped, onCrash };
+};
+
+it("does not serve or report a crash when readiness crosses a stop", async () => {
+    const { failure, stopped, onCrash } = stopWhileOpening();
     proc.emit("message", READY);
-    await started;
+    expect(await failure).toEqual(new Error("engine stopped before ready"));
+    const { port, close } = fakePort();
+    engine.connect(port);
+    expect(close).toHaveBeenCalledOnce();
 
     proc.emit("exit", 0);
     await stopped;
 
     expect(proc.kill).not.toHaveBeenCalled();
-    expect(exits).toEqual([]);
+    expect(onCrash).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+});
+
+it("kills an engine that hangs after its readiness crossed a stop", async () => {
+    const { stopped, onStopped } = stopWhileOpening();
+    await vi.advanceTimersByTimeAsync(9000);
+    proc.emit("message", READY);
+
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(proc.kill).not.toHaveBeenCalled();
+    expect(onStopped).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await stopped;
+
+    expect(proc.kill).toHaveBeenCalledOnce();
+    expect(mocks.appendDesktopLog).toHaveBeenCalledExactlyOnceWith(
+        "engine killed after the 5000ms stop grace period",
+    );
+});
+
+it("kills a stopped engine that neither opens nor exits within 10s", async () => {
+    const { stopped } = stopWhileOpening();
+
+    await vi.advanceTimersByTimeAsync(9999);
+    expect(proc.kill).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await stopped;
+
+    expect(proc.kill).toHaveBeenCalledOnce();
+});
+
+it("kills a stopped engine at once when it fails to open", async () => {
+    const { stopped } = stopWhileOpening();
+
+    proc.emit("message", { type: "failed", reason: "locked" });
+    await stopped;
+
+    expect(proc.kill).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+});
+
+it("resolves every stop only once the killed process has exited", async () => {
+    const started = engine.start();
+    proc.emit("message", READY);
+    await started;
+    vi.useFakeTimers();
+    proc.kill.mockReturnValue(true);
+    const onStopped = vi.fn<() => void>();
+
+    const stopped = [engine.stop(), engine.stop()].map((stop) =>
+        stop.then(onStopped),
+    );
+    expect(proc.postMessage).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(proc.kill).toHaveBeenCalledOnce();
+    expect(onStopped).not.toHaveBeenCalled();
+    proc.emit("exit", 1);
+    await Promise.all(stopped);
+
+    expect(onStopped).toHaveBeenCalledTimes(2);
+});
+
+it("starts again once a stopped engine has exited", async () => {
+    const { stopped } = stopWhileOpening();
+    await expect(engine.start()).rejects.toThrow("engine already running");
+    proc.emit("exit", 0);
+    await stopped;
+
+    const restarted = engine.start();
+    proc.emit("message", READY);
+    await restarted;
+
+    expect(mocks.fork).toHaveBeenCalledTimes(2);
 });
 
 it("passes the port of a client to a ready engine", async () => {

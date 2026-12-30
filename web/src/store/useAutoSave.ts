@@ -1,7 +1,8 @@
 import { useState, useSyncExternalStore } from "react";
 
 import { createSaveQueue } from "./save-queue";
-import type { SaveQueue, SaveStatus } from "./save-queue";
+import type { SaveQueue } from "./save-queue";
+import type { SaveStatus } from "./save-status";
 
 /** The save queue of one page and the status it shows. */
 export interface AutoSave {

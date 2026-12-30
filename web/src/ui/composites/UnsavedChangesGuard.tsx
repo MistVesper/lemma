@@ -89,8 +89,12 @@ function RouteChangeGuard({ edits }: Pick<UnsavedChangesGuardProps, "edits">) {
     return (
         <DiscardChangesDialog
             open={blocker.state === "blocked" && refused === blocker}
-            onKeep={() => blocker.reset?.()}
+            onKeep={() => {
+                setRefused(null);
+                blocker.reset?.();
+            }}
             onDiscard={() => {
+                setRefused(null);
                 edits.discard();
                 blocker.proceed?.();
             }}

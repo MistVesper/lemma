@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { StoreApi } from "zustand";
 
@@ -27,6 +27,17 @@ import type { NewProvider } from "../store";
 import { NewProviderForm } from "./NewProviderForm";
 import { ProviderDetail } from "./ProviderDetail";
 import { ProviderListPane } from "./ProviderListPane";
+
+interface ProviderView {
+    case: "provider";
+    providerId: string | null;
+    format?: FormatSelection | undefined;
+}
+
+type ViewSelection =
+    | ProviderView
+    /** `returnTo` opens again once the user cancels. */
+    | { case: "creating"; attemptId: number; returnTo: ProviderView };
 
 const leaveNow: GuardLeave = (leave) => leave();
 
@@ -72,47 +83,68 @@ function ProviderPage({
 }) {
     const { t } = useTranslation();
     const store = useProviders();
-    const [selectedId, setSelectedId] = useState(initialSelectedId);
-    const [selection, setSelection] = useState<FormatSelection>();
-    const [creating, setCreating] = useState(false);
+    const [view, setView] = useState<ViewSelection>({
+        case: "provider",
+        providerId: initialSelectedId,
+    });
+    const latestAttempt = useRef(0);
 
+    const creating = view.case === "creating";
+    const opened = creating ? view.returnTo : view;
     const providers = mapReady(store.data, ({ list }) => list);
     const listed = readyValue(providers) ?? [];
-    const effectiveSelectedId = listed.some((p) => p.id === selectedId)
-        ? selectedId
-        : (listed[0]?.id ?? null);
-    const selected = listed.find((p) => p.id === effectiveSelectedId) ?? null;
-    const openSelection =
-        selection?.providerId === effectiveSelectedId ? selection : undefined;
+    const selected =
+        listed.find(({ id }) => id === opened.providerId) ?? listed[0] ?? null;
+    const openId = selected?.id ?? null;
+    const format =
+        opened.format?.providerId === openId ? opened.format : undefined;
 
-    const handleSaveNew = async (data: NewProvider) => {
+    const openFormat = (selection: FormatSelection) =>
+        setView((current) =>
+            current.case === "provider" &&
+            (current.providerId === selection.providerId ||
+                !listed.some(({ id }) => id === current.providerId))
+                ? {
+                      case: "provider",
+                      providerId: selection.providerId,
+                      format: selection,
+                  }
+                : current,
+        );
+
+    const startCreating = () => {
+        latestAttempt.current += 1;
+        setView({
+            case: "creating",
+            attemptId: latestAttempt.current,
+            returnTo: opened,
+        });
+    };
+
+    const handleSaveNew = async (attemptId: number, data: NewProvider) => {
         const provider = await store.create(data);
-        setSelectedId(provider.id);
-        setSelection(undefined);
-        setCreating(false);
+        setView((current) =>
+            current.case === "creating" && current.attemptId === attemptId
+                ? { case: "provider", providerId: provider.id }
+                : current,
+        );
     };
 
     const renderListPane = (guardLeave: GuardLeave) => (
         <ProviderListPane
             providers={providers}
             creating={creating}
-            selectedId={creating ? null : effectiveSelectedId}
+            selectedId={creating ? null : openId}
             onSelect={(id) => {
-                if (
-                    creating ||
-                    id !== effectiveSelectedId ||
-                    openSelection !== undefined
-                ) {
-                    guardLeave(() => {
-                        setCreating(false);
-                        setSelectedId(id);
-                        setSelection(undefined);
-                    });
+                if (creating || id !== openId || format !== undefined) {
+                    guardLeave(() =>
+                        setView({ case: "provider", providerId: id }),
+                    );
                 }
             }}
             onCreate={() => {
                 if (!creating) {
-                    guardLeave(() => setCreating(true));
+                    guardLeave(startCreating);
                 }
             }}
         />
@@ -140,12 +172,14 @@ function ProviderPage({
         );
     }
 
-    if (creating) {
+    if (view.case === "creating") {
+        const { attemptId, returnTo } = view;
         return (
             <NewProviderForm
+                key={attemptId}
                 renderIndex={renderListPane}
-                onSave={handleSaveNew}
-                onCancel={() => setCreating(false)}
+                onSave={(data) => handleSaveNew(attemptId, data)}
+                onCancel={() => setView(returnTo)}
             />
         );
     }
@@ -160,7 +194,7 @@ function ProviderPage({
                     <EmptyContent>
                         <Button
                             type="button"
-                            onClick={() => setCreating(true)}
+                            onClick={startCreating}
                         >
                             {t("provider.newProvider")}
                         </Button>
@@ -175,8 +209,8 @@ function ProviderPage({
             key={selected.id}
             renderIndex={renderListPane}
             provider={selected}
-            selection={openSelection}
-            onSelect={setSelection}
+            selection={format}
+            onSelect={openFormat}
             editsOf={(endpointId) =>
                 providerEdits(selected.id, endpointId, queue, drafts)
             }

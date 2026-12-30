@@ -33,8 +33,18 @@ import { FeaturePool } from "./FeaturePool";
 import { FeatureSummary } from "./FeatureSummary";
 import { ModelBasicFields } from "./ModelBasicFields";
 
+/**
+ * The model being edited. A closed editor keeps its content while the dialog
+ * fades out, and `version` tells one opening from the next.
+ */
+export interface EditFlow {
+    model: Model;
+    open: boolean;
+    version: number;
+}
+
 interface ModelEditDialogProps {
-    model: Model | null;
+    flow: EditFlow | undefined;
     apiFormat: ApiFormat;
     capabilityCatalog: readonly CapabilityCatalogItem[];
     paramCatalog: readonly ParamCatalogItem[];
@@ -47,7 +57,7 @@ interface ModelEditDialogProps {
  * and optional web capability flags and request parameters.
  */
 export function ModelEditDialog({
-    model,
+    flow,
     apiFormat,
     capabilityCatalog,
     paramCatalog,
@@ -57,17 +67,17 @@ export function ModelEditDialog({
     const { t } = useTranslation();
     return (
         <Dialog
-            open={model !== null}
+            open={flow?.open ?? false}
             onOpenChange={() => onClose()}
         >
             <DialogContent
                 size="xl"
                 closeLabel={t("common.close")}
             >
-                {model !== null && (
+                {flow !== undefined && (
                     <ModelEditForm
-                        key={model.id}
-                        model={model}
+                        key={flow.version}
+                        model={flow.model}
                         apiFormat={apiFormat}
                         capabilityCatalog={capabilityCatalog}
                         paramCatalog={paramCatalog}

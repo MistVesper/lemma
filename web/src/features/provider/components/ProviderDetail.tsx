@@ -22,6 +22,7 @@ import { Input } from "@/ui/primitives/input";
 import { API_FORMAT_I18N_KEYS } from "../api-format";
 import { openEndpoint } from "../open-endpoint";
 import type { FormatSelection } from "../open-endpoint";
+import { providerNameDraft, setNameDraft } from "../provider-drafts";
 import type { ProviderDrafts } from "../provider-drafts";
 import type { ProviderEdits } from "../provider-edits";
 import { ConfirmedAction } from "./ConfirmedAction";
@@ -80,7 +81,9 @@ function EndpointPage({
         open: boolean;
     }>();
     const edits = editsOf(endpoint.id);
-    const name = useStore(drafts, (state) => state.name);
+    const name = useStore(drafts, (state) =>
+        providerNameDraft(state, provider.id),
+    );
     const { guardLeave, guard } = useUnsavedGuard(edits);
     const removable = !provider.builtin && provider.endpoints.length > 1;
 
@@ -137,7 +140,11 @@ function EndpointPage({
                             id={nameId}
                             value={name ?? provider.name}
                             onChange={(e) =>
-                                drafts.setState({ name: e.target.value })
+                                setNameDraft(
+                                    drafts,
+                                    provider.id,
+                                    e.target.value,
+                                )
                             }
                             placeholder={provider.id}
                         />

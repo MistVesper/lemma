@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import type { BoundFunctions, queries } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { UserEvent } from "@testing-library/user-event";
 import { useState } from "react";
@@ -38,7 +39,7 @@ const rejectingSave = (invalid_fields: FieldViolation[], detail = "") =>
 interface ListOptions {
     initial?: Model[];
     onFetch?: () => Promise<string[] | null>;
-    onNewModels?: (ids: string[]) => Promise<Model[]>;
+    onNewModels?: (ids: string[]) => Promise<Model[] | null>;
     onChange?: (models: Model[]) => Promise<void>;
 }
 
@@ -796,4 +797,186 @@ it("keeps the row actions visible without hovering the row", () => {
             "opacity-0",
         );
     }
+});
+
+/** Fetches "o3" and "o4", picks "o3", and submits it. */
+const submitPick = async (user: UserEvent) => {
+    await user.click(fetchButton());
+    const dialog = within(
+        await screen.findByRole("dialog", { name: "Add models" }),
+    );
+    await user.click(dialog.getByRole("checkbox", { name: "o3" }));
+    await user.click(dialog.getByRole("button", { name: "Add 1 model" }));
+    return dialog;
+};
+
+const fetchPair = () => Promise.resolve(["o3", "o4"]);
+
+/** Submits the picks of `dialog` again and waits until they are listed. */
+const retryPick = async (
+    user: UserEvent,
+    dialog: BoundFunctions<typeof queries>,
+) => {
+    expect(
+        dialog
+            .getByRole("checkbox", { name: "o3" })
+            .getAttribute("aria-checked"),
+    ).toBe("true");
+    await user.click(dialog.getByRole("button", { name: "Add 1 model" }));
+    await vi.waitFor(() => {
+        expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(listed()).toEqual(["o3"]);
+};
+
+it("keeps the picks and shows why their models could not be built", async () => {
+    const user = userEvent.setup();
+    renderList({
+        onFetch: fetchPair,
+        onNewModels: vi
+            .fn<(ids: string[]) => Promise<Model[]>>()
+            .mockRejectedValueOnce(rpcFailure("internal", "db: closed"))
+            .mockResolvedValue([engineModel("o3")]),
+    });
+
+    const dialog = await submitPick(user);
+
+    expect((await dialog.findByRole("alert")).textContent).toContain(
+        "Internal error",
+    );
+    await retryPick(user, dialog);
+});
+
+it("keeps the picks and shows why the list could not be saved", async () => {
+    const user = userEvent.setup();
+    renderList({
+        onFetch: fetchPair,
+        onChange: vi
+            .fn<(models: Model[]) => Promise<void>>()
+            .mockRejectedValueOnce(
+                rpcFailure({
+                    invalid_fields: [
+                        {
+                            field: { model_context_window: { model_index: 0 } },
+                            rule: "out_of_range",
+                        },
+                    ],
+                }),
+            )
+            .mockResolvedValue(),
+    });
+
+    const dialog = await submitPick(user);
+
+    expect((await dialog.findByRole("alert")).textContent).toContain(
+        "Context window is out of range",
+    );
+    await retryPick(user, dialog);
+});
+
+it("keeps the picks when an edit they depend on was refused", async () => {
+    const user = userEvent.setup();
+    renderList({
+        onFetch: fetchPair,
+        onNewModels: vi
+            .fn<(ids: string[]) => Promise<Model[] | null>>()
+            .mockResolvedValueOnce(null)
+            .mockResolvedValue([engineModel("o3")]),
+    });
+
+    const dialog = await submitPick(user);
+
+    expect((await dialog.findByRole("alert")).textContent).toBe("Save failed");
+    await retryPick(user, dialog);
+});
+
+it("starts without picks each time the upstream list is fetched", async () => {
+    const user = userEvent.setup();
+    renderList({
+        onFetch: fetchPair,
+        onNewModels: () => Promise.reject(rpcFailure("internal")),
+    });
+    const dialog = await submitPick(user);
+    await dialog.findByRole("alert");
+    await user.click(dialog.getByRole("button", { name: "Cancel" }));
+    await vi.waitFor(() => {
+        expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    await user.click(fetchButton());
+
+    const reopened = within(
+        await screen.findByRole("dialog", { name: "Add models" }),
+    );
+    expect(reopened.queryByRole("alert")).toBeNull();
+    expect(
+        reopened.getByRole("button", { name: "Add 0 models" }),
+    ).toBeDefined();
+});
+
+it("keeps the failures of a fetch and of a typed model apart", async () => {
+    const user = userEvent.setup();
+    const onFetch = vi
+        .fn<() => Promise<string[]>>()
+        .mockRejectedValue(new RpcError(ENGINE_DISCONNECTED));
+    renderList({
+        onFetch,
+        onNewModels: () => Promise.reject(rpcFailure("internal")),
+    });
+    const fetchFailure = "Connection failed. Try again.";
+
+    await user.click(fetchButton());
+    await screen.findByText(fetchFailure);
+    await typeNewModel(user, "o3{Enter}");
+    expect(await screen.findByText("Internal error")).toBeDefined();
+    expect(screen.getByText(fetchFailure)).toBeDefined();
+
+    await user.click(fetchButton());
+    await vi.waitFor(() => {
+        expect(onFetch).toHaveBeenCalledTimes(2);
+    });
+    expect(screen.getByText("Internal error")).toBeDefined();
+    expect(await screen.findByText(fetchFailure)).toBeDefined();
+
+    await user.type(screen.getByPlaceholderText("gpt-5.4"), "x");
+    expect(screen.queryByText("Internal error")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(addField()).toBeNull();
+    expect(screen.getByText(fetchFailure)).toBeDefined();
+});
+
+it("leaves a reopened add field alone when a canceled addition fails", async () => {
+    const user = userEvent.setup();
+    const created = Promise.withResolvers<Model[]>();
+    renderList({ onNewModels: () => created.promise });
+    await typeNewModel(user, "o3{Enter}");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await typeNewModel(user, "o4");
+
+    await act(async () => {
+        created.reject(rpcFailure("internal"));
+        await created.promise.catch(() => {});
+    });
+
+    expect(addField()).toHaveProperty("value", "o4");
+    expect(screen.queryByText("Internal error")).toBeNull();
+});
+
+it("drops the unsaved edits of a model once its editor closes", async () => {
+    const user = userEvent.setup();
+    renderList({ initial: [model("gpt-4o")] });
+    const openEditor = async () => {
+        await user.click(screen.getByRole("button", { name: "Edit model" }));
+        return within(await screen.findByRole("dialog"));
+    };
+
+    const first = await openEditor();
+    await user.type(first.getByLabelText("Display name"), " Omni");
+    await user.click(first.getByRole("button", { name: "Cancel" }));
+    const second = await openEditor();
+
+    expect(second.getByLabelText("Display name")).toHaveProperty(
+        "value",
+        "gpt-4o",
+    );
 });

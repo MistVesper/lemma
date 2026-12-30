@@ -1,6 +1,9 @@
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { ClientFailure } from "@/gen/surface/ClientFailure";
+import { FailureLine } from "@/store/failure-notice";
 import { ListRow } from "@/ui/composites/ListRow";
 import { SearchInput } from "@/ui/composites/SearchInput";
 import { Button } from "@/ui/primitives/button";
@@ -13,14 +16,17 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/ui/primitives/dialog";
+import { FieldError } from "@/ui/primitives/field";
 import { Label } from "@/ui/primitives/label";
 import { ScrollArea } from "@/ui/primitives/scroll-area";
 
+import type { FetchFlow } from "../useModelAdditions";
+
 interface FetchModelsDialogProps {
-    /** Upstream models of the last fetch; `null` keeps the dialog closed. */
-    remote: string[] | null;
+    flow: FetchFlow;
     existing: string[];
-    pending: boolean;
+    /** Why the last save of the models failed. */
+    saveFailure: ClientFailure | undefined;
     onClose: () => void;
     onAdd: (models: string[]) => void;
 }
@@ -30,16 +36,16 @@ interface FetchModelsDialogProps {
  * the list.
  */
 export function FetchModelsDialog({
-    remote,
+    flow,
     existing,
-    pending,
+    saveFailure,
     onClose,
     onAdd,
 }: FetchModelsDialogProps) {
     const { t } = useTranslation();
     return (
         <Dialog
-            open={remote !== null}
+            open={flow.case === "picking" && flow.open}
             onOpenChange={() => {
                 onClose();
             }}
@@ -51,11 +57,21 @@ export function FetchModelsDialog({
                 <DialogHeader>
                     <DialogTitle>{t("provider.pickModelsTitle")}</DialogTitle>
                 </DialogHeader>
-                {remote !== null && (
+                {flow.case === "picking" && (
                     <RemoteModelPicker
-                        remote={remote}
+                        key={flow.version}
+                        remote={flow.remote}
                         existing={existing}
-                        pending={pending}
+                        pending={flow.adding}
+                        failure={
+                            flow.refusal === undefined ? undefined : (
+                                <AddFailure
+                                    failure={
+                                        flow.refusal.failure ?? saveFailure
+                                    }
+                                />
+                            )
+                        }
                         onAdd={onAdd}
                     />
                 )}
@@ -64,10 +80,28 @@ export function FetchModelsDialog({
     );
 }
 
+function AddFailure({ failure }: { failure: ClientFailure | undefined }) {
+    const { t } = useTranslation();
+    return (
+        <FieldError>
+            {failure === undefined ? (
+                t("common.saveFailed")
+            ) : (
+                <FailureLine
+                    failure={failure}
+                    t={t}
+                />
+            )}
+        </FieldError>
+    );
+}
+
 interface RemoteModelPickerProps {
     remote: string[];
     existing: string[];
     pending: boolean;
+    /** Why the picks were not added. */
+    failure: ReactNode | undefined;
     onAdd: (models: string[]) => void;
 }
 
@@ -75,6 +109,7 @@ function RemoteModelPicker({
     remote,
     existing,
     pending,
+    failure,
     onAdd,
 }: RemoteModelPickerProps) {
     const { t } = useTranslation();
@@ -173,6 +208,7 @@ function RemoteModelPicker({
                     {t("provider.loadingModelMetadata")}
                 </output>
             )}
+            {failure}
             <DialogFooter>
                 <DialogClose render={<Button variant="outline" />}>
                     {t("common.cancel")}

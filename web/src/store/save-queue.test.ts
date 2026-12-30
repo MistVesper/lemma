@@ -195,7 +195,7 @@ it("returns to idle once every failure is discarded", async () => {
     expect(causes(queue)).toEqual([["b", refused]]);
     queue.discard("b");
 
-    expect(states).toEqual(["failed", "failed", "idle"]);
+    expect(states).toEqual(["failed", "failed", "failed", "idle"]);
     expect(queue.hasUnsaved()).toBe(false);
 });
 
@@ -245,4 +245,80 @@ it("tells the draft that failed from one edited since", async () => {
     expect(queue.isRefused("a", draft)).toBe(true);
     expect(queue.isRefused("a", { url: "nope" })).toBe(false);
     expect(queue.isRefused("b", draft)).toBe(false);
+});
+
+it("lists the keys whose save runs, waits, or failed", async () => {
+    const { queue } = observed();
+    queue.commit("failed", failing(offline));
+    await queue.flush();
+    queue.commit("running", after(10));
+    queue.commit("waiting", after(10));
+    expect(queue.unsavedKeys()).toEqual(
+        new Set(["running", "waiting", "failed"]),
+    );
+
+    await vi.advanceTimersByTimeAsync(20);
+    expect(queue.unsavedKeys()).toEqual(new Set(["failed"]));
+});
+
+it("reports a failure that nobody observed, also to a later observer", async () => {
+    const queue = createSaveQueue();
+    queue.commit("a", failing(offline));
+    await queue.flush();
+
+    expect(causes(queue)).toEqual([["a", offline]]);
+    expect([...queue.unsavedKeys()]).toEqual(["a"]);
+    const unsubscribe = queue.subscribe(() => {});
+    expect(causes(queue)).toEqual([["a", offline]]);
+    expect(queue.getStatus()).toBe(queue.getStatus());
+    unsubscribe();
+    queue.discard("a");
+    expect(queue.getStatus()).toEqual({ state: "idle" });
+});
+
+it("keeps showing a failure across a new observer", async () => {
+    const { queue, unsubscribe } = observed();
+    queue.commit("a", failing(offline));
+    await queue.flush();
+
+    unsubscribe();
+    expect(causes(queue)).toEqual([["a", offline]]);
+    const states: string[] = [];
+    queue.subscribe(() => {
+        states.push(queue.getStatus().state);
+    });
+    expect(causes(queue)).toEqual([["a", offline]]);
+
+    queue.discard();
+    expect(states).toEqual(["idle"]);
+});
+
+it("falls back to the failures once the last observer leaves while saving shows", async () => {
+    const { queue, unsubscribe } = observed();
+    queue.commit("a", failing(offline));
+    queue.commit("b", after(SHOW_DELAY_MS + 100));
+    await vi.advanceTimersByTimeAsync(SHOW_DELAY_MS);
+    expect(queue.getStatus()).toEqual({ state: "saving" });
+    expect(queue.hasFailed("a")).toBe(true);
+
+    unsubscribe();
+    expect(causes(queue)).toEqual([["a", offline]]);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(causes(queue)).toEqual([["a", offline]]);
+});
+
+it("drops the cause of a failed key at once when it is saved again", async () => {
+    const { queue } = observed();
+    queue.commit("a", failing(offline));
+    queue.commit("b", failing(refused));
+    await queue.flush();
+
+    queue.commit("a", after(SHOW_DELAY_MS - 1));
+    expect(causes(queue)).toEqual([["b", refused]]);
+    await vi.advanceTimersByTimeAsync(SHOW_DELAY_MS - 1);
+    expect(causes(queue)).toEqual([["b", refused]]);
+
+    queue.commit("b", after(SHOW_DELAY_MS - 1));
+    expect(queue.getStatus()).toEqual({ state: "idle" });
 });

@@ -194,11 +194,9 @@ export function providerEdits(
         return left;
     };
 
-    /** Drops the refused saves and the drafts of the open endpoint alone. */
+    /** Drops the saves and the drafts of the open endpoint alone. */
     const discardEndpoint = () => {
-        const status = queue.getStatus();
-        const failed = status.state === "failed" ? status.causes.keys() : [];
-        for (const key of ["connection", ...failed]) {
+        for (const key of queue.unsavedKeys()) {
             if (
                 key === "connection" ||
                 key === `enabled:${endpointId}` ||

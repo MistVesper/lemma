@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { createMemoryRouter, Link, RouterProvider } from "react-router";
@@ -161,4 +161,127 @@ it("saves and holds the page while it closes with unsaved edits", async () => {
 
     await user.clear(screen.getByLabelText("Text"));
     expect(unloadPrevented()).toBe(false);
+});
+
+/** A form with two leaves whose saves the test settles in any order. */
+function TwoLeaves({
+    onFirst,
+    onSecond,
+    save,
+}: {
+    onFirst: () => void;
+    onSecond: () => void;
+    save: () => Promise<boolean>;
+}) {
+    const { guardLeave, guard } = useUnsavedGuard({
+        exist: () => true,
+        save,
+        discard: () => {},
+    });
+
+    return (
+        <>
+            <button
+                type="button"
+                onClick={() => guardLeave(onFirst)}
+            >
+                First
+            </button>
+            <button
+                type="button"
+                onClick={() => guardLeave(onSecond)}
+            >
+                Second
+            </button>
+            <UnsavedChangesGuard {...guard} />
+        </>
+    );
+}
+
+const renderTwoLeaves = async () => {
+    const user = userEvent.setup();
+    const first = Promise.withResolvers<boolean>();
+    const second = Promise.withResolvers<boolean>();
+    const onFirst = vi.fn<() => void>();
+    const onSecond = vi.fn<() => void>();
+    render(
+        <TwoLeaves
+            onFirst={onFirst}
+            onSecond={onSecond}
+            save={vi
+                .fn<() => Promise<boolean>>()
+                .mockReturnValueOnce(first.promise)
+                .mockReturnValueOnce(second.promise)}
+        />,
+    );
+    await user.click(screen.getByRole("button", { name: "First" }));
+    await user.click(screen.getByRole("button", { name: "Second" }));
+    return { first, second, onFirst, onSecond };
+};
+
+const settle = async (
+    saving: PromiseWithResolvers<boolean>,
+    stored: boolean,
+) => {
+    await act(async () => {
+        saving.resolve(stored);
+        await saving.promise;
+    });
+};
+
+it("runs only the latest leave when both saves succeed", async () => {
+    const { first, second, onFirst, onSecond } = await renderTwoLeaves();
+
+    await settle(second, true);
+    await settle(first, true);
+
+    expect(onSecond).toHaveBeenCalledOnce();
+    expect(onFirst).not.toHaveBeenCalled();
+});
+
+it("asks for the latest leave alone when an earlier save settles late", async () => {
+    const { first, second, onFirst, onSecond } = await renderTwoLeaves();
+
+    await settle(first, false);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await settle(second, false);
+    await answer("Discard");
+
+    expect(onSecond).toHaveBeenCalledOnce();
+    expect(onFirst).not.toHaveBeenCalled();
+});
+
+it("asks again for every route change after the user keeps editing", async () => {
+    const user = userEvent.setup();
+    const save = vi.fn<() => Promise<boolean>>().mockResolvedValue(false);
+    const router = createMemoryRouter([
+        {
+            path: "/",
+            element: (
+                <>
+                    <Link to="/other">Other</Link>
+                    <Link to="/third">Third</Link>
+                    <UnsavedChangesGuard
+                        edits={{ exist: () => true, save, discard: () => {} }}
+                    />
+                </>
+            ),
+        },
+        { path: "/other", element: <p>Other page</p> },
+        { path: "/third", element: <p>Third page</p> },
+    ]);
+    render(<RouterProvider router={router} />);
+
+    for (const name of ["Other", "Other", "Third"]) {
+        // oxlint-disable-next-line no-await-in-loop -- each visit follows the answer to the one before
+        await user.click(screen.getByRole("link", { name }));
+        // oxlint-disable-next-line no-await-in-loop -- each visit follows the answer to the one before
+        await answer("Keep editing");
+        expect(router.state.location.pathname).toBe("/");
+    }
+    expect(save).toHaveBeenCalledTimes(3);
+
+    await user.click(screen.getByRole("link", { name: "Third" }));
+    await answer("Discard");
+    expect(await screen.findByText("Third page")).toBeDefined();
 });

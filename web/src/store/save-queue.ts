@@ -1,19 +1,15 @@
 import type { ClientFailure } from "@/gen/surface/ClientFailure";
 import { toFailure } from "@/rpc/errors";
 
+import { clearTimers, IDLE_STATUS, statusOf } from "./save-status";
+import type { PillPhase, SaveStatus } from "./save-status";
+
 /** How long a save runs before `saving` shows. */
 export const SHOW_DELAY_MS = 150;
 /** How long `saving` stays at least once it shows. */
 export const MIN_SAVING_MS = 350;
 /** How long `saved` stays after the last save. */
 export const SAVED_HOLD_MS = 3000;
-
-/** What a page tells about its saves; `causes` holds the error of each key. */
-export type SaveStatus =
-    | { state: "idle" }
-    | { state: "saving" }
-    | { state: "saved" }
-    | { state: "failed"; causes: ReadonlyMap<string, unknown> };
 
 /** Stores the latest values it reads once it runs. */
 type Save = () => Promise<void>;
@@ -30,6 +26,14 @@ interface QueuedSave {
 interface FailedSave extends Pick<QueuedSave, "save" | "draft"> {
     cause: unknown;
 }
+
+type Execution =
+    | { case: "idle" }
+    | {
+          case: "running";
+          current: QueuedSave;
+          drained: PromiseWithResolvers<null>;
+      };
 
 /** Runs the saves of one page one at a time, in the order of their keys. */
 export interface SaveQueue {
@@ -48,6 +52,8 @@ export interface SaveQueue {
     discard: (key?: string) => void;
     /** Whether a save runs or waits. */
     isBusy: () => boolean;
+    /** The keys whose save runs, waits, or failed. */
+    unsavedKeys: () => ReadonlySet<string>;
     /** Whether the last save of `key` failed. */
     hasFailed: (key: string) => boolean;
     /** Whether the last save of `key` failed for this very `draft`. */
@@ -55,10 +61,6 @@ export interface SaveQueue {
     /** Whether a save runs, waits, or failed. */
     hasUnsaved: () => boolean;
 }
-
-const IDLE: SaveStatus = { state: "idle" };
-const SAVING: SaveStatus = { state: "saving" };
-const SAVED: SaveStatus = { state: "saved" };
 
 /**
  * The failure of `cause` when it names refused fields, which the form shows
@@ -77,94 +79,116 @@ export function createSaveQueue(): SaveQueue {
     const listeners = new Set<() => void>();
     const waiting = new Map<string, QueuedSave>();
     const failures = new Map<string, FailedSave>();
-    let running: QueuedSave | null = null;
-    let status: SaveStatus = IDLE;
-    let savingSince = 0;
-    let succeeded = false;
-    let drained = Promise.withResolvers<null>();
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let execution: Execution = { case: "idle" };
+    let pill: PillPhase = { case: "none" };
+    let status: SaveStatus = IDLE_STATUS;
 
-    const present = (next: SaveStatus) => {
-        if (status !== next && listeners.size > 0) {
-            status = next;
-            for (const notify of listeners) {
-                notify();
-            }
+    const refresh = () => {
+        const next = statusOf(pill, failures, status);
+        if (status === next) {
+            return;
+        }
+        status = next;
+        for (const notify of listeners) {
+            notify();
         }
     };
 
-    const schedule = (action: () => void, delay: number) => {
-        clearTimeout(timer);
-        if (listeners.size > 0) {
-            timer = setTimeout(action, delay);
-        }
+    const showPill = (next: PillPhase) => {
+        clearTimers(pill);
+        pill = next;
+        refresh();
     };
 
-    const settle = () => {
-        clearTimeout(timer);
-        if (failures.size > 0) {
-            const causes = new Map(
-                [...failures].map(([key, { cause }]) => [key, cause]),
+    const showSaving = () => showPill({ case: "saving", since: Date.now() });
+
+    const settle = (succeeded: boolean) => {
+        if (succeeded && failures.size === 0 && listeners.size > 0) {
+            const timer = setTimeout(
+                () => showPill({ case: "none" }),
+                SAVED_HOLD_MS,
             );
-            present({ state: "failed", causes });
-        } else if (succeeded) {
-            present(SAVED);
-            schedule(() => present(IDLE), SAVED_HOLD_MS);
+            showPill({ case: "saved", timer });
         } else {
-            present(IDLE);
-        }
-        succeeded = false;
-    };
-
-    const finish = () => {
-        drained.resolve(null);
-        drained = Promise.withResolvers();
-        const shownFor = Date.now() - savingSince;
-        if (status === SAVING && shownFor < MIN_SAVING_MS) {
-            schedule(settle, MIN_SAVING_MS - shownFor);
-        } else {
-            settle();
+            showPill({ case: "none" });
         }
     };
 
+    const settleAfterMinimum = (succeeded: boolean) => {
+        const remaining =
+            pill.case === "saving"
+                ? pill.since + MIN_SAVING_MS - Date.now()
+                : 0;
+        if (pill.case === "saving" && remaining > 0) {
+            const settleTimer = setTimeout(() => settle(succeeded), remaining);
+            showPill({ ...pill, settleTimer });
+        } else {
+            settle(succeeded);
+        }
+    };
+
+    /** Resolves whether `entry` was stored. */
     const attempt = async (entry: QueuedSave) => {
         try {
             await entry.save();
-            succeeded = true;
+            return true;
         } catch (cause) {
             if (!entry.discarded && !waiting.has(entry.key)) {
                 const { key, save, draft } = entry;
                 failures.set(key, { cause, save, draft });
+                refresh();
             }
+            return false;
         }
     };
 
-    const runNext = async () => {
-        const next = waiting.values().next().value;
-        if (next === undefined) {
-            running = null;
-            finish();
-            return;
+    const drain = async (first: QueuedSave) => {
+        const drained = Promise.withResolvers<null>();
+        let next: QueuedSave | undefined = first;
+        let succeeded = false;
+        while (next !== undefined) {
+            waiting.delete(next.key);
+            execution = { case: "running", current: next, drained };
+            // oxlint-disable-next-line no-await-in-loop -- saves run one at a time
+            const stored = await attempt(next);
+            succeeded ||= stored;
+            next = waiting.values().next().value;
         }
-        waiting.delete(next.key);
-        running = next;
-        await attempt(next);
-        await runNext();
+        execution = { case: "idle" };
+        drained.resolve(null);
+        settleAfterMinimum(succeeded);
+    };
+
+    const announceRun = () => {
+        switch (pill.case) {
+            case "saving":
+                showPill({ case: "saving", since: pill.since });
+                break;
+            case "saved":
+                showPill({
+                    case: "saved",
+                    timer: setTimeout(showSaving, SHOW_DELAY_MS),
+                });
+                break;
+            case "none":
+            case "delaySaving":
+                if (listeners.size > 0) {
+                    showPill({
+                        case: "delaySaving",
+                        timer: setTimeout(showSaving, SHOW_DELAY_MS),
+                    });
+                }
+                break;
+        }
     };
 
     const start = () => {
-        if (running !== null || waiting.size === 0) {
+        const first = waiting.values().next().value;
+        if (execution.case === "running" || first === undefined) {
             return;
         }
-        if (status === SAVING) {
-            clearTimeout(timer);
-        } else {
-            schedule(() => {
-                savingSince = Date.now();
-                present(SAVING);
-            }, SHOW_DELAY_MS);
-        }
-        void runNext();
+        announceRun();
+        void drain(first);
     };
 
     const enqueue = (key: string, save: Save, draft: unknown) => {
@@ -172,7 +196,7 @@ export function createSaveQueue(): SaveQueue {
         waiting.set(key, { key, save, draft, discarded: false });
     };
 
-    const isBusy = () => running !== null || waiting.size > 0;
+    const isBusy = () => execution.case === "running";
 
     return {
         subscribe: (onChange) => {
@@ -180,8 +204,7 @@ export function createSaveQueue(): SaveQueue {
             return () => {
                 listeners.delete(onChange);
                 if (listeners.size === 0) {
-                    clearTimeout(timer);
-                    status = IDLE;
+                    showPill({ case: "none" });
                 }
             };
         },
@@ -189,10 +212,11 @@ export function createSaveQueue(): SaveQueue {
         commit: (key, save, draft) => {
             enqueue(key, save, draft);
             start();
+            refresh();
         },
         flush: async () => {
-            if (isBusy()) {
-                await drained.promise;
+            if (execution.case === "running") {
+                await execution.drained.promise;
             }
             return failures.size === 0;
         },
@@ -203,6 +227,7 @@ export function createSaveQueue(): SaveQueue {
                 }
             }
             start();
+            refresh();
         },
         discard: (key) => {
             if (key === undefined) {
@@ -212,14 +237,23 @@ export function createSaveQueue(): SaveQueue {
                 waiting.delete(key);
                 failures.delete(key);
             }
-            if (running !== null && (key ?? running.key) === running.key) {
-                running.discarded = true;
+            if (
+                execution.case === "running" &&
+                (key ?? execution.current.key) === execution.current.key
+            ) {
+                execution.current.discarded = true;
             }
-            if (!isBusy() && status.state === "failed") {
-                settle();
-            }
+            refresh();
         },
         isBusy,
+        unsavedKeys: () =>
+            new Set([
+                ...(execution.case === "running"
+                    ? [execution.current.key]
+                    : []),
+                ...waiting.keys(),
+                ...failures.keys(),
+            ]),
         hasFailed: (key) => failures.has(key),
         isRefused: (key, draft) => {
             const failed = failures.get(key);

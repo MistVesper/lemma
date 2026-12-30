@@ -129,7 +129,8 @@ internal class AgentViewModel(
     }
 
     fun selectSession(session: Session) {
-        if (session.id != openSession?.id) open(session.id).directories = session.directories
+        if (session.id == openSession?.id) return
+        open(session.id).directories = BoundDirectories.Known(session.directories)
     }
 
     /** Passes the new row of the open session on when [rows] of the session list hold one. */
@@ -177,11 +178,12 @@ internal class AgentViewModel(
         startingTurn = true
         viewModelScope.launch {
             try {
-                val created = createSession(directories.ofNewSession)
-                directories.resetNewSession()
+                val pickedDirectories = directories.ofNewSession
+                val created = createSession(pickedDirectories)
+                directories.resetNewSessionIfUnchanged(pickedDirectories)
                 changeInput("")
                 val session = open(created.id)
-                session.directories = created.directories
+                session.directories = BoundDirectories.Known(created.directories)
                 session.apply(SurfaceInput.Submit(submit))
             } catch (e: ServiceException) {
                 error = failureNotice(e.failure)

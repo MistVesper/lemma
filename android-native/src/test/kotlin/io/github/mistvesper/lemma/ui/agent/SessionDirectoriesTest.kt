@@ -75,24 +75,26 @@ class SessionDirectoriesTest {
     private fun directoryCalls() =
         api.calls.filter { it.name == "createSession" || it.name == "setSessionDirectories" }
 
+    private fun known(vararg paths: String) = BoundDirectories.Known(paths.toList())
+
     @Test
     fun theDirectoriesPickedForANewSessionAreUsedOnceItIsCreated() = runTest {
         val viewModel = viewModel()
         val directories = viewModel.directories
-        assertEquals(emptyList(), directories.bound)
+        assertEquals(known(), directories.bound)
 
         directories.add("/a")
         directories.add("/b")
         directories.add("/a")
         directories.remove("/b")
         directories.add("/c")
-        assertEquals(listOf("/a", "/c"), directories.bound)
+        assertEquals(known("/a", "/c"), directories.bound)
         send(viewModel, "Hello")
 
         assertEquals(listOf(Call("createSession", listOf("/a", "/c"))), directoryCalls())
-        assertEquals(listOf("/a", "/c"), directories.bound)
+        assertEquals(known("/a", "/c"), directories.bound)
         viewModel.newSession()
-        assertEquals(emptyList(), directories.bound)
+        assertEquals(known(), directories.bound)
     }
 
     @Test
@@ -106,11 +108,11 @@ class SessionDirectoriesTest {
 
         assertEquals(failureNotice(forbidden), viewModel.error)
         assertEquals("Hello", viewModel.input)
-        assertEquals(listOf("/data"), viewModel.directories.bound)
+        assertEquals(known("/data"), viewModel.directories.bound)
         val restored = viewModel(state).directories
-        assertEquals(listOf("/data"), restored.bound)
+        assertEquals(known("/data"), restored.bound)
         restored.clear()
-        assertEquals(emptyList(), restored.bound)
+        assertEquals(known(), restored.bound)
     }
 
     @Test
@@ -124,10 +126,10 @@ class SessionDirectoriesTest {
         viewModel.selectSession(trip)
         advanceUntilIdle()
 
-        viewModel.directories.remove("/a")
-        viewModel.directories.add("/c")
+        assertEquals(DirectoryChangeResult.Queued, viewModel.directories.remove("/a"))
+        assertEquals(DirectoryChangeResult.Queued, viewModel.directories.add("/c"))
         advanceUntilIdle()
-        assertEquals(listOf("/a", "/b"), viewModel.directories.bound)
+        assertEquals(known("/a", "/b"), viewModel.directories.bound)
         first.complete(Unit)
         advanceUntilIdle()
 
@@ -138,7 +140,7 @@ class SessionDirectoriesTest {
             ),
             directoryCalls(),
         )
-        assertEquals(listOf("/b", "/c"), viewModel.directories.bound)
+        assertEquals(known("/b", "/c"), viewModel.directories.bound)
     }
 
     @Test
@@ -153,7 +155,7 @@ class SessionDirectoriesTest {
             advanceUntilIdle()
 
             assertEquals(failureNotice(refused), viewModel.error)
-            assertEquals(listOf("/a", "/b"), viewModel.directories.bound)
+            assertEquals(known("/a", "/b"), viewModel.directories.bound)
         }
     }
 
@@ -164,15 +166,15 @@ class SessionDirectoriesTest {
         advanceUntilIdle()
         val viewModel = viewModel(state)
 
-        viewModel.directories.add("/c")
+        assertEquals(DirectoryChangeResult.RejectedUnknown, viewModel.directories.add("/c"))
         advanceUntilIdle()
-        assertNull(viewModel.directories.bound)
+        assertEquals(BoundDirectories.Unknown, viewModel.directories.bound)
         assertEquals(emptyList(), directoryCalls())
 
         viewModel.followListed(listOf(sampleSession("work", directories = listOf("/w")), trip))
-        assertEquals(listOf("/a", "/b"), viewModel.directories.bound)
+        assertEquals(known("/a", "/b"), viewModel.directories.bound)
         viewModel.followListed(listOf(trip.copy(directories = listOf("/b"))))
-        assertEquals(listOf("/b"), viewModel.directories.bound)
+        assertEquals(known("/b"), viewModel.directories.bound)
     }
 
     @Test
@@ -217,7 +219,7 @@ class SessionDirectoriesTest {
         assertEquals(stored.toList(), viewModel.directories.workspaces)
         assertEquals("", viewModel.directories.newWorkspaceName)
         assertEquals(
-            listOf("/a", "/b", sampleWorkspace("b").path),
+            known("/a", "/b", sampleWorkspace("b").path),
             viewModel.directories.bound,
         )
     }
@@ -242,7 +244,7 @@ class SessionDirectoriesTest {
         assertNull(directories.newWorkspaceError)
         assertEquals(failureNotice(broken), viewModel.error)
         assertEquals("b", directories.newWorkspaceName)
-        assertEquals(emptyList(), directories.bound)
+        assertEquals(known(), directories.bound)
     }
 
     @Test
@@ -260,7 +262,7 @@ class SessionDirectoriesTest {
         advanceUntilIdle()
         assertEquals(failureNotice(inUse), viewModel.error)
         assertEquals(listOf(workspace), directories.workspaces)
-        assertEquals(listOf("/home", workspace.path), directories.bound)
+        assertEquals(known("/home", workspace.path), directories.bound)
 
         api.onListWorkspaces = { emptyList() }
         api.onDeleteWorkspace = {}
@@ -268,7 +270,7 @@ class SessionDirectoriesTest {
         advanceUntilIdle()
         assertEquals(Call("deleteWorkspace", "a"), api.calls.last { it.name == "deleteWorkspace" })
         assertEquals(emptyList(), directories.workspaces)
-        assertEquals(listOf("/home"), directories.bound)
+        assertEquals(known("/home"), directories.bound)
     }
 
     @Test

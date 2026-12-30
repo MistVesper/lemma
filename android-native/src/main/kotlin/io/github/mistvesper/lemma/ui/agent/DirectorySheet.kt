@@ -35,8 +35,9 @@ import io.github.mistvesper.lemma.ui.components.LemmaSnackbarHost
 /**
  * A sheet of the bound [directories], each removable, above the workspaces and the place of the
  * host the user adds more from, where a bound workspace shows among the workspaces alone; without
- * [enabled] only the bound ones show. The place is left out on a host that lets the app browse
- * nothing. Failures of [snackbar] show at the bottom.
+ * [enabled] only the bound ones show. Until the bound ones are known, nothing shows that could
+ * change them. The place is left out on a host that lets the app browse nothing. Failures of
+ * [snackbar] show at the bottom.
  */
 @Composable
 internal fun DirectorySheet(
@@ -45,9 +46,14 @@ internal fun DirectorySheet(
     snackbar: SnackbarHostState,
     onDismiss: () -> Unit,
 ) {
-    val bound = directories.bound.orEmpty()
+    val boundPaths =
+        when (val bound = directories.bound) {
+            BoundDirectories.Unknown -> null
+            is BoundDirectories.Known -> bound.paths
+        }
+    val canMutate = enabled && boundPaths != null
     val workspaces = directories.workspaces
-    val hostListing = directories.listing?.takeIf { enabled && it.isBrowsable }
+    val hostListing = directories.listing?.takeIf { canMutate && it.isBrowsable }
     var deletingName by rememberSaveable { mutableStateOf<String?>(null) }
     SideEffect(Unit) { directories.load() }
     LemmaBottomSheet(
@@ -55,8 +61,18 @@ internal fun DirectorySheet(
         title = stringResource(R.string.session_directories),
     ) {
         LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
-            boundDirectories(bound, workspaces, enabled, directories::remove, directories::clear)
-            if (enabled) workspaceSection(directories, onDelete = { deletingName = it.name })
+            boundPaths?.let { paths ->
+                boundDirectories(
+                    paths,
+                    workspaces,
+                    enabled,
+                    directories::remove,
+                    directories::clear,
+                )
+                if (enabled) {
+                    workspaceSection(directories, paths, onDelete = { deletingName = it.name })
+                }
+            }
             hostListing?.let { hostDirectorySection(it, directories::browse) }
         }
         hostListing?.current?.let { current ->
@@ -65,13 +81,13 @@ internal fun DirectorySheet(
                 text = stringResource(R.string.session_add_current_directory),
                 onClick = { directories.add(current) },
                 modifier = Modifier.fillMaxWidth(),
-                enabled = current !in bound,
+                enabled = current !in boundPaths.orEmpty(),
             )
         }
         LemmaSnackbarHost(snackbar, contentColor = LemmaTheme.colors.danger)
     }
     workspaces
-        ?.find { it.name == deletingName }
+        ?.find { canMutate && it.name == deletingName }
         ?.let { workspace ->
             LemmaConfirmDialog(
                 title = stringResource(R.string.session_delete_workspace_title, workspace.name),

@@ -28,11 +28,12 @@ import io.github.mistvesper.lemma.ui.components.LemmaIconButton
 import io.github.mistvesper.lemma.ui.components.LemmaTextField
 
 /**
- * The workspaces of [directories], each put to use or out of it with a tap and, while out of use,
- * deleted through [onDelete], below a row that creates another one.
+ * The workspaces of [directories], each put to use or out of it with a tap and, while not among the
+ * [boundPaths] in use, deleted through [onDelete], below a row that creates another one.
  */
 internal fun LazyListScope.workspaceSection(
     directories: SessionDirectories,
+    boundPaths: List<String>,
     onDelete: (Workspace) -> Unit,
 ) {
     item(key = "workspaces") {
@@ -59,7 +60,7 @@ internal fun LazyListScope.workspaceSection(
     items(workspaces, key = { "workspace:${it.path}" }) { workspace ->
         WorkspaceRow(
             name = workspace.name,
-            selected = workspace.path in directories.bound.orEmpty(),
+            selected = workspace.path in boundPaths,
             onSelectedChange = { selected ->
                 if (selected) directories.add(workspace.path)
                 else directories.remove(workspace.path)

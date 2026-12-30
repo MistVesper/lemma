@@ -38,6 +38,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.completeWith
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -611,11 +612,11 @@ class ProviderDetailViewModelTest {
 
         viewModel.rename.open()
         assertFalse(viewModel.rename.changed)
-        viewModel.rename.draft = "Work"
+        viewModel.rename.change("Work")
         viewModel.rename.save()
         advanceUntilIdle()
         viewModel.rename.open()
-        viewModel.rename.draft = "  "
+        viewModel.rename.change("  ")
         assertTrue(viewModel.rename.changed)
         viewModel.rename.save()
         advanceUntilIdle()
@@ -628,6 +629,64 @@ class ProviderDetailViewModelTest {
             },
             api.calls,
         )
+    }
+
+    @Test
+    fun aRenameThatEndsAfterItsDialogClosedLeavesTheNextDialogAsItIs() = runTest {
+        val outcomes =
+            listOf(
+                Result.success(stored.copy(name = "First")),
+                Result.failure(ServiceException(engineDisconnectedFailure())),
+            )
+        for (outcome in outcomes) {
+            val answer = CompletableDeferred<Provider>()
+            api.onUpdateProvider = { answer.await() }
+            val viewModel = viewModel()
+            viewModel.rename.open()
+            viewModel.rename.change("First")
+            viewModel.rename.save()
+            advanceUntilIdle()
+            viewModel.rename.change("Ignored")
+            assertTrue(viewModel.rename.saving)
+            assertEquals("First", viewModel.rename.draft)
+
+            viewModel.rename.close()
+            viewModel.rename.open()
+            viewModel.rename.change("Second")
+            val reopened = viewModel.rename.state
+            answer.completeWith(outcome)
+            advanceUntilIdle()
+
+            assertEquals(reopened, viewModel.rename.state)
+            assertEquals(outcome.getOrDefault(stored).name, viewModel.provider.name)
+            assertEquals(emptyList(), viewModel.failures())
+        }
+    }
+
+    @Test
+    fun aReopenedRenameKeepsSavingWhileTheFirstOneFails() = runTest {
+        val first = CompletableDeferred<Provider>()
+        val second = CompletableDeferred<Provider>()
+        api.onUpdateProvider = { if (it.name == "First") first.await() else second.await() }
+        val viewModel = viewModel()
+        viewModel.rename.open()
+        viewModel.rename.change("First")
+        viewModel.rename.save()
+        advanceUntilIdle()
+        viewModel.rename.close()
+        viewModel.rename.open()
+        viewModel.rename.change("Second")
+        viewModel.rename.save()
+
+        first.completeExceptionally(ServiceException(engineDisconnectedFailure()))
+        advanceUntilIdle()
+        assertTrue(viewModel.rename.saving)
+        assertNull(viewModel.rename.error)
+
+        second.complete(stored.copy(name = "Second"))
+        advanceUntilIdle()
+        assertEquals(ProviderRenameState.Closed, viewModel.rename.state)
+        assertEquals("Second", viewModel.provider.name)
     }
 
     @Test
@@ -694,7 +753,7 @@ class ProviderDetailViewModelTest {
         )
 
         viewModel.rename.open()
-        viewModel.rename.draft = "Work"
+        viewModel.rename.change("Work")
         viewModel.rename.save()
         advanceUntilIdle()
         assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.rename.error)
@@ -711,7 +770,7 @@ class ProviderDetailViewModelTest {
         val viewModel = viewModel()
 
         viewModel.rename.open()
-        viewModel.rename.draft = "Work"
+        viewModel.rename.change("Work")
         viewModel.rename.close()
         viewModel.rename.save()
         viewModel.fetchModels()
@@ -779,7 +838,7 @@ class ProviderDetailViewModelTest {
         val viewModel = viewModel(renamed)
 
         viewModel.rename.open()
-        viewModel.rename.draft = " "
+        viewModel.rename.change(" ")
         assertTrue(viewModel.rename.changed)
         viewModel.rename.save()
         advanceUntilIdle()
@@ -861,15 +920,14 @@ class ProviderDetailViewModelTest {
 
         viewModel.offerFormats()
         advanceUntilIdle()
-        assertNull(viewModel.formats.provider)
+        assertEquals(FormatAdditionState.Closed, viewModel.formats.state)
         assertEquals(listOf(engineDisconnectedFailure()), viewModel.failures())
 
         api.onUpdateProviderEndpoint = { req -> current.applied(req).also { current = it } }
         api.onAddProviderEndpoint = { current.copy(endpoints = current.endpoints + messages) }
         viewModel.offerFormats()
         advanceUntilIdle()
-        viewModel.formats.add(ApiFormat.ANTHROPIC_MESSAGES)
-        viewModel.formats.add(ApiFormat.ANTHROPIC_MESSAGES)
+        repeat(2) { viewModel.formats.add(ApiFormat.ANTHROPIC_MESSAGES) }
         advanceUntilIdle()
 
         val request =
@@ -882,8 +940,9 @@ class ProviderDetailViewModelTest {
             listOf(Call("addProviderEndpoint", request)),
             api.calls.filter { it.name == "addProviderEndpoint" },
         )
-        assertEquals(messages.id, viewModel.formats.addedEndpointId)
-        assertNull(viewModel.formats.provider)
+        assertEquals(FormatAdditionState.Added(messages.id), viewModel.formats.state)
+        viewModel.formats.finish()
+        assertEquals(FormatAdditionState.Closed, viewModel.formats.state)
         assertEquals(viewModel.provider, changes.last())
         assertEquals(2, viewModel.provider.endpoints.size)
     }

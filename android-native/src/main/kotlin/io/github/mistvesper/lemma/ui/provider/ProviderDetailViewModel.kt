@@ -265,7 +265,7 @@ internal class ProviderDetailViewModel(
     }
 
     private fun dropDrafts() {
-        rename.draft = null
+        rename.dismiss()
         showStored()
     }
 

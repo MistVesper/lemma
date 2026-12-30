@@ -13,64 +13,82 @@ import io.github.mistvesper.lemma.i18n.failureNotice
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
+/** One use of the sheet adding a format, which its attempt ID tells from the uses closed before. */
+internal sealed interface FormatAdditionState {
+    data object Closed : FormatAdditionState
+
+    /** The formats [provider] lacks are offered; [error] tells why the last addition failed. */
+    data class Choosing(
+        val attemptId: Long,
+        val provider: Provider,
+        val baseUrl: String,
+        val error: FailureNotice? = null,
+    ) : FormatAdditionState
+
+    data class Adding(
+        val attemptId: Long,
+        val provider: Provider,
+        val baseUrl: String,
+        val format: ApiFormat,
+    ) : FormatAdditionState
+
+    /** The endpoint just added, until its page opens and calls [FormatAddition.finish]. */
+    data class Added(val endpointId: String) : FormatAdditionState
+}
+
 /**
  * The choice of another API format for a custom provider, which [onAdded] receives with the new
- * endpoint.
+ * endpoint even when the sheet was closed meanwhile.
  */
 internal class FormatAddition(
     private val api: LemmaApi,
     private val scope: CoroutineScope,
     private val onAdded: (Provider) -> Unit,
 ) {
-    private var baseUrl = ""
+    private var nextAttempt = 0L
 
-    /** The provider that gets a format; null while nothing is chosen. */
-    var provider by mutableStateOf<Provider?>(null)
-        private set
-
-    var adding by mutableStateOf(false)
-        private set
-
-    /** Why the last addition failed. */
-    var error by mutableStateOf<FailureNotice?>(null)
-        private set
-
-    /** The endpoint just added, until its page opens and calls [finish]. */
-    var addedEndpointId by mutableStateOf<String?>(null)
+    var state by mutableStateOf<FormatAdditionState>(FormatAdditionState.Closed)
         private set
 
     /** Offers the formats [provider] lacks, whose endpoint starts with [baseUrl]. */
     fun open(provider: Provider, baseUrl: String) {
-        this.provider = provider
-        this.baseUrl = baseUrl
-        error = null
+        state = FormatAdditionState.Choosing(++nextAttempt, provider, baseUrl)
     }
 
     fun close() {
-        provider = null
+        state = FormatAdditionState.Closed
     }
 
+    /** Adds [format] to the provider on offer. */
     fun add(format: ApiFormat) {
-        val target = provider ?: return
-        if (adding) return
-        adding = true
-        error = null
+        val choosing = state as? FormatAdditionState.Choosing ?: return
+        val attempt =
+            FormatAdditionState.Adding(
+                choosing.attemptId,
+                choosing.provider,
+                choosing.baseUrl,
+                format,
+            )
+        state = attempt
         scope.launch {
             try {
                 val changed =
-                    api.addProviderEndpoint(AddProviderEndpointRequest(target.id, format, baseUrl))
+                    api.addProviderEndpoint(
+                        AddProviderEndpointRequest(attempt.provider.id, format, attempt.baseUrl)
+                    )
                 onAdded(changed)
-                close()
-                addedEndpointId = changed.endpoints.first { it.apiFormat == format }.id
+                if (state == attempt) {
+                    val added = changed.endpoints.first { it.apiFormat == format }
+                    state = FormatAdditionState.Added(added.id)
+                }
             } catch (e: ServiceException) {
-                error = failureNotice(e.failure)
-            } finally {
-                adding = false
+                if (state == attempt) state = choosing.copy(error = failureNotice(e.failure))
             }
         }
     }
 
+    /** Ends the addition once the page of the added endpoint opens. */
     fun finish() {
-        addedEndpointId = null
+        if (state is FormatAdditionState.Added) state = FormatAdditionState.Closed
     }
 }

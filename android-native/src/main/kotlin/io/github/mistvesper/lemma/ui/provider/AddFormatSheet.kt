@@ -23,19 +23,26 @@ import io.github.mistvesper.lemma.ui.components.LemmaBottomSheet
 import io.github.mistvesper.lemma.ui.components.label
 
 /**
- * The sheet of the API formats the provider of [addition] lacks, shown while it has one; tapping a
+ * The sheet of the API formats the provider of [addition] lacks, shown while it is open; tapping a
  * format adds its endpoint, whose ID [onOpenEndpoint] receives.
  */
 @Composable
 internal fun AddFormatSheet(addition: FormatAddition, onOpenEndpoint: (String) -> Unit) {
-    val added = addition.addedEndpointId
-    SideEffect(added) {
-        added?.let {
-            addition.finish()
-            onOpenEndpoint(it)
+    val current = addition.state
+    val formats =
+        when (current) {
+            FormatAdditionState.Closed -> return
+            is FormatAdditionState.Choosing -> current.provider.missingFormats
+            is FormatAdditionState.Adding -> current.provider.missingFormats
+            is FormatAdditionState.Added -> {
+                SideEffect(current.endpointId) {
+                    addition.finish()
+                    onOpenEndpoint(current.endpointId)
+                }
+                return
+            }
         }
-    }
-    val formats = addition.provider?.missingFormats ?: return
+    val choosing = current as? FormatAdditionState.Choosing
     LemmaBottomSheet(
         onDismiss = addition::close,
         title = stringResource(R.string.provider_add_format),
@@ -49,7 +56,7 @@ internal fun AddFormatSheet(addition: FormatAddition, onOpenEndpoint: (String) -
                     onClick = { addition.add(format) },
                     shapes = ListItemDefaults.segmentedShapes(index = index, count = formats.size),
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = !addition.adding,
+                    enabled = choosing != null,
                     trailingContent = {
                         Icon(
                             painter = painterResource(R.drawable.icon_plus),
@@ -72,6 +79,6 @@ internal fun AddFormatSheet(addition: FormatAddition, onOpenEndpoint: (String) -
                 }
             }
         }
-        FailureNoticeText(addition.error)
+        FailureNoticeText(choosing?.error)
     }
 }

@@ -13,9 +13,25 @@ import io.github.mistvesper.lemma.ui.components.SaveQueue
 
 private const val NAME = "name"
 
+internal sealed interface ProviderRenameState {
+    data object Closed : ProviderRenameState
+
+    /**
+     * The dialog with the typed name [draft], which [attemptId] tells from the ones closed before;
+     * [error] tells why its last save failed.
+     */
+    data class Open(
+        val attemptId: Long,
+        val draft: String,
+        val saving: Boolean = false,
+        val error: FailureNotice? = null,
+    ) : ProviderRenameState
+}
+
 /**
  * The dialog that renames [provider], saving through [queue]. A blank name restores the preset name
- * of a built-in provider, or the ID of a custom one.
+ * of a built-in provider, or the ID of a custom one. A save that ends after its dialog closed
+ * leaves the dialog opened next as it is.
  */
 internal class ProviderRename(
     private val api: LemmaApi,
@@ -23,46 +39,65 @@ internal class ProviderRename(
     private val provider: () -> Provider,
     private val show: (Provider) -> Unit,
 ) {
+    private var nextAttempt = 0L
+
+    var state by mutableStateOf<ProviderRenameState>(ProviderRenameState.Closed)
+        private set
+
     /** The typed name; null while the dialog is closed. */
-    var draft by mutableStateOf<String?>(null)
+    val draft: String?
+        get() = (state as? ProviderRenameState.Open)?.draft
 
-    var saving by mutableStateOf(false)
-        private set
+    val saving: Boolean
+        get() = (state as? ProviderRenameState.Open)?.saving == true
 
-    var error by mutableStateOf<FailureNotice?>(null)
-        private set
+    val error: FailureNotice?
+        get() = (state as? ProviderRenameState.Open)?.error
 
     val changed: Boolean
         get() = newName()?.let { it != provider().name } ?: false
 
     fun open() {
-        draft = provider().name
-        error = null
+        state = ProviderRenameState.Open(++nextAttempt, provider().name)
+    }
+
+    /** Edits the typed name, which stays as it is while it is being saved. */
+    fun change(value: String) {
+        val open = state as? ProviderRenameState.Open ?: return
+        if (!open.saving) state = open.copy(draft = value)
     }
 
     /** Closes the dialog, giving up a name the engine refused. */
     fun close() {
-        draft = null
-        saving = false
+        dismiss()
         queue.discard(NAME)
     }
 
+    /** Closes the dialog and leaves the queued saves as they are. */
+    fun dismiss() {
+        state = ProviderRenameState.Closed
+    }
+
     fun save() {
-        val name = newName() ?: return
-        saving = true
-        error = null
+        val open = state as? ProviderRenameState.Open ?: return
+        val name = newName()
+        if (open.saving || !changed || name == null) return
+        state = open.copy(saving = true, error = null)
         queue.commit(NAME) {
             try {
                 show(api.updateProvider(UpdateProviderRequest(provider().id, name)))
-                draft = null
+                if (openAttempt(open.attemptId) != null) dismiss()
             } catch (e: ServiceException) {
-                error = failureNotice(e.failure)
+                openAttempt(open.attemptId)?.let { active ->
+                    state = active.copy(saving = false, error = failureNotice(e.failure))
+                }
                 throw e
-            } finally {
-                saving = false
             }
         }
     }
+
+    private fun openAttempt(attemptId: Long): ProviderRenameState.Open? =
+        (state as? ProviderRenameState.Open)?.takeIf { it.attemptId == attemptId }
 
     private fun newName(): String? {
         val name = draft?.trim() ?: return null

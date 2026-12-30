@@ -116,10 +116,7 @@ async fn a_turn_streams_indexed_blocks_and_stores_them_in_order() -> Result<(), 
     let chat = Chat::open().await?;
     let untouched = remaining_frames(&chat.watch(0, 0)).await;
     assert!(
-        matches!(
-            untouched.as_slice(),
-            [SessionFrame { reset: true, last_outcome: None, events, .. }] if events.is_empty()
-        ),
+        matches!(untouched.as_slice(), [SessionFrame::Reset(_)]),
         "a session that never ran has nothing to replay: {untouched:?}"
     );
 
@@ -260,12 +257,7 @@ async fn a_failing_model_ends_the_turn_with_its_failure() -> Result<(), Box<dyn 
     let chat = Chat::open().await?;
 
     chat.send(chat.input("fail", "hi")).await;
-    let frames = remaining_frames(&chat.watch(0, 0)).await;
-
-    let events: Vec<_> = frames
-        .iter()
-        .flat_map(|frame| frame.events.clone())
-        .collect();
+    let events = remaining_events(&chat.watch(0, 0)).await;
     assert_eq!(
         labels(&events),
         [
@@ -289,10 +281,6 @@ async fn a_failing_model_ends_the_turn_with_its_failure() -> Result<(), Box<dyn 
         events.last().map(|event| &event.kind),
         Some(&SessionEventKind::TurnError(failure.clone()))
     );
-    assert_eq!(
-        frames.last().and_then(|frame| frame.last_outcome.as_ref()),
-        Some(&TurnOutcome::Error(failure.clone()))
-    );
     chat.engine.close().await;
     Ok(())
 }
@@ -306,7 +294,10 @@ async fn a_watch_resumes_after_its_cursor_while_inputs_queue_and_the_run_aborts(
     let seen = events_until(&watch, |event| label(event) == "text:0:partial").await;
     let epoch = chat::next_frame(&chat.watch(0, 0))
         .await
-        .map_or(0, |frame| frame.epoch);
+        .map_or(0, |frame| match frame {
+            SessionFrame::Events(batch) => batch.epoch,
+            SessionFrame::Reset(reset) => reset.epoch,
+        });
     assert!((1..1 << 53).contains(&epoch), "epoch {epoch}");
     let step = seen
         .iter()
@@ -418,11 +409,7 @@ async fn a_cursor_of_another_epoch_resets_the_client() -> Result<(), Box<dyn Err
     let frames = remaining_frames(&chat.watch(1, 999_999)).await;
 
     assert!(
-        matches!(
-            frames.as_slice(),
-            [SessionFrame { reset: true, events, last_outcome: Some(TurnOutcome::Aborted), .. }]
-                if events.is_empty()
-        ),
+        matches!(frames.as_slice(), [SessionFrame::Reset(_)]),
         "{frames:?}"
     );
     chat.engine.close().await;

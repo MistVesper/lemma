@@ -9,7 +9,7 @@ use tokio::time::{self, Instant};
 
 use crate::agent::event_buffer::EventBuffer;
 use crate::agent::open_sessions::OpenSessions;
-use crate::agent::session_event::{SessionEvent, SessionEventKind, TurnOutcome, WatchFrame};
+use crate::agent::session_event::{SessionEvent, SessionEventKind, WatchFrame};
 use crate::agent::session_handle::SessionHandle;
 
 const COALESCE_WINDOW: Duration = Duration::from_millis(16);
@@ -130,28 +130,20 @@ async fn next_frame(mut cursor: WatchCursor) -> Option<(WatchFrame, WatchCursor)
 #[derive(Default)]
 struct InspectStep {
     epoch: u64,
-    last_outcome: Option<TurnOutcome>,
     running: bool,
     reset: bool,
 }
 
 impl InspectStep {
     fn frame(self, events: Vec<SessionEvent>) -> WatchFrame {
-        WatchFrame {
-            events,
+        WatchFrame::Events {
             epoch: self.epoch,
-            reset: false,
-            last_outcome: self.last_outcome,
+            events,
         }
     }
 
     fn reset_frame(self) -> WatchFrame {
-        WatchFrame {
-            events: Vec::new(),
-            epoch: self.epoch,
-            reset: true,
-            last_outcome: self.last_outcome,
-        }
+        WatchFrame::Reset { epoch: self.epoch }
     }
 }
 
@@ -168,7 +160,7 @@ fn inspect_state(
     let mut step = InspectStep::default();
     handle.events.send_if_modified(|buffer| {
         step.epoch = buffer.epoch;
-        (step.running, step.last_outcome) = handle.table.run_state(handle.session_id);
+        step.running = handle.table.active_message_id(handle.session_id).is_some();
         step.reset = read_events(
             buffer,
             *id,
@@ -296,7 +288,9 @@ mod tests {
     use uuid::Uuid;
 
     use crate::agent::open_sessions::OpenSessions;
-    use crate::agent::session_event::{EndedRun, SessionEventKind, TurnOutcome, WatchFrame};
+    use crate::agent::session_event::{
+        EndedRun, SessionEvent, SessionEventKind, TurnOutcome, WatchFrame,
+    };
     use crate::agent::session_handle::SessionHandle;
     use crate::agent::tool_retention::LAG_LIMIT_BYTES;
 
@@ -418,7 +412,7 @@ mod tests {
     fn tool_output(frames: &[WatchFrame]) -> String {
         frames
             .iter()
-            .flat_map(|frame| &frame.events)
+            .flat_map(events_of)
             .filter_map(|ev| match &ev.kind {
                 SessionEventKind::ToolCallUpdated { output_delta, .. } => {
                     Some(output_delta.as_str())
@@ -431,12 +425,19 @@ mod tests {
     fn event_kinds(frames: &[WatchFrame]) -> Vec<Vec<SessionEventKind>> {
         frames
             .iter()
-            .map(|frame| frame.events.iter().map(|ev| ev.kind.clone()).collect())
+            .map(|frame| events_of(frame).iter().map(|ev| ev.kind.clone()).collect())
             .collect()
     }
 
+    fn events_of(frame: &WatchFrame) -> &[SessionEvent] {
+        match frame {
+            WatchFrame::Events { events, .. } => events,
+            WatchFrame::Reset { .. } => &[],
+        }
+    }
+
     fn is_reset(frame: &WatchFrame) -> bool {
-        frame.reset && frame.events.is_empty()
+        matches!(frame, WatchFrame::Reset { .. })
     }
 
     #[tokio::test]
@@ -535,7 +536,7 @@ mod tests {
         let output = tool_output(&before);
         let expected = format!("\n[65536 bytes omitted]\n{}{}", chunks[6], chunks[7]);
         assert!(
-            before.iter().all(|frame| !frame.reset) && output == expected,
+            !before.iter().any(is_reset) && output == expected,
             "resuming before the omitted range shows the marker, got {} bytes",
             output.len()
         );
@@ -558,11 +559,10 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_watch_with_nothing_to_replay_receives_one_reset_frame_with_the_last_outcome()
-    -> Result<(), SessionError> {
+    async fn a_watch_with_nothing_to_replay_receives_one_reset_frame() -> Result<(), SessionError> {
         let never_ran: Vec<_> = WatchedSession::idle().await?.watch(0, 0).collect().await;
         assert!(
-            matches!(never_ran.as_slice(), [frame] if is_reset(frame) && frame.last_outcome.is_none()),
+            matches!(never_ran.as_slice(), [frame] if is_reset(frame)),
             "{never_ran:?}"
         );
 
@@ -571,10 +571,7 @@ mod tests {
         session.finish();
         let caught_up: Vec<_> = session.watch(2, 0).collect().await;
         assert!(
-            matches!(
-                caught_up.as_slice(),
-                [frame] if is_reset(frame) && frame.last_outcome == Some(TurnOutcome::Done)
-            ),
+            matches!(caught_up.as_slice(), [frame] if is_reset(frame)),
             "{caught_up:?}"
         );
         Ok(())
@@ -711,7 +708,7 @@ mod tests {
         );
 
         let received = watch(0)?.next().await;
-        assert!(received.is_some_and(|frame| !frame.reset));
+        assert!(received.is_some_and(|frame| !is_reset(&frame)));
         assert!(held.upgrade().is_none(), "its first watcher has left");
         Ok(())
     }

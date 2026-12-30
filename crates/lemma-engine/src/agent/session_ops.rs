@@ -214,7 +214,8 @@ impl Agent {
     /// Clears pending queues and cancels any active run on `session_id`.
     pub async fn abort_session(&self, session_id: Uuid) {
         if let Some(handle) = self.open_sessions.find(session_id) {
-            let _ = detached(async move { handle.abort().await }).await;
+            let abort = async move { Ok::<_, SessionError>(handle.abort().await) };
+            let _ = detached(abort).await;
         }
     }
 

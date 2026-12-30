@@ -57,7 +57,9 @@ pub use session_request::{
     ReleaseControlRequest, RenameSessionRequest, SetDraftRequest, SetMessageLabelRequest,
     SetSessionDirectoriesRequest, SetSessionLeafRequest, TakeControlRequest,
 };
-pub use watch_frame::{SessionFrame, SessionListFrame, TurnOutcome, WatchFrame};
+pub use watch_frame::{
+    SessionEvents, SessionFrame, SessionListFrame, SessionReset, TurnOutcome, WatchFrame,
+};
 pub use watch_request::{WatchRequest, WatchSessionRequest};
 pub use web_provider::{
     SetWebProviderOrderRequest, UpdateWebProviderRequest, WebFunction, WebProvider, WebProviderKind,

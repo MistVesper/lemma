@@ -7,7 +7,7 @@ use lemma_workspace::{CancelToken, ExecEnv};
 use uuid::Uuid;
 
 use crate::agent::session_event::SessionEventKind;
-use crate::agent::session_handle::SessionHandle;
+use crate::agent::session_handle::{SessionHandle, SettleError};
 use crate::agent::tool_runtime::ToolRuntime;
 use crate::agent::transition::{self, Input};
 use crate::agent::turn::Turn;
@@ -150,15 +150,20 @@ impl<E: ExecEnv> SessionRun<E> {
     }
 }
 
-/// The failure a session log or tree error ends the turn with; no user can fix either.
-fn internal(err: &SessionError) -> Failure {
+/// The failure an error of the session state, log, or tree ends the turn with; no user can fix
+/// any of them.
+fn internal(err: &SettleError) -> Failure {
     let detail = match err {
-        SessionError::Missing(_) => err.to_string(),
-        SessionError::TitleRequired
-        | SessionError::NotFound
-        | SessionError::MessageNotFound
-        | SessionError::InvalidBranchPoint
-        | SessionError::Store(_) => format!("store error: {err}"),
+        SettleError::NoActiveRun | SettleError::Session(SessionError::Missing(_)) => {
+            err.to_string()
+        }
+        SettleError::Session(
+            SessionError::TitleRequired
+            | SessionError::NotFound
+            | SessionError::MessageNotFound
+            | SessionError::InvalidBranchPoint
+            | SessionError::Store(_),
+        ) => format!("store error: {err}"),
     };
     Failure::new(FailureReason::Internal, detail)
 }

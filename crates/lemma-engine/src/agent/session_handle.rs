@@ -1,27 +1,32 @@
+mod abort_outcome;
+mod deletion;
 mod edits;
+mod run_control;
+mod session_state;
+mod settle_error;
 
 use std::sync::Arc;
 
 use chrono::{DateTime, Local, Utc};
-use lemma_core::Failure;
 use lemma_session::{
     LoadedTree, Message as StoredMessage, SessionEntry, SessionError, SessionLogWriter,
     SessionService,
 };
-use lemma_workspace::WorkspaceService;
 use tokio::sync::{Mutex, watch};
 use uuid::Uuid;
 
 use crate::agent::agent_error::AgentError;
 use crate::agent::event_buffer::EventBuffer;
 use crate::agent::open_sessions::OpenSessions;
-use crate::agent::run::Run;
 use crate::agent::send_input::{InputDelivery, InputDisposition};
-use crate::agent::session_event::{EndedRun, SessionEventKind, TurnOutcome};
+use crate::agent::session_event::{SessionEventKind, TurnOutcome};
 use crate::agent::session_table::SessionTable;
-use crate::agent::transition::{self, Change, Input, UserInput};
-use crate::agent::work::{self, Work};
+use crate::agent::transition::{self, Change, RunAfter, UserInput};
 use crate::failure_log;
+
+use self::session_state::{LoadedSession, SessionState};
+
+pub(crate) use self::settle_error::SettleError;
 
 /// Single writer of one session.
 ///
@@ -37,28 +42,6 @@ pub(crate) struct SessionHandle {
     state: Mutex<SessionState>,
 }
 
-#[derive(Debug)]
-struct SessionState {
-    deleting: bool,
-    loaded: Option<LoadedSession>,
-}
-
-#[derive(Debug)]
-struct LoadedSession {
-    tree: LoadedTree,
-    log: SessionLogWriter,
-    run: Option<Run>,
-}
-
-impl SessionState {
-    fn next_work(&self) -> Result<Option<Work>, SessionError> {
-        let session = self.loaded.as_ref();
-        session.map_or(Ok(None), |session| {
-            work::next_work(&session.tree, session.run.as_ref())
-        })
-    }
-}
-
 impl SessionHandle {
     pub(crate) fn new(
         session_id: Uuid,
@@ -70,10 +53,7 @@ impl SessionHandle {
             events: watch::Sender::new(EventBuffer::new()),
             table,
             sessions,
-            state: Mutex::new(SessionState {
-                deleting: false,
-                loaded: None,
-            }),
+            state: Mutex::new(SessionState::Unloaded),
         }
     }
 
@@ -104,76 +84,6 @@ impl SessionHandle {
         Ok(disposition)
     }
 
-    /// The first work of the run that has just started.
-    pub(crate) async fn first_work(&self) -> Result<Option<Work>, SessionError> {
-        self.state.lock().await.next_work()
-    }
-
-    /// Applies what the active run reports and returns its next work, or `None` once it has
-    /// ended. Both happen under one lock, so that a run started right after belongs to its own
-    /// task alone.
-    pub(crate) async fn settle(&self, input: Input) -> Result<Option<Work>, SessionError> {
-        let mut state = self.state.lock().await;
-        self.apply(&mut state, input).await?;
-        state.next_work()
-    }
-
-    /// Ends the active run with `failure`. When the closing records cannot be saved either,
-    /// the session leaves memory, so that its next load closes the turn.
-    pub(crate) async fn fail(&self, failure: Failure) {
-        let mut state = self.state.lock().await;
-        if let Err(err) = self.apply(&mut state, Input::Failed(failure)).await {
-            tracing::warn!(session_id = %self.session_id, error = %err, "failed turn left open");
-            state.loaded = None;
-        }
-    }
-
-    /// Cancels the work in flight of the active run and empties its queue.
-    pub(crate) async fn abort(&self) -> Result<(), SessionError> {
-        let mut state = self.state.lock().await;
-        self.apply(&mut state, Input::Abort).await
-    }
-
-    /// Aborts the active run, waits for it to end, then deletes the session's files.
-    /// Unless that fails, the session answers as deleted from the start; it stays listed until
-    /// its files are gone.
-    pub(crate) async fn delete(
-        &self,
-        open_sessions: &OpenSessions,
-        workspaces: &WorkspaceService,
-    ) -> Result<(), SessionError> {
-        {
-            let mut state = self.state.lock().await;
-            if state.deleting {
-                return Err(SessionError::NotFound);
-            }
-            self.apply(&mut state, Input::Abort).await?;
-            state.deleting = true;
-        }
-        self.wait_idle().await;
-        let mut state = self.state.lock().await;
-        state.loaded = None;
-        let deleted = self.delete_files(workspaces).await;
-        state.deleting = deleted.is_ok();
-        if deleted.is_ok() {
-            open_sessions.release_run(self.session_id);
-            self.table.remove(self.session_id);
-        } else {
-            let draft = self.sessions.draft(Some(self.session_id)).await;
-            self.table.set_draft(self.session_id, &draft);
-        }
-        deleted
-    }
-
-    /// Deletes the draft, then the scratch directory, then the log, which keeps the session
-    /// listed until the end.
-    async fn delete_files(&self, workspaces: &WorkspaceService) -> Result<(), SessionError> {
-        let id = self.session_id;
-        self.sessions.set_draft(Some(id), "").await?;
-        workspaces.delete_scratch(id).await?;
-        self.sessions.delete(id).await
-    }
-
     pub(crate) async fn wait_idle(&self) {
         let mut events = self.events.subscribe();
         let _ = events
@@ -185,30 +95,33 @@ impl SessionHandle {
         self.events.send_modify(|buffer| buffer.push(at, kind));
     }
 
-    /// The session in memory, read from its log when it is not, closing a turn an earlier
-    /// engine left open.
+    /// The session in memory, read from its log when it is not.
+    ///
+    /// # Errors
+    ///
+    /// [`SessionError::NotFound`] once a deletion has begun, or the error reading the log.
     async fn load<'state>(
         &self,
         state: &'state mut SessionState,
     ) -> Result<&'state mut LoadedSession, SessionError> {
-        if state.deleting {
-            return Err(SessionError::NotFound);
+        state.ensure_present()?;
+        if matches!(state, SessionState::Unloaded) {
+            *state = SessionState::Loaded(self.read_log().await?);
         }
-        let session = match state.loaded.take() {
-            Some(session) => session,
-            None => {
-                let path = self.sessions.log_path(self.session_id);
-                let (session, messages, log) = SessionLogWriter::load(path).await?;
-                let tree = LoadedTree::from_session(session, messages);
-                let closing = transition::close_interrupted(&tree, Utc::now(), Uuid::new_v4);
-                let run = None;
-                let mut session = LoadedSession { tree, log, run };
-                self.save_messages(&mut session, &closing).await?;
-                self.table.record(session.tree.meta());
-                session
-            }
-        };
-        Ok(state.loaded.insert(session))
+        state.in_memory().ok_or(SessionError::NotFound)
+    }
+
+    /// Reads the session from its log, closing a turn an earlier engine left open.
+    async fn read_log(&self) -> Result<LoadedSession, SessionError> {
+        let path = self.sessions.log_path(self.session_id);
+        let (session, messages, log) = SessionLogWriter::load(path).await?;
+        let tree = LoadedTree::from_session(session, messages);
+        let closing = transition::close_interrupted(&tree, Utc::now(), Uuid::new_v4);
+        let run = None;
+        let mut session = LoadedSession { tree, log, run };
+        self.save_messages(&mut session, &closing).await?;
+        self.table.record(session.tree.meta());
+        Ok(session)
     }
 
     async fn save_messages(
@@ -264,44 +177,24 @@ impl SessionHandle {
         Ok(applied)
     }
 
-    /// Applies `input` to the active run, if any. A failed run ends even when its closing
-    /// records cannot be saved.
-    async fn apply(&self, state: &mut SessionState, input: Input) -> Result<(), SessionError> {
-        if let Some(session) = &mut state.loaded
-            && let Some(run) = &session.run
-        {
-            if matches!(input, Input::Abort) {
-                run.cancel.cancel();
-            }
-            let failed = matches!(input, Input::Failed(_));
-            let now = Local::now().fixed_offset();
-            let mut change = transition::settle(&session.tree, run, input, now, Uuid::new_v4);
-            let saved = self.save_messages(session, &change.messages).await;
-            if saved.is_err() {
-                let settled = |kind: &_| matches!(kind, SessionEventKind::MessageSettled { .. });
-                change.events.retain(|(_, kind)| !settled(kind));
-            }
-            if saved.is_ok() || failed {
-                self.publish(session, change);
-            }
-            return saved;
-        }
-        Ok(())
-    }
-
     /// Makes `change`, whose messages are saved, the current state, and publishes its events
     /// and the listed row together, so that a watcher that sees the last event of a run also
     /// sees its outcome.
     fn publish(&self, session: &mut LoadedSession, change: Change) {
-        session.run = change.run;
+        let ended = match change.after {
+            RunAfter::Active(run) => {
+                session.run = Some(run);
+                None
+            }
+            RunAfter::Ended(ended) => {
+                session.run = None;
+                Some(ended)
+            }
+        };
         let active_message_id = session.run.as_ref().map(|run| run.turn.message_id);
-        if let Some(TurnOutcome::Error { failure }) = &change.outcome {
+        if let Some(TurnOutcome::Error { failure }) = ended.as_ref().map(|run| &run.outcome) {
             failure_log::log_turn(self.session_id, failure);
         }
-        let ended = change.outcome.map(|outcome| EndedRun {
-            outcome,
-            ended_at: change.at,
-        });
         self.events.send_modify(|buffer| {
             for (at, kind) in change.events {
                 buffer.push(at, kind);
@@ -321,15 +214,20 @@ mod tests {
     use futures::{StreamExt, future};
     use lemma_ai::{ModelAdapter, resolve_turn_params};
     use lemma_core::{
-        ApiFormat, ContentBlock, FailureReason, Message as CoreMessage, ModelCapabilities,
+        ApiFormat, ContentBlock, Failure, FailureReason, Message as CoreMessage, ModelCapabilities,
         StopReason, TextContent, TurnParams, WebSearchMode,
     };
     use lemma_session::{BranchTarget, MessageStatus};
-    use lemma_workspace::CancelToken;
+    use lemma_workspace::{CancelToken, WorkspaceService};
 
+    use crate::agent::session_event::WatchFrame;
     use crate::agent::session_watch;
     use crate::agent::stream::{StepEnd, StepOutcome};
+    use crate::agent::transition::Input;
     use crate::agent::turn::Turn;
+    use crate::agent::work::Work;
+
+    use super::abort_outcome::AbortOutcome;
 
     use super::*;
 
@@ -498,7 +396,11 @@ mod tests {
         let (sessions, handle) = (&session.open_sessions, &session.handle);
         let watch = session_watch::watch_frames(Arc::clone(sessions), Arc::clone(handle), 0, 0);
         let mut watch = Box::pin(watch);
-        assert!(watch.next().await.is_some_and(|frame| !frame.reset));
+        let frame = watch.next().await;
+        assert!(
+            matches!(frame, Some(WatchFrame::Events { .. })),
+            "{frame:?}"
+        );
         session.handle.settle(answered()).await?;
         session.send(Uuid::new_v4()).await?;
 
@@ -510,6 +412,104 @@ mod tests {
             holders - 1,
             "only the watcher itself lets go"
         );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn an_abort_names_whether_a_run_was_active() -> Result<(), Box<dyn Error>> {
+        let session = StoredSession::new().await?;
+        assert_eq!(session.handle.abort().await, AbortOutcome::NoActiveRun);
+        session.send(Uuid::new_v4()).await?;
+        assert_eq!(session.handle.abort().await, AbortOutcome::Applied);
+        assert_eq!(session.handle.abort().await, AbortOutcome::Applied);
+
+        session.handle.settle(answered()).await?;
+
+        assert_eq!(session.handle.abort().await, AbortOutcome::NoActiveRun);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_report_without_an_active_run_is_refused_and_changes_nothing()
+    -> Result<(), Box<dyn Error>> {
+        let session = StoredSession::new().await?;
+        let unloaded = session.handle.settle(answered()).await;
+        session.send(Uuid::new_v4()).await?;
+        session.handle.settle(answered()).await?;
+
+        let idle = session.handle.settle(answered()).await;
+        session
+            .handle
+            .fail(Failure::new(FailureReason::Internal, String::new()))
+            .await;
+
+        assert!(
+            matches!(unloaded, Err(SettleError::NoActiveRun)),
+            "{unloaded:?}"
+        );
+        assert!(matches!(idle, Err(SettleError::NoActiveRun)), "{idle:?}");
+        let messages = session.handle.read().await?.0.messages;
+        assert_eq!(messages.len(), 2, "{messages:?}");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_session_being_deleted_answers_only_the_reports_of_its_run()
+    -> Result<(), Box<dyn Error>> {
+        let session = StoredSession::new().await?;
+        session.send(Uuid::new_v4()).await?;
+        let workspaces = WorkspaceService::open(&session.dir).await?;
+        let handle = &session.handle;
+        let mut deletion = Box::pin(handle.delete(&session.open_sessions, &workspaces));
+        assert!(
+            futures::poll!(&mut deletion).is_pending(),
+            "the run is active"
+        );
+
+        let read = handle.read().await.map(|_| ());
+        let renamed = handle.rename("late").await.map(|_| ());
+        let drafted = handle.set_draft("late").await;
+        for refused in [read, renamed, drafted] {
+            assert!(
+                matches!(refused, Err(SessionError::NotFound)),
+                "{refused:?}"
+            );
+        }
+        let work = handle.settle(Input::Stopped).await?;
+        assert!(work.is_none(), "{work:?}");
+        let ended = handle.table.find(handle.session_id);
+        let ended = ended.and_then(|row| row.last_run).map(|run| run.outcome);
+        assert_eq!(ended, Some(TurnOutcome::Aborted));
+
+        deletion.await?;
+
+        assert!(!handle.sessions.log_path(handle.session_id).exists());
+        let read = handle.read().await;
+        assert!(matches!(read, Err(SessionError::NotFound)), "{read:?}");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_run_that_cannot_save_its_end_does_not_block_the_deletion()
+    -> Result<(), Box<dyn Error>> {
+        let session = StoredSession::new().await?;
+        session.send(Uuid::new_v4()).await?;
+        let workspaces = WorkspaceService::open(&session.dir).await?;
+        let handle = &session.handle;
+        let mut deletion = Box::pin(handle.delete(&session.open_sessions, &workspaces));
+        assert!(
+            futures::poll!(&mut deletion).is_pending(),
+            "the run is active"
+        );
+
+        session.set_read_only(true)?;
+        handle
+            .fail(Failure::new(FailureReason::Internal, String::new()))
+            .await;
+        session.set_read_only(false)?;
+
+        deletion.await?;
+        assert!(!handle.sessions.log_path(handle.session_id).exists());
         Ok(())
     }
 }

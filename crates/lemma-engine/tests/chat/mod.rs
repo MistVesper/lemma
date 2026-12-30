@@ -176,7 +176,15 @@ pub(crate) async fn remaining_frames(watch: &Watch) -> Vec<SessionFrame> {
 
 pub(crate) async fn remaining_events(watch: &Watch) -> Vec<SessionEvent> {
     let frames = remaining_frames(watch).await;
-    frames.into_iter().flat_map(|frame| frame.events).collect()
+    frames.into_iter().flat_map(events_of).collect()
+}
+
+/// The events of `frame`, none for a reset.
+pub(crate) fn events_of(frame: SessionFrame) -> Vec<SessionEvent> {
+    match frame {
+        SessionFrame::Events(batch) => batch.events,
+        SessionFrame::Reset(_) => Vec::new(),
+    }
 }
 
 /// Events up to and including the batch in which `wanted` holds for one of them.
@@ -187,7 +195,7 @@ pub(crate) async fn events_until(
     let mut seen = Vec::new();
     while !seen.iter().any(&wanted) {
         match next_frame(watch).await {
-            Some(frame) => seen.extend(frame.events),
+            Some(frame) => seen.extend(events_of(frame)),
             None => panic!("the run ended early: {seen:?}"),
         }
     }

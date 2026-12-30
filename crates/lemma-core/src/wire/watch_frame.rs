@@ -17,25 +17,42 @@ pub enum WatchFrame {
     WatchSessions(SessionListFrame),
 }
 
+/// One batch of a watched session.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "case", content = "value", rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+pub enum SessionFrame {
+    /// Events merged since the previous frame.
+    Events(SessionEvents),
+    /// The client's cursor is stale, resumes inside omitted tool output, or trails by more than
+    /// 4 MiB of tool output; the stream skips to the latest event and the client reloads the
+    /// messages. Watching an idle session with nothing to replay yields one such frame, then
+    /// ends.
+    Reset(SessionReset),
+}
+
 /// Events of one session, merged since the previous frame.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
-pub struct SessionFrame {
-    /// Events in ascending `seq` order.
-    pub events: Vec<SessionEvent>,
+pub struct SessionEvents {
     /// Current epoch of the session's events, at least 1; it changes when the session has left
     /// memory.
     pub epoch: i64,
-    /// True when the client's cursor is stale, resumes inside omitted tool output, or trails by
-    /// more than 4 MiB of tool output; the stream skips to the latest event and the client reloads
-    /// the messages. Watching an idle session with nothing to replay yields one such frame, then
-    /// ends.
-    pub reset: bool,
-    /// Outcome of the latest run; absent while one is active or when none has ended.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_outcome: Option<TurnOutcome>,
+    /// Events in ascending `seq` order.
+    pub events: Vec<SessionEvent>,
+}
+
+/// A skip to the latest event of one session.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct SessionReset {
+    /// Current epoch of the session's events, at least 1.
+    pub epoch: i64,
 }
 
 /// Sessions that changed since the previous frame, merged per session.

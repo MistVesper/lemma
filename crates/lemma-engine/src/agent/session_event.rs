@@ -32,18 +32,22 @@ pub struct EndedRun {
 
 /// One batched frame emitted by [`crate::agent::Agent::watch_session_frames`].
 #[derive(Debug, Clone, PartialEq)]
-pub struct WatchFrame {
-    /// Coalesced events in monotonic `seq` order.
-    pub events: Vec<SessionEvent>,
-    /// Current non-zero epoch of the session's events; it changes when the session has left
-    /// memory.
-    pub epoch: u64,
-    /// True when the caller's `(epoch, after_seq)` cursor is stale, resumes inside omitted tool
-    /// output, trails by more than 4 MiB of tool output, or finds an idle session with nothing to
+pub enum WatchFrame {
+    /// Events since the previous frame.
+    Events {
+        /// Current non-zero epoch of the session's events; it changes when the session has left
+        /// memory.
+        epoch: u64,
+        /// Coalesced events in monotonic `seq` order.
+        events: Vec<SessionEvent>,
+    },
+    /// The caller's `(epoch, after_seq)` cursor is stale, resumes inside omitted tool output,
+    /// trails by more than 4 MiB of tool output, or finds an idle session with nothing to
     /// replay; the caller reloads the full tree.
-    pub reset: bool,
-    /// Outcome of the latest run; `None` while one is active or when none has ended.
-    pub last_outcome: Option<TurnOutcome>,
+    Reset {
+        /// Current non-zero epoch of the session's events.
+        epoch: u64,
+    },
 }
 
 /// One sequenced event emitted during a session run.

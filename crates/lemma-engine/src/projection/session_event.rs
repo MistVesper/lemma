@@ -7,11 +7,14 @@ use crate::agent::{
 use crate::projection::message::{message, web_search};
 
 pub(crate) fn session_frame(frame: WatchFrame) -> wire::SessionFrame {
-    wire::SessionFrame {
-        events: frame.events.into_iter().map(session_event).collect(),
-        epoch: frame.epoch.cast_signed(),
-        reset: frame.reset,
-        last_outcome: frame.last_outcome.map(turn_outcome),
+    match frame {
+        WatchFrame::Events { epoch, events } => wire::SessionFrame::Events(wire::SessionEvents {
+            epoch: epoch.cast_signed(),
+            events: events.into_iter().map(session_event).collect(),
+        }),
+        WatchFrame::Reset { epoch } => wire::SessionFrame::Reset(wire::SessionReset {
+            epoch: epoch.cast_signed(),
+        }),
     }
 }
 

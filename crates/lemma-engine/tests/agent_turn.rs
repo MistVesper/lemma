@@ -18,7 +18,7 @@ use lemma_core::{
 };
 use lemma_engine::agent::{
     Agent, AgentError, InputDelivery, InputDisposition, QueueDelivery, SendInputRequest,
-    SessionEvent, SessionEventKind, TurnOutcome,
+    SessionEvent, SessionEventKind, WatchFrame,
 };
 use lemma_http::{HttpTransport, TransportError};
 use lemma_provider::{
@@ -289,7 +289,7 @@ async fn a_model_without_tool_calling_gets_no_workspace_tools_and_runs_none()
         .collect()
         .await;
     assert!(
-        matches!(idle_watch.as_slice(), [frame] if frame.reset && frame.last_outcome.is_none()),
+        matches!(idle_watch.as_slice(), [WatchFrame::Reset { .. }]),
         "a session that never ran has nothing to replay: {idle_watch:?}"
     );
 
@@ -582,12 +582,7 @@ async fn watch_session_replays_by_after_seq_until_its_watchers_leave_and_rejects
         .collect()
         .await;
     assert!(
-        matches!(
-            replayed_again.as_slice(),
-            [frame] if frame.reset
-                && frame.events.is_empty()
-                && frame.last_outcome == Some(TurnOutcome::Aborted)
-        ),
+        matches!(replayed_again.as_slice(), [WatchFrame::Reset { .. }]),
         "a run its watchers have left is not replayed again: {replayed_again:?}"
     );
 
@@ -1147,7 +1142,10 @@ async fn large_tool_output_stream_tombstones_middle_chunks_in_event_buffer()
         .await;
     let replayed_updates: String = replay_frames
         .iter()
-        .flat_map(|f| &f.events)
+        .flat_map(|frame| match frame {
+            WatchFrame::Events { events, .. } => events.as_slice(),
+            WatchFrame::Reset { .. } => &[],
+        })
         .filter_map(|ev| match &ev.kind {
             SessionEventKind::ToolCallUpdated { output_delta, .. } => Some(output_delta.as_str()),
             _ => None,

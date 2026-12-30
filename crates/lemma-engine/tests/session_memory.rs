@@ -14,9 +14,7 @@ use lemma_ai::{BoxEventStream, ModelError, ModelRequest, StreamEvent};
 use lemma_core::{
     ContentBlock, Failure, FailureReason, Message, StopReason, TextContent, ToolCall,
 };
-use lemma_engine::agent::{
-    SendInputRequest, SessionEvent, SessionEventKind, TurnOutcome, WatchFrame,
-};
+use lemma_engine::agent::{SendInputRequest, SessionEvent, SessionEventKind, WatchFrame};
 use lemma_session::{Message as StoredMessage, MessageStatus};
 use serde_json::json;
 use tokio::sync::Notify;
@@ -26,6 +24,9 @@ use uuid::Uuid;
 use crate::common::{
     Script, TestEnv, append_logged, logged_messages, setup, until_idle, watch_events,
 };
+
+/// Largest epoch a client reading JSON numbers as doubles keeps exact.
+const MAX_EPOCH: u64 = (1 << 53) - 1;
 
 #[derive(Debug, Default)]
 struct Answers {
@@ -107,11 +108,8 @@ fn text(text: &str) -> Vec<ContentBlock> {
     })]
 }
 
-fn is_final_reset(frames: &[WatchFrame], outcome: Option<&TurnOutcome>) -> bool {
-    matches!(
-        frames,
-        [frame] if frame.reset && frame.events.is_empty() && frame.last_outcome.as_ref() == outcome
-    )
+fn is_final_reset(frames: &[WatchFrame]) -> bool {
+    matches!(frames, [WatchFrame::Reset { .. }])
 }
 
 fn is_whole_run(events: &[SessionEvent]) -> bool {
@@ -176,7 +174,7 @@ async fn loading_an_interrupted_turn_closes_it_without_calling_the_model()
         "no run starts"
     );
     assert!(
-        is_final_reset(&replay(&env).await?, None),
+        is_final_reset(&replay(&env).await?),
         "loading emits no events"
     );
     assert_eq!(requests.load(Ordering::SeqCst), 0, "no model request");
@@ -195,10 +193,7 @@ async fn an_unwatched_run_replays_in_full_to_its_first_watcher_only() -> Result<
     let second = replay(&env).await?;
 
     assert!(is_whole_run(&first), "{first:?}");
-    assert!(
-        is_final_reset(&second, Some(&TurnOutcome::Done)),
-        "{second:?}"
-    );
+    assert!(is_final_reset(&second), "{second:?}");
     Ok(())
 }
 
@@ -243,10 +238,7 @@ async fn a_run_whose_watcher_left_early_is_freed_when_it_finishes() -> Result<()
     release.notify_one();
     until_idle(&mut changes).await;
 
-    assert!(is_final_reset(
-        &replay(&env).await?,
-        Some(&TurnOutcome::Done)
-    ));
+    assert!(is_final_reset(&replay(&env).await?));
     Ok(())
 }
 
@@ -280,7 +272,10 @@ async fn adjacent_deltas_reach_a_watcher_merged_and_shutdown_ends_every_watch()
     let frames = replay(&env).await?;
     let deltas: Vec<&str> = frames
         .iter()
-        .flat_map(|frame| &frame.events)
+        .flat_map(|frame| match frame {
+            WatchFrame::Events { events, .. } => events.as_slice(),
+            WatchFrame::Reset { .. } => &[],
+        })
         .filter_map(|ev| match &ev.kind {
             SessionEventKind::TextDelta { content, .. } => Some(content.as_str()),
             _ => None,
@@ -288,9 +283,13 @@ async fn adjacent_deltas_reach_a_watcher_merged_and_shutdown_ends_every_watch()
         .collect();
 
     assert!(
-        frames
-            .iter()
-            .all(|frame| (1..1 << 53).contains(&frame.epoch)),
+        frames.iter().all(|frame| matches!(
+            frame,
+            WatchFrame::Events {
+                epoch: 1..=MAX_EPOCH,
+                ..
+            }
+        )),
         "{frames:?}"
     );
     assert!(deltas.len() < 7, "{deltas:?}");

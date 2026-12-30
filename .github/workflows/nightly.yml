@@ -19,11 +19,11 @@ permissions:
 jobs:
   repo:
     name: Repo
-    uses: ./.github/workflows/repo-ci.yml
+    uses: $/.github/workflows/repo-ci.yml
 
   rust:
     name: Rust
-    uses: ./.github/workflows/rust-ci.yml
+    uses: $/.github/workflows/rust-ci.yml
     with:
       full: true
     secrets:
@@ -31,13 +31,13 @@ jobs:
 
   web:
     name: Web
-    uses: ./.github/workflows/web-ci.yml
+    uses: $/.github/workflows/web-ci.yml
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
   desktop:
     name: Desktop
-    uses: ./.github/workflows/desktop-ci.yml
+    uses: $/.github/workflows/desktop-ci.yml
     with:
       full: true
     secrets:
@@ -45,7 +45,7 @@ jobs:
 
   android:
     name: Android
-    uses: ./.github/workflows/android-ci.yml
+    uses: $/.github/workflows/android-ci.yml
     with:
       full: true
     secrets:
@@ -53,11 +53,11 @@ jobs:
 
   e2e:
     name: E2E
-    uses: ./.github/workflows/e2e-ci.yml
+    uses: $/.github/workflows/e2e-ci.yml
 
   codeql:
     name: CodeQL
-    uses: ./.github/workflows/codeql.yml
+    uses: $/.github/workflows/codeql.yml
     permissions:
       actions: read
       contents: read
@@ -66,6 +66,7 @@ jobs:
   check:
     name: check
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     needs:
       - repo
       - rust

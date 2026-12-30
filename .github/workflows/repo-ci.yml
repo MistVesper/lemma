@@ -25,6 +25,7 @@ jobs:
   check:
     name: check
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -36,7 +37,7 @@ jobs:
       - name: Setup mise
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5
         with:
-          install_args: node just mr-boxington aqua:rhysd/actionlint aqua:koalaman/shellcheck aqua:zizmorcore/zizmor
+          install_args: node just mr-boxington arbitre aqua:koalaman/shellcheck
 
       - name: Rust cache
         uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718 # v1

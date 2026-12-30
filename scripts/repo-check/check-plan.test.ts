@@ -349,11 +349,11 @@ void test("selectChecks ignores Markdown documentation files when selecting buil
     assert.deepEqual(plan.consentRequired, []);
 });
 
-void test("selectChecks includes actions-lint-check when workflows, actions, zizmor config, or mise.toml change", () => {
+void test("selectChecks includes actions-lint-check when workflows, actions, arbitre config, or mise.toml change", () => {
     for (const file of [
         ".github/workflows/repo-ci.yml",
         ".github/actions/setup-android/action.yml",
-        ".github/zizmor.yml",
+        ".github/arbitre.yaml",
         "mise.toml",
     ]) {
         const plan = selectChecks([file], DEPENDENTS);

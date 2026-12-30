@@ -18,6 +18,7 @@ jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       actions: read
       contents: read
@@ -39,7 +40,7 @@ jobs:
 
       - name: Setup Android toolchain
         if: matrix.language == 'java-kotlin'
-        uses: ./.github/actions/setup-android
+        uses: $/.github/actions/setup-android
 
       - name: Setup Gradle
         if: matrix.language == 'java-kotlin'

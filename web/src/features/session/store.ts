@@ -7,6 +7,7 @@ import type { SessionListFrame } from "@/gen/wire/SessionListFrame";
 import type { Workspace } from "@/gen/wire/Workspace";
 import { sessionClient } from "@/rpc/clients";
 import { abortableDelay } from "@/store/abortable-delay";
+import type { FollowedSessionEvent } from "@/store/followed-session-event";
 import {
     createLoadedHook,
     loadFailed,
@@ -24,6 +25,7 @@ import {
 } from "@/surface/surface";
 import type { SessionListHandle } from "@/surface/surface";
 
+import { addFollower, deliverFrame } from "./session-followers";
 import { withWorkspace } from "./workspace-list";
 
 interface SessionState {
@@ -63,13 +65,7 @@ interface SessionWatch {
     list: SessionListHandle;
 }
 
-interface SessionFollower {
-    sessionId: string;
-    onRow: (session: Session) => void;
-}
-
 let sessionWatch: SessionWatch | null = null;
-const followers = new Set<SessionFollower>();
 
 /** Stops the background `WatchSessions` stream if active. */
 export function stopSessionWatch(): void {
@@ -99,9 +95,10 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
         void watchSessions(
             stopping.signal,
             (frame) => {
+                const previous = readyValue(get().data);
                 set({ data: ready(list.apply(frame)) });
                 started.resolve(null);
-                deliverRows(frame.sessions);
+                deliverFrame(frame, previous);
             },
             (error) => {
                 if (get().data.status !== "ready") {
@@ -225,22 +222,19 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => {
 });
 
 /**
- * Calls `onRow` with the listed session `sessionId` and then with each new row
- * of it, until the returned function is called.
+ * Calls `onEvent` with the listed session `sessionId` and then with each change
+ * and the deletion of it, until the returned function is called.
  */
 export function followSession(
     sessionId: string,
-    onRow: (session: Session) => void,
+    onEvent: (event: FollowedSessionEvent) => void,
 ): () => void {
-    const follower = { sessionId, onRow };
-    followers.add(follower);
-    const listed = listedSession(sessionId);
-    if (listed !== undefined) {
-        onRow(listed);
+    const unfollow = addFollower(sessionId, onEvent);
+    const session = listedSession(sessionId);
+    if (session !== undefined) {
+        onEvent({ case: "updated", session });
     }
-    return () => {
-        followers.delete(follower);
-    };
+    return unfollow;
 }
 
 /**
@@ -285,16 +279,6 @@ async function watchSessions(
         const waited = await abortableDelay(reconnectDelayMs(failures), signal);
         if (!waited) {
             return;
-        }
-    }
-}
-
-function deliverRows(sessions: readonly Session[]): void {
-    for (const session of sessions) {
-        for (const { sessionId, onRow } of followers) {
-            if (sessionId === session.id) {
-                onRow(session);
-            }
         }
     }
 }

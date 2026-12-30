@@ -6,15 +6,22 @@ import type { TurnTarget } from "@/gen/surface/TurnTarget";
 import type { Reply } from "@/gen/wire/Reply";
 import type { Request } from "@/gen/wire/Request";
 import { i18n } from "@/i18n";
-import { failureText } from "@/i18n/failure-text";
 import { agentClient, sessionClient } from "@/rpc/clients";
-import { RpcError, toFailure } from "@/rpc/errors";
-import { showFailureTextToast, showFailureToast } from "@/store/failure-toast";
+import { RpcError } from "@/rpc/errors";
+import { showFailureToast } from "@/store/failure-toast";
 
 import type { ActiveSessionState, FollowSession } from "./active-session-state";
+import {
+    draftSession,
+    isControlledElsewhere,
+    showDraftSaveFailure,
+    withDraft,
+} from "./composer-drafts";
 import { createDraftSync } from "./draft-sync";
-import { adoptDraftRequest, forgetSessionRequest } from "./session-request";
-import { EMPTY_VIEW, outputPatch } from "./session-view";
+import { firstTurnRequest } from "./first-turn-request";
+import { forgetSessionRequest, takeDraftRequest } from "./session-request";
+import { EMPTY_VIEW, inspectedStepId, outputPatch } from "./session-view";
+import type { PaneSelection } from "./session-view";
 import { createSurfaceDriver } from "./surface-driver";
 import type { SurfaceDriver } from "./surface-driver";
 
@@ -40,18 +47,7 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
                 throw error;
             }
         },
-        onSaveFailed: (error) => {
-            const failure = toFailure(error);
-            if (failure !== undefined) {
-                showFailureTextToast(
-                    failure,
-                    i18n.t("session.draftSaveFailed", {
-                        reason: failureText(failure, i18n.t),
-                    }),
-                    i18n.t,
-                );
-            }
-        },
+        onSaveFailed: showDraftSaveFailure,
     });
     globalThis.addEventListener("pagehide", draftSync.flush);
 
@@ -71,6 +67,13 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
 
     const isActive = () => get().status.control === "active";
 
+    const isOpen = (sessionId: string) => {
+        const { openSession } = get();
+        return (
+            openSession.case === "open" && openSession.sessionId === sessionId
+        );
+    };
+
     /**
      * Frees `sessionId` after its last draft is saved, because a later save
      * would take control again; a session opened again meanwhile keeps it.
@@ -81,7 +84,7 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
     ): Promise<Reply> => {
         draftSync.flush();
         await draftSync.settled(sessionId);
-        return get().sessionId === sessionId
+        return isOpen(sessionId)
             ? { case: "releaseControl" }
             : agentClient.execute(request);
     };
@@ -129,11 +132,18 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
             notify: (failure) =>
                 showFailureToast(new RpcError(failure), i18n.t),
         });
-        set({ sessionId, ...EMPTY_VIEW });
+        set({ openSession: { case: "open", sessionId }, ...EMPTY_VIEW });
         apply({ case: "load" });
-        unfollow = followSession(sessionId, (session) =>
-            apply({ case: "listed", value: session }),
-        );
+        unfollow = followSession(sessionId, (event) => {
+            switch (event.case) {
+                case "updated":
+                    apply({ case: "listed", value: event.session });
+                    break;
+                case "deleted":
+                    forget(sessionId);
+                    break;
+            }
+        });
     };
 
     /** Sends the composer text, which returns to the composer if it fails. */
@@ -142,22 +152,65 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
         text: string,
         target: TurnTarget,
     ) => {
-        const { sessionId } = get();
-        if (sessionId !== null) {
-            setDraft(sessionId, "");
+        const { openSession } = get();
+        if (openSession.case === "open") {
+            setDraft(openSession.sessionId, "");
             apply({ case: urgency, value: { text, target } });
         }
     };
 
-    const reset = () => {
-        leave();
-        unfollow = null;
-        driver = null;
-        set({ sessionId: null, ...EMPTY_VIEW });
+    /**
+     * Runs the first turn of session `sessionId` without opening it. A question
+     * that fails becomes the draft of the session.
+     */
+    const askUnseen = async (
+        sessionId: string,
+        content: string,
+        target: TurnTarget,
+    ) => {
+        try {
+            await agentClient.execute(
+                firstTurnRequest(sessionId, content, target),
+            );
+        } catch (error) {
+            showFailureToast(error, i18n.t);
+            if ((get().drafts[sessionId] ?? "") === "") {
+                setDraft(sessionId, content);
+            }
+        }
+        await Promise.allSettled([
+            release(sessionId, {
+                method: "releaseControl",
+                params: { sessionId },
+            }),
+        ]);
+    };
+
+    const showPane = (rightPane: PaneSelection | null) => {
+        const stepId = inspectedStepId(rightPane);
+        if (stepId === inspectedStepId(get().rightPane)) {
+            set({ rightPane });
+            return;
+        }
+        set({ rightPane, inspectedDetail: null });
+        apply({ case: "inspect", value: stepId });
+    };
+
+    const forget = (sessionId: string) => {
+        if (isOpen(sessionId)) {
+            unfollow?.();
+            driver?.discard();
+            unfollow = null;
+            driver = null;
+            set({ openSession: { case: "deleted", sessionId }, ...EMPTY_VIEW });
+        }
+        draftSync.forget(sessionId);
+        showDraft(sessionId, "");
+        forgetSessionRequest(sessionId);
     };
 
     return {
-        sessionId: null,
+        openSession: { case: "closed" },
         ...EMPTY_VIEW,
         drafts: {},
         setDraft,
@@ -177,16 +230,31 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
             followSession,
             target,
             content,
+            signal,
         }) => {
+            const { openSession: openBefore, drafts } = get();
+            const submitted = drafts[""] ?? "";
+            const adoptRequest = takeDraftRequest();
             const sessionId = await createSession();
-            adoptDraftRequest(sessionId);
-            setDraft("", "");
+            const { openSession, drafts: draftsNow } = get();
+            const homeChanged = (draftsNow[""] ?? "") !== submitted;
+            if (!homeChanged) {
+                setDraft("", "");
+            }
+            adoptRequest(sessionId, homeChanged);
+            if (
+                signal.aborted ||
+                (openSession.case === "open" && openSession !== openBefore)
+            ) {
+                await askUnseen(sessionId, content, target);
+                return { case: "abandoned", sessionId };
+            }
             show(sessionId, followSession);
             send("submit", content, target);
-            return sessionId;
+            return { case: "opened", sessionId };
         },
         open: (sessionId, followSession) => {
-            if (get().sessionId !== sessionId) {
+            if (!isOpen(sessionId)) {
                 show(sessionId, followSession);
             }
         },
@@ -200,59 +268,33 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
         selectLeaf: (messageId) =>
             apply({ case: "selectLeaf", value: messageId }),
         rewind: (questionId) => {
-            const { sessionId, drafts } = get();
-            if (sessionId === null) {
+            const { openSession, drafts } = get();
+            if (openSession.case !== "open") {
                 return;
             }
-            const draft = drafts[sessionId] ?? "";
+            const draft = drafts[openSession.sessionId] ?? "";
             apply({ case: "rewind", value: { questionId, draft } });
         },
         cancelRewind: () => apply({ case: "cancelRewind" }),
         setLabel: (messageId, label) =>
             apply({ case: "setLabel", value: { messageId, label } }),
-        inspect: (stepId) => {
-            set({ inspectedStepId: stepId, inspectedDetail: null });
-            apply({ case: "inspect", value: stepId });
-        },
+        openStep: (stepId) => showPane({ mode: "step", stepId }),
+        openCode: (code, language) =>
+            showPane({ mode: "code", code, language }),
+        togglePane: (mode) =>
+            showPane(get().rightPane?.mode === mode ? null : { mode }),
+        closePane: () => showPane(null),
         tree: () => driver?.tree() ?? NO_ROWS,
-        reset,
-        forget: (sessionId) => {
-            if (get().sessionId === sessionId) {
-                reset();
-            }
-            draftSync.forget(sessionId);
-            showDraft(sessionId, "");
-            forgetSessionRequest(sessionId);
+        reset: () => {
+            leave();
+            unfollow = null;
+            driver = null;
+            set({ openSession: { case: "closed" }, ...EMPTY_VIEW });
         },
+        forget,
     };
 });
 
 export function forgetSession(sessionId: string): void {
     useActiveSessionStore.getState().forget(sessionId);
-}
-
-/** `drafts` with `text` under `key`, or without `key` when `text` is empty. */
-function withDraft(
-    drafts: Record<string, string>,
-    key: string,
-    text: string,
-): Record<string, string> {
-    if (text !== "") {
-        return { ...drafts, [key]: text };
-    }
-    const { [key]: _removed, ...rest } = drafts;
-    return key in drafts ? rest : drafts;
-}
-
-function draftSession(sessionKey: string): { sessionId?: string } {
-    return sessionKey === "" ? {} : { sessionId: sessionKey };
-}
-
-/** Whether the engine refused a change because another client has control. */
-function isControlledElsewhere(error: unknown): boolean {
-    const failure = toFailure(error);
-    return (
-        failure?.case === "answered" &&
-        failure.value.reason === "session_controlled_elsewhere"
-    );
 }

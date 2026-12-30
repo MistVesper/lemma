@@ -11,6 +11,7 @@ import type { SessionFrame } from "@/gen/wire/SessionFrame";
 import type { WatchSessionRequest } from "@/gen/wire/WatchSessionRequest";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
 import * as failureToast from "@/store/failure-toast";
+import type { FollowedSessionEvent } from "@/store/followed-session-event";
 import { frameSource, rpcFailure } from "@/testing/engine";
 import type { FrameSource } from "@/testing/engine";
 import {
@@ -98,11 +99,11 @@ const TREE = wireMessages({
 
 const followers = new Set<{
     sessionId: string;
-    onRow: (session: Session) => void;
+    onEvent: (event: FollowedSessionEvent) => void;
 }>();
 
-const followSession: FollowSession = (sessionId, onRow) => {
-    const entry = { sessionId, onRow };
+const followSession: FollowSession = (sessionId, onEvent) => {
+    const entry = { sessionId, onEvent };
     followers.add(entry);
     return () => {
         followers.delete(entry);
@@ -110,6 +111,10 @@ const followSession: FollowSession = (sessionId, onRow) => {
 };
 
 const state = () => useActiveSessionStore.getState();
+const openId = () => {
+    const { openSession } = state();
+    return openSession.case === "open" ? openSession.sessionId : null;
+};
 const keys = () => state().turns.map(({ key }) => key);
 const questions = () => state().turns.map((turn) => turn.question);
 const lastTurn = () => state().turns.at(-1);
@@ -133,12 +138,13 @@ const nextSource = (): FrameSource => {
     return source;
 };
 
-const startNew = (content: string) =>
+const startNew = (content: string, { signal } = new AbortController()) =>
     state().startNewSession({
         createSession,
         followSession,
         target: TARGET,
         content,
+        signal,
     });
 
 /** Lists `s1` as another client left it, under fake timers. */
@@ -146,7 +152,7 @@ const listElsewhere = async (row: Partial<Session>) => {
     const session = wireSession({ id: "s1", control: "elsewhere", ...row });
     for (const follower of followers) {
         if (follower.sessionId === session.id) {
-            follower.onRow(session);
+            follower.onEvent({ case: "updated", session });
         }
     }
     await vi.advanceTimersByTimeAsync(0);
@@ -215,7 +221,7 @@ describe("open", () => {
         staleFailure.reject(new Error("late failure"));
         await Promise.allSettled([staleReply.promise, staleFailure.promise]);
 
-        expect(state().sessionId).toBe("s1");
+        expect(openId()).toBe("s1");
         expect(questions()).toEqual(["fresh"]);
         expect(toast).not.toHaveBeenCalled();
     });
@@ -268,7 +274,10 @@ describe("open", () => {
 
         expect(rpc.watchSession).toHaveBeenCalledOnce();
         expect(rpc.watchSession.mock.lastCall?.[1].aborted).toBe(true);
-        expect(state()).toMatchObject({ sessionId: "s2", turns: [] });
+        expect(state()).toMatchObject({
+            openSession: { case: "open", sessionId: "s2" },
+            turns: [],
+        });
         expect(state().status.run).toBeUndefined();
     });
 });
@@ -611,7 +620,7 @@ describe("tree, rewind, labels, and inspection", () => {
             expect(lastTurn()?.steps).toHaveLength(1);
         });
 
-        state().inspect("a1:0");
+        state().openStep("a1:0");
         expect(state().inspectedDetail).toEqual({
             case: "prose",
             value: "One",
@@ -624,9 +633,9 @@ describe("tree, rewind, labels, and inspection", () => {
             });
         });
 
-        state().inspect(null);
+        state().closePane();
         expect(state()).toMatchObject({
-            inspectedStepId: null,
+            rightPane: null,
             inspectedDetail: null,
         });
     });
@@ -655,13 +664,16 @@ describe("startNewSession", () => {
             ),
         );
 
-        await expect(startNew("hello world")).resolves.toBe("s-new");
+        await expect(startNew("hello world")).resolves.toEqual({
+            case: "opened",
+            sessionId: "s-new",
+        });
         await vi.waitFor(() => {
             expect(lastTurn()?.state).toEqual({ case: "done" });
         });
 
         expect(createSession).toHaveBeenCalledOnce();
-        expect(state().sessionId).toBe("s-new");
+        expect(openId()).toBe("s-new");
         expect(state().drafts).toEqual({});
         expect(lastTurn()?.reply?.text).toBe("welcome");
         expect(localStorage.getItem("lemma.request")).toBeNull();
@@ -685,7 +697,89 @@ describe("startNewSession", () => {
         await expect(startNew("hello world")).rejects.toThrow("internal");
 
         expect(state().drafts).toEqual({ "": "hello world" });
-        expect(state().sessionId).toBeNull();
+        expect(state().openSession).toEqual({ case: "closed" });
+    });
+
+    it("opens the created session although an earlier one was left open", async () => {
+        await openReady("s1");
+
+        await expect(startNew("hello world")).resolves.toMatchObject({
+            case: "opened",
+        });
+
+        expect(openId()).toBe("s-new");
+    });
+
+    it("asks unseen and frees the session once the user left the stage", async () => {
+        const creating = Promise.withResolvers<string>();
+        createSession.mockReturnValueOnce(creating.promise);
+        const attempt = new AbortController();
+        const outcome = startNew("hello world", attempt);
+        expect(state().drafts).toEqual({ "": "hello world" });
+
+        attempt.abort();
+        creating.resolve("s-new");
+
+        await expect(outcome).resolves.toEqual({
+            case: "abandoned",
+            sessionId: "s-new",
+        });
+        expect(state().openSession).toEqual({ case: "closed" });
+        expect(state().drafts).toEqual({});
+        expect(rpc.listMessages).not.toHaveBeenCalled();
+        expect(rpc.sendInput).toHaveBeenCalledExactlyOnceWith({
+            sessionId: "s-new",
+            content: "hello world",
+            ...TARGET.choice,
+            webSearchMode: "tool",
+            params: { case: "explicit", value: {} },
+            delivery: "start",
+            branch: { case: "activeLeaf" },
+        });
+        expect(rpc.releaseControl).toHaveBeenCalledExactlyOnceWith({
+            sessionId: "s-new",
+        });
+        expect(localStorage.getItem("lemma.request")).toBeNull();
+        expect(localStorage.getItem("lemma.request.s-new")).not.toBeNull();
+    });
+
+    it("leaves another open session and a newer home draft alone", async () => {
+        const creating = Promise.withResolvers<string>();
+        createSession.mockReturnValueOnce(creating.promise);
+        const outcome = startNew("hello world");
+
+        await openReady("s1");
+        state().setDraft("", "a fresh idea");
+        creating.resolve("s-new");
+
+        await expect(outcome).resolves.toMatchObject({ case: "abandoned" });
+        expect(openId()).toBe("s1");
+        expect(state().drafts).toEqual({ "": "a fresh idea" });
+        expect(localStorage.getItem("lemma.request")).not.toBeNull();
+        expect(localStorage.getItem("lemma.request.s-new")).not.toBeNull();
+    });
+
+    it("keeps an unseen question that failed as the draft of its session", async () => {
+        const toast = vi.spyOn(failureToast, "showFailureToast");
+        const attempt = new AbortController();
+        const failure = rpcFailure("internal");
+        rpc.sendInput.mockRejectedValueOnce(failure);
+        const order: string[] = [];
+        rpc.setDraft.mockImplementation(({ text }) => {
+            order.push(`save ${text}`);
+            return Promise.resolve();
+        });
+        rpc.releaseControl.mockImplementation(() => {
+            order.push("free");
+            return Promise.reject(failure);
+        });
+
+        attempt.abort();
+        await startNew("hello world", attempt);
+
+        expect(toast.mock.calls.map(([error]) => error)).toEqual([failure]);
+        expect(state().drafts).toEqual({ "s-new": "hello world" });
+        expect(order).toEqual(["save ", "save hello world", "free"]);
     });
 });
 
@@ -723,7 +817,7 @@ describe("drafts", () => {
         forgetSession("missing");
 
         expect(state()).toMatchObject({
-            sessionId: null,
+            openSession: { case: "deleted", sessionId: "s1" },
             turns: [],
             drafts: { "": "home draft" },
         });
@@ -868,6 +962,41 @@ describe("control", () => {
         expect(order.slice(2)).toEqual(["free s1"]);
     });
 
+    it("drops a session another client deleted without touching the engine", async () => {
+        localStorage.setItem("lemma.request.s1", "{}");
+        nextSource();
+        await openReady(
+            "s1",
+            wireMessages({
+                messages: [question("u1", "live q")],
+                leafId: "u1",
+                activeMessageId: "u1",
+            }),
+        );
+        state().setDraft("s1", "unsent");
+        state().togglePane("tree");
+
+        for (const follower of followers) {
+            follower.onEvent({ case: "deleted" });
+        }
+        await vi.advanceTimersByTimeAsync(1000);
+
+        expect(state()).toMatchObject({
+            openSession: { case: "deleted", sessionId: "s1" },
+            turns: [],
+            rightPane: null,
+            drafts: {},
+        });
+        expect(followers.size).toBe(0);
+        expect(rpc.watchSession.mock.lastCall?.[1].aborted).toBe(true);
+        expect(localStorage.getItem("lemma.request.s1")).toBeNull();
+
+        await openReady("s2");
+        expect(openId()).toBe("s2");
+        expect(rpc.setDraft).not.toHaveBeenCalled();
+        expect(rpc.releaseControl).not.toHaveBeenCalled();
+    });
+
     it("aborts an unfinished first load and frees the session at once when leaving", async () => {
         const pending = Promise.withResolvers<ListMessagesReply>();
         rpc.listMessages.mockReturnValueOnce(pending.promise);
@@ -885,7 +1014,10 @@ describe("control", () => {
         await vi.advanceTimersByTimeAsync(0);
 
         expect(rpc.releaseControl).toHaveBeenCalledTimes(1);
-        expect(state()).toMatchObject({ sessionId: "s2", turns: [] });
+        expect(state()).toMatchObject({
+            openSession: { case: "open", sessionId: "s2" },
+            turns: [],
+        });
     });
 
     it("explains an edit it cannot make and leaves the session as it is", async () => {

@@ -1,17 +1,40 @@
 import type { TreeRow } from "@/gen/surface/TreeRow";
 import type { TurnTarget } from "@/gen/surface/TurnTarget";
-import type { Session } from "@/gen/wire/Session";
+import type { FollowedSessionEvent } from "@/store/followed-session-event";
 
 import type { SessionView } from "./session-view";
 
 /**
- * Subscribes to listed updates of `sessionId` and returns an unsubscribe
- * handle.
+ * Subscribes to what the session list reports of `sessionId` and returns an
+ * unsubscribe handle.
  */
 export type FollowSession = (
     sessionId: string,
-    onRow: (session: Session) => void,
+    onEvent: (event: FollowedSessionEvent) => void,
 ) => () => void;
+
+/**
+ * The session the client has open. A deleted one stays named until another
+ * session opens, so that its page can tell deletion from loading.
+ */
+type OpenSessionSlot =
+    | { case: "closed" }
+    | { case: "open"; sessionId: string }
+    | { case: "deleted"; sessionId: string };
+
+interface NewSessionInput {
+    createSession: () => Promise<string>;
+    followSession: FollowSession;
+    target: TurnTarget;
+    content: string;
+    /** Aborts once the user leaves the stage that asked for the session. */
+    signal: AbortSignal;
+}
+
+/** Whether the created session opened or runs its first turn unseen. */
+type NewSessionOutcome =
+    | { case: "opened"; sessionId: string }
+    | { case: "abandoned"; sessionId: string };
 
 /**
  * The open session and the composer drafts of every session. An edit the
@@ -19,19 +42,17 @@ export type FollowSession = (
  * toast like a failed action does.
  */
 export interface ActiveSessionState extends SessionView {
-    sessionId: string | null;
+    openSession: OpenSessionSlot;
     /** Composer text by session id, `""` for the session not created yet. */
     drafts: Record<string, string>;
     setDraft: (sessionKey: string, text: string) => void;
     loadDraft: (sessionKey: string) => Promise<void>;
     flushDrafts: () => void;
-    /** Creates a session, opens it, and asks its first question `content`. */
-    startNewSession: (input: {
-        createSession: () => Promise<string>;
-        followSession: FollowSession;
-        target: TurnTarget;
-        content: string;
-    }) => Promise<string>;
+    /**
+     * Creates a session and asks its first question `content`. The session
+     * opens unless the user went elsewhere before it was created.
+     */
+    startNewSession: (input: NewSessionInput) => Promise<NewSessionOutcome>;
     open: (sessionId: string, followSession: FollowSession) => void;
     retryLoad: () => void;
     submit: (text: string, target: TurnTarget) => void;
@@ -44,7 +65,12 @@ export interface ActiveSessionState extends SessionView {
     rewind: (questionId: string) => void;
     cancelRewind: () => void;
     setLabel: (messageId: string, label: string) => void;
-    inspect: (stepId: string | null) => void;
+    /** Shows step `stepId` in the right pane. */
+    openStep: (stepId: string) => void;
+    openCode: (code: string, language: string) => void;
+    /** Shows the pane of `mode`, or closes it when it is already shown. */
+    togglePane: (mode: "tree" | "params") => void;
+    closePane: () => void;
     /** The session tree; the same rows until `status.treeRevision` grows. */
     tree: () => readonly TreeRow[];
     /** Closes the open session, if any; drafts stay. */

@@ -1,11 +1,11 @@
 import { afterEach, expect, it } from "vitest";
 
 import {
-    adoptDraftRequest,
     forgetSessionRequest,
     pinModelRequest,
     SESSION_REQUEST_CODEC,
     sessionRequestKey,
+    takeDraftRequest,
 } from "./session-request";
 
 type SessionRequest = Parameters<typeof SESSION_REQUEST_CODEC.serialize>[0];
@@ -125,14 +125,15 @@ it("pins a model's effective states next to the other models", () => {
     ).toBe("builtin");
 });
 
-it("moves the home draft to the created session and forgets deleted ones", () => {
+it("moves the snapshotted home draft to the created session and preserves newer choices", () => {
     const draft: SessionRequest = { webSearchMode: "off", params: {} };
     localStorage.setItem(
         sessionRequestKey(""),
         SESSION_REQUEST_CODEC.serialize(draft),
     );
 
-    adoptDraftRequest("s1");
+    const adopt = takeDraftRequest();
+    adopt("s1", false);
 
     expect(localStorage.getItem(sessionRequestKey(""))).toBeNull();
     expect(
@@ -142,4 +143,39 @@ it("moves the home draft to the created session and forgets deleted ones", () =>
     ).toEqual(draft);
     forgetSessionRequest("s1");
     expect(localStorage.getItem(sessionRequestKey("s1"))).toBeNull();
+
+    localStorage.setItem(
+        sessionRequestKey(""),
+        SESSION_REQUEST_CODEC.serialize(draft),
+    );
+    const keepForNewerDraft = takeDraftRequest();
+    keepForNewerDraft("s2", true);
+    expect(
+        SESSION_REQUEST_CODEC.parse(
+            localStorage.getItem(sessionRequestKey("s2")),
+        ),
+    ).toEqual(draft);
+    expect(
+        SESSION_REQUEST_CODEC.parse(
+            localStorage.getItem(sessionRequestKey("")),
+        ),
+    ).toEqual(draft);
+
+    const replaced: SessionRequest = { webSearchMode: "builtin", params: {} };
+    const adoptBeforeEdit = takeDraftRequest();
+    localStorage.setItem(
+        sessionRequestKey(""),
+        SESSION_REQUEST_CODEC.serialize(replaced),
+    );
+    adoptBeforeEdit("s3", false);
+    expect(
+        SESSION_REQUEST_CODEC.parse(
+            localStorage.getItem(sessionRequestKey("s3")),
+        ),
+    ).toEqual(draft);
+    expect(
+        SESSION_REQUEST_CODEC.parse(
+            localStorage.getItem(sessionRequestKey("")),
+        ),
+    ).toEqual(replaced);
 });

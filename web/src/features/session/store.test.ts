@@ -3,11 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ListDirectoriesReply } from "@/gen/wire/ListDirectoriesReply";
 import type { Session } from "@/gen/wire/Session";
 import type { SessionListFrame } from "@/gen/wire/SessionListFrame";
+import type { FollowedSessionEvent } from "@/store/followed-session-event";
 import { readyValue } from "@/store/loaded-hook";
 import { frameSource, listing, rpcFailure } from "@/testing/engine";
 import type { FrameSource } from "@/testing/engine";
 import { wireSession, wireSessionListFrame } from "@/testing/wire";
 
+import { subscribeDeletedSessions } from "./session-followers";
 import {
     createSession,
     followSession,
@@ -284,9 +286,12 @@ describe("listDirectories", () => {
 describe("followSession", () => {
     it("delivers the listed row and each new row of one session until unfollowed", async () => {
         const source = await listBoth();
-        const onRow = vi.fn<(session: Session) => void>();
-        const unfollow = followSession("c2", onRow);
-        expect(onRow).toHaveBeenCalledExactlyOnceWith(C2);
+        const onEvent = vi.fn<(event: FollowedSessionEvent) => void>();
+        const unfollow = followSession("c2", onEvent);
+        expect(onEvent).toHaveBeenCalledExactlyOnceWith({
+            case: "updated",
+            session: C2,
+        });
 
         const typed = { ...C2, draft: "typed elsewhere" };
         source.push(
@@ -294,15 +299,84 @@ describe("followSession", () => {
             wireSessionListFrame([typed]),
         );
         await vi.waitFor(() => {
-            expect(onRow).toHaveBeenCalledTimes(2);
+            expect(onEvent).toHaveBeenCalledTimes(2);
         });
-        expect(onRow).toHaveBeenLastCalledWith(typed);
+        expect(onEvent).toHaveBeenLastCalledWith({
+            case: "updated",
+            session: typed,
+        });
 
         unfollow();
         source.push(wireSessionListFrame([C2]));
         await vi.waitFor(() => {
             expect(list()[1]?.session).toEqual(C2);
         });
-        expect(onRow).toHaveBeenCalledTimes(2);
+        expect(onEvent).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe("deletions", () => {
+    it("tells the followers of a deleted session and every deletion listener", async () => {
+        const source = await listBoth();
+        const onFirst = vi.fn<(event: FollowedSessionEvent) => void>();
+        const onSecond = vi.fn<(event: FollowedSessionEvent) => void>();
+        const onDeleted = vi.fn<(ids: readonly string[]) => void>();
+        const stops = [
+            followSession("c1", onFirst),
+            followSession("c2", onSecond),
+            subscribeDeletedSessions(onDeleted),
+        ];
+        onSecond.mockClear();
+
+        source.push(
+            wireSessionListFrame([C2]),
+            wireSessionListFrame([], { deleted: ["c1", "unlisted"] }),
+        );
+        await vi.waitFor(() => {
+            expect(onDeleted).toHaveBeenCalledOnce();
+        });
+
+        expect(onDeleted).toHaveBeenCalledWith(["c1", "unlisted"]);
+        expect(onFirst).toHaveBeenLastCalledWith({ case: "deleted" });
+        expect(onSecond.mock.calls).toEqual([
+            [{ case: "updated", session: C2 }],
+        ]);
+
+        for (const stop of stops) {
+            stop();
+        }
+        source.push(wireSessionListFrame([], { deleted: ["c2"] }));
+        await vi.waitFor(() => {
+            expect(list()).toEqual([]);
+        });
+        expect(onDeleted).toHaveBeenCalledOnce();
+        expect(onSecond).toHaveBeenCalledOnce();
+    });
+
+    it("reports sessions missing from a reconnect reset frame as deleted without firing on initial load", async () => {
+        const onDeleted = vi.fn<(ids: readonly string[]) => void>();
+        const stopDeleted = subscribeDeletedSessions(onDeleted);
+        const source = await listBoth();
+        expect(onDeleted).not.toHaveBeenCalled();
+
+        const onFirst = vi.fn<(event: FollowedSessionEvent) => void>();
+        const onSecond = vi.fn<(event: FollowedSessionEvent) => void>();
+        const stopFirst = followSession("c1", onFirst);
+        const stopSecond = followSession("c2", onSecond);
+        onSecond.mockClear();
+
+        source.push(wireSessionListFrame([C2], { reset: true }));
+        await vi.waitFor(() => {
+            expect(onDeleted).toHaveBeenCalledOnce();
+        });
+
+        expect(onDeleted).toHaveBeenCalledWith(["c1"]);
+        expect(onFirst).toHaveBeenLastCalledWith({ case: "deleted" });
+        expect(onSecond.mock.calls).toEqual([
+            [{ case: "updated", session: C2 }],
+        ]);
+        stopFirst();
+        stopSecond();
+        stopDeleted();
     });
 });

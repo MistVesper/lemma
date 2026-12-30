@@ -1,7 +1,8 @@
-import { useNavigate, useParams } from "react-router";
+import { Navigate, useNavigate, useParams } from "react-router";
 
 import { ActiveSessionView } from "@/features/agent/components/ActiveSessionView";
 import { NewSessionStage } from "@/features/agent/components/NewSessionStage";
+import { useActiveSessionStore } from "@/features/agent/store";
 import { useProviders } from "@/features/provider/store";
 import { SessionDirectoryBadge } from "@/features/session/components/SessionDirectoryBadge";
 import { SessionDirectoryPicker } from "@/features/session/components/SessionDirectoryPicker";
@@ -14,11 +15,12 @@ import { useStartSession } from "./useStartSession";
 
 /**
  * Routes between `NewSessionStage` on home and `ActiveSessionView` on
- * `/sessions/:id`.
+ * `/sessions/:id`, and leaves the page of a session that any client deleted.
  */
 export function SessionPage() {
     const navigate = useNavigate();
     const activeId = useParams().id ?? null;
+    const openSession = useActiveSessionStore((state) => state.openSession);
     const { data, refresh } = useProviders((state) => ({
         data: state.data,
         refresh: state.refresh,
@@ -46,6 +48,15 @@ export function SessionPage() {
                 onSessionCreated={(id) => {
                     void navigate(paths.session(id));
                 }}
+            />
+        );
+    }
+
+    if (openSession.case === "deleted" && openSession.sessionId === activeId) {
+        return (
+            <Navigate
+                to={paths.home}
+                replace
             />
         );
     }

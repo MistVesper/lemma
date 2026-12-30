@@ -49,6 +49,7 @@ const rpc = vi.hoisted(() => ({
                 epoch: number;
             }) => AsyncIterable<SessionFrame>
         >(),
+    releaseControl: vi.fn<(req: { sessionId: string }) => Promise<void>>(),
     getDraft: vi.fn<(req: { sessionId?: string }) => Promise<string>>(),
     setDraft:
         vi.fn<(req: { sessionId?: string; text: string }) => Promise<void>>(),
@@ -64,6 +65,7 @@ vi.mock("@/rpc/clients", async () => {
             execute: executeWith({
                 listMessages: rpc.listMessages,
                 sendInput: rpc.sendInput,
+                releaseControl: rpc.releaseControl,
             }),
             watchSession: rpc.watchSession,
         },
@@ -123,6 +125,7 @@ beforeEach(() => {
     });
     rpc.watchSession.mockImplementation(doneStream);
     rpc.getDraft.mockResolvedValue("");
+    rpc.releaseControl.mockResolvedValue();
     rpc.setDraft.mockResolvedValue();
 });
 
@@ -249,4 +252,65 @@ it("waits for the providers and offers a retry when they cannot be loaded", asyn
     rerender(stage({ onRetryProviders }));
     expect(composer).toHaveProperty("disabled", false);
     expect(screen.getByRole("button", { name: "m1" })).toBeDefined();
+});
+
+const submitPending = async () => {
+    const user = userEvent.setup();
+    const created = Promise.withResolvers<string>();
+    createSession.mockReturnValueOnce(created.promise);
+    const onSessionCreated = vi.fn<(id: string) => void>();
+    const view = renderStage({ onSessionCreated });
+    await user.type(
+        screen.getByRole("textbox", { name: "Type a message…" }),
+        "ask in passing{Enter}",
+    );
+    expect(createSession).toHaveBeenCalledOnce();
+    return { user, created, onSessionCreated, view };
+};
+
+it("asks the question of a stage left before its session was created without opening it", async () => {
+    const { user, created, onSessionCreated, view } = await submitPending();
+
+    view.unmount();
+    rpc.getDraft.mockResolvedValue("ask in passing");
+    const onLaterCreated = vi.fn<(id: string) => void>();
+    renderStage({ onSessionCreated: onLaterCreated });
+    const composer = await screen.findByDisplayValue("ask in passing");
+    expect(composer).toHaveProperty("disabled", false);
+    await user.clear(composer);
+    await user.type(composer, "a fresh idea");
+    created.resolve("unseen");
+
+    await waitFor(() => {
+        expect(rpc.releaseControl).toHaveBeenCalledWith({
+            sessionId: "unseen",
+        });
+    });
+    expect(rpc.sendInput.mock.lastCall?.[0]).toMatchObject({
+        sessionId: "unseen",
+        content: "ask in passing",
+        endpointId: "p1:openai-chat-completions",
+    });
+    expect(composer).toHaveProperty("value", "a fresh idea");
+    expect(useActiveSessionStore.getState().openSession.case).toBe("closed");
+    expect(onSessionCreated).not.toHaveBeenCalled();
+    expect(onLaterCreated).not.toHaveBeenCalled();
+});
+
+it("reports a creation that failed after its stage was left", async () => {
+    const { created, onSessionCreated, view } = await submitPending();
+
+    view.unmount();
+    rpc.getDraft.mockResolvedValue("ask in passing");
+    renderStage();
+    created.reject(new RpcError(ENGINE_DISCONNECTED));
+
+    expect(
+        await screen.findByText("Connection failed. Try again."),
+    ).toBeDefined();
+    expect(useActiveSessionStore.getState().drafts).toEqual({
+        "": "ask in passing",
+    });
+    expect(onSessionCreated).not.toHaveBeenCalled();
+    expect(rpc.sendInput).not.toHaveBeenCalled();
 });

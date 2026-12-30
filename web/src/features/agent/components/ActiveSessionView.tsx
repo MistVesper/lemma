@@ -7,6 +7,7 @@ import type { TreeRow } from "@/gen/surface/TreeRow";
 import type { Provider } from "@/gen/wire/Provider";
 import type { Loadable } from "@/store/loaded-hook";
 import { PickerTrigger } from "@/ui/composites/PickerTrigger";
+import { isShortcutIgnored } from "@/ui/lib/shortcut";
 import { StatusDot } from "@/ui/primitives/status-dot";
 
 import { visibleDock } from "../active-session-chrome";
@@ -20,10 +21,11 @@ import {
     providerOf,
 } from "../offered-models";
 import { paneParams } from "../param-surfaces";
+import { selectVisibleRightPane } from "../session-view";
 import { useActiveSessionStore } from "../store";
 import { useModelSelection } from "../useModelSelection";
+import { useSessionOutline } from "../useSessionOutline";
 import { useSessionRequest } from "../useSessionRequest";
-import { useSessionRightPane } from "../useSessionRightPane";
 import { ActiveSessionStageBody } from "./ActiveSessionStageBody";
 import { AgentComposer } from "./AgentComposer";
 import { ComposerDock } from "./ComposerDock";
@@ -72,7 +74,7 @@ export function ActiveSessionView({
         contextTokens,
         totalUsage,
     } = useActiveSessionStore((state) => state.status);
-    const outline = useOutline();
+    const outline = useSessionOutline();
     const {
         submit,
         steer,
@@ -81,6 +83,10 @@ export function ActiveSessionView({
         selectLeaf,
         rewind,
         cancelRewind,
+        openStep,
+        openCode,
+        togglePane,
+        closePane,
     } = useActiveSessionStore(useShallow(selectActions));
     const offered = offeredProviders(providers);
     const { model, selectModel } = useModelSelection(offered, lastModel);
@@ -90,11 +96,28 @@ export function ActiveSessionView({
     const canEdit = edit.case === "available";
     const [modelPickerOpen, setModelPickerOpen] = useState(false);
     const [focusTrigger, setFocusTrigger] = useState(0);
-    const rightPane = useSessionRightPane();
+    const rightPane = useActiveSessionStore(selectVisibleRightPane);
 
     useEffect(() => {
         useActiveSessionStore.getState().open(sessionId, followSession);
     }, [sessionId, followSession]);
+
+    useEffect(() => {
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (
+                !isShortcutIgnored(event) &&
+                (event.metaKey || event.ctrlKey) &&
+                !event.altKey &&
+                !event.shiftKey &&
+                event.key.toLowerCase() === "k"
+            ) {
+                event.preventDefault();
+                togglePane("tree");
+            }
+        };
+        window.addEventListener("keydown", handleKeyDown);
+        return () => window.removeEventListener("keydown", handleKeyDown);
+    }, [togglePane]);
 
     const turnTargetRef = useRef(turnTarget);
     useEffect(() => {
@@ -117,7 +140,7 @@ export function ActiveSessionView({
         }
         rewind(row.id);
         setFocusTrigger((count) => count + 1);
-        rightPane.close();
+        closePane();
     };
 
     const shownDock = visibleDock(dock, {
@@ -132,18 +155,18 @@ export function ActiveSessionView({
             turns={outline}
             followTrigger={outline.at(-1)?.id ?? null}
             drawerId={drawerId}
-            onCloseDrawer={rightPane.close}
+            onCloseDrawer={closePane}
             drawer={
-                rightPane.pane === undefined ? undefined : (
+                rightPane === undefined ? undefined : (
                     <SessionRightPane
-                        pane={rightPane.pane}
+                        pane={rightPane}
                         params={paneParams(
                             request.params,
                             request.webSearchMode,
                         )}
                         onSelectTreeRow={selectTreeRow}
                         onChangeParam={request.setParam}
-                        onClose={rightPane.close}
+                        onClose={closePane}
                     />
                 )
             }
@@ -213,8 +236,8 @@ export function ActiveSessionView({
                             : undefined
                     }
                     paramsPane={{
-                        open: rightPane.pane?.mode === "params",
-                        onToggle: () => rightPane.toggle("params"),
+                        open: rightPane?.mode === "params",
+                        onToggle: () => togglePane("params"),
                     }}
                     footerControls={
                         <>
@@ -224,13 +247,13 @@ export function ActiveSessionView({
                                     count: pathCount,
                                 })}
                                 leading={<StatusDot tone="brand" />}
-                                aria-expanded={rightPane.pane?.mode === "tree"}
+                                aria-expanded={rightPane?.mode === "tree"}
                                 aria-controls={
-                                    rightPane.pane === undefined
+                                    rightPane === undefined
                                         ? undefined
                                         : drawerId
                                 }
-                                onClick={() => rightPane.toggle("tree")}
+                                onClick={() => togglePane("tree")}
                             />
                             {totalUsage !== undefined && (
                                 <SessionUsageIndicator
@@ -250,8 +273,8 @@ export function ActiveSessionView({
             }
         >
             <ActiveSessionStageBody
-                onInspectStep={rightPane.openStep}
-                onInspectCode={rightPane.openCode}
+                onInspectStep={openStep}
+                onInspectCode={openCode}
                 onRegenerate={turnTarget === undefined ? undefined : regenerate}
             />
         </SessionStage>
@@ -267,16 +290,9 @@ function selectActions(state: ActiveSessionState) {
         selectLeaf: state.selectLeaf,
         rewind: state.rewind,
         cancelRewind: state.cancelRewind,
+        openStep: state.openStep,
+        openCode: state.openCode,
+        togglePane: state.togglePane,
+        closePane: state.closePane,
     };
-}
-
-/** The key and question of each turn, unchanged while replies stream. */
-function useOutline(): { id: string; label: string }[] {
-    const keys = useActiveSessionStore(
-        useShallow(({ turns }) => turns.map(({ key }) => key)),
-    );
-    const questions = useActiveSessionStore(
-        useShallow(({ turns }) => turns.map(({ question }) => question)),
-    );
-    return keys.map((id, index) => ({ id, label: questions[index] ?? "" }));
 }

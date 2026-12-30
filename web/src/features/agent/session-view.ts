@@ -6,11 +6,18 @@ import type { SurfaceStatus } from "@/gen/surface/SurfaceStatus";
 import type { TurnUpdate } from "@/gen/surface/TurnUpdate";
 import type { TurnView } from "@/gen/surface/TurnView";
 
+/** What the user opened in the right pane. */
+export type PaneSelection =
+    | { mode: "step"; stepId: string }
+    | { mode: "code"; code: string; language: string }
+    | { mode: "tree" }
+    | { mode: "params" };
+
 /** What the surface of the open session has reported so far. */
 export interface SessionView {
     turns: readonly TurnView[];
     status: SurfaceStatus;
-    inspectedStepId: string | null;
+    rightPane: PaneSelection | null;
     /** Content of the inspected step; null until the surface reports it. */
     inspectedDetail: StepDetail | null;
 }
@@ -25,7 +32,7 @@ export const EMPTY_VIEW: SessionView = {
         pathCount: 0,
         treeRevision: 0,
     },
-    inspectedStepId: null,
+    rightPane: null,
     inspectedDetail: null,
 };
 
@@ -47,21 +54,49 @@ export function outputPatch(
     };
 }
 
+/** The step whose detail `selection` shows. */
+export function inspectedStepId(
+    selection: PaneSelection | null,
+): string | null {
+    return selection?.mode === "step" ? selection.stepId : null;
+}
+
 /** The inspected step, while the active path shows it. */
 export function selectInspectedStep({
     turns,
-    inspectedStepId,
+    rightPane,
 }: SessionView): StepView | undefined {
-    if (inspectedStepId === null) {
+    const stepId = inspectedStepId(rightPane);
+    if (stepId === null) {
         return undefined;
     }
     for (const { steps } of turns) {
-        const step = steps.find(({ id }) => id === inspectedStepId);
+        const step = steps.find(({ id }) => id === stepId);
         if (step !== undefined) {
             return step;
         }
     }
     return undefined;
+}
+
+/** The right pane to show; a step only while the active path has it. */
+export function selectVisibleRightPane(
+    view: SessionView,
+): PaneSelection | undefined {
+    const { rightPane } = view;
+    if (rightPane === null) {
+        return undefined;
+    }
+    switch (rightPane.mode) {
+        case "step":
+            return selectInspectedStep(view) === undefined
+                ? undefined
+                : rightPane;
+        case "code":
+        case "tree":
+        case "params":
+            return rightPane;
+    }
 }
 
 function updatedTurns(

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ClientFailure } from "@/gen/surface/ClientFailure";
@@ -47,6 +47,10 @@ interface RenameDialogState {
     version: number;
 }
 
+type RenameStatus =
+    | { case: "editing"; failure: ClientFailure | undefined }
+    | { case: "saving" };
+
 function RenameSessionForm({
     open,
     session,
@@ -60,9 +64,19 @@ function RenameSessionForm({
 }) {
     const { t } = useTranslation();
     const [title, setTitle] = useState(session.title);
-    const [failure, setFailure] = useState<ClientFailure | undefined>(
-        undefined,
-    );
+    const [status, setStatus] = useState<RenameStatus>({
+        case: "editing",
+        failure: undefined,
+    });
+    const openRef = useRef(open);
+    useEffect(() => {
+        openRef.current = open;
+        return () => {
+            openRef.current = false;
+        };
+    }, [open]);
+    const saving = status.case === "saving";
+    const failure = status.case === "editing" ? status.failure : undefined;
     const trimmed = title.trim();
     const titleLines =
         failure === undefined
@@ -70,19 +84,24 @@ function RenameSessionForm({
             : fieldViolationTexts(failure, "session_title", t);
 
     const submit = async () => {
-        if (!open) {
+        if (!open || saving) {
             return;
         }
         if (trimmed === session.title) {
             onClose();
             return;
         }
+        setStatus({ case: "saving" });
         try {
             await onConfirm(session.id, trimmed);
             onClose();
         } catch (cause) {
+            if (!openRef.current) {
+                showFailureToast(cause, t);
+                return;
+            }
             const next = toFailure(cause);
-            setFailure(next);
+            setStatus({ case: "editing", failure: next });
             if (next !== undefined) {
                 const unbound = formFailureTexts(next, ["session_title"], t);
                 if (unbound.length > 0) {
@@ -130,7 +149,12 @@ function RenameSessionForm({
                 >
                     {t("common.cancel")}
                 </DialogClose>
-                <Button type="submit">{t("common.save")}</Button>
+                <Button
+                    type="submit"
+                    loading={saving}
+                >
+                    {t("common.save")}
+                </Button>
             </DialogFooter>
         </form>
     );
@@ -193,9 +217,14 @@ export function SessionList({
     );
     const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
-    const closeRename = () =>
+    const renameVersion = renameDialog?.version ?? 0;
+
+    /** Closes the dialog unless a later one took the place of `version`. */
+    const closeRename = (version: number) =>
         setRenameDialog((current) =>
-            current === null ? null : { ...current, open: false },
+            current?.version === version
+                ? { ...current, open: false }
+                : current,
         );
 
     const runAction = async (action: () => Promise<void>) => {
@@ -226,8 +255,8 @@ export function SessionList({
             <RenameSessionDialog
                 open={renameDialog?.open === true}
                 session={renameDialog?.session ?? null}
-                formKey={renameDialog?.version ?? 0}
-                onClose={closeRename}
+                formKey={renameVersion}
+                onClose={() => closeRename(renameVersion)}
                 onConfirm={(id, title) =>
                     useSessionStore.getState().rename(id, title)
                 }

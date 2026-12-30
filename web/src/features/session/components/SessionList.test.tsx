@@ -529,3 +529,59 @@ it("reports a failed delete and keeps the session", async () => {
     expect(rpc.deleteSession).toHaveBeenCalledWith({ id: "c4" });
     expect(screen.getByText("Old notes")).toBeDefined();
 });
+
+it("saves a rename once and closes only the dialog that sent it", async () => {
+    const user = userEvent.setup();
+    const slow = Promise.withResolvers<Session>();
+    rpc.renameSession.mockReturnValueOnce(slow.promise);
+    renderList();
+
+    const input = await startRename(user, "Budget");
+    await user.type(input, "!{Enter}{Enter}");
+    const saving = screen.getByRole("button", { name: "Save" });
+    expect(saving.getAttribute("aria-busy")).toBe("true");
+    await user.click(saving);
+    expect(rpc.renameSession).toHaveBeenCalledOnce();
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    const other = await startRename(user, "Old notes");
+    await user.type(other, " kept");
+    await act(async () => {
+        slow.resolve(session("c3", "Budget!", 0, "/work/alpha"));
+        await slow.promise;
+    });
+
+    expect(screen.getByRole("textbox", { name: "Rename" })).toBe(other);
+    expect(other).toHaveProperty("value", "Old notes kept");
+    expect(
+        screen.getByRole("button", { name: "Save" }).getAttribute("aria-busy"),
+    ).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => {
+        expect(screen.queryByRole("textbox", { name: "Rename" })).toBeNull();
+    });
+    expect(rpc.renameSession.mock.calls).toEqual([
+        [{ id: "c3", title: "Budget!" }],
+        [{ id: "c4", title: "Old notes kept" }],
+    ]);
+});
+
+it("reports the failure of a rename whose dialog was closed", async () => {
+    const user = userEvent.setup();
+    const slow = Promise.withResolvers<Session>();
+    rpc.renameSession.mockReturnValueOnce(slow.promise);
+    renderList();
+
+    const input = await startRename(user, "Budget");
+    await user.type(input, "!{Enter}");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    const other = await startRename(user, "Old notes");
+    slow.reject(rpcFailure("session_controlled_elsewhere"));
+
+    expect(
+        await screen.findByText(
+            "Another window controls this session. Take over to make changes.",
+        ),
+    ).toBeDefined();
+    expect(screen.getByRole("textbox", { name: "Rename" })).toBe(other);
+});

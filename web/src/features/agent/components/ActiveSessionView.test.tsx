@@ -18,6 +18,7 @@ import type { SendInputRequest } from "@/gen/wire/SendInputRequest";
 import type { Session } from "@/gen/wire/Session";
 import type { SessionFrame } from "@/gen/wire/SessionFrame";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
+import type { FollowedSessionEvent } from "@/store/followed-session-event";
 import { loadFailed, LOADING, ready } from "@/store/loaded-hook";
 import { frameSource, rpcFailure } from "@/testing/engine";
 import type { FrameSource } from "@/testing/engine";
@@ -102,11 +103,11 @@ const failed = (id: string, parentId: string, failure: Failure): Message =>
 
 const followers = new Set<{
     sessionId: string;
-    onRow: (session: Session) => void;
+    onEvent: (event: FollowedSessionEvent) => void;
 }>();
 
-const followSession: FollowSession = (sessionId, onRow) => {
-    const entry = { sessionId, onRow };
+const followSession: FollowSession = (sessionId, onEvent) => {
+    const entry = { sessionId, onEvent };
     followers.add(entry);
     return () => {
         followers.delete(entry);
@@ -216,7 +217,7 @@ const listRow = (row: Partial<Session>) =>
         const session = wireSession({ id: "c1", control: "elsewhere", ...row });
         for (const follower of followers) {
             if (follower.sessionId === session.id) {
-                follower.onRow(session);
+                follower.onEvent({ case: "updated", session });
             }
         }
         await Promise.resolve();

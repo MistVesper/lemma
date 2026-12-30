@@ -1,7 +1,8 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { TurnTarget } from "@/gen/surface/TurnTarget";
 import type { Provider } from "@/gen/wire/Provider";
 import { showFailureToast } from "@/store/failure-toast";
 import type { Loadable } from "@/store/loaded-hook";
@@ -24,10 +25,15 @@ interface NewSessionStageProps {
     onSessionCreated?: ((sessionId: string) => void) | undefined;
 }
 
+/** `failures` counts the creations of this stage that failed so far. */
+type CreationState =
+    | { case: "composing"; failures: number }
+    | { case: "creating"; failures: number };
+
 /**
  * Centered home stage for composing the first message of a new session. The
  * composer is disabled while a session is created and takes focus back when the
- * creation fails.
+ * creation fails. A creation outlives the stage without opening its session.
  */
 export function NewSessionStage({
     providers,
@@ -39,42 +45,67 @@ export function NewSessionStage({
     onSessionCreated,
 }: NewSessionStageProps) {
     const { t } = useTranslation();
-    const [creating, setCreating] = useState(false);
-    const [failures, setFailures] = useState(0);
-    const inFlightRef = useRef(false);
+    const [creation, setCreation] = useState<CreationState>({
+        case: "composing",
+        failures: 0,
+    });
+    const attemptRef = useRef<AbortController | null>(null);
     const offered = offeredProviders(providers);
     const { model, selectModel } = useModelSelection(offered, undefined);
     const request = useSessionRequest("", offered, model);
     const { turnTarget } = request;
+    const creating = creation.case === "creating";
+
+    useEffect(
+        () => () => {
+            attemptRef.current?.abort();
+            attemptRef.current = null;
+        },
+        [],
+    );
+
+    const create = async (content: string, target: TurnTarget) => {
+        const attempt = new AbortController();
+        attemptRef.current = attempt;
+        const { failures } = creation;
+        setCreation({ case: "creating", failures });
+        const finish = (failuresNow: number) => {
+            if (!attempt.signal.aborted) {
+                attemptRef.current = null;
+                setCreation({ case: "composing", failures: failuresNow });
+            }
+        };
+        try {
+            const outcome = await useActiveSessionStore
+                .getState()
+                .startNewSession({
+                    createSession,
+                    followSession,
+                    target,
+                    content,
+                    signal: attempt.signal,
+                });
+            finish(failures);
+            switch (outcome.case) {
+                case "opened":
+                    onSessionCreated?.(outcome.sessionId);
+                    break;
+                case "abandoned":
+                    break;
+            }
+        } catch (error) {
+            showFailureToast(error, t);
+            finish(failures + 1);
+        }
+    };
 
     const handleSubmit =
         turnTarget === undefined
             ? undefined
             : (text: string) => {
-                  if (inFlightRef.current) {
-                      return;
+                  if (attemptRef.current === null) {
+                      void create(text, turnTarget());
                   }
-                  inFlightRef.current = true;
-                  setCreating(true);
-                  void (async () => {
-                      try {
-                          const sessionId = await useActiveSessionStore
-                              .getState()
-                              .startNewSession({
-                                  createSession,
-                                  followSession,
-                                  target: turnTarget(),
-                                  content: text,
-                              });
-                          onSessionCreated?.(sessionId);
-                      } catch (error) {
-                          showFailureToast(error, t);
-                          setFailures((count) => count + 1);
-                      } finally {
-                          inFlightRef.current = false;
-                          setCreating(false);
-                      }
-                  })();
               };
 
     return (
@@ -94,7 +125,7 @@ export function NewSessionStage({
                     onOpenProviders={onOpenProviders}
                     onSubmit={handleSubmit}
                     streaming={creating}
-                    focusTrigger={failures}
+                    focusTrigger={creation.failures}
                     disabled={turnTarget === undefined || creating}
                     footerControls={directoryControl}
                 />

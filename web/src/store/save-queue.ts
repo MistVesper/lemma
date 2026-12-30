@@ -70,9 +70,7 @@ export function fieldFailure(cause: unknown): ClientFailure | undefined {
         return undefined;
     }
     const { reason } = failure.value;
-    return typeof reason === "string" || reason.invalid_fields.length === 0
-        ? undefined
-        : failure;
+    return typeof reason === "string" ? undefined : failure;
 }
 
 export function createSaveQueue(): SaveQueue {

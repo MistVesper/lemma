@@ -33,7 +33,7 @@ import io.github.mistvesper.lemma.theme.LemmaTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-internal const val COPIED_MILLIS = 2_000L
+internal const val COPIED_MILLIS = 1_500L
 private const val ENTER_SCALE = 0.8f
 
 private enum class CopyFeedback {
@@ -43,7 +43,7 @@ private enum class CopyFeedback {
 }
 
 /**
- * Copies [text] to the clipboard; for two seconds afterwards the button announces success with a
+ * Copies [text] to the clipboard; for 1.5 seconds afterwards the button announces success with a
  * check icon or reports a clipboard failure in its label, danger tint, and a toast instead of
  * [label].
  */

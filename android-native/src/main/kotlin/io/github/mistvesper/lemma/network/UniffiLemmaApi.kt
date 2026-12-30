@@ -48,16 +48,9 @@ import io.github.mistvesper.lemma.surface.ClientFailure
 import io.github.mistvesper.lemma.uniffi.EngineException
 import io.github.mistvesper.lemma.uniffi.LemmaEngine
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
-
-/**
- * The client deadline of a call that reaches a model provider, above the engine's own 20 seconds.
- */
-private const val PROVIDER_CALL_TIMEOUT_MILLIS = 25_000L
 
 /**
  * [LemmaApi] over the in-process [LemmaEngine]: every call and every frame of a watch runs on
@@ -70,13 +63,7 @@ class UniffiLemmaApi(private val engine: LemmaEngine) : LemmaApi {
     override suspend fun call(request: Request): Reply =
         withContext(Dispatchers.IO) {
             try {
-                if (request.reachesProvider) {
-                    withTimeout(PROVIDER_CALL_TIMEOUT_MILLIS) { engine.call(request) }
-                } else {
-                    engine.call(request)
-                }
-            } catch (e: TimeoutCancellationException) {
-                throw ServiceException(ClientFailure.RequestTimeout, e)
+                engine.call(request)
             } catch (e: EngineException) {
                 throw e.toServiceException()
             }
@@ -224,11 +211,6 @@ class UniffiLemmaApi(private val engine: LemmaEngine) : LemmaApi {
             }
     }
 }
-
-/** Whether the engine asks a model provider before it answers this request. */
-private val Request.reachesProvider: Boolean
-    get() =
-        this is Request.NewModels || this is Request.FetchModels || this is Request.CheckProvider
 
 /** The [Reply] variant the request asked for; the engine answers every call with the same name. */
 private inline fun <reified T : Reply> Reply.expect(): T =

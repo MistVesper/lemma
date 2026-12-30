@@ -113,10 +113,10 @@ function DiscardChangesDialog({
         <ConfirmDialog
             open={open}
             onOpenChange={onKeep}
-            title={t("provider.discardTitle")}
+            title={t("common.discardTitle")}
             description={t("common.discardChangesDesc")}
-            confirmLabel={t("provider.discard")}
-            cancelLabel={t("provider.keepEditing")}
+            confirmLabel={t("common.discard")}
+            cancelLabel={t("common.keepEditing")}
             tone="destructive"
             onConfirm={onDiscard}
         />

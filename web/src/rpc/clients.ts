@@ -26,9 +26,6 @@ import { getPlatform } from "@/platform/platform";
 
 import { createTransport } from "./transport";
 
-/** Exceeds the 20 seconds the engine itself waits for a provider. */
-const PROVIDER_TIMEOUT_MS = 25_000;
-
 const { call, execute, watch } = createTransport((listener) =>
     getPlatform().openChannel(listener),
 );
@@ -80,11 +77,11 @@ export const providerClient = {
     deleteProvider: (params: DeleteProviderRequest) =>
         call({ method: "deleteProvider", params }),
     fetchModels: (params: FetchModelsRequest) =>
-        call({ method: "fetchModels", params }, providerDeadline()),
+        call({ method: "fetchModels", params }),
     newModels: (params: NewModelsRequest) =>
-        call({ method: "newModels", params }, providerDeadline()),
+        call({ method: "newModels", params }),
     checkProvider: (params: CheckProviderRequest) =>
-        call({ method: "checkProvider", params }, providerDeadline()),
+        call({ method: "checkProvider", params }),
     listWebProviders: () => call({ method: "listWebProviders" }),
     updateWebProvider: (params: UpdateWebProviderRequest) =>
         call({ method: "updateWebProvider", params }),
@@ -97,7 +94,3 @@ export const environmentClient = {
     updateEnvironment: (params: UpdateEnvironmentRequest) =>
         call({ method: "updateEnvironment", params }),
 };
-
-function providerDeadline(): AbortSignal {
-    return AbortSignal.timeout(PROVIDER_TIMEOUT_MS);
-}

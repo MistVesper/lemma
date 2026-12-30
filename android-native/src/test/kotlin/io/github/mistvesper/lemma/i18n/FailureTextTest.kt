@@ -72,7 +72,6 @@ class FailureTextTest {
                 R.string.failure_reason_reply_interrupted to
                     unavailableFailure(FailureReason.ReplyInterrupted),
                 R.string.failure_reason_internal to generalFailure(),
-                R.string.failure_reason_internal to fieldFailure(emptyList()),
             )
 
         assertEquals(
@@ -91,16 +90,6 @@ class FailureTextTest {
                 failureText(fieldFailure(listOf(violation)))
             },
         )
-    }
-
-    @Test
-    fun anUnsetKindOrUnknownValueFallsBackToTheGeneralText() {
-        val noViolations = fieldFailure(emptyList())
-        val general = UiText.Resource(R.string.failure_reason_internal)
-
-        assertEquals(general, failureText(noViolations))
-        assertEquals(general, otherNotice(noViolations, emptySet())?.text)
-        assertEquals(null, fieldText(noViolations, Field.Model))
     }
 
     @Test

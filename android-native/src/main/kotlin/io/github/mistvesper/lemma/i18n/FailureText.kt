@@ -14,10 +14,13 @@ fun failureNotice(failure: ClientFailure): FailureNotice =
     FailureNotice(failureText(failure), failure.detail)
 
 /** The localized text of [failure]: one line per field violation, else the text of its reason. */
-fun failureText(failure: ClientFailure): UiText {
-    val violations = violations(failure)
-    return if (violations.isEmpty()) reasonText(failure) else lines(violations)
-}
+fun failureText(failure: ClientFailure): UiText =
+    when (failure) {
+        ClientFailure.EngineDisconnected ->
+            UiText.Resource(R.string.failure_client_engine_disconnected)
+        ClientFailure.RequestTimeout -> UiText.Resource(R.string.failure_client_request_timeout)
+        is ClientFailure.Answered -> reasonText(failure.v1.reason)
+    }
 
 /** The localized text of the violations [failure] names for [field]; null when it names none. */
 fun fieldText(failure: ClientFailure, field: Field): UiText? {
@@ -72,43 +75,37 @@ private fun fieldId(field: Field): Int =
         is Field.EnvironmentVariableValue -> R.string.failure_field_environment_variable_value
     }
 
-private fun reasonText(failure: ClientFailure): UiText = UiText.Resource(reasonId(failure))
-
-@StringRes
-private fun reasonId(failure: ClientFailure): Int =
-    when (failure) {
-        ClientFailure.EngineDisconnected -> R.string.failure_client_engine_disconnected
-        ClientFailure.RequestTimeout -> R.string.failure_client_request_timeout
-        is ClientFailure.Answered -> reasonId(failure.v1.reason)
-    }
-
-@StringRes
-private fun reasonId(reason: FailureReason): Int =
+private fun reasonText(reason: FailureReason): UiText =
     when (reason) {
-        is FailureReason.InvalidFields -> R.string.failure_reason_internal
-        FailureReason.ContextLimit -> R.string.failure_reason_context_limit
-        FailureReason.ProviderRejected -> R.string.failure_reason_provider_rejected
-        FailureReason.SessionNotFound -> R.string.failure_reason_session_not_found
-        FailureReason.ProviderNotFound -> R.string.failure_reason_provider_not_found
-        FailureReason.MessageNotFound -> R.string.failure_reason_message_not_found
-        FailureReason.DirectoryNotFound -> R.string.failure_reason_directory_not_found
-        FailureReason.DataDirForbidden -> R.string.failure_reason_data_dir_forbidden
-        FailureReason.WorkspaceNotFound -> R.string.failure_reason_workspace_not_found
-        FailureReason.WorkspaceInUse -> R.string.failure_reason_workspace_in_use
-        FailureReason.ModelNotFound -> R.string.failure_reason_model_not_found
-        FailureReason.SessionBusy -> R.string.failure_reason_session_busy
+        is FailureReason.InvalidFields -> lines(reason.v1)
+        FailureReason.ContextLimit -> UiText.Resource(R.string.failure_reason_context_limit)
+        FailureReason.ProviderRejected -> UiText.Resource(R.string.failure_reason_provider_rejected)
+        FailureReason.SessionNotFound -> UiText.Resource(R.string.failure_reason_session_not_found)
+        FailureReason.ProviderNotFound ->
+            UiText.Resource(R.string.failure_reason_provider_not_found)
+        FailureReason.MessageNotFound -> UiText.Resource(R.string.failure_reason_message_not_found)
+        FailureReason.DirectoryNotFound ->
+            UiText.Resource(R.string.failure_reason_directory_not_found)
+        FailureReason.DataDirForbidden ->
+            UiText.Resource(R.string.failure_reason_data_dir_forbidden)
+        FailureReason.WorkspaceNotFound ->
+            UiText.Resource(R.string.failure_reason_workspace_not_found)
+        FailureReason.WorkspaceInUse -> UiText.Resource(R.string.failure_reason_workspace_in_use)
+        FailureReason.ModelNotFound -> UiText.Resource(R.string.failure_reason_model_not_found)
+        FailureReason.SessionBusy -> UiText.Resource(R.string.failure_reason_session_busy)
         FailureReason.SessionControlledElsewhere ->
-            R.string.failure_reason_session_controlled_elsewhere
-        FailureReason.ApiKeyRequired -> R.string.failure_reason_api_key_required
-        FailureReason.EndpointMismatch -> R.string.failure_reason_endpoint_mismatch
-        FailureReason.ApiKeyInvalid -> R.string.failure_reason_api_key_invalid
-        FailureReason.ProviderDenied -> R.string.failure_reason_provider_denied
-        FailureReason.RateLimited -> R.string.failure_reason_rate_limited
-        FailureReason.QuotaExhausted -> R.string.failure_reason_quota_exhausted
-        FailureReason.RateOrQuota -> R.string.failure_reason_rate_or_quota
-        FailureReason.ProviderUnreachable -> R.string.failure_reason_provider_unreachable
-        FailureReason.ProviderFailure -> R.string.failure_reason_provider_failure
-        FailureReason.ProviderTimeout -> R.string.failure_reason_provider_timeout
-        FailureReason.ReplyInterrupted -> R.string.failure_reason_reply_interrupted
-        FailureReason.Internal -> R.string.failure_reason_internal
+            UiText.Resource(R.string.failure_reason_session_controlled_elsewhere)
+        FailureReason.ApiKeyRequired -> UiText.Resource(R.string.failure_reason_api_key_required)
+        FailureReason.EndpointMismatch -> UiText.Resource(R.string.failure_reason_endpoint_mismatch)
+        FailureReason.ApiKeyInvalid -> UiText.Resource(R.string.failure_reason_api_key_invalid)
+        FailureReason.ProviderDenied -> UiText.Resource(R.string.failure_reason_provider_denied)
+        FailureReason.RateLimited -> UiText.Resource(R.string.failure_reason_rate_limited)
+        FailureReason.QuotaExhausted -> UiText.Resource(R.string.failure_reason_quota_exhausted)
+        FailureReason.RateOrQuota -> UiText.Resource(R.string.failure_reason_rate_or_quota)
+        FailureReason.ProviderUnreachable ->
+            UiText.Resource(R.string.failure_reason_provider_unreachable)
+        FailureReason.ProviderFailure -> UiText.Resource(R.string.failure_reason_provider_failure)
+        FailureReason.ProviderTimeout -> UiText.Resource(R.string.failure_reason_provider_timeout)
+        FailureReason.ReplyInterrupted -> UiText.Resource(R.string.failure_reason_reply_interrupted)
+        FailureReason.Internal -> UiText.Resource(R.string.failure_reason_internal)
     }

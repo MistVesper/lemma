@@ -13,8 +13,6 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
-import kotlin.test.assertSame
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -66,14 +64,12 @@ class AppViewModelTest {
         runCurrent()
 
         assertEquals(AppState.Opening, viewModel.state)
-        assertNull(viewModel.readyApi())
         viewModel.retry()
         assertEquals(1, engineOpener.openCalls)
 
         opening.complete(Unit)
         advanceUntilIdle()
         assertEquals(AppState.Ready(api), viewModel.state)
-        assertSame(api, viewModel.readyApi())
         viewModel.retry()
         assertEquals(1, engineOpener.openCalls)
 
@@ -102,7 +98,6 @@ class AppViewModelTest {
             ),
             viewModel.state,
         )
-        assertNull(viewModel.readyApi())
         fail = false
         viewModel.retry()
         assertEquals(AppState.Opening, viewModel.state)
@@ -127,7 +122,6 @@ class AppViewModelTest {
             ),
             viewModel.state,
         )
-        assertNull(viewModel.readyApi())
     }
 
     @Test

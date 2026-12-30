@@ -16,12 +16,11 @@ import io.github.mistvesper.lemma.client.LemmaApi
  * Adds the AI provider pages under [ProviderGraph] over [api]. A detail page whose endpoint is
  * gone, such as one just removed or of a provider just deleted, returns to the page below it.
  */
-internal fun NavGraphBuilder.providerGraph(navController: NavController, api: () -> LemmaApi?) {
+internal fun NavGraphBuilder.providerGraph(navController: NavController, api: LemmaApi) {
     navigation<ProviderGraph>(startDestination = ProviderListRoute) {
         composable<ProviderListRoute> { entry ->
-            val lemmaApi = api() ?: return@composable
             ProviderListScreen(
-                viewModel = sharedViewModel(navController, entry, lemmaApi),
+                viewModel = sharedViewModel(navController, entry, api),
                 onBack = { navController.navigateUp() },
                 onOpen = { endpointId ->
                     navController.navigate(ProviderDetailRoute(endpointId))
@@ -30,11 +29,10 @@ internal fun NavGraphBuilder.providerGraph(navController: NavController, api: ()
             )
         }
         composable<ProviderDetailRoute> { entry ->
-            val lemmaApi = api() ?: return@composable
             ProviderDetailDestination(
                 endpointId = entry.toRoute<ProviderDetailRoute>().endpointId,
-                providers = sharedViewModel(navController, entry, lemmaApi),
-                api = lemmaApi,
+                providers = sharedViewModel(navController, entry, api),
+                api = api,
                 onBack = { navController.navigateUp() },
                 onOpenEndpoint = { endpointId ->
                     navController.navigate(ProviderDetailRoute(endpointId)) {
@@ -44,10 +42,9 @@ internal fun NavGraphBuilder.providerGraph(navController: NavController, api: ()
             )
         }
         composable<NewProviderRoute> { entry ->
-            val lemmaApi = api() ?: return@composable
-            val providers = sharedViewModel(navController, entry, lemmaApi)
+            val providers = sharedViewModel(navController, entry, api)
             NewProviderScreen(
-                viewModel = viewModel { NewProviderViewModel(lemmaApi, providers::store) },
+                viewModel = viewModel { NewProviderViewModel(api, providers::store) },
                 onBack = { navController.navigateUp() },
                 onOpenEndpoint = { endpointId ->
                     navController.navigate(ProviderDetailRoute(endpointId)) {

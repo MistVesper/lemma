@@ -56,7 +56,7 @@ export function useSessionRequest(
     if (choice === null || endpoint === undefined || model === undefined) {
         return {
             params: [],
-            webSearchMode: stored.webSearchMode ?? "tool",
+            webSearchMode: stored.webSearchMode === "tool" ? "tool" : "off",
             builtinWebSearch: false,
             setParam: () => {},
             setWebSearchMode,

@@ -130,10 +130,6 @@ it.each([
     expect(failureDetail({ case: kind })).toBe("");
 });
 
-it("reads a failure without violations as the general internal text", () => {
-    expect(failureText(invalidFields([]), t)).toBe("Internal error");
-});
-
 it("keeps the diagnostic of an answered failure", () => {
     expect(failureDetail(answered("internal", "db: closed"))).toBe(
         "db: closed",
@@ -194,9 +190,6 @@ it("lists the lines a form shows beside its inputs", () => {
     expect(
         formFailureTexts(failure, ["provider_identifier", "model_id"], t),
     ).toEqual([]);
-    expect(formFailureTexts(invalidFields([]), [], t)).toEqual([
-        "Internal error",
-    ]);
     expect(formFailureTexts(sessionGone, [], t)).toEqual(["Session not found"]);
 });
 
@@ -276,9 +269,6 @@ it("lists the lines a surface shows beside the controls it draws", () => {
     ]);
     expect(surfaceFailureTexts(sessionGone, () => true, t)).toEqual([
         "Session not found",
-    ]);
-    expect(surfaceFailureTexts(invalidFields([]), () => true, t)).toEqual([
-        "Internal error",
     ]);
 });
 

@@ -38,10 +38,7 @@ internal sealed interface SaveStatus {
  * edit resolves.
  */
 internal val ClientFailure.refusesFields: Boolean
-    get() {
-        val reason = (this as? ClientFailure.Answered)?.v1?.reason
-        return reason is FailureReason.InvalidFields && reason.v1.isNotEmpty()
-    }
+    get() = (this as? ClientFailure.Answered)?.v1?.reason is FailureReason.InvalidFields
 
 /**
  * Runs the saves of one page one at a time in [scope], in the order of their keys. A save reads the

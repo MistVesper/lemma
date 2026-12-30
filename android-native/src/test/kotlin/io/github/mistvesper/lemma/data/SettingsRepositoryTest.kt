@@ -37,7 +37,21 @@ class SettingsRepositoryTest {
 
     @Test
     fun storesTheDefaultModel() {
-        val repo = SettingsRepository(inMemoryPreferences())
+        val preferences = inMemoryPreferences()
+        val repo = SettingsRepository(preferences)
+        assertNull(repo.getModelChoice())
+
+        preferences.edit().putString("lemma_default_endpoint_id", "openai").apply()
+        assertNull(repo.getModelChoice())
+
+        preferences.edit().putString("lemma_default_model", "").apply()
+        assertNull(repo.getModelChoice())
+
+        preferences
+            .edit()
+            .putString("lemma_default_endpoint_id", "")
+            .putString("lemma_default_model", "gpt-4o")
+            .apply()
         assertNull(repo.getModelChoice())
 
         repo.setModelChoice(ModelChoice("openai", "gpt-4o"))

@@ -42,10 +42,18 @@ common:
     surface: desktop-shell
     en: "Copy link"
     zh: "复制链接"
+  discard:
+    platforms: [web, android]
+    en: "Discard"
+    zh: "放弃"
   discardChangesDesc:
     platforms: [web, android]
     en: "Unsaved changes on this page will be lost."
     zh: "本页未保存的更改将会丢失。"
+  discardTitle:
+    platforms: [web, android]
+    en: "Discard unsaved changes?"
+    zh: "放弃未保存的更改？"
   downloadImage:
     platforms: [web]
     surface: desktop-shell
@@ -83,6 +91,10 @@ common:
     surface: desktop-shell
     en: "Image not available"
     zh: "图片无法显示"
+  keepEditing:
+    platforms: [web, android]
+    en: "Keep editing"
+    zh: "继续编辑"
   loading:
     platforms: [web]
     surface: desktop-shell

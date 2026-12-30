@@ -43,8 +43,13 @@ class SettingsRepository(private val preferences: SharedPreferences) {
     }
 
     fun getModelChoice(): ModelChoice? {
-        val endpointId = preferences.getString(KEY_DEFAULT_ENDPOINT_ID, null) ?: return null
-        return ModelChoice(endpointId, preferences.getString(KEY_DEFAULT_MODEL, null).orEmpty())
+        val endpointId =
+            preferences.getString(KEY_DEFAULT_ENDPOINT_ID, null)?.takeIf { it.isNotEmpty() }
+                ?: return null
+        val model =
+            preferences.getString(KEY_DEFAULT_MODEL, null)?.takeIf { it.isNotEmpty() }
+                ?: return null
+        return ModelChoice(endpointId, model)
     }
 
     fun setModelChoice(choice: ModelChoice) {

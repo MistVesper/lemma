@@ -133,14 +133,6 @@ provider:
     platforms: [web, android]
     en: "Delete provider?"
     zh: "删除服务商？"
-  discard:
-    platforms: [web, android]
-    en: "Discard"
-    zh: "放弃"
-  discardTitle:
-    platforms: [web, android]
-    en: "Discard unsaved changes?"
-    zh: "放弃未保存的更改？"
   editModel:
     platforms: [web]
     gap: 232
@@ -226,10 +218,6 @@ provider:
     platforms: [web, android]
     en: "open-ai"
     zh: "open-ai"
-  keepEditing:
-    platforms: [web, android]
-    en: "Keep editing"
-    zh: "继续编辑"
   loadingModelMetadata:
     platforms: [web]
     gap: 232

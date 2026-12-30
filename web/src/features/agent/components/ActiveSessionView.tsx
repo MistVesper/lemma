@@ -154,7 +154,7 @@ export function ActiveSessionView({
                         shownDock === undefined ? undefined : (
                             <ComposerDock
                                 dock={shownDock}
-                                retryModel={model?.model ?? ""}
+                                retryModel={model?.model}
                                 onCancelRewind={cancelRewind}
                                 onRetry={() => {
                                     if (failedTurn?.questionId !== undefined) {

@@ -96,6 +96,7 @@ import io.github.mistvesper.lemma.theme.LemmaTheme
 import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
@@ -267,7 +268,8 @@ class SessionStageTest {
                     throw IllegalArgumentException("bad uri: $uri")
                 }
             }
-        openUriSafely(brokenHandler, "not-a-uri")
+        assertFalse(openUriSafely(brokenHandler, "not-a-uri"))
+        assertFalse(openUriSafely(brokenHandler, "https://example.com"))
     }
 
     @Test

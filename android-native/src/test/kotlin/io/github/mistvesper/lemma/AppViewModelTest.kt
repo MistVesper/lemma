@@ -7,6 +7,7 @@ import io.github.mistvesper.lemma.client.FakeEngineOpener
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.generalFailure
+import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.UiText
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -89,14 +90,16 @@ class AppViewModelTest {
     fun aFailedEngineStartCanBeRetried() = runTest {
         var fail = true
         engineOpener.onOpen = {
-            if (fail) throw ServiceException(generalFailure())
+            if (fail) throw ServiceException(generalFailure("db: locked"))
             api
         }
         val viewModel = AppViewModel(engineOpener)
         advanceUntilIdle()
 
         assertEquals(
-            AppState.Failed(UiText.Resource(R.string.common_engine_start_failed)),
+            AppState.Failed(
+                FailureNotice(UiText.Resource(R.string.common_engine_start_failed), "db: locked")
+            ),
             viewModel.state,
         )
         assertNull(viewModel.readyApi())
@@ -116,10 +119,32 @@ class AppViewModelTest {
         advanceUntilIdle()
 
         assertEquals(
-            AppState.Failed(UiText.Resource(R.string.common_engine_start_failed)),
+            AppState.Failed(
+                FailureNotice(
+                    UiText.Resource(R.string.common_engine_start_failed),
+                    "lemma_uniffi",
+                )
+            ),
             viewModel.state,
         )
         assertNull(viewModel.readyApi())
+    }
+
+    @Test
+    fun anEngineStartFailureWithoutMessageFallsBackToTheExceptionTypeName() = runTest {
+        engineOpener.onOpen = { throw IllegalStateException() }
+        val viewModel = AppViewModel(engineOpener)
+        advanceUntilIdle()
+
+        assertEquals(
+            AppState.Failed(
+                FailureNotice(
+                    UiText.Resource(R.string.common_engine_start_failed),
+                    "IllegalStateException",
+                )
+            ),
+            viewModel.state,
+        )
     }
 
     @Test

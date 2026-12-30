@@ -101,10 +101,10 @@ internal fun AutoSavePage(
 
     if (confirmingDiscard) {
         LemmaConfirmDialog(
-            title = stringResource(R.string.provider_discard_title),
+            title = stringResource(R.string.common_discard_title),
             description = stringResource(R.string.common_discard_changes_desc),
-            confirmLabel = stringResource(R.string.provider_discard),
-            dismissLabel = stringResource(R.string.provider_keep_editing),
+            confirmLabel = stringResource(R.string.common_discard),
+            dismissLabel = stringResource(R.string.common_keep_editing),
             destructive = true,
             onConfirm = {
                 confirmingDiscard = false

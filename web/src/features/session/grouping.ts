@@ -6,9 +6,6 @@ interface DirectoryGroup {
     items: ListedSession[];
 }
 
-export const VISIBLE_SESSION_LIMIT = 4;
-const COLLAPSE_THRESHOLD = 5;
-
 /**
  * Groups `sessions` by their first bound directory (`""` for default
  * workspace), keeping their order.
@@ -43,23 +40,6 @@ export function directoryBasename(
     return (
         directory.split(/[\\/]/u).findLast((part) => part !== "") ?? directory
     );
-}
-
-/**
- * Slices a directory group's sessions unless at most five exist or `expanded`
- * is true.
- */
-export function visibleDirectorySessions(
-    items: ListedSession[],
-    expanded: boolean,
-): { visible: ListedSession[]; hiddenCount: number } {
-    if (items.length <= COLLAPSE_THRESHOLD || expanded) {
-        return { visible: items, hiddenCount: 0 };
-    }
-    return {
-        visible: items.slice(0, VISIBLE_SESSION_LIMIT),
-        hiddenCount: items.length - VISIBLE_SESSION_LIMIT,
-    };
 }
 
 function pad2(value: number): string {

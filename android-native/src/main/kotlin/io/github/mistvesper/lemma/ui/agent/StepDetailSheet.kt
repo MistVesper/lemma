@@ -1,5 +1,7 @@
 package io.github.mistvesper.lemma.ui.agent
 
+import android.content.ActivityNotFoundException
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.res.stringResource
@@ -42,6 +45,11 @@ import io.github.mistvesper.lemma.ui.components.MarkdownChunkView
 import io.github.mistvesper.lemma.ui.components.codeSurface
 import io.github.mistvesper.lemma.ui.components.splitLineChunks
 import io.github.mistvesper.lemma.ui.components.splitMarkdownChunks
+import java.net.URI
+import java.net.URISyntaxException
+import java.util.Locale
+
+private val ALLOWED_URI_SCHEMES = setOf("http", "https")
 
 /**
  * A virtualized sheet showing the [detail] of [step], once it is known, under the step's verb,
@@ -50,7 +58,9 @@ import io.github.mistvesper.lemma.ui.components.splitMarkdownChunks
  */
 @Composable
 internal fun StepDetailSheet(step: StepView, detail: StepDetail?, onDismiss: () -> Unit) {
+    val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
+    val openFailedLabel = stringResource(R.string.failure_reason_internal)
     val proseChunks =
         remember(detail) {
             if (detail is StepDetail.Prose) splitMarkdownChunks(detail.v1) else emptyList()
@@ -86,7 +96,10 @@ internal fun StepDetailSheet(step: StepView, detail: StepDetail?, onDismiss: () 
             when (detail) {
                 is StepDetail.Prose -> proseItems(proseChunks)
                 is StepDetail.Code -> codeItems(lineChunks, detail.v1.language)
-                is StepDetail.Web -> webItems(detail.v1, uriHandler)
+                is StepDetail.Web ->
+                    webItems(detail.v1, uriHandler) {
+                        Toast.makeText(context, openFailedLabel, Toast.LENGTH_SHORT).show()
+                    }
                 is StepDetail.Output -> outputItems(step, detail.v1, lineChunks)
                 null -> Unit
             }
@@ -126,7 +139,11 @@ private fun LazyListScope.codeItems(chunks: List<String>, language: String?) {
     }
 }
 
-private fun LazyListScope.webItems(detail: WebDetail, uriHandler: UriHandler) {
+private fun LazyListScope.webItems(
+    detail: WebDetail,
+    uriHandler: UriHandler,
+    onOpenFailed: () -> Unit,
+) {
     detail.note?.let { note ->
         item(key = "note") {
             Text(
@@ -143,7 +160,9 @@ private fun LazyListScope.webItems(detail: WebDetail, uriHandler: UriHandler) {
                     .clip(LemmaTheme.shapes.md)
                     .border(1.dp, LemmaTheme.colors.border, LemmaTheme.shapes.md)
                     .clickable(enabled = source.url.isNotEmpty()) {
-                        openUriSafely(uriHandler, source.url)
+                        if (!openUriSafely(uriHandler, source.url)) {
+                            onOpenFailed()
+                        }
                     }
                     .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -194,10 +213,26 @@ private fun LazyListScope.outputItems(step: StepView, fullText: String, chunks: 
     }
 }
 
-/** Opens [url] via [uriHandler], ignoring malformed URIs or missing Android handlers. */
-internal fun openUriSafely(uriHandler: UriHandler, url: String) {
-    runCatching { uriHandler.openUri(url) }
+/** Opens an `http` or `https` [url] via [uriHandler], returning whether a handler accepted it. */
+internal fun openUriSafely(uriHandler: UriHandler, url: String): Boolean {
+    if (!isAllowedWebUri(url)) return false
+    return try {
+        uriHandler.openUri(url)
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    } catch (_: IllegalArgumentException) {
+        false
+    }
 }
+
+private fun isAllowedWebUri(url: String): Boolean =
+    try {
+        val uri = URI(url)
+        uri.scheme?.lowercase(Locale.ROOT) in ALLOWED_URI_SCHEMES && !uri.host.isNullOrEmpty()
+    } catch (_: URISyntaxException) {
+        false
+    }
 
 @Composable
 private fun StepHeader(step: StepView) {

@@ -10,16 +10,10 @@ import {
     SidebarGroup,
     SidebarGroupContent,
     SidebarMenu,
-    SidebarMenuButton,
-    SidebarMenuItem,
 } from "@/ui/primitives/sidebar-menu";
 import { Skeleton } from "@/ui/primitives/skeleton";
 
-import {
-    directoryBasename,
-    groupSessions,
-    visibleDirectorySessions,
-} from "../grouping";
+import { directoryBasename, groupSessions } from "../grouping";
 import { setViewingSession, useSessions } from "../store";
 import { DirectoryGroupHeader } from "./DirectoryGroupHeader";
 import { SessionItem } from "./SessionItem";
@@ -75,9 +69,6 @@ export function SessionGroups({
     const [collapsedDirs, setCollapsedDirs] = useState<Set<string>>(
         () => new Set(),
     );
-    const [expandedDirs, setExpandedDirs] = useState<Set<string>>(
-        () => new Set(),
-    );
 
     useEffect(() => {
         setViewingSession(activeSessionId ?? null);
@@ -131,11 +122,6 @@ export function SessionGroups({
         <>
             {groups.map((group) => {
                 const collapsed = collapsedDirs.has(group.directory);
-                const expanded = expandedDirs.has(group.directory);
-                const { visible, hiddenCount } = visibleDirectorySessions(
-                    group.items,
-                    expanded,
-                );
                 const label = directoryBasename(
                     group.directory,
                     t("sidebar.defaultWorkspace"),
@@ -158,7 +144,7 @@ export function SessionGroups({
                         >
                             <SidebarGroupContent>
                                 <SidebarMenu>
-                                    {visible.map((listed) => (
+                                    {group.items.map((listed) => (
                                         <SessionItem
                                             key={listed.session.id}
                                             listed={listed}
@@ -174,25 +160,6 @@ export function SessionGroups({
                                             onDelete={onDeleteSession}
                                         />
                                     ))}
-                                    {hiddenCount > 0 && (
-                                        <SidebarMenuItem>
-                                            <SidebarMenuButton
-                                                size="sm"
-                                                onClick={() =>
-                                                    toggleSet(
-                                                        setExpandedDirs,
-                                                        group.directory,
-                                                    )
-                                                }
-                                            >
-                                                <span className="text-caption text-text-tertiary">
-                                                    {t("sidebar.moreSessions", {
-                                                        count: hiddenCount,
-                                                    })}
-                                                </span>
-                                            </SidebarMenuButton>
-                                        </SidebarMenuItem>
-                                    )}
                                 </SidebarMenu>
                             </SidebarGroupContent>
                         </DirectoryGroupHeader>

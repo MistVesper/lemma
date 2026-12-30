@@ -13,7 +13,7 @@ export function clearFieldViolations(
         return failure;
     }
     const { reason } = failure.value;
-    if (typeof reason === "string" || reason.invalid_fields.length === 0) {
+    if (typeof reason === "string") {
         return failure;
     }
     const remaining = reason.invalid_fields.filter(

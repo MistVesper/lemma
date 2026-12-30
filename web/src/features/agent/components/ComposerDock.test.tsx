@@ -35,3 +35,24 @@ it("ellipsizes a long model ID after the start of the retry label", async () => 
     await user.click(retry);
     expect(onRetry).toHaveBeenCalledOnce();
 });
+
+it("uses the plain retry label when no model is selected", () => {
+    render(
+        <ComposerDock
+            dock={{
+                case: "turnFailed",
+                value: {
+                    failure: { case: "engineDisconnected" },
+                    actions: ["retry"],
+                },
+            }}
+            onCancelRewind={vi.fn<() => void>()}
+            onRetry={vi.fn<() => void>()}
+            onSwitchModel={vi.fn<() => void>()}
+            onOpenProviderSettings={vi.fn<() => void>()}
+            onNewSession={vi.fn<() => void>()}
+        />,
+    );
+
+    expect(screen.getByRole("button", { name: "Retry" })).toBeDefined();
+});

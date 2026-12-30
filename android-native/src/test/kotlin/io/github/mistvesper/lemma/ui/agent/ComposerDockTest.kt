@@ -33,13 +33,18 @@ class ComposerDockTest {
 
     private val calls = mutableListOf<String>()
 
-    private fun showFailedTurn(model: String, vararg actions: FailureAction) {
+    private fun showFailedTurn(
+        model: String?,
+        vararg actions: FailureAction,
+        questionId: String? = "q1",
+        turnModel: ModelChoice? = model?.let { ModelChoice(OPENAI_ENDPOINT, it) },
+    ) {
         val turn =
             FailedTurn(
-                questionId = "q1",
+                questionId = questionId,
                 failure = answeredFailure(FailureReason.ProviderFailure),
                 actions = actions.toList(),
-                model = ModelChoice(OPENAI_ENDPOINT, model),
+                model = turnModel,
             )
         compose.setContent {
             LemmaTheme {
@@ -79,5 +84,41 @@ class ComposerDockTest {
         }
         assertEquals(1, heights.distinct().size, "every action takes one line")
         assertEquals(listOf("retry q1", "switch", "open $OPENAI_ENDPOINT"), calls)
+    }
+
+    @Test
+    fun dropsRetryWithoutActiveModelAndOpensProvidersWhenTurnModelIsNull() {
+        showFailedTurn(
+            model = null,
+            FailureAction.RETRY,
+            FailureAction.SWITCH_MODEL,
+            FailureAction.OPEN_PROVIDER_SETTINGS,
+            turnModel = null,
+        )
+
+        compose.onNodeWithText("Retry", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Switch model").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Open provider settings").assertIsDisplayed().performClick()
+        assertEquals(listOf("switch", "open null"), calls)
+    }
+
+    @Test
+    fun rendersNothingWhenRetryIsTheOnlyActionWithoutQuestionId() {
+        showFailedTurn(model = "gpt-4o", FailureAction.RETRY, questionId = null)
+
+        compose.onNodeWithText("Retry", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun labelsRetryWithActiveModelInsteadOfFailedTurnModel() {
+        showFailedTurn(
+            model = "gpt-4o-mini",
+            FailureAction.RETRY,
+            turnModel = ModelChoice(OPENAI_ENDPOINT, "deleted-model"),
+        )
+
+        compose.onNodeWithText("Retry with gpt-4o-mini").assertIsDisplayed().performClick()
+        compose.onNodeWithText("deleted-model", substring = true).assertDoesNotExist()
+        assertEquals(listOf("retry q1"), calls)
     }
 }

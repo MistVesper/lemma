@@ -6,8 +6,6 @@ import {
     directoryBasename,
     formatSessionTime,
     groupSessions,
-    VISIBLE_SESSION_LIMIT,
-    visibleDirectorySessions,
 } from "./grouping";
 
 const mk = (id: string, ...directories: string[]) => ({
@@ -59,32 +57,6 @@ describe("directoryBasename", () => {
 
     it("falls back to the original string when no segments exist", () => {
         expect(directoryBasename("/", "Default")).toBe("/");
-    });
-});
-
-describe("visibleDirectorySessions", () => {
-    it("shows all items when five or fewer exist", () => {
-        const items = [1, 2, 3, 4, 5].map((n) => mk(`s${n}`));
-        expect(visibleDirectorySessions(items, false)).toEqual({
-            visible: items,
-            hiddenCount: 0,
-        });
-    });
-
-    it("shows the first four items and counts hidden items for six or more", () => {
-        const items = [1, 2, 3, 4, 5, 6].map((n) => mk(`s${n}`));
-        expect(visibleDirectorySessions(items, false)).toEqual({
-            visible: items.slice(0, VISIBLE_SESSION_LIMIT),
-            hiddenCount: 2,
-        });
-    });
-
-    it("shows all items when expanded", () => {
-        const items = [1, 2, 3, 4, 5, 6, 7].map((n) => mk(`s${n}`));
-        expect(visibleDirectorySessions(items, true)).toEqual({
-            visible: items,
-            hiddenCount: 0,
-        });
     });
 });
 

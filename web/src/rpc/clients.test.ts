@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import type { NewModelsRequest } from "@/gen/wire/NewModelsRequest";
 import type { PlatformAdapter } from "@/platform/types";
-
-import { toFailure } from "./errors";
 
 const mocks = vi.hoisted(() => ({
     openChannel: vi.fn<PlatformAdapter["openChannel"]>(),
@@ -42,36 +41,30 @@ it("opens the platform's channel with the first request", async () => {
     expect(mocks.openChannel).toHaveBeenCalledOnce();
 });
 
-it("gives up on each request that reaches a provider after 15 seconds", async () => {
+it("forwards provider requests without attaching a client timeout signal", async () => {
     const { providerClient } = await loadClients();
+    const timeout = vi.spyOn(AbortSignal, "timeout");
     const endpointId = "p1:openai-chat-completions";
-    const catalog = {
+    const catalog: NewModelsRequest = {
         apiFormat: "openai-chat-completions",
         baseUrl: "",
         ids: [],
-    } as const;
+    };
 
-    for (const request of [
-        () => providerClient.checkProvider({ endpointId, model: "m1" }),
-        () => providerClient.fetchModels({ endpointId }),
-        () => providerClient.newModels({ ...catalog, ids: [] }),
-    ]) {
-        const deadline = new AbortController();
-        const timeout = vi
-            .spyOn(AbortSignal, "timeout")
-            .mockReturnValueOnce(deadline.signal);
-        const answered = request().catch(toFailure);
+    void providerClient.checkProvider({ endpointId, model: "m1" });
+    void providerClient.fetchModels({ endpointId });
+    void providerClient.newModels(catalog);
 
-        deadline.abort(new DOMException("late", "TimeoutError"));
-
-        // oxlint-disable-next-line no-await-in-loop -- each request has its own deadline
-        expect(await answered).toEqual({ case: "requestTimeout" });
-        expect(timeout).toHaveBeenLastCalledWith(25_000);
-    }
     await vi.waitFor(() => {
-        expect(sent.slice(-2)).toEqual([
-            { id: 3, method: "newModels", params: { ...catalog, ids: [] } },
-            { id: 3, cancel: true },
+        expect(sent).toEqual([
+            {
+                id: 1,
+                method: "checkProvider",
+                params: { endpointId, model: "m1" },
+            },
+            { id: 2, method: "fetchModels", params: { endpointId } },
+            { id: 3, method: "newModels", params: catalog },
         ]);
     });
+    expect(timeout).not.toHaveBeenCalled();
 });

@@ -95,10 +95,7 @@ internal class AgentViewModel(
     val control: ComposerControl
         get() = openSession?.status?.control ?: ComposerControl.ACTIVE
 
-    /**
-     * Whether the user can ask a question again, move to another branch, or change the directories:
-     * no turn runs, and no other client controls the open session.
-     */
+    /** Whether the user can retry, branch, or change directories: idle and active here. */
     val canEditSession: Boolean
         get() = !turnRunning && control == ComposerControl.ACTIVE
 
@@ -210,7 +207,8 @@ internal class AgentViewModel(
     }
 
     fun regenerate(questionId: String) {
-        openSession?.apply(SurfaceInput.Regenerate(RegenerateInput(questionId, turnTarget())))
+        val target = turnTarget() ?: return
+        openSession?.apply(SurfaceInput.Regenerate(RegenerateInput(questionId, target)))
     }
 
     fun switchLeaf(messageId: String) {

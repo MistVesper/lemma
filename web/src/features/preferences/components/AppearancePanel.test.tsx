@@ -33,10 +33,45 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-    vi.useRealTimers();
+    vi.restoreAllMocks();
     document.documentElement.classList.remove("theme-transition");
     await i18n.changeLanguage("en");
 });
+
+function mockAnimationFrames() {
+    let nextId = 1;
+    const frames = new Map<number, FrameRequestCallback>();
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+        const id = nextId++;
+        frames.set(id, cb);
+        return id;
+    });
+    vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => {
+        frames.delete(id);
+    });
+    return {
+        flush: () => {
+            const pending = [...frames.values()];
+            frames.clear();
+            for (const cb of pending) {
+                cb(0);
+            }
+        },
+        pendingCount: () => frames.size,
+    };
+}
+
+function runningAnimation(): Animation {
+    const animation = new Animation(
+        new KeyframeEffect(
+            document.documentElement,
+            [{ opacity: 1 }, { opacity: 0 }],
+            { duration: 60_000 },
+        ),
+    );
+    animation.play();
+    return animation;
+}
 
 it("renders the appearance heading, all three theme tiles, and the language select", () => {
     renderPanel();
@@ -88,8 +123,14 @@ it("selects a theme by click and by keyboard", async () => {
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("system");
 });
 
-it("adds and removes the theme-transition class across rapid theme switches", () => {
-    vi.useFakeTimers();
+it("adds and removes the theme-transition class across rapid theme switches", async () => {
+    const raf = mockAnimationFrames();
+    const first = runningAnimation();
+    const second = runningAnimation();
+    const getAnimations = vi
+        .spyOn(document.documentElement, "getAnimations")
+        .mockReturnValueOnce([first])
+        .mockReturnValueOnce([second]);
     renderPanel();
 
     fireEvent.click(tile("Dark"));
@@ -98,44 +139,87 @@ it("adds and removes the theme-transition class across rapid theme switches", ()
     ).toBe(true);
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
 
-    act(() => {
-        vi.advanceTimersByTime(200);
-    });
+    raf.flush();
+    expect(getAnimations).toHaveBeenCalledWith({ subtree: true });
     expect(
         document.documentElement.classList.contains("theme-transition"),
     ).toBe(true);
 
     fireEvent.click(tile("Light"));
-    expect(
-        document.documentElement.classList.contains("theme-transition"),
-    ).toBe(true);
-    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("light");
+    fireEvent.click(tile("System"));
+    expect(raf.pendingCount()).toBe(1);
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("system");
 
-    act(() => {
-        vi.advanceTimersByTime(200);
+    raf.flush();
+    expect(getAnimations).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+        first.finish();
+        await Promise.allSettled([first.finished]);
+        await Promise.resolve();
     });
     expect(
         document.documentElement.classList.contains("theme-transition"),
     ).toBe(true);
 
-    act(() => {
-        vi.advanceTimersByTime(60);
+    await act(async () => {
+        second.finish();
+        await Promise.allSettled([second.finished]);
+        await Promise.resolve();
     });
     expect(
         document.documentElement.classList.contains("theme-transition"),
     ).toBe(false);
 });
 
-it("removes the theme-transition class when unmounted mid-transition", () => {
-    vi.useFakeTimers();
-    const { unmount } = renderPanel();
+it("removes the theme-transition class immediately when no animations run", () => {
+    const raf = mockAnimationFrames();
+    vi.spyOn(document.documentElement, "getAnimations").mockReturnValue([]);
+    renderPanel();
 
     fireEvent.click(tile("Dark"));
     expect(
         document.documentElement.classList.contains("theme-transition"),
     ).toBe(true);
 
-    unmount();
+    raf.flush();
+    expect(
+        document.documentElement.classList.contains("theme-transition"),
+    ).toBe(false);
+});
+
+it("removes the theme-transition class when unmounted mid-transition", async () => {
+    const raf = mockAnimationFrames();
+    const pending = runningAnimation();
+    vi.spyOn(document.documentElement, "getAnimations").mockReturnValue([
+        pending,
+    ]);
+    const first = renderPanel();
+
+    fireEvent.click(tile("Dark"));
+    expect(raf.pendingCount()).toBe(1);
+    first.unmount();
+    expect(raf.pendingCount()).toBe(0);
+    expect(
+        document.documentElement.classList.contains("theme-transition"),
+    ).toBe(false);
+
+    const second = renderPanel();
+    fireEvent.click(tile("Light"));
+    raf.flush();
+    expect(
+        document.documentElement.classList.contains("theme-transition"),
+    ).toBe(true);
+
+    second.unmount();
+    expect(
+        document.documentElement.classList.contains("theme-transition"),
+    ).toBe(false);
+    await act(async () => {
+        pending.finish();
+        await Promise.allSettled([pending.finished]);
+        await Promise.resolve();
+    });
     expect(
         document.documentElement.classList.contains("theme-transition"),
     ).toBe(false);

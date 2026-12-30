@@ -100,11 +100,9 @@ export function failureText(failure: ClientFailure, t: TFunction): string {
     if (typeof reason === "string") {
         return t(REASON_KEYS[reason]);
     }
-    return reason.invalid_fields.length === 0
-        ? t(REASON_KEYS.internal)
-        : reason.invalid_fields
-              .map((violation) => violationText(violation, t))
-              .join("\n");
+    return reason.invalid_fields
+        .map((violation) => violationText(violation, t))
+        .join("\n");
 }
 
 /** English diagnostic of `failure`; empty when its text says everything. */

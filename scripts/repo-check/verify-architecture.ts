@@ -49,12 +49,16 @@ checkPathRuleCoverage(
     ],
     problems,
 );
-const workspaceCargo = readText("Cargo.toml") ?? "";
+const workspaceCargo = readText("Cargo.toml");
 const crateManifests = loadEntries(
     (file) => file.startsWith("crates/") && file.endsWith("/Cargo.toml"),
 );
 checkCrateDag(CRATE_DAG, crateManifests, problems);
-checkCrateArchitecture(workspaceCargo, crateManifests, problems);
+if (workspaceCargo === null) {
+    problems.push("Cargo.toml: missing workspace manifest");
+} else {
+    checkCrateArchitecture(workspaceCargo, crateManifests, problems);
+}
 
 const npmManifests = loadEntries(
     (file) => file === "package.json" || file.endsWith("/package.json"),

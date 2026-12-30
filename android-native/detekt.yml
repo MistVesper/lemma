@@ -41,6 +41,9 @@ performance:
 
 potential-bugs:
   excludes: *generated
+  ElseCaseInsteadOfExhaustiveWhen:
+    active: true
+    excludes: *tests
   UnsafeCallOnNullableType:
     excludes: *tests
 

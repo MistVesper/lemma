@@ -116,7 +116,7 @@
         "typescript/return-await": ["error", "error-handling-correctness-only"],
         "typescript/switch-exhaustiveness-check": [
             "error",
-            { "considerDefaultExhaustiveForUnions": true }
+            { "considerDefaultExhaustiveForUnions": false }
         ],
         "typescript/strict-boolean-expressions": [
             "error",

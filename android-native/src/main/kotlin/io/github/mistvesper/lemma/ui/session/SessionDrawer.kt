@@ -181,7 +181,7 @@ internal fun SessionDrawer(
                         }
                     }
                 }
-                else ->
+                SessionListState.Loading ->
                     Box(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         contentAlignment = Alignment.Center,

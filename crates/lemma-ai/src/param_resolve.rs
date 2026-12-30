@@ -134,6 +134,10 @@ pub struct ResolvedWireParams {
 }
 
 /// Complete turn execution plan produced by intersecting model declarations with turn inputs.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent tool and thinking switches resolved for one turn"
+)]
 #[derive(Debug, Clone, PartialEq)]
 pub struct ResolvedTurnPlan {
     /// Whether client function tools and tool history are active.

@@ -9,11 +9,14 @@ import { sessionClient } from "@/rpc/clients";
 import { abortableDelay } from "@/store/abortable-delay";
 import {
     createLoadedHook,
-    LOADING_STATE,
-    READY_STATE,
+    loadFailed,
+    LOADING,
+    mapReady,
+    ready,
+    readyValue,
     singleFlight,
 } from "@/store/loaded-hook";
-import type { LoadState } from "@/store/loaded-hook";
+import type { Loadable } from "@/store/loaded-hook";
 import {
     createSessionList,
     loadSurface,
@@ -21,10 +24,11 @@ import {
 } from "@/surface/surface";
 import type { SessionListHandle } from "@/surface/surface";
 
+import { withWorkspace } from "./workspace-list";
+
 interface SessionState {
     /** The listed sessions, most recently updated first. */
-    list: ListedSession[];
-    loadState: LoadState;
+    data: Loadable<ListedSession[]>;
     viewingId: string | null;
     /**
      * Starts listing the sessions, or starts again after a failure; resolves
@@ -42,8 +46,7 @@ interface SessionState {
 
 interface WorkspaceState {
     /** The workspaces as last listed, sorted by name regardless of case. */
-    workspaces: Workspace[];
-    loadState: LoadState;
+    data: Loadable<Workspace[]>;
     /** Lists the workspaces again; the listed ones stay available meanwhile. */
     refresh: () => Promise<void>;
     /** Creates an empty workspace; the engine trims and checks its name. */
@@ -76,16 +79,15 @@ export function stopSessionWatch(): void {
 }
 
 export const useSessionStore = create<SessionState>()((set, get) => ({
-    list: [],
-    loadState: LOADING_STATE,
+    data: LOADING,
     viewingId: null,
 
     refresh: singleFlight(async () => {
-        if (get().loadState.status === "ready") {
+        if (get().data.status === "ready") {
             return;
         }
         stopSessionWatch();
-        set({ loadState: LOADING_STATE });
+        set({ data: LOADING });
         await loadSurface();
         const stopping = new AbortController();
         const list = createSessionList();
@@ -97,13 +99,13 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
         void watchSessions(
             stopping.signal,
             (frame) => {
-                set({ list: list.apply(frame), loadState: READY_STATE });
+                set({ data: ready(list.apply(frame)) });
                 started.resolve(null);
                 deliverRows(frame.sessions);
             },
             (error) => {
-                if (get().loadState.status !== "ready") {
-                    set({ loadState: { status: "error", error } });
+                if (get().data.status !== "ready") {
+                    set({ data: loadFailed(error) });
                 }
                 started.resolve(null);
             },
@@ -125,7 +127,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
 
     rename: async (id, title) => {
         const renamed = sessionClient.renameSession({ id, title });
-        if (listedSession(get(), id)?.control === "free") {
+        if (listedSession(id)?.control === "free") {
             await Promise.allSettled([
                 renamed,
                 sessionClient.releaseControl({ sessionId: id }),
@@ -139,11 +141,11 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
     },
 
     setViewing: (id) => {
-        set(
-            sessionWatch === null
-                ? { viewingId: id }
-                : { viewingId: id, list: sessionWatch.list.select(id) },
-        );
+        const list = sessionWatch?.list.select(id);
+        set(({ data }) => ({
+            viewingId: id,
+            data: list === undefined ? data : mapReady(data, () => list),
+        }));
     },
 }));
 
@@ -173,37 +175,54 @@ export function setViewingSession(id: string | null): void {
     useSessionStore.getState().setViewing(id);
 }
 
-export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
-    workspaces: [],
-    loadState: LOADING_STATE,
+export const useWorkspaceStore = create<WorkspaceState>()((set, get) => {
+    let mutationEpoch = 0;
 
-    refresh: singleFlight(async () => {
-        if (get().loadState.status === "error") {
-            set({ loadState: LOADING_STATE });
-        }
-        try {
+    const mutate = (change: (workspaces: Workspace[]) => Workspace[]) => {
+        mutationEpoch += 1;
+        set(({ data }) => ({ data: mapReady(data, change) }));
+    };
+
+    /** Lists again while a creation or a deletion outdates the reply. */
+    const listLatest = async (): Promise<Workspace[]> => {
+        for (;;) {
+            const epochBefore = mutationEpoch;
+            // oxlint-disable-next-line no-await-in-loop -- each list replaces the outdated one before it
             const workspaces = await sessionClient.listWorkspaces();
-            set({ workspaces, loadState: READY_STATE });
-        } catch (error) {
-            set({ loadState: { status: "error", error } });
+            if (mutationEpoch === epochBefore) {
+                return workspaces;
+            }
         }
-    }),
+    };
 
-    create: async (name) => {
-        const created = await sessionClient.createWorkspace({ name });
-        set(({ workspaces }) => ({
-            workspaces: withWorkspace(workspaces, created),
-        }));
-        return created;
-    },
+    return {
+        data: LOADING,
 
-    delete: async (name) => {
-        await sessionClient.deleteWorkspace({ name });
-        set(({ workspaces }) => ({
-            workspaces: workspaces.filter((kept) => kept.name !== name),
-        }));
-    },
-}));
+        refresh: singleFlight(async () => {
+            if (get().data.status === "error") {
+                set({ data: LOADING });
+            }
+            try {
+                set({ data: ready(await listLatest()) });
+            } catch (error) {
+                set({ data: loadFailed(error) });
+            }
+        }),
+
+        create: async (name) => {
+            const created = await sessionClient.createWorkspace({ name });
+            mutate((workspaces) => withWorkspace(workspaces, created));
+            return created;
+        },
+
+        delete: async (name) => {
+            await sessionClient.deleteWorkspace({ name });
+            mutate((workspaces) =>
+                workspaces.filter((kept) => kept.name !== name),
+            );
+        },
+    };
+});
 
 /**
  * Calls `onRow` with the listed session `sessionId` and then with each new row
@@ -215,7 +234,7 @@ export function followSession(
 ): () => void {
     const follower = { sessionId, onRow };
     followers.add(follower);
-    const listed = listedSession(useSessionStore.getState(), sessionId);
+    const listed = listedSession(sessionId);
     if (listed !== undefined) {
         onRow(listed);
     }
@@ -237,18 +256,6 @@ export function listDirectories(
         path === undefined ? {} : { path },
         signal,
     );
-}
-
-/** `workspaces` with `created` at its place in the engine's order. */
-function withWorkspace(
-    workspaces: readonly Workspace[],
-    created: Workspace,
-): Workspace[] {
-    const key = created.name.toLowerCase();
-    const index = workspaces.findIndex(({ name }) => name.toLowerCase() > key);
-    return index === -1
-        ? [...workspaces, created]
-        : workspaces.toSpliced(index, 0, created);
 }
 
 /**
@@ -292,9 +299,8 @@ function deliverRows(sessions: readonly Session[]): void {
     }
 }
 
-function listedSession(
-    { list }: Pick<SessionState, "list">,
-    id: string,
-): Session | undefined {
-    return list.find(({ session }) => session.id === id)?.session;
+function listedSession(id: string): Session | undefined {
+    return readyValue(useSessionStore.getState().data)?.find(
+        ({ session }) => session.id === id,
+    )?.session;
 }

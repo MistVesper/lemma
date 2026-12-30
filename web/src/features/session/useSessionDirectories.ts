@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 
 import type { ListedSession } from "@/gen/surface/ListedSession";
+import { readyValue } from "@/store/loaded-hook";
 import {
     readStoredValue,
     useStoredValue,
@@ -60,9 +61,9 @@ const RECENT_DIRECTORIES_CODEC: StoredCodec<string[]> = {
 export function useSessionDirectories(id: string): string[] | undefined {
     return useSessionStore(
         useShallow(
-            ({ list }) =>
-                list.find(({ session }) => session.id === id)?.session
-                    .directories,
+            ({ data }) =>
+                readyValue(data)?.find(({ session }) => session.id === id)
+                    ?.session.directories,
         ),
     );
 }
@@ -72,7 +73,7 @@ export function useSessionDirectories(id: string): string[] | undefined {
  * directory of its own, with the recent directories to choose from.
  */
 export function useNewSessionDirectories(): NewSessionDirectories {
-    const sessions = useSessionStore((state) => state.list);
+    const sessions = useSessionStore(({ data }) => readyValue(data)) ?? [];
     const { selected, setSelected } = useSelectedDirectoriesStore();
     const [storedRecent, setStoredRecent] = useStoredValue(
         RECENT_DIRECTORIES_KEY,

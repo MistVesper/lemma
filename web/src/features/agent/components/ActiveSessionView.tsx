@@ -3,13 +3,18 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 
-import type { ModelChoice } from "@/gen/surface/ModelChoice";
 import type { TreeRow } from "@/gen/surface/TreeRow";
 import type { Provider } from "@/gen/wire/Provider";
+import type { Loadable } from "@/store/loaded-hook";
 import { PickerTrigger } from "@/ui/composites/PickerTrigger";
 import { StatusDot } from "@/ui/primitives/status-dot";
 
 import { visibleDock } from "../active-session-chrome";
+import {
+    contextWindowOf,
+    offeredProviders,
+    providerOf,
+} from "../offered-models";
 import { paneParams } from "../param-surfaces";
 import { useActiveSessionStore } from "../store";
 import type { ActiveSessionState, FollowSession } from "../store";
@@ -26,7 +31,8 @@ import { SessionUsageIndicator } from "./SessionUsageIndicator";
 
 interface ActiveSessionViewProps {
     sessionId: string;
-    providers: readonly Provider[];
+    providers: Loadable<readonly Provider[]>;
+    onRetryProviders: () => void;
     followSession: FollowSession;
     renderDirectoryControl: (editable: boolean) => ReactNode;
     onOpenProviders: () => void;
@@ -43,6 +49,7 @@ interface ActiveSessionViewProps {
 export function ActiveSessionView({
     sessionId,
     providers,
+    onRetryProviders,
     followSession,
     renderDirectoryControl,
     onOpenProviders,
@@ -72,8 +79,9 @@ export function ActiveSessionView({
         rewind,
         cancelRewind,
     } = useActiveSessionStore(useShallow(selectActions));
-    const { model, selectModel } = useModelSelection(providers, lastModel);
-    const request = useSessionRequest(sessionId, providers, model);
+    const offered = offeredProviders(providers);
+    const { model, selectModel } = useModelSelection(offered, lastModel);
+    const request = useSessionRequest(sessionId, offered, model);
     const { turnTarget } = request;
     const isReady = phase.case === "ready";
     const canEdit = edit.case === "available";
@@ -109,7 +117,10 @@ export function ActiveSessionView({
         rightPane.close();
     };
 
-    const shownDock = visibleDock(dock, turnTarget !== undefined);
+    const shownDock = visibleDock(dock, {
+        retry: turnTarget !== undefined,
+        switchModel: providers.status === "ready",
+    });
     const failedTurn =
         shownDock?.case === "turnFailed" ? shownDock.value : undefined;
 
@@ -137,6 +148,7 @@ export function ActiveSessionView({
                 <AgentComposer
                     sessionKey={sessionId}
                     providers={providers}
+                    onRetryProviders={onRetryProviders}
                     model={model}
                     onSelectModel={selectModel}
                     request={request}
@@ -168,7 +180,7 @@ export function ActiveSessionView({
                                 onSwitchModel={() => setModelPickerOpen(true)}
                                 onOpenProviderSettings={() => {
                                     const failed = providerOf(
-                                        providers,
+                                        offered,
                                         failedTurn?.model,
                                     );
                                     if (failed === undefined) {
@@ -221,7 +233,7 @@ export function ActiveSessionView({
                                 <SessionUsageIndicator
                                     contextTokens={contextTokens}
                                     contextWindow={contextWindowOf(
-                                        providers,
+                                        offered,
                                         model,
                                     )}
                                     totalUsage={totalUsage}
@@ -241,26 +253,6 @@ export function ActiveSessionView({
             />
         </SessionStage>
     );
-}
-
-/** The provider whose endpoint served `choice`, unless it was deleted. */
-function providerOf(
-    providers: readonly Provider[],
-    choice: ModelChoice | undefined,
-): Provider | undefined {
-    return providers.find(({ endpoints }) =>
-        endpoints.some(({ id }) => id === choice?.endpointId),
-    );
-}
-
-function contextWindowOf(
-    providers: readonly Provider[],
-    choice: ModelChoice | null,
-): number | undefined {
-    return providers
-        .flatMap(({ endpoints }) => endpoints)
-        .find(({ id }) => id === choice?.endpointId)
-        ?.models.find(({ id }) => id === choice?.model)?.contextWindow;
 }
 
 function selectActions(state: ActiveSessionState) {

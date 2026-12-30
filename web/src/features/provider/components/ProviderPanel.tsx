@@ -4,6 +4,7 @@ import type { StoreApi } from "zustand";
 
 import { AutoSaveStatus } from "@/store/AutoSaveStatus";
 import { FailureNotice } from "@/store/failure-notice";
+import { mapReady, readyValue } from "@/store/loaded-hook";
 import { LoadFailure } from "@/store/LoadFailure";
 import type { SaveQueue } from "@/store/save-queue";
 import { useAutoSave } from "@/store/useAutoSave";
@@ -75,11 +76,12 @@ function ProviderPage({
     const [selection, setSelection] = useState<FormatSelection>();
     const [creating, setCreating] = useState(false);
 
-    const effectiveSelectedId = store.list.some((p) => p.id === selectedId)
+    const providers = mapReady(store.data, ({ list }) => list);
+    const listed = readyValue(providers) ?? [];
+    const effectiveSelectedId = listed.some((p) => p.id === selectedId)
         ? selectedId
-        : (store.list[0]?.id ?? null);
-    const selected =
-        store.list.find((p) => p.id === effectiveSelectedId) ?? null;
+        : (listed[0]?.id ?? null);
+    const selected = listed.find((p) => p.id === effectiveSelectedId) ?? null;
     const openSelection =
         selection?.providerId === effectiveSelectedId ? selection : undefined;
 
@@ -92,8 +94,7 @@ function ProviderPage({
 
     const renderListPane = (guardLeave: GuardLeave) => (
         <ProviderListPane
-            providers={store.list}
-            loadState={store.loadState}
+            providers={providers}
             creating={creating}
             selectedId={creating ? null : effectiveSelectedId}
             onSelect={(id) => {
@@ -117,13 +118,13 @@ function ProviderPage({
         />
     );
 
-    if (store.loadState.status === "loading") {
+    if (store.data.status === "loading") {
         return (
             <SettingsPage index={renderListPane(leaveNow)}>{null}</SettingsPage>
         );
     }
 
-    if (store.loadState.status === "error") {
+    if (store.data.status === "error") {
         return (
             <SettingsPage index={renderListPane(leaveNow)}>
                 <LoadFailure
@@ -131,7 +132,7 @@ function ProviderPage({
                     onRetry={() => void store.refresh()}
                 >
                     <FailureNotice
-                        cause={store.loadState.error}
+                        cause={store.data.error}
                         t={t}
                     />
                 </LoadFailure>
@@ -181,8 +182,8 @@ function ProviderPage({
             }
             drafts={drafts}
             requests={{
-                capabilityCatalog: store.capabilityCatalog,
-                paramCatalog: store.paramCatalog,
+                capabilityCatalog: store.data.value.capabilityCatalog,
+                paramCatalog: store.data.value.paramCatalog,
                 onNewModels: store.newModels,
                 onFetchModels: store.fetchModels,
                 onCheck: store.checkEndpoint,

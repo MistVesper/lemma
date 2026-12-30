@@ -4,8 +4,10 @@ import { useTranslation } from "react-i18next";
 
 import type { Provider } from "@/gen/wire/Provider";
 import { showFailureToast } from "@/store/failure-toast";
+import type { Loadable } from "@/store/loaded-hook";
 import { Wordmark } from "@/ui/composites/Wordmark";
 
+import { offeredProviders } from "../offered-models";
 import { useActiveSessionStore } from "../store";
 import type { FollowSession } from "../store";
 import { useModelSelection } from "../useModelSelection";
@@ -13,7 +15,8 @@ import { useSessionRequest } from "../useSessionRequest";
 import { AgentComposer } from "./AgentComposer";
 
 interface NewSessionStageProps {
-    providers: readonly Provider[];
+    providers: Loadable<readonly Provider[]>;
+    onRetryProviders: () => void;
     createSession: () => Promise<string>;
     followSession: FollowSession;
     directoryControl: ReactNode;
@@ -28,6 +31,7 @@ interface NewSessionStageProps {
  */
 export function NewSessionStage({
     providers,
+    onRetryProviders,
     createSession,
     followSession,
     directoryControl,
@@ -38,8 +42,9 @@ export function NewSessionStage({
     const [creating, setCreating] = useState(false);
     const [failures, setFailures] = useState(0);
     const inFlightRef = useRef(false);
-    const { model, selectModel } = useModelSelection(providers, undefined);
-    const request = useSessionRequest("", providers, model);
+    const offered = offeredProviders(providers);
+    const { model, selectModel } = useModelSelection(offered, undefined);
+    const request = useSessionRequest("", offered, model);
     const { turnTarget } = request;
 
     const handleSubmit =
@@ -82,6 +87,7 @@ export function NewSessionStage({
                 <AgentComposer
                     sessionKey=""
                     providers={providers}
+                    onRetryProviders={onRetryProviders}
                     model={model}
                     onSelectModel={selectModel}
                     request={request}

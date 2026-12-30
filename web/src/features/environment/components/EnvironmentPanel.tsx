@@ -11,14 +11,14 @@ import { EnvironmentForm } from "./EnvironmentForm";
 /** The settings page of the environment that the agent's commands run in. */
 export function EnvironmentPanel() {
     const { t } = useTranslation();
-    const { environment, loadState, refresh } = useEnvironment();
+    const { data, refresh } = useEnvironment();
 
     return (
         <SettingsPage
             title={t("settings.environment")}
             description={t("environment.description")}
         >
-            {loadState.status === "loading" && (
+            {data.status === "loading" && (
                 <output
                     aria-label={t("common.loading")}
                     className="flex flex-col gap-4"
@@ -27,19 +27,19 @@ export function EnvironmentPanel() {
                     <Skeleton className="h-32 w-full" />
                 </output>
             )}
-            {loadState.status === "error" && (
+            {data.status === "error" && (
                 <LoadFailure
                     layout="page"
                     onRetry={() => void refresh()}
                 >
                     <FailureNotice
-                        cause={loadState.error}
+                        cause={data.error}
                         t={t}
                     />
                 </LoadFailure>
             )}
-            {loadState.status === "ready" && (
-                <EnvironmentForm environment={environment} />
+            {data.status === "ready" && (
+                <EnvironmentForm environment={data.value} />
             )}
         </SettingsPage>
     );

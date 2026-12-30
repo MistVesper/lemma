@@ -3,6 +3,7 @@ import type { StoreApi } from "zustand";
 
 import type { WebFunction } from "@/gen/wire/WebFunction";
 import type { WebProvider } from "@/gen/wire/WebProvider";
+import { readyValue } from "@/store/loaded-hook";
 import type { SaveQueue } from "@/store/save-queue";
 import type { UnsavedEdits } from "@/ui/hooks/useUnsavedGuard";
 
@@ -72,7 +73,7 @@ export function webProviderEdits(
         }
     };
 
-    const hasDrafts = () => useWebProviderStore.getState().list.some(isTyped);
+    const hasDrafts = () => storedProviders().some(isTyped);
 
     const saveOrder = async (fn: WebFunction) => {
         const sent = drafts.getState().orders[fn];
@@ -127,5 +128,8 @@ export function webProviderEdits(
 
 const keyOf = (id: string): string => `key:${id}`;
 
+const storedProviders = (): readonly WebProvider[] =>
+    readyValue(useWebProviderStore.getState().data) ?? [];
+
 const stored = (id: string): WebProvider | undefined =>
-    useWebProviderStore.getState().list.find((item) => item.id === id);
+    storedProviders().find((item) => item.id === id);

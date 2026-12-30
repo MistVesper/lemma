@@ -596,3 +596,38 @@ it("dims the desktop title bar while a modal covers the page", async () => {
         expect(bridge.setTitleBar).toHaveBeenLastCalledWith("light");
     });
 });
+
+it.each(["/", "/sessions/c1"])(
+    "offers to load the providers again on %s after a failure",
+    async (path) => {
+        const user = userEvent.setup();
+        rpc.listProviders
+            .mockRejectedValueOnce(new Error("offline"))
+            .mockResolvedValueOnce({
+                capabilityCatalog: [],
+                paramCatalog: [],
+                providers: [
+                    wireProvider({
+                        id: "p1",
+                        models: [wireModel({ id: "m1", enabled: true })],
+                    }),
+                ],
+            });
+        await start(path);
+
+        const retry = await screen.findByRole("button", { name: "Retry" });
+        const composer = screen.getByRole("textbox", {
+            name: "Type a message…",
+        });
+        expect(composer).toHaveProperty("disabled", true);
+        await user.click(retry);
+
+        await waitFor(() => {
+            expect(composer).toHaveProperty("disabled", false);
+        });
+        expect(rpc.listProviders).toHaveBeenCalledTimes(2);
+        expect(
+            screen.queryByRole("textbox", { name: "Set up a model to start" }),
+        ).toBeNull();
+    },
+);

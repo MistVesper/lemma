@@ -5,19 +5,19 @@ import type { UpdateEnvironmentRequest } from "@/gen/wire/UpdateEnvironmentReque
 import { environmentClient } from "@/rpc/clients";
 import {
     createLoadedHook,
-    LOADING_STATE,
-    READY_STATE,
+    loadFailed,
+    LOADING,
+    ready,
     singleFlight,
 } from "@/store/loaded-hook";
-import type { LoadState } from "@/store/loaded-hook";
+import type { Loadable } from "@/store/loaded-hook";
 
 /** What the user can set of an environment. */
 export type EnvironmentSettings = UpdateEnvironmentRequest;
 
 interface EnvironmentState {
-    /** What the engine stores; empty until it is loaded. */
-    environment: Environment;
-    loadState: LoadState;
+    /** What the engine stores. */
+    data: Loadable<Environment>;
     refresh: () => Promise<void>;
     /**
      * Replaces all settings of the environment and returns it as the engine
@@ -27,29 +27,22 @@ interface EnvironmentState {
 }
 
 export const useEnvironmentStore = create<EnvironmentState>()((set, get) => ({
-    environment: {
-        resolvedShell: "",
-        availableShells: [],
-        extraPath: [],
-        variables: [],
-    },
-    loadState: LOADING_STATE,
+    data: LOADING,
 
     refresh: singleFlight(async () => {
-        if (get().loadState.status === "error") {
-            set({ loadState: LOADING_STATE });
+        if (get().data.status === "error") {
+            set({ data: LOADING });
         }
         try {
-            const environment = await environmentClient.getEnvironment();
-            set({ environment, loadState: READY_STATE });
+            set({ data: ready(await environmentClient.getEnvironment()) });
         } catch (error) {
-            set({ loadState: { status: "error", error } });
+            set({ data: loadFailed(error) });
         }
     }),
 
     update: async (next) => {
         const environment = await environmentClient.updateEnvironment(next);
-        set({ environment });
+        set({ data: ready(environment) });
         return environment;
     },
 }));

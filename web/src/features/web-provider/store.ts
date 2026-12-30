@@ -6,35 +6,34 @@ import type { WebProvider } from "@/gen/wire/WebProvider";
 import { providerClient } from "@/rpc/clients";
 import {
     createLoadedHook,
-    LOADING_STATE,
-    READY_STATE,
+    loadFailed,
+    LOADING,
+    mapReady,
+    ready,
     singleFlight,
 } from "@/store/loaded-hook";
-import type { LoadState } from "@/store/loaded-hook";
+import type { Loadable } from "@/store/loaded-hook";
 
 type WebProviderPatch = Omit<UpdateWebProviderRequest, "id">;
 
 interface WebProviderState {
-    list: WebProvider[];
-    loadState: LoadState;
+    data: Loadable<WebProvider[]>;
     refresh: () => Promise<void>;
     update: (id: string, patch: WebProviderPatch) => Promise<void>;
     setOrder: (fn: WebFunction, ids: string[]) => Promise<void>;
 }
 
 export const useWebProviderStore = create<WebProviderState>()((set, get) => ({
-    list: [],
-    loadState: LOADING_STATE,
+    data: LOADING,
 
     refresh: singleFlight(async () => {
-        if (get().loadState.status === "error") {
-            set({ loadState: LOADING_STATE });
+        if (get().data.status === "error") {
+            set({ data: LOADING });
         }
         try {
-            const list = await providerClient.listWebProviders();
-            set({ list, loadState: READY_STATE });
+            set({ data: ready(await providerClient.listWebProviders()) });
         } catch (error) {
-            set({ loadState: { status: "error", error } });
+            set({ data: loadFailed(error) });
         }
     }),
 
@@ -43,8 +42,10 @@ export const useWebProviderStore = create<WebProviderState>()((set, get) => ({
             id,
             ...patch,
         });
-        set((state) => ({
-            list: state.list.map((item) => (item.id === id ? updated : item)),
+        set(({ data }) => ({
+            data: mapReady(data, (list) =>
+                list.map((item) => (item.id === id ? updated : item)),
+            ),
         }));
     },
 
@@ -53,7 +54,7 @@ export const useWebProviderStore = create<WebProviderState>()((set, get) => ({
             function: fn,
             ids,
         });
-        set({ list });
+        set({ data: ready(list) });
     },
 }));
 

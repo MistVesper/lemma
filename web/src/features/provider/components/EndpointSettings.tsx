@@ -9,6 +9,7 @@ import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
 import type { ProviderEndpoint } from "@/gen/wire/ProviderEndpoint";
 import { fieldViolationTexts, formFailureTexts } from "@/i18n/failure-text";
 import { failureLinesNode } from "@/store/failure-lines-node";
+import { readyValue } from "@/store/loaded-hook";
 import { CommitUnit } from "@/ui/composites/CommitUnit";
 import { SettingsSection } from "@/ui/composites/SettingsSection";
 
@@ -168,9 +169,8 @@ export function EndpointSettings({
 /** `endpoint` as its latest save left it, which a render may not show yet. */
 function storedEndpoint(endpoint: ProviderEndpoint): ProviderEndpoint {
     return (
-        useProviderStore
-            .getState()
-            .list.flatMap(({ endpoints }) => endpoints)
+        readyValue(useProviderStore.getState().data)
+            ?.list.flatMap(({ endpoints }) => endpoints)
             .find(({ id }) => id === endpoint.id) ?? endpoint
     );
 }

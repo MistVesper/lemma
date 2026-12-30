@@ -1,6 +1,8 @@
 import { createStore } from "zustand";
 import type { StoreApi } from "zustand";
 
+import type { Environment } from "@/gen/wire/Environment";
+import { readyValue } from "@/store/loaded-hook";
 import { fieldFailure } from "@/store/save-queue";
 import type { SaveQueue } from "@/store/save-queue";
 import type { UnsavedEdits } from "@/ui/hooks/useUnsavedGuard";
@@ -23,13 +25,14 @@ interface EnvironmentFormState {
     refused: RefusedDraft | undefined;
 }
 
-const storedState = (): EnvironmentFormState => ({
-    draft: draftOf(useEnvironmentStore.getState().environment),
-    refused: undefined,
-});
-
-export const createEnvironmentForm = (): StoreApi<EnvironmentFormState> =>
-    createStore(storedState);
+/** Creates the form that shows the stored `environment`. */
+export const createEnvironmentForm = (
+    environment: Environment,
+): StoreApi<EnvironmentFormState> =>
+    createStore<EnvironmentFormState>()(() => ({
+        draft: draftOf(environment),
+        refused: undefined,
+    }));
 
 /** Saves the form through the queue of its page. */
 interface EnvironmentEdits extends UnsavedEdits {
@@ -42,28 +45,34 @@ interface EnvironmentEdits extends UnsavedEdits {
     commit: () => void;
 }
 
+const stored = (): Environment | undefined =>
+    readyValue(useEnvironmentStore.getState().data);
+
+/** Whether `draft` differs from the environment the engine stores. */
+const isUnstored = (draft: EnvironmentDraft): boolean => {
+    const environment = stored();
+    return environment !== undefined && isChanged(draft, environment);
+};
+
 /** Each save sends the whole form as it is once the save runs. */
 export function environmentEdits(
     queue: SaveQueue,
     form: StoreApi<EnvironmentFormState>,
 ): EnvironmentEdits {
-    const isEdited = () =>
-        isChanged(
-            filledRows(form.getState().draft),
-            useEnvironmentStore.getState().environment,
-        );
+    const isEdited = () => isUnstored(filledRows(form.getState().draft));
 
     const save = async () => {
         const sent = filledRows(form.getState().draft);
-        const { environment, update } = useEnvironmentStore.getState();
-        if (!isChanged(sent, environment)) {
+        if (!isUnstored(sent)) {
             form.setState({ refused: undefined });
             return;
         }
         try {
-            const stored = await update(settingsOf(sent));
+            const saved = await useEnvironmentStore
+                .getState()
+                .update(settingsOf(sent));
             form.setState(({ draft }) => ({
-                draft: withStored(draft, sent, stored),
+                draft: withStored(draft, sent, saved),
                 refused: undefined,
             }));
         } catch (cause) {
@@ -92,7 +101,13 @@ export function environmentEdits(
         },
         discard: () => {
             queue.discard();
-            form.setState(storedState());
+            const environment = stored();
+            if (environment !== undefined) {
+                form.setState({
+                    draft: draftOf(environment),
+                    refused: undefined,
+                });
+            }
         },
         edit: (patch) =>
             form.setState(({ draft }) => ({ draft: { ...draft, ...patch } })),

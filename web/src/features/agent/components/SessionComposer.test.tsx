@@ -29,6 +29,7 @@ const renderComposer = (props: Partial<Props>) => {
         sessionKey: "s1",
         streaming: false,
         disabled: false,
+        needsModel: false,
         footerStart: <span>Directory</span>,
         modelControl: <span>Model</span>,
     };
@@ -167,7 +168,7 @@ it.each([
 
 it("disables the input without a model", () => {
     useActiveSessionStore.getState().setDraft("s1", "hello");
-    renderComposer({ disabled: true });
+    renderComposer({ disabled: true, needsModel: true });
 
     const textarea = screen.getByRole("textbox", {
         name: "Set up a model to start",

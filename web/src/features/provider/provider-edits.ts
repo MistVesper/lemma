@@ -1,6 +1,7 @@
 import type { StoreApi } from "zustand";
 
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
+import { readyValue } from "@/store/loaded-hook";
 import { fieldFailure } from "@/store/save-queue";
 import type { SaveQueue } from "@/store/save-queue";
 import type { UnsavedEdits } from "@/ui/hooks/useUnsavedGuard";
@@ -69,7 +70,9 @@ export function providerEdits(
         remove,
     } = useProviderStore.getState();
     const stored = () =>
-        useProviderStore.getState().list.find((item) => item.id === id);
+        readyValue(useProviderStore.getState().data)?.list.find(
+            (item) => item.id === id,
+        );
     const storedEndpoint = () =>
         stored()?.endpoints.find((item) => item.id === endpointId);
 

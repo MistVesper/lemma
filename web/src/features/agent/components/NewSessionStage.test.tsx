@@ -13,6 +13,7 @@ import type { InputDisposition } from "@/gen/wire/InputDisposition";
 import type { ListMessagesReply } from "@/gen/wire/ListMessagesReply";
 import type { SessionFrame } from "@/gen/wire/SessionFrame";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
+import { loadFailed, LOADING, ready } from "@/store/loaded-hook";
 import {
     wireCapabilities,
     wireEvent,
@@ -21,7 +22,7 @@ import {
     wireModel,
     wireProvider,
 } from "@/testing/wire";
-import { Toaster } from "@/ui/primitives/sonner";
+import { toast, Toaster } from "@/ui/primitives/sonner";
 import { TooltipProvider } from "@/ui/primitives/tooltip";
 
 import { useActiveSessionStore } from "../store";
@@ -89,28 +90,31 @@ const doneStream = async function* () {
     yield wireFrame([wireEvent(1, { case: "turnDone" })]);
 };
 
+const stage = (props: Partial<ComponentProps<typeof NewSessionStage>> = {}) => (
+    <TooltipProvider>
+        <Toaster />
+        <NewSessionStage
+            providers={ready(defaultProviders)}
+            onRetryProviders={vi.fn<() => void>()}
+            createSession={createSession}
+            followSession={followSession}
+            directoryControl={<span>Directory control</span>}
+            onOpenProviders={vi.fn<() => void>()}
+            {...props}
+        />
+    </TooltipProvider>
+);
+
 const renderStage = (
     props: Partial<ComponentProps<typeof NewSessionStage>> = {},
-) =>
-    render(
-        <TooltipProvider>
-            <Toaster />
-            <NewSessionStage
-                providers={defaultProviders}
-                createSession={createSession}
-                followSession={followSession}
-                directoryControl={<span>Directory control</span>}
-                onOpenProviders={vi.fn<() => void>()}
-                {...props}
-            />
-        </TooltipProvider>,
-    );
+) => render(stage(props));
 
 beforeEach(() => {
     useActiveSessionStore.getState().reset();
     useActiveSessionStore.setState({ drafts: {} });
     localStorage.clear();
     vi.resetAllMocks();
+    toast.dismiss();
     createSession.mockResolvedValue("new");
     rpc.listMessages.mockResolvedValue(wireMessages());
     rpc.sendInput.mockResolvedValue({
@@ -159,19 +163,7 @@ it("atomically creates a session, adopts request choices, notifies onSessionCrea
     expect(failedComposer).toHaveProperty("value", "keep on failure");
     expect(document.activeElement).toBe(failedComposer);
 
-    rerender(
-        <TooltipProvider>
-            <Toaster />
-            <NewSessionStage
-                providers={[]}
-                createSession={createSession}
-                followSession={followSession}
-                directoryControl={<span>Directory control</span>}
-                onOpenProviders={vi.fn<() => void>()}
-                onSessionCreated={onSessionCreated}
-            />
-        </TooltipProvider>,
-    );
+    rerender(stage({ providers: ready([]), onSessionCreated }));
     expect(
         screen.getByRole("textbox", { name: "Set up a model to start" }),
     ).toHaveProperty("disabled", true);
@@ -221,4 +213,40 @@ it("creates one session when the message is submitted again before the first is 
     });
     expect(createSession).toHaveBeenCalledOnce();
     expect(rpc.sendInput).toHaveBeenCalledOnce();
+});
+
+it("waits for the providers and offers a retry when they cannot be loaded", async () => {
+    const user = userEvent.setup();
+    const onRetryProviders = vi.fn<() => void>();
+    rpc.getDraft.mockResolvedValue("typed before");
+    const { rerender } = render(
+        stage({ providers: LOADING, onRetryProviders }),
+    );
+    const composer = await screen.findByDisplayValue("typed before");
+    const expectWaiting = () => {
+        expect(composer).toHaveProperty("disabled", true);
+        expect(composer).toHaveProperty("value", "typed before");
+        expect(composer).toHaveProperty("placeholder", "Type a message…");
+    };
+    expectWaiting();
+    expect(screen.getByRole("button", { name: "Loading…" })).toHaveProperty(
+        "disabled",
+        true,
+    );
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+
+    const failure = new RpcError(ENGINE_DISCONNECTED);
+    rerender(stage({ providers: loadFailed(failure), onRetryProviders }));
+    expectWaiting();
+    expect(screen.getByText("Connection failed. Try again.")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Select model" })).toHaveProperty(
+        "disabled",
+        true,
+    );
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(onRetryProviders).toHaveBeenCalledOnce();
+
+    rerender(stage({ onRetryProviders }));
+    expect(composer).toHaveProperty("disabled", false);
+    expect(screen.getByRole("button", { name: "m1" })).toBeDefined();
 });

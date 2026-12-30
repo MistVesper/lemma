@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ListDirectoriesReply } from "@/gen/wire/ListDirectoriesReply";
 import type { Session } from "@/gen/wire/Session";
 import type { SessionListFrame } from "@/gen/wire/SessionListFrame";
+import { readyValue } from "@/store/loaded-hook";
 import { frameSource, listing, rpcFailure } from "@/testing/engine";
 import type { FrameSource } from "@/testing/engine";
 import { wireSession, wireSessionListFrame } from "@/testing/wire";
@@ -54,8 +55,8 @@ const ended = (session: Session, endedAt: number): Session => {
 };
 
 const state = () => useSessionStore.getState();
-const markers = () =>
-    state().list.map(({ session, marker }) => [session.id, marker]);
+const list = () => readyValue(state().data) ?? [];
+const markers = () => list().map(({ session, marker }) => [session.id, marker]);
 
 const watchNext = (): FrameSource<SessionListFrame> => {
     const source = frameSource<SessionListFrame>();
@@ -90,8 +91,8 @@ afterEach(() => {
 describe("list", () => {
     it("loads the first frame and follows the later ones over one watch", async () => {
         const source = await listBoth();
-        expect(state().loadState).toEqual({ status: "ready" });
-        expect(state().list).toEqual([
+        expect(state().data.status).toBe("ready");
+        expect(list()).toEqual([
             { session: C1, marker: "running" },
             { session: C2 },
         ]);
@@ -102,7 +103,7 @@ describe("list", () => {
             }),
         );
         await vi.waitFor(() => {
-            expect(state().list.map(({ session }) => session.id)).toEqual([
+            expect(list().map(({ session }) => session.id)).toEqual([
                 "c3",
                 "c2",
             ]);
@@ -166,7 +167,7 @@ describe("list", () => {
             calls += 1;
             expect(rpc.watchSessions).toHaveBeenCalledTimes(calls);
         }
-        expect(state().loadState).toEqual({ status: "ready" });
+        expect(state().data.status).toBe("ready");
 
         watchNext().push(baseline(ended(C1, 7000)));
         await vi.advanceTimersByTimeAsync(10_000);
@@ -181,16 +182,16 @@ describe("list", () => {
         const failure = new Error("offline");
         watchNext().fail(failure);
         await refreshSessions();
-        expect(state().loadState).toEqual({ status: "error", error: failure });
+        expect(state().data).toEqual({ status: "error", error: failure });
 
         watchNext().push(baseline(C2));
         const first = refreshSessions();
         expect(refreshSessions()).toBe(first);
-        expect(state().loadState).toEqual({ status: "loading" });
+        expect(state().data).toEqual({ status: "loading" });
         await first;
 
-        expect(state().loadState).toEqual({ status: "ready" });
-        expect(state().list).toEqual([{ session: C2 }]);
+        expect(state().data.status).toBe("ready");
+        expect(list()).toEqual([{ session: C2 }]);
         expect(rpc.watchSessions).toHaveBeenCalledTimes(2);
     });
 
@@ -200,9 +201,9 @@ describe("list", () => {
         watchNext().push(baseline(C2));
 
         await vi.waitFor(() => {
-            expect(state().loadState).toEqual({ status: "ready" });
+            expect(state().data.status).toBe("ready");
         });
-        expect(state().list).toEqual([{ session: C2 }]);
+        expect(list()).toEqual([{ session: C2 }]);
     });
 });
 
@@ -300,7 +301,7 @@ describe("followSession", () => {
         unfollow();
         source.push(wireSessionListFrame([C2]));
         await vi.waitFor(() => {
-            expect(state().list[1]?.session).toEqual(C2);
+            expect(list()[1]?.session).toEqual(C2);
         });
         expect(onRow).toHaveBeenCalledTimes(2);
     });

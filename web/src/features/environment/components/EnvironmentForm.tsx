@@ -42,7 +42,7 @@ interface EnvironmentFormProps {
 export function EnvironmentForm({ environment }: EnvironmentFormProps) {
     const { t } = useTranslation();
     const autoSave = useAutoSave();
-    const [form] = useState(createEnvironmentForm);
+    const [form] = useState(() => createEnvironmentForm(environment));
     const { draft, refused } = useStore(form);
     const edits = environmentEdits(autoSave.queue, form);
 

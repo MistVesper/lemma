@@ -22,6 +22,8 @@ interface SessionComposerProps {
     streaming: boolean;
     focusTrigger?: number | undefined;
     disabled: boolean;
+    /** Whether the user has to set up a model first, which the input states. */
+    needsModel: boolean;
     footerStart: ReactNode;
     modelControl: ReactNode;
     dock?: ReactNode;
@@ -36,10 +38,9 @@ interface SessionComposerProps {
  * owns the per-session draft subscription so typing never re-renders the turn
  * stage, loads the engine-stored draft of `sessionKey`, and saves waiting
  * drafts when `sessionKey` changes or the composer unmounts. A `disabled`
- * composer blocks editing and sending, and without `onSubmit` it states that no
- * model is available; a composer with a `lock` shows the stored draft dimmed,
- * keeps `runBar` usable, and focuses the input once the control it asked for
- * arrives.
+ * composer blocks editing and sending; a composer with a `lock` shows the
+ * stored draft dimmed, keeps `runBar` usable, and focuses the input once the
+ * control it asked for arrives.
  */
 export function SessionComposer({
     sessionKey,
@@ -48,6 +49,7 @@ export function SessionComposer({
     streaming,
     focusTrigger,
     disabled,
+    needsModel,
     footerStart,
     modelControl,
     dock,
@@ -67,10 +69,9 @@ export function SessionComposer({
     const wasTakingControlRef = useRef(isTakingControl);
     const trimmed = draft.trim();
     const sendAllowed = trimmed !== "" && !disabled;
-    const placeholder =
-        disabled && onSubmit === undefined
-            ? t("session.noModelPlaceholder")
-            : t("session.inputPlaceholder");
+    const placeholder = needsModel
+        ? t("session.noModelPlaceholder")
+        : t("session.inputPlaceholder");
 
     useEffect(() => {
         const store = useActiveSessionStore.getState();

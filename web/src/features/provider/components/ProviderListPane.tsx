@@ -3,7 +3,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Provider } from "@/gen/wire/Provider";
-import type { LoadState } from "@/store/loaded-hook";
+import { readyValue } from "@/store/loaded-hook";
+import type { Loadable } from "@/store/loaded-hook";
 import { ListRow } from "@/ui/composites/ListRow";
 import { SearchInput } from "@/ui/composites/SearchInput";
 import { Badge } from "@/ui/primitives/badge";
@@ -11,8 +12,7 @@ import { Skeleton } from "@/ui/primitives/skeleton";
 import { StatusDot } from "@/ui/primitives/status-dot";
 
 interface ProviderListPaneProps {
-    providers: Provider[];
-    loadState: LoadState;
+    providers: Loadable<readonly Provider[]>;
     creating: boolean;
     selectedId: string | null;
     onSelect: (id: string) => void;
@@ -69,7 +69,6 @@ const SKELETON_ROW_WIDTHS = ["w-3/5", "w-2/5", "w-1/2"];
  */
 export function ProviderListPane({
     providers,
-    loadState,
     creating,
     selectedId,
     onSelect,
@@ -77,11 +76,12 @@ export function ProviderListPane({
 }: ProviderListPaneProps) {
     const { t } = useTranslation();
     const [query, setQuery] = useState("");
+    const listed = readyValue(providers) ?? [];
     const trimmed = query.trim().toLowerCase();
     const visibleProviders =
         trimmed === ""
-            ? providers
-            : providers.filter(
+            ? listed
+            : listed.filter(
                   ({ id, name }) =>
                       name.toLowerCase().includes(trimmed) ||
                       id.includes(trimmed),
@@ -96,7 +96,7 @@ export function ProviderListPane({
             aria-label={t("settings.aiProviders")}
             className="flex flex-col gap-4"
         >
-            {loadState.status === "loading" && (
+            {providers.status === "loading" && (
                 <output
                     aria-label={t("common.loading")}
                     className="flex flex-col gap-1 px-2 py-1"
@@ -117,9 +117,9 @@ export function ProviderListPane({
                     ))}
                 </output>
             )}
-            {loadState.status === "ready" && (
+            {providers.status === "ready" && (
                 <>
-                    {providers.length > 0 && (
+                    {listed.length > 0 && (
                         <SearchInput
                             value={query}
                             onChange={(e) => setQuery(e.target.value)}

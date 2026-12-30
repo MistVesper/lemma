@@ -1,3 +1,4 @@
+import { setImmediate } from "node:timers/promises";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { EngineFailure } from "./main-window";
@@ -15,6 +16,7 @@ type AppHandler = (event: AppEvent) => void;
 
 interface FakeFrame {
     url: string;
+    isDestroyed: () => boolean;
     postMessage: ReturnType<
         typeof vi.fn<
             (channel: string, message: unknown, ports: unknown[]) => void
@@ -102,6 +104,7 @@ vi.mock("./main-window", () => ({
 
 const fakeFrame = (url: string): FakeFrame => ({
     url,
+    isDestroyed: () => false,
     postMessage:
         vi.fn<(channel: string, message: unknown, ports: unknown[]) => void>(),
 });
@@ -210,7 +213,10 @@ it("loads no page when quitting while the engine is still starting", async () =>
     const event = quitEvent();
 
     mocks.handlers.get("will-quit")?.(event);
-    opening.reject(new Error("engine exited before ready (code 0)"));
+    opening.reject(new Error("engine stopped before ready"));
+    await vi.waitFor(() => {
+        expect(mocks.engine.stop).toHaveBeenCalled();
+    });
 
     await vi.waitFor(() => {
         expect(mocks.app.quit).toHaveBeenCalled();
@@ -250,18 +256,108 @@ const requestConnection = (senderFrame: FakeFrame | null): void => {
     connect?.({ senderFrame });
 };
 
-it("hands the two ends of a channel to the engine and the app page", async () => {
+const bootRunning = async (): Promise<void> => {
     await boot();
+    opening.resolve(undefined);
+    await vi.waitFor(() => {
+        expect(mocks.loadApp).toHaveBeenCalled();
+    });
+};
+
+/** What the engine and `page` got of the channel between them. */
+const handover = (page: FakeFrame) => ({
+    engine: mocks.engine.connect.mock.calls,
+    page: page.postMessage.mock.calls,
+});
+
+const CONNECTED = {
+    engine: [["engine side"]],
+    page: [["engine-port", null, ["page side"]]],
+};
+
+it("hands the two ends of a channel to the engine and the app page", async () => {
+    await bootRunning();
     const page = window.webContents.mainFrame;
 
     requestConnection(page);
 
-    expect(mocks.engine.connect).toHaveBeenCalledExactlyOnceWith("engine side");
-    expect(page.postMessage).toHaveBeenCalledExactlyOnceWith(
-        "engine-port",
-        null,
-        ["page side"],
-    );
+    expect(handover(page)).toEqual(CONNECTED);
+});
+
+it("connects a page that asks while the engine starts once it is ready", async () => {
+    await boot();
+    const page = window.webContents.mainFrame;
+
+    requestConnection(page);
+    await setImmediate();
+    expect(mocks.engine.connect).not.toHaveBeenCalled();
+    expect(page.postMessage).not.toHaveBeenCalled();
+    opening.resolve(undefined);
+    await setImmediate();
+
+    expect(handover(page)).toEqual(CONNECTED);
+});
+
+it("answers a page that waited for a start that failed", async () => {
+    await boot();
+    const page = window.webContents.mainFrame;
+    requestConnection(page);
+
+    opening.reject(new Error("open providers: locked"));
+    await setImmediate();
+
+    expect(handover(page)).toEqual(CONNECTED);
+});
+
+it("answers a page that waited for a start the quit gave up", async () => {
+    await boot();
+    const page = window.webContents.mainFrame;
+    requestConnection(page);
+
+    mocks.handlers.get("will-quit")?.(quitEvent());
+    opening.resolve(undefined);
+    await setImmediate();
+
+    expect(handover(page)).toEqual(CONNECTED);
+    expect(mocks.loadApp).not.toHaveBeenCalled();
+    expect(mocks.createWindow.mock.lastCall?.[0].dropsEdits()).toBe(true);
+});
+
+it.each([
+    ["failed", () => mocks.engine.onExit.mock.lastCall?.[0]("code 9")],
+    ["stopping", () => mocks.handlers.get("will-quit")?.(quitEvent())],
+])("answers a page at once while the engine is %s", async (_phase, end) => {
+    await bootRunning();
+    end();
+    const page = window.webContents.mainFrame;
+
+    requestConnection(page);
+
+    expect(handover(page)).toEqual(CONNECTED);
+});
+
+it("connects no page that vanished while the engine started", async () => {
+    await boot();
+    const destroyed = window.webContents.mainFrame;
+    requestConnection(destroyed);
+    destroyed.isDestroyed = () => true;
+    opening.resolve(undefined);
+    await setImmediate();
+
+    expect(mocks.engine.connect).not.toHaveBeenCalled();
+    expect(destroyed.postMessage).not.toHaveBeenCalled();
+});
+
+it("connects no page the window replaced while the engine started", async () => {
+    await boot();
+    const replaced = window.webContents.mainFrame;
+    requestConnection(replaced);
+    window.webContents.mainFrame = fakeFrame("app://lemma/");
+    opening.resolve(undefined);
+    await setImmediate();
+
+    expect(mocks.engine.connect).not.toHaveBeenCalled();
+    expect(replaced.postMessage).not.toHaveBeenCalled();
 });
 
 it("refuses to connect a frame that is not the app page of the window", async () => {

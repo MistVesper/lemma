@@ -113,12 +113,13 @@ pub(super) struct UsageMeta {
 
 impl From<UsageMeta> for Usage {
     fn from(u: UsageMeta) -> Self {
+        let count = |tokens: Option<i64>| tokens.unwrap_or(0).max(0);
         Self {
-            input: u.prompt.unwrap_or(0) + u.tool_use_prompt.unwrap_or(0),
-            output: u.candidates.unwrap_or(0) + u.thoughts.unwrap_or(0),
-            cache_read: u.cached_content,
+            input: count(u.prompt) + count(u.tool_use_prompt),
+            output: count(u.candidates) + count(u.thoughts),
+            cache_read: u.cached_content.filter(|&n| n >= 0),
             cache_write: None,
-            reasoning: u.thoughts,
+            reasoning: u.thoughts.filter(|&n| n >= 0),
         }
     }
 }

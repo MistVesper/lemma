@@ -96,15 +96,17 @@ struct OutputTokensDetails {
 impl From<RawUsage> for Usage {
     fn from(raw: RawUsage) -> Self {
         Self {
-            input: raw.input_tokens.unwrap_or(0),
-            output: raw.output_tokens.unwrap_or(0),
+            input: raw.input_tokens.unwrap_or(0).max(0),
+            output: raw.output_tokens.unwrap_or(0).max(0),
             cache_read: raw
                 .input_tokens_details
-                .and_then(|details| details.cached_tokens),
+                .and_then(|details| details.cached_tokens)
+                .filter(|&n| n >= 0),
             cache_write: None,
             reasoning: raw
                 .output_tokens_details
-                .and_then(|details| details.reasoning_tokens),
+                .and_then(|details| details.reasoning_tokens)
+                .filter(|&n| n >= 0),
         }
     }
 }

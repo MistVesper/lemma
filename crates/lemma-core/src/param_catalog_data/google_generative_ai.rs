@@ -38,7 +38,7 @@ pub(super) const ENTRIES: &[ParamCatalogEntry] = &[
     entry(
         GE,
         K::ThinkingBudget,
-        int(Some(-1), Some(32_768), None, Some(-1)),
+        int(Some(-1), Some(32_768), None),
         U_BUDGET,
         &["legacy"],
     ),
@@ -47,7 +47,7 @@ pub(super) const ENTRIES: &[ParamCatalogEntry] = &[
     entry(
         GE,
         K::MaxOutputTokens,
-        int(Some(1), Some(65_536), None, Some(1)),
+        int(Some(1), Some(65_536), None),
         U_MAX_OUT,
         &[],
     ),
@@ -60,16 +60,10 @@ pub(super) const ENTRIES: &[ParamCatalogEntry] = &[
     ),
     entry(GE, K::Temperature, float(0.0, 2.0, None), U_TEMP, &[]),
     entry(GE, K::TopP, float(0.0, 1.0, None), U_TOP_P, &[]),
-    entry(
-        GE,
-        K::TopK,
-        int(Some(1), Some(100), None, Some(1)),
-        U_TOP_K,
-        &[],
-    ),
+    entry(GE, K::TopK, int(Some(1), Some(100), None), U_TOP_K, &[]),
     entry(GE, K::StopSequences, list(5), U_STOP, &[]),
     entry(GE, K::PresencePenalty, float(-2.0, 2.0, None), U_PRES, &[]),
     entry(GE, K::FrequencyPenalty, float(-2.0, 2.0, None), U_FREQ, &[]),
-    entry(GE, K::Seed, int(None, None, None, None), U_SEED, &[]),
+    entry(GE, K::Seed, int(None, None, None), U_SEED, &[]),
     entry(GE, K::MediaResolution, choice(GE_MEDIA, None), U_MEDIA, &[]),
 ];

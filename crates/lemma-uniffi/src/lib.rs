@@ -8,9 +8,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use lemma_core::Failure;
-use lemma_core::wire::{
-    Reply, Request, SessionFrame, SessionListFrame, WatchFrame, WatchRequest, WatchSessionRequest,
-};
+use lemma_core::wire::{Reply, Request, SessionFrame, SessionListFrame, WatchSessionRequest};
 use lemma_engine::logging::{Console, install};
 use lemma_engine::{Engine, Watch};
 use thiserror::Error;
@@ -97,7 +95,7 @@ impl LemmaEngine {
     ) -> Result<Arc<SessionWatch>, EngineError> {
         let engine = self.engine().ok_or(EngineError::Closed)?;
         engine
-            .watch(WatchRequest::WatchSession(request))
+            .watch_session(request)
             .map(|watch| Arc::new(SessionWatch { watch }))
             .map_err(|failure| EngineError::Failed { failure })
     }
@@ -111,12 +109,13 @@ impl LemmaEngine {
     pub fn watch_sessions(&self) -> Result<Arc<SessionListWatch>, EngineError> {
         let engine = self.engine().ok_or(EngineError::Closed)?;
         engine
-            .watch(WatchRequest::WatchSessions)
+            .watch_sessions()
             .map(|watch| Arc::new(SessionListWatch { watch }))
             .map_err(|failure| EngineError::Failed { failure })
     }
 
-    /// Stops every run and watch, rejects later calls, and releases `lemma.lock`.
+    /// Stops every run and watch, rejects later calls, and closes the engine
+    /// ([`Engine::close`]).
     pub async fn shutdown(&self) {
         let engine = self
             .engine
@@ -142,24 +141,21 @@ impl LemmaEngine {
 /// A watch of one session's events; dropping it ends the watch.
 #[derive(Debug, uniffi::Object)]
 pub struct SessionWatch {
-    watch: Watch,
+    watch: Watch<SessionFrame>,
 }
 
 #[uniffi::export(async_runtime = "tokio")]
 impl SessionWatch {
     /// Waits for the next batch of events; `None` once the watch has ended.
     pub async fn next(&self) -> Option<SessionFrame> {
-        match self.watch.next().await {
-            Some(WatchFrame::WatchSession(frame)) => Some(frame),
-            Some(WatchFrame::WatchSessions(_)) | None => None,
-        }
+        self.watch.next().await
     }
 }
 
 /// A watch of the session list; dropping it ends the watch.
 #[derive(Debug, uniffi::Object)]
 pub struct SessionListWatch {
-    watch: Watch,
+    watch: Watch<SessionListFrame>,
 }
 
 #[uniffi::export(async_runtime = "tokio")]
@@ -167,10 +163,7 @@ impl SessionListWatch {
     /// Waits for the complete list, then for each batch of changes; `None` once the watch has
     /// ended.
     pub async fn next(&self) -> Option<SessionListFrame> {
-        match self.watch.next().await {
-            Some(WatchFrame::WatchSessions(frame)) => Some(frame),
-            Some(WatchFrame::WatchSession(_)) | None => None,
-        }
+        self.watch.next().await
     }
 }
 

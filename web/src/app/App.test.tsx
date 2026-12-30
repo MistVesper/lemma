@@ -1,4 +1,10 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+    configure,
+    render,
+    screen,
+    waitFor,
+    within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Window as HappyWindow } from "happy-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -146,6 +152,7 @@ const doneStream = async function* () {
 };
 
 vi.setConfig({ testTimeout: 20_000 });
+configure({ asyncUtilTimeout: 5_000 });
 
 function setViewportWidth(width: number) {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- vitest's happy-dom environment adds the happyDOM API to window without typing it

@@ -54,8 +54,11 @@ enum Block {
 }
 
 impl Parser {
-    fn block_start(&mut self, block: ContentBlockStart) -> Vec<StreamEvent> {
-        match block.kind.as_str() {
+    fn block_start(
+        &mut self,
+        mut block: ContentBlockStart,
+    ) -> Result<Vec<StreamEvent>, ModelError> {
+        let events = match block.kind.as_str() {
             "text" => {
                 self.block = Block::Text;
                 vec![StreamEvent::TextStart]
@@ -74,8 +77,7 @@ impl Parser {
                 None => Vec::new(),
             },
             "tool_use" => {
-                let id = block.id.unwrap_or_default();
-                let name = block.name.unwrap_or_default();
+                let (id, name) = block.take_tool_identity()?;
                 self.block = Block::Tool {
                     id: id.clone(),
                     name: name.clone(),
@@ -87,7 +89,7 @@ impl Parser {
                 let name = block.name.unwrap_or_default();
                 if !event::is_web_search_server_tool(&name) {
                     self.block = Block::None;
-                    return Vec::new();
+                    return Ok(Vec::new());
                 }
                 let id = block.id.unwrap_or_default();
                 let (query, event) = ServerSearches::start(id.clone(), block.input.as_ref());
@@ -104,7 +106,8 @@ impl Parser {
                 vec![self.searches.finish(id, block.content.as_ref())]
             }
             _ => Vec::new(),
-        }
+        };
+        Ok(events)
     }
 
     fn block_delta(&mut self, delta: Delta) -> Vec<StreamEvent> {
@@ -180,9 +183,9 @@ impl SseParser for Parser {
             .map_err(|e| error::endpoint_mismatch(format!("bad event: {e}")))?;
         self.saw_event = true;
         match event.kind.as_str() {
-            "content_block_start" => Ok(event
+            "content_block_start" => event
                 .content_block
-                .map_or_else(Vec::new, |b| self.block_start(b))),
+                .map_or_else(|| Ok(Vec::new()), |b| self.block_start(b)),
             "content_block_delta" => Ok(event.delta.map_or_else(Vec::new, |d| self.block_delta(d))),
             "content_block_stop" => Ok(self.block_stop()),
             "message_start" => {

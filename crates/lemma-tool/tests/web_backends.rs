@@ -267,6 +267,35 @@ async fn deepseek_search_forwards_its_full_parameters() -> Result<(), Box<dyn Er
 }
 
 #[tokio::test]
+async fn a_search_backend_refuses_arguments_without_a_query_before_sending() {
+    let transport = ScriptedTransport::default();
+    let http = HttpTransport::fake(transport.clone());
+    let (url, key) = ("https://search.example.com", "key");
+    let exa = ExaWebBackend::new(url.to_owned(), key.to_owned(), http.clone());
+    let deepseek = DeepSeekWebBackend::new(url.to_owned(), key.to_owned(), http);
+    let backends: [&dyn WebSearchBackend; 2] = [&exa, &deepseek];
+    for backend in backends {
+        for args in [
+            json!(null),
+            json!("lemma"),
+            json!(["lemma"]),
+            json!({}),
+            json!({ "query": null }),
+            json!({ "query": 1 }),
+            json!({ "query": " \t" }),
+        ] {
+            let result = backend.search(args.clone(), &CancelToken::new()).await;
+            assert!(
+                matches!(result, Err(ToolError::Validation(_))),
+                "{} accepted {args}: {result:?}",
+                backend.name()
+            );
+        }
+    }
+    assert_eq!(transport.sent(), []);
+}
+
+#[tokio::test]
 async fn concrete_search_fallback_translates_exa_arguments_for_deepseek()
 -> Result<(), Box<dyn Error>> {
     let transport = ScriptedTransport::default();

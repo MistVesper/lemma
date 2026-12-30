@@ -2,7 +2,9 @@ use std::path::{Component, Path};
 
 use lemma_core::FieldRule;
 
-const MAX_CHARS: usize = 64;
+/// The longest file name Linux, Android, and macOS file systems accept, in UTF-8 bytes; the 255
+/// UTF-16 units of Windows are never fewer.
+const MAX_BYTES: usize = 255;
 /// Names Windows reserves for devices, also when an extension follows.
 const RESERVED_STEMS: [&str; 22] = [
     "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
@@ -16,7 +18,7 @@ pub(crate) fn validate_workspace_name(raw: &str) -> Result<String, FieldRule> {
     if name.is_empty() {
         return Err(FieldRule::Required);
     }
-    if name.chars().count() > MAX_CHARS {
+    if name.len() > MAX_BYTES {
         return Err(FieldRule::OutOfRange);
     }
     if name.ends_with('.')
@@ -51,7 +53,8 @@ mod tests {
 
     #[test]
     fn a_portable_directory_name_is_trimmed_and_kept() {
-        let longest = "字".repeat(MAX_CHARS);
+        let longest = "a".repeat(255);
+        let longest_multibyte = "字".repeat(85);
         for (raw, name) in [
             ("  notes  ", "notes"),
             ("项目 资料", "项目 资料"),
@@ -60,6 +63,7 @@ mod tests {
             ("console", "console"),
             ("COM10", "COM10"),
             (&longest, &longest),
+            (&longest_multibyte, &longest_multibyte),
         ] {
             assert_eq!(validate_workspace_name(raw).as_deref(), Ok(name), "{raw:?}");
         }
@@ -67,11 +71,13 @@ mod tests {
 
     #[test]
     fn a_name_some_system_refuses_names_the_broken_rule() {
-        let too_long = "字".repeat(MAX_CHARS + 1);
+        let too_long = "a".repeat(256);
+        let too_long_multibyte = format!("{}a", "字".repeat(85));
         for (raw, rule) in [
             ("", FieldRule::Required),
             (" \t ", FieldRule::Required),
             (&too_long, FieldRule::OutOfRange),
+            (&too_long_multibyte, FieldRule::OutOfRange),
         ] {
             assert_eq!(validate_workspace_name(raw), Err(rule), "{raw:?}");
         }

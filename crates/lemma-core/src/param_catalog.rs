@@ -7,8 +7,7 @@ use crate::model_param::{
 use crate::param_catalog_data::{PARAM_CATALOG, TemplateDomain};
 use crate::param_key::ParamKey;
 
-const MAX_STRING_LIST_ITEMS: i32 = 64;
-/// Output limit of an Anthropic Messages model whose own limit is unknown.
+/// Default output limit of an Anthropic Messages model whose own limit is unknown.
 const DEFAULT_MAX_TOKENS: i64 = 32_768;
 
 /// Validates and canonicalizes a model's declared [`ParamSpec`] list for `api_format`.
@@ -102,7 +101,7 @@ pub fn new_model_defaults(api_format: ApiFormat) -> (ModelCapabilities, Vec<Para
                 key: ParamKey::MaxTokens.as_str().to_owned(),
                 domain: ParamDomain::IntRange {
                     min: Some(1),
-                    max: Some(DEFAULT_MAX_TOKENS),
+                    max: None,
                     default_value: Some(DEFAULT_MAX_TOKENS),
                 },
             },
@@ -136,27 +135,20 @@ fn validate_domain(
                 max,
                 default_value,
             },
-            TemplateDomain::IntRange { hard_min, .. },
+            TemplateDomain::IntRange { .. },
         ) => {
-            let effective_min = match (min, hard_min) {
-                (Some(lo), Some(floor)) if lo < floor => {
-                    return Err(out_of_range("min is below hard lower bound"));
-                }
-                (Some(lo), _) => Some(lo),
-                (None, floor) => floor,
-            };
-            if let (Some(lo), Some(hi)) = (effective_min, max)
+            if let (Some(lo), Some(hi)) = (min, max)
                 && lo > hi
             {
                 return Err(out_of_range("min exceeds max"));
             }
             if let Some(def) = default_value
-                && (effective_min.is_some_and(|lo| def < lo) || max.is_some_and(|hi| def > hi))
+                && (min.is_some_and(|lo| def < lo) || max.is_some_and(|hi| def > hi))
             {
                 return Err(out_of_range("default_value outside int_range bounds"));
             }
             Ok(ParamDomain::IntRange {
-                min: effective_min,
+                min,
                 max,
                 default_value,
             })
@@ -225,8 +217,8 @@ fn validate_domain(
             })
         }
         (ParamDomain::StringList { max_items }, TemplateDomain::StringList(_)) => {
-            if !(1..=MAX_STRING_LIST_ITEMS).contains(&max_items) {
-                return Err(out_of_range("string_list max_items must be in 1..=64"));
+            if max_items < 1 {
+                return Err(out_of_range("string_list max_items must be at least 1"));
             }
             Ok(ParamDomain::StringList { max_items })
         }

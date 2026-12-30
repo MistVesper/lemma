@@ -109,7 +109,6 @@ impl Agent {
                 model: req.model,
                 adapter: binding.adapter,
                 api_format: binding.api_format,
-                context_window: binding.context_window,
                 plan: binding.plan,
             }),
             delivery: req.delivery,

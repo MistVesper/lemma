@@ -13,7 +13,7 @@ use crate::param_key::ParamKey;
 pub enum TemplateDomain {
     /// Boolean flag template with optional default.
     Bool(Option<bool>),
-    /// Integer range template `(min, max, default)` plus an optional floor enforced on writes.
+    /// Integer range template `(min, max, default)`.
     IntRange {
         /// Default template lower bound.
         min: Option<i64>,
@@ -21,8 +21,6 @@ pub enum TemplateDomain {
         max: Option<i64>,
         /// Default template initial value.
         default_value: Option<i64>,
-        /// Minimum allowed lower bound when validating writes.
-        hard_min: Option<i64>,
     },
     /// Floating-point range template `(min, max, default)`.
     FloatRange {
@@ -54,7 +52,6 @@ impl TemplateDomain {
                 min,
                 max,
                 default_value,
-                ..
             } => ParamDomain::IntRange {
                 min,
                 max,
@@ -168,13 +165,11 @@ pub(super) const fn int(
     min: Option<i64>,
     max: Option<i64>,
     default_value: Option<i64>,
-    hard_min: Option<i64>,
 ) -> TemplateDomain {
     TemplateDomain::IntRange {
         min,
         max,
         default_value,
-        hard_min,
     }
 }
 
@@ -276,10 +271,11 @@ mod tests {
         assert_eq!(grouped.group, "cache");
         assert!(matches!(flag(Some(true)), TemplateDomain::Bool(Some(true))));
         assert!(matches!(
-            int(Some(1), Some(4), Some(2), Some(1)),
+            int(Some(1), Some(4), Some(2)),
             TemplateDomain::IntRange {
-                hard_min: Some(1),
-                ..
+                min: Some(1),
+                max: Some(4),
+                default_value: Some(2),
             }
         ));
         assert!(matches!(
@@ -291,5 +287,19 @@ mod tests {
         ));
         assert!(matches!(list(4), TemplateDomain::StringList(4)));
         assert_eq!(concat_catalogs().len(), PARAM_CATALOG.len());
+    }
+
+    #[test]
+    fn every_numeric_range_declares_a_positive_step() {
+        for entry in PARAM_CATALOG {
+            if let TemplateDomain::IntRange { .. } | TemplateDomain::FloatRange { .. } =
+                entry.template
+            {
+                assert!(
+                    entry.step.is_some_and(|s| s.is_finite() && s > 0.0),
+                    "{entry:?}"
+                );
+            }
+        }
     }
 }

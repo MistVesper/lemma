@@ -160,7 +160,8 @@ impl SessionSurface {
             (PendingCall::ReclaimControl, Reply::TakeControl(session)) => {
                 self.control_reclaimed(session);
             }
-            _ => {}
+            (PendingCall::Abort, Reply::AbortSession) => {}
+            _ => debug_assert!(false, "mismatched call and reply"),
         }
         self.deliver_held(now_ms);
     }

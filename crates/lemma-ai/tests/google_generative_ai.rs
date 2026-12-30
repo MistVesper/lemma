@@ -547,3 +547,20 @@ async fn gemini_encodes_builtin_google_search_and_url_context_tools() -> Result<
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn gemini_discards_negative_token_counters() -> Result<(), Box<dyn Error>> {
+    let transport = ScriptedTransport::streaming(
+        "data: {\"candidates\":[{\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":100,\"toolUsePromptTokenCount\":-1,\"cachedContentTokenCount\":-1,\"candidatesTokenCount\":30,\"thoughtsTokenCount\":-1}}\n\n",
+    );
+
+    let events = collect(&transport, endpoint(ApiFormat::GoogleGenerativeAi), ask()).await?;
+
+    let usage = Usage {
+        input: 100,
+        output: 30,
+        ..Usage::default()
+    };
+    assert_eq!(events, [done(StopReason::Stop, Some(usage))]);
+    Ok(())
+}

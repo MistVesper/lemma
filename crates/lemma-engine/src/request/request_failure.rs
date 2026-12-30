@@ -22,7 +22,7 @@ pub(super) fn parse_id(id: &str) -> Result<Uuid, Failure> {
 
 pub(super) fn from_provider(error: ProviderError) -> Failure {
     match error {
-        ProviderError::Invalid(violations) => rejected(FailureReason::InvalidFields(violations)),
+        ProviderError::Invalid(violations) => invalid_fields(violations),
         ProviderError::IdentifierTaken => broken_field(Field::ProviderIdentifier, FieldRule::Taken),
         ProviderError::KeyRequired => rejected(FailureReason::ApiKeyRequired),
         ProviderError::ModelRequired => broken_field(Field::Model, FieldRule::Required),
@@ -41,7 +41,7 @@ pub(super) fn from_provider(error: ProviderError) -> Failure {
 
 pub(super) fn from_environment(error: EnvironmentError) -> Failure {
     match error {
-        EnvironmentError::Invalid(violations) => rejected(FailureReason::InvalidFields(violations)),
+        EnvironmentError::Invalid(violations) => invalid_fields(violations),
         EnvironmentError::Store(_) => internal(error.to_string()),
     }
 }
@@ -110,8 +110,39 @@ pub(super) fn rejected(reason: FailureReason) -> Failure {
     Failure::new(reason, String::new())
 }
 
+/// The failure listing `violations`; an empty list would tell the user nothing to fix.
+fn invalid_fields(violations: Vec<FieldViolation>) -> Failure {
+    if violations.is_empty() {
+        return internal("invalid fields error without violations".to_owned());
+    }
+    rejected(FailureReason::InvalidFields(violations))
+}
+
 fn broken_field(field: Field, rule: FieldRule) -> Failure {
     rejected(FailureReason::InvalidFields(vec![FieldViolation::new(
         field, rule,
     )]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn invalid_fields_without_a_violation_are_an_internal_failure() {
+        let violation = FieldViolation::new(Field::Model, FieldRule::Required);
+        for (violations, reason) in [
+            (Vec::new(), FailureReason::Internal),
+            (
+                vec![violation.clone()],
+                FailureReason::InvalidFields(vec![violation]),
+            ),
+        ] {
+            let provider = from_provider(ProviderError::Invalid(violations.clone()));
+            let environment = from_environment(EnvironmentError::Invalid(violations));
+
+            assert_eq!(provider.reason, reason);
+            assert_eq!(environment.reason, reason);
+        }
+    }
 }

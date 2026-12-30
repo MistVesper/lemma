@@ -2,6 +2,7 @@ mod deepseek;
 mod exa;
 mod native;
 mod post_json;
+mod search_arguments;
 mod web_fetch_backend;
 mod web_fetch_tool;
 mod web_search_backend;

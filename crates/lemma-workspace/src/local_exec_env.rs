@@ -113,7 +113,10 @@ impl LocalExecEnv {
         let mut resolved = canonical(existing)
             .await
             .map_err(|e| ExecError::Validation(format!("resolve {}: {e}", path.display())))?;
-        resolved.extend(target.strip_prefix(existing).unwrap_or(Path::new("")));
+        let missing = target.strip_prefix(existing).map_err(|_| {
+            ExecError::Validation(format!("resolve {}: prefix mismatch", path.display()))
+        })?;
+        resolved.extend(missing);
         self.check_access(path, &resolved)?;
         Ok(resolved)
     }
@@ -175,11 +178,7 @@ impl LocalExecEnv {
     }
 
     fn roots_text(&self) -> String {
-        let roots: Vec<String> = self
-            .roots
-            .iter()
-            .map(|root| root.display().to_string())
-            .collect();
+        let roots: Vec<_> = self.roots.iter().map(|dir| dir.to_string_lossy()).collect();
         roots.join(", ")
     }
 }

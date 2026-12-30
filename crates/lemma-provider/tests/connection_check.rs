@@ -220,7 +220,7 @@ async fn a_model_the_provider_does_not_list_fails_before_connecting() -> Result<
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_model_that_stays_silent_times_out_after_ten_seconds() {
+async fn a_model_that_stays_silent_times_out_after_twenty_seconds() {
     for model in ["never-connects", "connects-slowly-and-never-answers"] {
         let started = Instant::now();
 
@@ -228,13 +228,13 @@ async fn a_model_that_stays_silent_times_out_after_ten_seconds() {
             check_failure(model).await,
             Failure::new(
                 FailureReason::ProviderTimeout,
-                "connection check: no answer within 10s".to_owned()
+                "connection check: no answer within 20s".to_owned()
             ),
             "failure of {model}"
         );
         assert_eq!(
             started.elapsed(),
-            Duration::from_secs(10),
+            Duration::from_secs(20),
             "the limit covers connecting and reading together for {model}"
         );
     }

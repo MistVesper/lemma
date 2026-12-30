@@ -65,7 +65,7 @@ fn read_file(call: &ToolCallBlock, details: &str, output: String) -> ToolOutput 
     let path = parse_object(details)
         .and_then(|details| non_empty_text(&details, "path").map(str::to_owned))
         .unwrap_or_else(|| tool_argument(&call.name, &call.arguments));
-    ToolOutput::code(serde_json::from_str(&output).unwrap_or(output), &path)
+    ToolOutput::code(output, &path)
 }
 
 fn write_file(call: &ToolCallBlock, output: String) -> ToolOutput {
@@ -150,7 +150,7 @@ mod tests {
                 Some(r#"{"path":"b.rs"}"#),
                 code("x", Some("rust")),
             ),
-            (path, r#""a\nb""#, None, code("a\nb", Some("ts"))),
+            (path, r#""a\nb""#, None, code(r#""a\nb""#, Some("ts"))),
             (r#"{"path":"a.b/Makefile"}"#, "x", None, code("x", None)),
         ] {
             assert_eq!(read("read_file", arguments, output, details), expected);

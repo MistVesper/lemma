@@ -71,14 +71,14 @@ pub(super) const ENTRIES: &[ParamCatalogEntry] = &[
     entry(
         OC,
         K::MaxCompletionTokens,
-        int(Some(1), Some(32_768), None, Some(1)),
+        int(Some(1), Some(32_768), None),
         U_MAX_COMP,
         &[],
     ),
     entry(
         OC,
         K::MaxTokens,
-        int(Some(1), Some(32_768), None, Some(1)),
+        int(Some(1), Some(32_768), None),
         U_MAX_TOK,
         &["legacy"],
     ),
@@ -110,7 +110,7 @@ pub(super) const ENTRIES: &[ParamCatalogEntry] = &[
     entry(
         OC,
         K::TopK,
-        int(Some(1), Some(100), None, Some(1)),
+        int(Some(1), Some(100), None),
         U_TOP_K,
         &["generic"],
     ),

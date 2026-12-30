@@ -4,7 +4,6 @@
 //! performs model requests and tools outside it.
 
 mod agent_error;
-mod context_limit;
 mod context_source;
 mod detached;
 mod event_buffer;

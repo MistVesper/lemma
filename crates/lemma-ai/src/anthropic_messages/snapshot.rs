@@ -24,7 +24,7 @@ pub(super) async fn parse_json(bytes: ByteStream) -> Result<BoxEventStream, Mode
     let mut searches = ServerSearches::default();
     let mut called_tool = false;
     for block in content {
-        emit_snapshot_block(block, &mut searches, &mut called_tool, &mut events);
+        emit_snapshot_block(block, &mut searches, &mut called_tool, &mut events)?;
     }
     searches.flush(&mut events);
     let stop_reason = match resp.stop_reason.as_deref() {
@@ -38,11 +38,11 @@ pub(super) async fn parse_json(bytes: ByteStream) -> Result<BoxEventStream, Mode
 }
 
 fn emit_snapshot_block(
-    block: ContentBlockStart,
+    mut block: ContentBlockStart,
     searches: &mut ServerSearches,
     called_tool: &mut bool,
     events: &mut Vec<StreamEvent>,
-) {
+) -> Result<(), ModelError> {
     match block.kind.as_str() {
         "thinking" => {
             events.push(StreamEvent::ThinkingStart);
@@ -85,8 +85,7 @@ fn emit_snapshot_block(
         }
         "tool_use" => {
             *called_tool = true;
-            let id = block.id.unwrap_or_default();
-            let name = block.name.unwrap_or_default();
+            let (id, name) = block.take_tool_identity()?;
             let call = ToolCall::from_value(
                 id.clone(),
                 name.clone(),
@@ -100,4 +99,5 @@ fn emit_snapshot_block(
         }
         _ => {}
     }
+    Ok(())
 }

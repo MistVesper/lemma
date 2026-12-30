@@ -26,8 +26,8 @@ import { getPlatform } from "@/platform/platform";
 
 import { createTransport } from "./transport";
 
-/** Exceeds the 10 seconds the engine itself waits for a provider. */
-const PROVIDER_TIMEOUT_MS = 15_000;
+/** Exceeds the 20 seconds the engine itself waits for a provider. */
+const PROVIDER_TIMEOUT_MS = 25_000;
 
 const { call, execute, watch } = createTransport((listener) =>
     getPlatform().openChannel(listener),

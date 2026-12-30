@@ -3,6 +3,9 @@ use serde::Deserialize;
 use serde::de::IgnoredAny;
 use serde_json::Value;
 
+use crate::error;
+use crate::model_error::ModelError;
+
 #[derive(Deserialize)]
 pub(super) struct Event {
     #[serde(rename = "type")]
@@ -39,6 +42,17 @@ pub(super) struct ContentBlockStart {
     pub(super) content: Option<Value>,
 }
 
+impl ContentBlockStart {
+    /// Takes the id and name of a `tool_use` block, without which its result cannot be sent back.
+    pub(super) fn take_tool_identity(&mut self) -> Result<(String, String), ModelError> {
+        let id = self.id.take().filter(|id| !id.is_empty());
+        let name = self.name.take().filter(|name| !name.is_empty());
+        id.zip(name).ok_or_else(|| {
+            error::endpoint_mismatch("anthropic tool_use block missing id or name".to_owned())
+        })
+    }
+}
+
 #[derive(Clone, Copy, Default, Deserialize)]
 pub(super) struct RawUsage {
     input_tokens: Option<i64>,
@@ -73,10 +87,10 @@ impl RawUsage {
             .chain([&self.output_tokens])
             .any(Option::is_some);
         reported.then(|| Usage {
-            input: input.into_iter().flatten().sum(),
-            output: self.output_tokens.unwrap_or(0),
-            cache_read: self.cache_read_input_tokens,
-            cache_write: self.cache_creation_input_tokens,
+            input: input.into_iter().flatten().map(|n| n.max(0)).sum(),
+            output: self.output_tokens.unwrap_or(0).max(0),
+            cache_read: self.cache_read_input_tokens.filter(|&n| n >= 0),
+            cache_write: self.cache_creation_input_tokens.filter(|&n| n >= 0),
             reasoning: None,
         })
     }

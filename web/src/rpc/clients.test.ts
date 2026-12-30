@@ -66,7 +66,7 @@ it("gives up on each request that reaches a provider after 15 seconds", async ()
 
         // oxlint-disable-next-line no-await-in-loop -- each request has its own deadline
         expect(await answered).toEqual({ case: "requestTimeout" });
-        expect(timeout).toHaveBeenLastCalledWith(15_000);
+        expect(timeout).toHaveBeenLastCalledWith(25_000);
     }
     await vi.waitFor(() => {
         expect(sent.slice(-2)).toEqual([

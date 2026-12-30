@@ -37,11 +37,9 @@ impl ProviderService {
             .find(|entry| entry.id == model)
             .ok_or(ProviderError::ModelNotFound)?;
         let plan = target.resolve_turn(api_format, web_search_mode, turn_params);
-        let context_window = target.context_window;
         Ok(ProviderBinding {
             adapter: self.client.connect(endpoint.into_connection()),
             api_format,
-            context_window,
             plan,
         })
     }

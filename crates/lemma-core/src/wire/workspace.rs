@@ -18,7 +18,7 @@ pub struct Workspace {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct CreateWorkspaceRequest {
-    /// Name of up to 64 characters that every supported system accepts as a directory name.
+    /// Name of up to 255 UTF-8 bytes that every supported system accepts as a directory name.
     pub name: String,
 }
 

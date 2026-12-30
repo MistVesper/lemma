@@ -6,6 +6,7 @@ use serde_json::{Map, Value, json};
 
 use crate::tool_error::ToolError;
 use crate::web::post_json::post_json;
+use crate::web::search_arguments::search_arguments;
 use crate::web::{BoxWebFuture, WebFetchBackend, WebSearchBackend};
 
 /// DeepSeek search and fetch over the DeepSeek tools API.
@@ -63,6 +64,7 @@ impl WebSearchBackend for DeepSeekWebBackend {
 
     fn search<'exec>(&'exec self, args: Value, cancel: &'exec CancelToken) -> BoxWebFuture<'exec> {
         Box::pin(async move {
+            let body = search_arguments(&args)?;
             let url = format!("{}/v1/tools/search", self.base_url);
             let redactor = Redactor::new(&url, &self.api_key);
             let response = post_json(
@@ -70,7 +72,7 @@ impl WebSearchBackend for DeepSeekWebBackend {
                 url,
                 &redactor,
                 self.headers(),
-                &args,
+                body,
                 cancel,
             )
             .await?;

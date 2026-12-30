@@ -778,6 +778,8 @@ async fn malformed_or_corrupt_jsonl_logs_fail_as_store_errors() -> Result<(), Bo
     let unknown_leaf_target = format!("{with_msg}{leaf_line}");
 
     let bogus_format = with_msg.replace("\"anthropic-messages\"", "\"bogus\"");
+    let unexplained_error = with_msg.replace("\"status\":\"done\"", "\"status\":\"error\"");
+    assert_ne!(unexplained_error, with_msg, "the reply is marked failed");
     let duplicate_header = format!("{header_line}{header_line}");
     let wrong_version = header_line.replace("\"version\":1", "\"version\":2");
     for (case, content) in [
@@ -786,6 +788,7 @@ async fn malformed_or_corrupt_jsonl_logs_fail_as_store_errors() -> Result<(), Bo
         ("wrong header version", wrong_version.as_str()),
         ("duplicate header", duplicate_header.as_str()),
         ("unknown api format", bogus_format.as_str()),
+        ("error without a failure", unexplained_error.as_str()),
         (
             "label for an unknown message",
             unknown_label_target.as_str(),

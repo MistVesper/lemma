@@ -4,7 +4,7 @@ use std::str;
 use tokio::io::{AsyncRead, AsyncReadExt};
 
 const READ_BUF_BYTES: usize = 64 * 1024;
-const KEPT_BYTES: usize = 16 * 1024;
+const KEPT_BYTES: usize = 32 * 1024;
 
 #[derive(Debug, Default)]
 pub(crate) struct OutputCapture {
@@ -150,7 +150,7 @@ mod tests {
     }
 
     #[test]
-    fn output_within_both_ends_is_kept_whole_even_when_utf8_straddles_16kb() {
+    fn output_within_both_ends_is_kept_whole_even_when_utf8_straddles_kept_boundary() {
         let mut capture = OutputCapture::default();
         capture.push(&[b'a'; KEPT_BYTES - 1]);
         capture.push("中🦀tail".as_bytes());

@@ -27,7 +27,6 @@ pub use api_format::ApiFormat;
 pub use builtin_web_search::{BuiltinWebSearch, builtin_web_search};
 pub use content_block::{
     ContentBlock, TextContent, ThinkingContent, ToolCall, WebSearchContent, WebSearchSource,
-    block_payload_bytes, json_payload_bytes,
 };
 pub use endpoint_id::{format_endpoint_id, parse_endpoint_id};
 pub use failure::{Failure, FailureReason};

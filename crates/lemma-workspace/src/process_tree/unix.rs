@@ -52,8 +52,14 @@ pub(crate) async fn terminate_tree(
 }
 
 fn signal_group(pid: u32, signal: libc::c_int) -> bool {
-    // SAFETY: `kill` takes no pointers; the negated id targets the process group created by `process_group(0)`.
-    unsafe { libc::kill(-pid.cast_signed(), signal) == 0 }
+    let Ok(pgid) = i32::try_from(pid) else {
+        return false;
+    };
+    if pgid <= 1 {
+        return false;
+    }
+    // SAFETY: `kill` takes no pointers; `pgid` is above 1, so the negated id targets the process group created by `process_group(0)` and neither the caller's own group nor every process.
+    unsafe { libc::kill(-pgid, signal) == 0 }
 }
 
 async fn stop_gracefully(tree: &ProcessTree, child: &mut Child) -> Option<ExitStatus> {
@@ -67,4 +73,16 @@ async fn stop_gracefully(tree: &ProcessTree, child: &mut Child) -> Option<ExitSt
     })
     .await;
     exited
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ids_that_name_no_single_process_group_are_never_signaled() {
+        for pid in [0, 1, u32::MAX] {
+            assert!(!signal_group(pid, 0), "{pid}");
+        }
+    }
 }

@@ -885,7 +885,7 @@ async fn openai_responses_ignores_a_repeated_web_search_added_event() -> Result<
 }
 
 #[tokio::test]
-async fn openai_responses_handles_empty_sse_frames_missing_items_snapshot_items_and_tool_cap()
+async fn openai_responses_handles_empty_sse_frames_missing_items_and_snapshot_items()
 -> Result<(), Box<dyn Error>> {
     let raw_sse = "\n\ndata:   \n\ndata: {\"type\":\"response.output_item.added\"}\n\ndata: {\"type\":\"response.output_item.done\"}\n\ndata: {\"type\":\"response.output_text.annotation.added\"}\n\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n";
     let events = collect(
@@ -955,25 +955,65 @@ async fn openai_responses_handles_empty_sse_frames_missing_items_snapshot_items_
             .any(|e| matches!(e, StreamEvent::WebSearchEnd { .. })),
         "snapshot web search with annotations emitted"
     );
+    Ok(())
+}
 
-    let overflow_lines: String = (0..129)
-        .map(|i| {
-            format!(
-                "data: {{\"type\":\"response.output_item.added\",\"output_index\":{i},\"item\":{{\"type\":\"function_call\",\"id\":\"fc_{i}\",\"call_id\":\"c_{i}\",\"name\":\"bash\",\"arguments\":\"{{}}\"}}}}\n\n"
-            )
+#[tokio::test]
+async fn openai_responses_streams_every_parallel_tool_call_in_order() -> Result<(), Box<dyn Error>>
+{
+    let mut lines: String = (0..140)
+        .map(|index| {
+            let event = json!({
+                "type": "response.output_item.added",
+                "output_index": index,
+                "item": {
+                    "type": "function_call",
+                    "id": format!("fc_{index}"),
+                    "call_id": format!("c{index}"),
+                    "name": "bash",
+                    "arguments": "{}"
+                }
+            });
+            format!("data: {event}\n\n")
         })
         .collect();
-    let overflow = collect(
-        &ScriptedTransport::streaming(&overflow_lines),
+    lines.push_str(
+        "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n",
+    );
+
+    let events = collect(
+        &ScriptedTransport::streaming(&lines),
         endpoint(ApiFormat::OpenAiResponses),
         streaming_request(),
     )
-    .await;
-    assert!(
-        overflow
-            .err()
-            .is_some_and(|e| e.failure.detail.contains("exceed 128")),
-        "tool call cap enforced"
-    );
+    .await?;
+
+    let ended: Vec<&str> = events
+        .iter()
+        .filter_map(|event| match event {
+            StreamEvent::ToolCallEnd { call } => Some(call.id.as_str()),
+            _ => None,
+        })
+        .collect();
+    let expected: Vec<String> = (0..140).map(|index| format!("c{index}")).collect();
+    assert_eq!(ended, expected);
+    assert_eq!(events.last(), Some(&done(StopReason::ToolUse, None)));
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_responses_discards_negative_token_counters() -> Result<(), Box<dyn Error>> {
+    let transport = ScriptedTransport::streaming(&sse(&[
+        r#"{"type":"response.completed","response":{"status":"completed","usage":{"input_tokens":-1,"input_tokens_details":{"cached_tokens":-1},"output_tokens":-1,"output_tokens_details":{"reasoning_tokens":-1}}}}"#,
+    ]));
+
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiResponses),
+        streaming_request(),
+    )
+    .await?;
+
+    assert_eq!(events, [done(StopReason::Stop, Some(Usage::default()))]);
     Ok(())
 }

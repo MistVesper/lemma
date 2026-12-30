@@ -49,7 +49,14 @@ impl ClientConnection {
     /// Dropping the returned future loses no line.
     pub async fn next(&self) -> Option<String> {
         let frame = self.frames.lock().await.recv().await?;
-        serde_json::to_string(&frame).ok()
+        match serde_json::to_string(&frame) {
+            Ok(line) => Some(line),
+            Err(err) => {
+                tracing::error!(error = %err, "failed to serialize server frame");
+                self.close();
+                None
+            }
+        }
     }
 
     /// Ends the connection with its calls and watches.

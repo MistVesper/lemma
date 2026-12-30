@@ -52,11 +52,6 @@ pub(crate) fn endpoint_mismatch(detail: String) -> ModelError {
     ModelError::new(Failure::new(FailureReason::EndpointMismatch, detail))
 }
 
-/// A violation of the protocol Lemma's own adapters speak.
-pub(crate) fn internal(detail: String) -> ModelError {
-    ModelError::new(Failure::new(FailureReason::Internal, detail))
-}
-
 fn row(status: Option<u16>, fields: Option<&ErrorFields>, detail: String) -> Failure {
     let kind = fields.and_then(|fields| fields.kind.as_deref());
     let code = fields.and_then(|fields| fields.code.as_deref());

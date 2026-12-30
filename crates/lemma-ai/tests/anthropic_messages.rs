@@ -930,3 +930,72 @@ async fn whitespace_only_text_blocks_are_not_sent() -> Result<(), Box<dyn Error>
     assert_eq!(sent[3]["content"], "Done.");
     Ok(())
 }
+
+#[tokio::test]
+async fn a_tool_use_block_without_an_id_or_a_name_is_an_endpoint_mismatch()
+-> Result<(), Box<dyn Error>> {
+    for block in [
+        json!({ "type": "tool_use", "name": "bash", "input": {} }),
+        json!({ "type": "tool_use", "id": "", "name": "bash", "input": {} }),
+        json!({ "type": "tool_use", "id": "c1", "input": {} }),
+        json!({ "type": "tool_use", "id": "c1", "name": "", "input": {} }),
+    ] {
+        let start = json!({ "type": "content_block_start", "index": 0, "content_block": block });
+        let snapshot = json!({ "type": "message", "content": [block] });
+        for (body, request) in [
+            (
+                format!("data: {start}\n\ndata: {{\"type\":\"message_stop\"}}\n\n"),
+                stream_request(vec![user("Hi")]),
+            ),
+            (snapshot.to_string(), json_request()),
+        ] {
+            let result = collect(
+                &ScriptedTransport::streaming(&body),
+                endpoint(ApiFormat::AnthropicMessages),
+                request,
+            )
+            .await;
+
+            let Err(error) = result else {
+                return Err(format!("accepted {body}").into());
+            };
+            assert_eq!(
+                error.failure,
+                Failure::new(
+                    FailureReason::EndpointMismatch,
+                    "anthropic tool_use block missing id or name".to_owned()
+                ),
+                "{body}"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn anthropic_discards_negative_token_counters() -> Result<(), Box<dyn Error>> {
+    let body = json!({
+        "type": "message",
+        "content": [],
+        "usage": {
+            "input_tokens": 10,
+            "cache_creation_input_tokens": -1,
+            "cache_read_input_tokens": -1,
+            "output_tokens": -1,
+        },
+    });
+
+    let events = collect(
+        &ScriptedTransport::streaming(&body.to_string()),
+        endpoint(ApiFormat::AnthropicMessages),
+        json_request(),
+    )
+    .await?;
+
+    let usage = Usage {
+        input: 10,
+        ..Usage::default()
+    };
+    assert_eq!(events, [done(StopReason::Stop, Some(usage))]);
+    Ok(())
+}

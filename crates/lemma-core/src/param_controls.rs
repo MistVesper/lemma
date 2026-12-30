@@ -10,7 +10,8 @@ use crate::param_state::ParamState;
 /// Resolves the request parameters `specs` mounts on a model, fitting the `stored` session
 /// states to the declared domains and falling back to the model's defaults.
 ///
-/// Unknown keys and choices without values are skipped.
+/// Skips keys that [`PARAM_CATALOG`] does not list for `api_format`, choices without values,
+/// and lists that allow no item.
 #[must_use]
 pub fn param_controls(
     api_format: ApiFormat,
@@ -45,14 +46,14 @@ fn param_control(
     let key = ParamKey::parse(&spec.key)?;
     let entry = PARAM_CATALOG
         .iter()
-        .find(|entry| entry.api_format == api_format && entry.key == key);
-    let variant = control_variant(&spec.domain, entry.and_then(|entry| entry.step), stored)?;
+        .find(|entry| entry.api_format == api_format && entry.key == key)?;
+    let variant = control_variant(&spec.domain, entry.step, stored)?;
     Some(ParamControl {
         name: spec.key.clone(),
         meta: ParamControlMeta {
-            surface: entry.map_or(ParamSurface::Params, |entry| entry.surface),
-            wire: entry.map_or(key.as_str(), |entry| entry.wire).to_owned(),
-            group: entry.map_or("", |entry| entry.group).to_owned(),
+            surface: entry.surface,
+            wire: entry.wire.to_owned(),
+            group: entry.group.to_owned(),
         },
         variant,
     })
@@ -103,6 +104,7 @@ fn control_variant(
             max,
             default_value,
         } => {
+            let step = step?;
             let value = match stored {
                 Some(ParamState::Int { value, .. }) => Some(*value),
                 _ => *default_value,
@@ -112,7 +114,7 @@ fn control_variant(
             ParamControlVariant::Int {
                 min: *min,
                 max: *max,
-                step: step.unwrap_or(1.0),
+                step,
                 default_value: *default_value,
                 state: ParamState::Int { on, value },
             }
@@ -122,6 +124,7 @@ fn control_variant(
             max,
             default_value,
         } => {
+            let step = step?;
             let value = match stored {
                 Some(ParamState::Float { value, .. }) => *value,
                 _ => default_value.unwrap_or(*min),
@@ -131,18 +134,18 @@ fn control_variant(
             ParamControlVariant::Float {
                 min: *min,
                 max: *max,
-                step: step.unwrap_or(0.1),
+                step,
                 default_value: *default_value,
                 state: ParamState::Float { on, value },
             }
         }
         ParamDomain::StringList { max_items } => {
+            let cap = usize::try_from(*max_items).ok().filter(|&n| n >= 1)?;
             let items: &[String] = match stored {
                 Some(ParamState::List { value, .. }) => value,
                 _ => &[],
             };
-            let limit = usize::try_from(*max_items).unwrap_or(0).min(items.len());
-            let value = items[..limit].to_vec();
+            let value = items[..cap.min(items.len())].to_vec();
             let on = is_on(false);
             ParamControlVariant::List {
                 max_items: *max_items,

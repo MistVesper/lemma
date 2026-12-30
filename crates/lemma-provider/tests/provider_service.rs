@@ -1748,10 +1748,10 @@ async fn published_reasoning_budgets_and_levels_follow_the_format() -> Result<()
         json!({
             "thinking": { "kind": "enum", "values": ["enabled", "disabled"] },
             "thinking_budget_tokens": {
-                "kind": "int_range", "min": 1024, "max": 32_000, "default_value": 1024
+                "kind": "int_range", "min": 1, "max": 32_000, "default_value": 1
             },
             "max_tokens": {
-                "kind": "int_range", "min": 1, "max": 32_768, "default_value": 32_768
+                "kind": "int_range", "min": 1, "default_value": 32_768
             },
         }),
         "an unknown output limit keeps the default of the format"
@@ -1773,6 +1773,31 @@ async fn published_reasoning_budgets_and_levels_follow_the_format() -> Result<()
     );
     assert_eq!(domains(&plain, &keys)?, json!({}));
     assert_eq!(plain.context_window, None, "unknown window");
+    Ok(())
+}
+
+#[tokio::test]
+async fn published_limits_no_request_can_satisfy_are_left_out() -> Result<(), Box<dyn Error>> {
+    let inverted = RegistryBudget {
+        min: Some(4096),
+        max: Some(1024),
+    };
+    let published = RegistryModel {
+        max_output_tokens: Some(0),
+        ..reasoning(false, &[], Some(inverted))
+    };
+    let url = "https://models.example.com";
+    let keys = ["thinking_budget_tokens", "thinking_budget", "max_tokens"];
+
+    let (messages, _) =
+        new_model(ApiFormat::AnthropicMessages, url, "m", published.clone()).await?;
+    let (gemini, _) = new_model(ApiFormat::GoogleGenerativeAi, url, "m", published).await?;
+
+    assert_eq!(
+        domains(&messages, &keys)?,
+        json!({ "max_tokens": { "kind": "int_range", "min": 1, "default_value": 32_768 } })
+    );
+    assert_eq!(domains(&gemini, &keys)?, json!({}));
     Ok(())
 }
 

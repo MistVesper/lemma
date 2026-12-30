@@ -709,8 +709,7 @@ async fn a_model_list_that_does_not_parse_is_an_endpoint_mismatch() -> Result<()
 }
 
 #[tokio::test]
-async fn an_event_over_the_size_limit_and_a_step_over_the_tool_call_limit_are_internal()
--> Result<(), Box<dyn Error>> {
+async fn an_event_over_the_size_limit_is_internal() -> Result<(), Box<dyn Error>> {
     let mut line = b"data: ".to_vec();
     line.resize((64 << 20) + 1, b'a');
     let oversized = ScriptedTransport {
@@ -730,30 +729,6 @@ async fn an_event_over_the_size_limit_and_a_step_over_the_tool_call_limit_are_in
         error.failure.reason,
         internal().reason,
         "oversized event: {}",
-        error.failure.detail
-    );
-
-    let calls: String = (0..129_u32)
-        .map(|index| {
-            format!(
-                "data: {{\"choices\":[{{\"delta\":{{\"tool_calls\":[{{\"index\":{index},\"id\":\"c{index}\",\"function\":{{\"name\":\"bash\",\"arguments\":\"{{}}\"}}}}]}}}}]}}\n\n"
-            )
-        })
-        .collect();
-    let overflow = ScriptedTransport::streaming(&calls);
-    let result = collect(
-        &overflow,
-        endpoint(ApiFormat::OpenAiChatCompletions),
-        request(true),
-    )
-    .await;
-    let Err(error) = result else {
-        return Err("a step over the tool call limit was accepted".into());
-    };
-    assert_eq!(
-        error.failure.reason,
-        internal().reason,
-        "tool call limit: {}",
         error.failure.detail
     );
     Ok(())

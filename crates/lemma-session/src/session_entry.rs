@@ -174,6 +174,11 @@ pub(crate) fn parse_session_log(raw: &[u8]) -> Result<ParsedSessionLog, SessionE
                 api_format,
                 created_at: at,
             } => {
+                if status == MessageStatus::Error && failure.is_none() {
+                    return Err(SessionError::Store(
+                        "error message missing failure".to_owned(),
+                    ));
+                }
                 let api_format = match api_format.as_deref() {
                     Some(raw_fmt) => {
                         let Some(parsed) = ApiFormat::parse(raw_fmt) else {

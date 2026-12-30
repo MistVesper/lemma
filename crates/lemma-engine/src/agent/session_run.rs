@@ -12,7 +12,7 @@ use crate::agent::tool_runtime::ToolRuntime;
 use crate::agent::transition::{self, Input};
 use crate::agent::turn::Turn;
 use crate::agent::work::Work;
-use crate::agent::{context_limit, history, stream};
+use crate::agent::{history, stream};
 
 /// Never changes within a session, so that the provider's prompt cache holds; what can change
 /// is recorded with the user messages.
@@ -99,12 +99,6 @@ impl<E: ExecEnv> SessionRun<E> {
             messages,
             self.tools.specs(turn.plan.tool_calling, turn.web_tools()),
         );
-        let over_context = turn
-            .context_window
-            .and_then(|window| context_limit::over_context(&request, window));
-        if let Some(failure) = over_context {
-            return Err(failure);
-        }
         let (message_id, started_at) = (Uuid::new_v4(), Utc::now());
         self.handle.emit(
             started_at,

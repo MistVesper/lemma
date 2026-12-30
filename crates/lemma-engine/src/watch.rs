@@ -7,25 +7,31 @@ use futures::stream::BoxStream;
 use futures::{Stream, StreamExt};
 use lemma_core::wire::WatchFrame;
 
-/// A running watch, which merges what happens until its next batch is asked for.
+/// A running watch, which merges what happens until its next batch of type `T` is asked for.
 ///
 /// Dropping it ends the watch and releases its session.
-pub struct Watch(Mutex<Option<BoxStream<'static, WatchFrame>>>);
+pub struct Watch<T = WatchFrame>(Mutex<Option<BoxStream<'static, T>>>);
 
-impl Watch {
-    pub(crate) fn new(frames: impl Stream<Item = WatchFrame> + Send + 'static) -> Self {
+impl<T: 'static> Watch<T> {
+    pub(crate) fn new(frames: impl Stream<Item = T> + Send + 'static) -> Self {
         Self(Mutex::new(Some(frames.boxed())))
+    }
+
+    /// The same watch with every batch passed through `wrap`.
+    pub(crate) fn map<U>(self, wrap: impl FnMut(T) -> U + Send + 'static) -> Watch<U> {
+        let running = self.0.into_inner().unwrap_or_else(PoisonError::into_inner);
+        Watch(Mutex::new(running.map(|frames| frames.map(wrap).boxed())))
     }
 
     /// Waits for the next batch; `None` once the watch has nothing left to deliver or lost
     /// its engine to shutdown.
     ///
     /// Ask for one batch at a time. Dropping the returned future loses no events.
-    pub async fn next(&self) -> Option<WatchFrame> {
+    pub async fn next(&self) -> Option<T> {
         future::poll_fn(|cx| self.poll_next(cx)).await
     }
 
-    fn poll_next(&self, cx: &mut Context<'_>) -> Poll<Option<WatchFrame>> {
+    fn poll_next(&self, cx: &mut Context<'_>) -> Poll<Option<T>> {
         let mut running = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(frames) = running.as_mut() else {
             return Poll::Ready(None);
@@ -38,7 +44,7 @@ impl Watch {
     }
 }
 
-impl Debug for Watch {
+impl<T> Debug for Watch<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Watch").finish_non_exhaustive()
     }

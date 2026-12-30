@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it } from "vitest";
 
+import { ready } from "@/store/loaded-hook";
 import { wireSession } from "@/testing/wire";
 
 import { useSessionStore } from "./store";
@@ -23,11 +24,11 @@ const storedRecent = (): unknown =>
 beforeEach(() => {
     localStorage.clear();
     useSessionStore.setState({
-        list: [
+        data: ready([
             listed("c3", "C:\\work\\docs", "C:\\work\\project"),
             listed("c2"),
             listed("c1", "C:\\work\\project"),
-        ],
+        ]),
     });
 });
 

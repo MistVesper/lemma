@@ -4,6 +4,7 @@ import { FailureLine } from "@/store/failure-notice";
 import { LoadFailure } from "@/store/LoadFailure";
 import { Skeleton } from "@/ui/primitives/skeleton";
 
+import { inspectedStepId } from "../session-view";
 import { useActiveSessionStore } from "../store";
 import { TurnView } from "./TurnView";
 import type { TurnViewProps } from "./TurnView";
@@ -27,8 +28,8 @@ export function ActiveSessionStageBody(
     const reconnecting = useActiveSessionStore(
         (state) => state.status.run?.reconnecting === true,
     );
-    const inspectedStepId = useActiveSessionStore(
-        (state) => state.inspectedStepId,
+    const activeStepId = useActiveSessionStore((state) =>
+        inspectedStepId(state.rightPane),
     );
     const retryLoad = useActiveSessionStore((state) => state.retryLoad);
 
@@ -51,7 +52,7 @@ export function ActiveSessionStageBody(
                     key={turn.key}
                     turn={turn}
                     activeStepId={
-                        turn.steps.find(({ id }) => id === inspectedStepId)?.id
+                        turn.steps.find(({ id }) => id === activeStepId)?.id
                     }
                     {...turnActions}
                 />

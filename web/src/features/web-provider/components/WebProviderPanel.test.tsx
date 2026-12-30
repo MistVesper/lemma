@@ -7,6 +7,7 @@ import type { WebFunction } from "@/gen/wire/WebFunction";
 import type { WebProvider } from "@/gen/wire/WebProvider";
 import type { WebProviderKind } from "@/gen/wire/WebProviderKind";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
+import { mapReady } from "@/store/loaded-hook";
 import { wireWebProvider } from "@/testing/wire";
 import { Toaster } from "@/ui/primitives/sonner";
 import { TooltipProvider } from "@/ui/primitives/tooltip";
@@ -424,11 +425,11 @@ it("reorders via up and down buttons and drag-and-drop while ignoring cross-list
 
     fireEvent.dragStart(fetchNative, { dataTransfer });
     act(() => {
-        useWebProviderStore.setState({
-            list: useWebProviderStore
-                .getState()
-                .list.filter((item) => item.kind !== "native"),
-        });
+        useWebProviderStore.setState(({ data }) => ({
+            data: mapReady(data, (list) =>
+                list.filter((item) => item.kind !== "native"),
+            ),
+        }));
     });
     fireEvent.drop(orderRow("Fetch backend order", "Exa"));
     expect(rpc.setWebProviderOrder).toHaveBeenCalledTimes(3);

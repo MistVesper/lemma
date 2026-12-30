@@ -12,10 +12,10 @@ export const useWorkspaces = createLoadedHook(useWorkspaceStore);
  * not listed, no directory has one.
  */
 export function useShownPath(): (directory: string) => string | undefined {
-    const { workspaces, loadState } = useWorkspaces();
+    const { data } = useWorkspaces();
     return (directory) =>
-        loadState.status === "ready" &&
-        workspaces.every(({ path }) => path !== directory)
+        data.status === "ready" &&
+        data.value.every(({ path }) => path !== directory)
             ? directory
             : undefined;
 }

@@ -69,17 +69,32 @@ export function pinModelRequest(
 }
 
 /**
- * Moves the home stage's request choices to the session its first message
- * created.
+ * Snapshots the home stage's request choices so the session its first message
+ * creates adopts them once its ID arrives, clearing the home choices unless a
+ * newer home draft or newer choice replaced them meanwhile.
  */
-export function adoptDraftRequest(sessionId: string): void {
+export function takeDraftRequest(): (
+    sessionId: string,
+    keepHomeChoices: boolean,
+) => void {
     const draftKey = sessionRequestKey("");
-    writeStoredValue(
-        sessionRequestKey(sessionId),
-        SESSION_REQUEST_CODEC,
-        readStoredValue(draftKey, SESSION_REQUEST_CODEC),
-    );
-    removeStoredValue(draftKey);
+    const snapshot = readStoredValue(draftKey, SESSION_REQUEST_CODEC);
+    const serialized = SESSION_REQUEST_CODEC.serialize(snapshot);
+    return (sessionId, keepHomeChoices) => {
+        writeStoredValue(
+            sessionRequestKey(sessionId),
+            SESSION_REQUEST_CODEC,
+            snapshot,
+        );
+        if (
+            !keepHomeChoices &&
+            SESSION_REQUEST_CODEC.serialize(
+                readStoredValue(draftKey, SESSION_REQUEST_CODEC),
+            ) === serialized
+        ) {
+            removeStoredValue(draftKey);
+        }
+    };
 }
 
 /** Drops the request choices of a deleted session. */

@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import type { Workspace } from "@/gen/wire/Workspace";
 import { FailureNotice } from "@/store/failure-notice";
 import { showFailureToast } from "@/store/failure-toast";
-import type { LoadState } from "@/store/loaded-hook";
+import type { Loadable } from "@/store/loaded-hook";
 import { LoadFailure } from "@/store/LoadFailure";
 import { IconButton } from "@/ui/composites/IconButton";
 import { ListRow } from "@/ui/composites/ListRow";
@@ -21,8 +21,7 @@ import { WorkspaceCreateForm } from "./WorkspaceCreateForm";
 import { WorkspaceDeleteDialog } from "./WorkspaceDeleteDialog";
 
 interface WorkspaceSectionProps {
-    workspaces: readonly Workspace[];
-    loadState: LoadState;
+    workspaces: Loadable<readonly Workspace[]>;
     /** The paths of the directories chosen so far. */
     selected: readonly string[];
     onRetry: () => void;
@@ -33,7 +32,6 @@ interface WorkspaceSectionProps {
 /** Creates, selects, and deletes the workspaces of the engine. */
 export function WorkspaceSection({
     workspaces,
-    loadState,
     selected,
     onRetry,
     onAdd,
@@ -65,28 +63,28 @@ export function WorkspaceSection({
             title={t("session.workspaces")}
             divider="none"
         >
-            {loadState.status === "loading" && (
+            {workspaces.status === "loading" && (
                 <output aria-label={t("common.loading")}>
                     <Skeleton className="h-18 w-full" />
                 </output>
             )}
-            {loadState.status === "error" && (
+            {workspaces.status === "error" && (
                 <LoadFailure
                     layout="inline"
                     onRetry={onRetry}
                 >
                     <FailureNotice
-                        cause={loadState.error}
+                        cause={workspaces.error}
                         t={t}
                     />
                 </LoadFailure>
             )}
-            {loadState.status === "ready" && (
+            {workspaces.status === "ready" && (
                 <>
                     <WorkspaceCreateForm
                         onCreated={(created) => onAdd(created.path)}
                     />
-                    {workspaces.length === 0 ? (
+                    {workspaces.value.length === 0 ? (
                         <p className="text-small text-text-secondary">
                             {t("session.noWorkspaces")}
                         </p>
@@ -96,7 +94,7 @@ export function WorkspaceSection({
                             className="max-h-40"
                         >
                             <ul className="flex flex-col">
-                                {workspaces.map((workspace) => (
+                                {workspaces.value.map((workspace) => (
                                     <li key={workspace.name}>
                                         <ListRow
                                             render={<Label />}

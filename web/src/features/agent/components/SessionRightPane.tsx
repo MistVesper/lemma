@@ -6,15 +6,15 @@ import type { TreeRow } from "@/gen/surface/TreeRow";
 
 import type { RequestParam } from "../param-surfaces";
 import { selectInspectedStep } from "../session-view";
+import type { PaneSelection } from "../session-view";
 import { stepFailure, stepVerb } from "../step-labels";
 import { useActiveSessionStore } from "../store";
-import type { RightPane } from "../useSessionRightPane";
 import { RequestParamsPane } from "./RequestParamsPane";
 import { SessionTreePane } from "./SessionTreePane";
 import { StepDetailPane } from "./StepDetailPane";
 
 interface SessionRightPaneProps {
-    pane: RightPane;
+    pane: PaneSelection;
     params: readonly RequestParam[];
     onSelectTreeRow: (row: TreeRow) => void;
     onChangeParam: (name: string, state: ParamState) => void;

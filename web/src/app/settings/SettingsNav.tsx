@@ -6,6 +6,7 @@ import {
     isWebProviderActive,
     useWebProviders,
 } from "@/features/web-provider/store";
+import { readyValue } from "@/store/loaded-hook";
 import { useSidebar } from "@/ui/hooks/useSidebar";
 import {
     SidebarGroup,
@@ -26,27 +27,17 @@ import { SETTINGS_GROUPS } from "./settings-pages";
  */
 export function SettingsNav() {
     const { t } = useTranslation();
-    const providers = useProviders((s) => ({
-        ready: s.loadState.status === "ready",
-        list: s.list,
-    }));
-    const webProviders = useWebProviders((s) => ({
-        ready: s.loadState.status === "ready",
-        list: s.list,
-    }));
+    const providers = useProviders((state) => readyValue(state.data)?.list);
+    const webProviders = useWebProviders((state) => readyValue(state.data));
 
     const countFor = (segment: SettingsSegment): number | undefined => {
         switch (segment) {
             case "providers":
-                return providers.ready
-                    ? providers.list.filter(({ endpoints }) =>
-                          endpoints.some(({ enabled }) => enabled),
-                      ).length
-                    : undefined;
+                return providers?.filter(({ endpoints }) =>
+                    endpoints.some(({ enabled }) => enabled),
+                ).length;
             case "web":
-                return webProviders.ready
-                    ? webProviders.list.filter(isWebProviderActive).length
-                    : undefined;
+                return webProviders?.filter(isWebProviderActive).length;
             case "appearance":
             case "environment":
                 return undefined;

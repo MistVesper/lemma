@@ -3,14 +3,34 @@ import { useStore } from "zustand";
 import type { StoreApi } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 
-/** Discriminated loading lifecycle state for RPC-backed feature stores. */
-export type LoadState =
+/** Data loaded over RPC, whose value exists only once it is `ready`. */
+export type Loadable<T> =
     | { status: "loading" }
     | { status: "error"; error: unknown }
-    | { status: "ready" };
+    | { status: "ready"; value: T };
 
-export const LOADING_STATE: LoadState = { status: "loading" };
-export const READY_STATE: LoadState = { status: "ready" };
+export const LOADING: Loadable<never> = { status: "loading" };
+
+export function ready<T>(value: T): Loadable<T> {
+    return { status: "ready", value };
+}
+
+export function loadFailed(error: unknown): Loadable<never> {
+    return { status: "error", error };
+}
+
+/** `data` with its value changed by `change` once it is ready. */
+export function mapReady<T, U>(
+    data: Loadable<T>,
+    change: (value: T) => U,
+): Loadable<U> {
+    return data.status === "ready" ? ready(change(data.value)) : data;
+}
+
+/** The value of `data`, or undefined while it is not ready. */
+export function readyValue<T>(data: Loadable<T>): T | undefined {
+    return data.status === "ready" ? data.value : undefined;
+}
 
 interface LoadedHook<S> {
     (): S;
@@ -18,17 +38,17 @@ interface LoadedHook<S> {
 }
 
 /**
- * Builds a feature data hook that triggers `refresh()` while `loadState` is
+ * Builds a feature data hook that triggers `refresh()` while `data` is
  * `"loading"` and subscribes with shallow equality.
  */
 export function createLoadedHook<
-    S extends { loadState: LoadState; refresh: () => Promise<void> },
+    S extends { data: Loadable<unknown>; refresh: () => Promise<void> },
 >(store: StoreApi<S>): LoadedHook<S> {
     function useLoaded(): S;
     function useLoaded<T>(selector: (state: S) => T): T;
 
     function useLoaded<T>(selector?: (state: S) => T): S | T {
-        const status = useStore(store, (state) => state.loadState.status);
+        const status = useStore(store, (state) => state.data.status);
         const refresh = useStore(store, (state) => state.refresh);
         useEffect(() => {
             if (status === "loading") {

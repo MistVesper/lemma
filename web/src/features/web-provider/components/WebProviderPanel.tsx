@@ -6,6 +6,7 @@ import { useStore } from "zustand";
 import type { WebProvider } from "@/gen/wire/WebProvider";
 import { AutoSaveStatus } from "@/store/AutoSaveStatus";
 import { FailureNotice } from "@/store/failure-notice";
+import { readyValue } from "@/store/loaded-hook";
 import { LoadFailure } from "@/store/LoadFailure";
 import { useAutoSave } from "@/store/useAutoSave";
 import { SettingsPage } from "@/ui/composites/SettingsPage";
@@ -24,25 +25,26 @@ import { WebProviderOrder } from "./WebProviderOrder";
 /** Web search and fetch backend configuration and priority settings page. */
 export function WebProviderPanel() {
     const { t } = useTranslation();
-    const store = useWebProviders();
+    const { data, refresh } = useWebProviders();
     const autoSave = useAutoSave();
     const [drafts] = useState(createWebProviderDrafts);
     const { keys, orders } = useStore(drafts);
     const edits = webProviderEdits(autoSave.queue, drafts);
+    const providers = readyValue(data) ?? [];
     const searchProviders = inOrder(
-        store.list.filter((provider) => provider.kind !== "native"),
+        providers.filter((provider) => provider.kind !== "native"),
         ({ searchRank }) => searchRank,
         orders.search,
     );
     const fetchProviders = inOrder(
-        store.list,
+        providers,
         ({ fetchRank }) => fetchRank,
         orders.fetch,
     );
 
     return (
         <SettingsPage title={t("settings.web")}>
-            {store.loadState.status === "loading" && (
+            {data.status === "loading" && (
                 <output
                     aria-label={t("common.loading")}
                     className="flex flex-col gap-4"
@@ -52,21 +54,21 @@ export function WebProviderPanel() {
                     <Skeleton className="h-24 w-full" />
                 </output>
             )}
-            {store.loadState.status === "error" && (
+            {data.status === "error" && (
                 <LoadFailure
                     layout="page"
-                    onRetry={() => void store.refresh()}
+                    onRetry={() => void refresh()}
                 >
                     <FailureNotice
-                        cause={store.loadState.error}
+                        cause={data.error}
                         t={t}
                     />
                 </LoadFailure>
             )}
-            {store.loadState.status === "ready" && (
+            {data.status === "ready" && (
                 <>
                     <SettingsSection title={t("provider.webBackends")}>
-                        {store.list.map((provider) => (
+                        {providers.map((provider) => (
                             <WebProviderDetail
                                 key={provider.id}
                                 provider={provider}

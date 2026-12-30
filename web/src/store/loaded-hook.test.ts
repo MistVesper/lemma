@@ -4,11 +4,13 @@ import { createStore } from "zustand";
 
 import {
     createLoadedHook,
-    LOADING_STATE,
-    READY_STATE,
+    loadFailed,
+    LOADING,
+    ready,
+    readyValue,
     singleFlight,
 } from "./loaded-hook";
-import type { LoadState } from "./loaded-hook";
+import type { Loadable } from "./loaded-hook";
 
 describe("singleFlight", () => {
     it("deduplicates concurrent calls and allows subsequent calls after settling", async () => {
@@ -56,21 +58,18 @@ describe("singleFlight", () => {
 
 function makeRetryableStore(fetchList: () => Promise<string[]>) {
     return createStore<{
-        items: string[];
-        loadState: LoadState;
+        data: Loadable<string[]>;
         refresh: () => Promise<void>;
     }>()((set, get) => ({
-        items: [],
-        loadState: LOADING_STATE,
+        data: LOADING,
         refresh: singleFlight(async () => {
-            if (get().loadState.status === "error") {
-                set({ loadState: LOADING_STATE });
+            if (get().data.status === "error") {
+                set({ data: LOADING });
             }
             try {
-                const items = await fetchList();
-                set({ items, loadState: READY_STATE });
+                set({ data: ready(await fetchList()) });
             } catch (error) {
-                set({ loadState: { status: "error", error } });
+                set({ data: loadFailed(error) });
             }
         }),
     }));
@@ -80,6 +79,7 @@ describe("createLoadedHook", () => {
     it("transitions loading -> error -> ready on manual retry without infinite loops", async () => {
         const failed = Promise.withResolvers<string[]>();
         const succeeded = Promise.withResolvers<string[]>();
+        const failure = new Error("offline");
         const fetchList = vi
             .fn<() => Promise<string[]>>()
             .mockReturnValueOnce(failed.promise)
@@ -87,14 +87,20 @@ describe("createLoadedHook", () => {
         const store = makeRetryableStore(fetchList);
         const useTestItems = createLoadedHook(store);
 
-        const first = renderHook(() => useTestItems((s) => s.items));
+        const first = renderHook(() =>
+            useTestItems((state) => readyValue(state.data)),
+        );
         const second = renderHook(() => useTestItems());
 
         expect(fetchList).toHaveBeenCalledTimes(1);
-        failed.reject(new Error("offline"));
+        expect(first.result.current).toBeUndefined();
+        failed.reject(failure);
 
         await waitFor(() => {
-            expect(second.result.current.loadState.status).toBe("error");
+            expect(second.result.current.data).toEqual({
+                status: "error",
+                error: failure,
+            });
         });
         expect(fetchList).toHaveBeenCalledTimes(1);
 
@@ -106,10 +112,12 @@ describe("createLoadedHook", () => {
 
         await waitFor(() => {
             expect(first.result.current).toEqual(["a"]);
-            expect(second.result.current.loadState.status).toBe("ready");
+            expect(second.result.current.data.status).toBe("ready");
         });
 
-        const third = renderHook(() => useTestItems((s) => s.items));
+        const third = renderHook(() =>
+            useTestItems((state) => readyValue(state.data)),
+        );
         expect(third.result.current).toEqual(["a"]);
         expect(fetchList).toHaveBeenCalledTimes(2);
     });

@@ -41,6 +41,11 @@ export interface SurfaceDriver {
      * with it; a change the user made still reaches the engine.
      */
     close: () => void;
+    /**
+     * Frees the surface of a deleted session. Watches, loads, and delays end
+     * with it, and nothing reaches the engine or the composer.
+     */
+    discard: () => void;
 }
 
 /**
@@ -164,6 +169,13 @@ export function createSurfaceDriver(
         close: () => {
             apply({ case: "close" });
             closing.abort();
+            surface.destroy();
+        },
+        discard: () => {
+            closing.abort();
+            for (const stopping of watches.values()) {
+                stopping.abort();
+            }
             surface.destroy();
         },
     };

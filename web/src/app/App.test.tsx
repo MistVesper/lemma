@@ -6,6 +6,7 @@ import {
     within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { UserEvent } from "@testing-library/user-event";
 import type { Window as HappyWindow } from "happy-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -17,7 +18,7 @@ import type { Session } from "@/gen/wire/Session";
 import type { SessionListFrame } from "@/gen/wire/SessionListFrame";
 import type { WebProvider } from "@/gen/wire/WebProvider";
 import type { Workspace } from "@/gen/wire/Workspace";
-import { listing } from "@/testing/engine";
+import { frameSource, listing } from "@/testing/engine";
 import {
     wireCapabilities,
     wireEvent,
@@ -27,6 +28,7 @@ import {
     wireModel,
     wireProvider,
     wireSession,
+    wireSessionListFrame,
     wireWebProvider,
 } from "@/testing/wire";
 
@@ -36,6 +38,7 @@ const rpc = vi.hoisted(() => ({
     watchSessions:
         vi.fn<(signal: AbortSignal) => AsyncIterable<SessionListFrame>>(),
     createSession: vi.fn<(req: object) => Promise<Session>>(),
+    deleteSession: vi.fn<(req: { id: string }) => Promise<void>>(),
     listWorkspaces: vi.fn<() => Promise<Workspace[]>>(),
     listMessages: vi.fn<(req: object) => Promise<ListMessagesReply>>(),
     getDraft: vi.fn<(req: object) => Promise<string>>(),
@@ -68,6 +71,7 @@ vi.mock("@/rpc/clients", async () => {
         sessionClient: {
             watchSessions: rpc.watchSessions,
             createSession: rpc.createSession,
+            deleteSession: rpc.deleteSession,
             listWorkspaces: rpc.listWorkspaces,
             getDraft: rpc.getDraft,
             setDraft: rpc.setDraft,
@@ -595,4 +599,141 @@ it("dims the desktop title bar while a modal covers the page", async () => {
     await waitFor(() => {
         expect(bridge.setTitleBar).toHaveBeenLastCalledWith("light");
     });
+});
+
+it.each(["/", "/sessions/c1"])(
+    "offers to load the providers again on %s after a failure",
+    async (path) => {
+        const user = userEvent.setup();
+        rpc.listProviders
+            .mockRejectedValueOnce(new Error("offline"))
+            .mockResolvedValueOnce({
+                capabilityCatalog: [],
+                paramCatalog: [],
+                providers: [
+                    wireProvider({
+                        id: "p1",
+                        models: [wireModel({ id: "m1", enabled: true })],
+                    }),
+                ],
+            });
+        await start(path);
+
+        const retry = await screen.findByRole("button", { name: "Retry" });
+        const composer = screen.getByRole("textbox", {
+            name: "Type a message…",
+        });
+        expect(composer).toHaveProperty("disabled", true);
+        await user.click(retry);
+
+        await waitFor(() => {
+            expect(composer).toHaveProperty("disabled", false);
+        });
+        expect(rpc.listProviders).toHaveBeenCalledTimes(2);
+        expect(
+            screen.queryByRole("textbox", { name: "Set up a model to start" }),
+        ).toBeNull();
+    },
+);
+
+/** Lists `c1` and `c2` over a watch that takes further frames. */
+const listOpenly = () => {
+    const frames = frameSource<SessionListFrame>();
+    frames.push(
+        wireSessionListFrame(
+            [session("c1", "Trip plans", "/work/proj"), session("c2", "")],
+            { reset: true },
+        ),
+    );
+    rpc.watchSessions.mockImplementation(frames.watch);
+    return {
+        reportDeleted: (id: string) =>
+            frames.push(wireSessionListFrame([], { deleted: [id] })),
+    };
+};
+
+const askToDelete = async (user: UserEvent, title: string) => {
+    const row = (await sessionRows()).getByText(title).closest("li");
+    const actions = row?.querySelector('[aria-label="More actions"]');
+    if (!(actions instanceof HTMLElement)) {
+        throw new TypeError(`no actions for ${title}`);
+    }
+    await user.click(actions);
+    await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    await user.click(await screen.findByRole("button", { name: "Delete" }));
+};
+
+const expectNothingSent = () => {
+    expect(rpc.setDraft).not.toHaveBeenCalled();
+    expect(rpc.releaseControl).not.toHaveBeenCalled();
+};
+
+it("goes home from a session it deleted", async () => {
+    const user = userEvent.setup();
+    rpc.deleteSession.mockResolvedValue();
+    listOpenly();
+    await start("/sessions/c1");
+    await screen.findByRole("textbox", { name: "Set up a model to start" });
+
+    await askToDelete(user, "Trip plans");
+
+    await atPath("/");
+    expect(rpc.deleteSession).toHaveBeenCalledExactlyOnceWith({ id: "c1" });
+    expect(screen.queryByRole("status", { name: "Loading…" })).toBeNull();
+    expectNothingSent();
+});
+
+it("stays on the session opened while another one is being deleted", async () => {
+    const user = userEvent.setup();
+    const deleting = Promise.withResolvers<undefined>();
+    rpc.deleteSession.mockReturnValue(deleting.promise);
+    const { reportDeleted } = listOpenly();
+    await start("/sessions/c1");
+    await askToDelete(user, "Trip plans");
+    await user.click((await sessionRows()).getByText("New session"));
+    await atPath("/sessions/c2");
+
+    deleting.resolve(undefined);
+    reportDeleted("c1");
+
+    await waitFor(() => {
+        expect(screen.queryByText("Trip plans")).toBeNull();
+    });
+    expect(window.location.pathname).toBe("/sessions/c2");
+});
+
+it("goes home from a session another client deleted", async () => {
+    localStorage.setItem("lemma.request.c1", "{}");
+    const { reportDeleted } = listOpenly();
+    await start("/sessions/c1");
+    await screen.findByRole("textbox", { name: "Set up a model to start" });
+    expect(window.location.pathname).toBe("/sessions/c1");
+
+    reportDeleted("c1");
+
+    await atPath("/");
+    expect(localStorage.getItem("lemma.request.c1")).toBeNull();
+    expect(screen.queryByRole("status", { name: "Loading…" })).toBeNull();
+    expectNothingSent();
+});
+
+it("forgets sessions deleted while the settings are open", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("lemma.request.c2", "{}");
+    const { reportDeleted } = listOpenly();
+    await start("/sessions/c1");
+    await sessionRows();
+    await user.click(screen.getByRole("link", { name: "Settings" }));
+    await atPath("/settings/appearance");
+    const back = await screen.findByRole("link", { name: "Back to sessions" });
+
+    reportDeleted("c2");
+    await waitFor(() => {
+        expect(localStorage.getItem("lemma.request.c2")).toBeNull();
+    });
+    reportDeleted("c1");
+    await user.click(back);
+
+    await atPath("/");
+    expectNothingSent();
 });

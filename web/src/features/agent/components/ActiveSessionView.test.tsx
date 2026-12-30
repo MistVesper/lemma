@@ -18,6 +18,8 @@ import type { SendInputRequest } from "@/gen/wire/SendInputRequest";
 import type { Session } from "@/gen/wire/Session";
 import type { SessionFrame } from "@/gen/wire/SessionFrame";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
+import type { FollowedSessionEvent } from "@/store/followed-session-event";
+import { loadFailed, LOADING, ready } from "@/store/loaded-hook";
 import { frameSource, rpcFailure } from "@/testing/engine";
 import type { FrameSource } from "@/testing/engine";
 import {
@@ -43,8 +45,8 @@ import * as formatDurationModule from "@/ui/lib/format-duration";
 import { toast, Toaster } from "@/ui/primitives/sonner";
 import { TooltipProvider } from "@/ui/primitives/tooltip";
 
+import type { FollowSession } from "../active-session-state";
 import { useActiveSessionStore } from "../store";
-import type { FollowSession } from "../store";
 import { ActiveSessionView } from "./ActiveSessionView";
 import * as composerModule from "./SessionComposer";
 
@@ -101,11 +103,11 @@ const failed = (id: string, parentId: string, failure: Failure): Message =>
 
 const followers = new Set<{
     sessionId: string;
-    onRow: (session: Session) => void;
+    onEvent: (event: FollowedSessionEvent) => void;
 }>();
 
-const followSession: FollowSession = (sessionId, onRow) => {
-    const entry = { sessionId, onRow };
+const followSession: FollowSession = (sessionId, onEvent) => {
+    const entry = { sessionId, onEvent };
     followers.add(entry);
     return () => {
         followers.delete(entry);
@@ -121,7 +123,8 @@ const viewOf = ({
         <ActiveSessionView
             key={sessionId}
             sessionId={sessionId}
-            providers={PROVIDERS}
+            providers={ready(PROVIDERS)}
+            onRetryProviders={vi.fn<() => void>()}
             followSession={followSession}
             renderDirectoryControl={(editable) => (
                 <output aria-label="Directory access">
@@ -214,7 +217,7 @@ const listRow = (row: Partial<Session>) =>
         const session = wireSession({ id: "c1", control: "elsewhere", ...row });
         for (const follower of followers) {
             if (follower.sessionId === session.id) {
-                follower.onRow(session);
+                follower.onEvent({ case: "updated", session });
             }
         }
         await Promise.resolve();
@@ -686,7 +689,7 @@ it("retries a failed turn with the selected model and offers no retry without on
         ),
     );
 
-    const { rerender } = render(viewOf({ providers: [] }));
+    const { rerender } = render(viewOf({ providers: ready([]) }));
     await screen.findByText(
         "The provider failed or is overloaded. Try again or switch models.",
     );
@@ -1010,7 +1013,7 @@ it("fills the context window with the active path and totals the whole session",
         models: [wireModelWithoutWindow({ id: "m1" })],
     });
     for (const providers of [[windowless], []]) {
-        rerender(viewOf({ providers }));
+        rerender(viewOf({ providers: ready(providers) }));
         expect(button("13k in · 340 out")).toBeDefined();
         expect(screen.queryByRole("button", { name: /context/u })).toBeNull();
     }
@@ -1054,4 +1057,39 @@ it("passes editable directory state only while the session is idle and controlle
     await waitFor(() => {
         expect(directoryAccess()).toBe("readonly");
     });
+});
+
+it("keeps the turns, the draft, and the dock while the providers cannot be loaded", async () => {
+    const user = userEvent.setup();
+    const onRetryProviders = vi.fn<() => void>();
+    rpc.getDraft.mockResolvedValue("half typed");
+    rpc.listMessages.mockResolvedValue(
+        history(
+            [
+                question("u1", "First"),
+                failed("a1", "u1", { reason: "api_key_invalid", detail: "" }),
+            ],
+            "a1",
+        ),
+    );
+    const providers = loadFailed(new RpcError(ENGINE_DISCONNECTED));
+
+    const { rerender } = render(viewOf({ providers, onRetryProviders }));
+
+    await screen.findByRole("button", { name: "Open provider settings" });
+    expect(screen.getByText("First")).toBeDefined();
+    expect(composer().value).toBe("half typed");
+    expect(composer().disabled).toBe(true);
+    expect(button("Select model")).toHaveProperty("disabled", true);
+    expect(screen.queryByRole("button", { name: "Switch model" })).toBeNull();
+    await user.click(button("Retry"));
+    expect(onRetryProviders).toHaveBeenCalledOnce();
+
+    rerender(viewOf({ providers: LOADING, onRetryProviders }));
+    expect(button("Loading…")).toHaveProperty("disabled", true);
+    expect(composer().disabled).toBe(true);
+
+    rerender(viewOf({ onRetryProviders }));
+    expect(composer().disabled).toBe(false);
+    expect(composer().value).toBe("half typed");
 });

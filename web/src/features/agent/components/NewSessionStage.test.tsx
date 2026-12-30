@@ -13,6 +13,7 @@ import type { InputDisposition } from "@/gen/wire/InputDisposition";
 import type { ListMessagesReply } from "@/gen/wire/ListMessagesReply";
 import type { SessionFrame } from "@/gen/wire/SessionFrame";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
+import { loadFailed, LOADING, ready } from "@/store/loaded-hook";
 import {
     wireCapabilities,
     wireEvent,
@@ -21,11 +22,11 @@ import {
     wireModel,
     wireProvider,
 } from "@/testing/wire";
-import { Toaster } from "@/ui/primitives/sonner";
+import { toast, Toaster } from "@/ui/primitives/sonner";
 import { TooltipProvider } from "@/ui/primitives/tooltip";
 
+import type { FollowSession } from "../active-session-state";
 import { useActiveSessionStore } from "../store";
-import type { FollowSession } from "../store";
 import { NewSessionStage } from "./NewSessionStage";
 
 const rpc = vi.hoisted(() => ({
@@ -48,6 +49,7 @@ const rpc = vi.hoisted(() => ({
                 epoch: number;
             }) => AsyncIterable<SessionFrame>
         >(),
+    releaseControl: vi.fn<(req: { sessionId: string }) => Promise<void>>(),
     getDraft: vi.fn<(req: { sessionId?: string }) => Promise<string>>(),
     setDraft:
         vi.fn<(req: { sessionId?: string; text: string }) => Promise<void>>(),
@@ -63,6 +65,7 @@ vi.mock("@/rpc/clients", async () => {
             execute: executeWith({
                 listMessages: rpc.listMessages,
                 sendInput: rpc.sendInput,
+                releaseControl: rpc.releaseControl,
             }),
             watchSession: rpc.watchSession,
         },
@@ -89,28 +92,31 @@ const doneStream = async function* () {
     yield wireFrame([wireEvent(1, { case: "turnDone" })]);
 };
 
+const stage = (props: Partial<ComponentProps<typeof NewSessionStage>> = {}) => (
+    <TooltipProvider>
+        <Toaster />
+        <NewSessionStage
+            providers={ready(defaultProviders)}
+            onRetryProviders={vi.fn<() => void>()}
+            createSession={createSession}
+            followSession={followSession}
+            directoryControl={<span>Directory control</span>}
+            onOpenProviders={vi.fn<() => void>()}
+            {...props}
+        />
+    </TooltipProvider>
+);
+
 const renderStage = (
     props: Partial<ComponentProps<typeof NewSessionStage>> = {},
-) =>
-    render(
-        <TooltipProvider>
-            <Toaster />
-            <NewSessionStage
-                providers={defaultProviders}
-                createSession={createSession}
-                followSession={followSession}
-                directoryControl={<span>Directory control</span>}
-                onOpenProviders={vi.fn<() => void>()}
-                {...props}
-            />
-        </TooltipProvider>,
-    );
+) => render(stage(props));
 
 beforeEach(() => {
     useActiveSessionStore.getState().reset();
     useActiveSessionStore.setState({ drafts: {} });
     localStorage.clear();
     vi.resetAllMocks();
+    toast.dismiss();
     createSession.mockResolvedValue("new");
     rpc.listMessages.mockResolvedValue(wireMessages());
     rpc.sendInput.mockResolvedValue({
@@ -119,6 +125,7 @@ beforeEach(() => {
     });
     rpc.watchSession.mockImplementation(doneStream);
     rpc.getDraft.mockResolvedValue("");
+    rpc.releaseControl.mockResolvedValue();
     rpc.setDraft.mockResolvedValue();
 });
 
@@ -159,19 +166,7 @@ it("atomically creates a session, adopts request choices, notifies onSessionCrea
     expect(failedComposer).toHaveProperty("value", "keep on failure");
     expect(document.activeElement).toBe(failedComposer);
 
-    rerender(
-        <TooltipProvider>
-            <Toaster />
-            <NewSessionStage
-                providers={[]}
-                createSession={createSession}
-                followSession={followSession}
-                directoryControl={<span>Directory control</span>}
-                onOpenProviders={vi.fn<() => void>()}
-                onSessionCreated={onSessionCreated}
-            />
-        </TooltipProvider>,
-    );
+    rerender(stage({ providers: ready([]), onSessionCreated }));
     expect(
         screen.getByRole("textbox", { name: "Set up a model to start" }),
     ).toHaveProperty("disabled", true);
@@ -221,4 +216,101 @@ it("creates one session when the message is submitted again before the first is 
     });
     expect(createSession).toHaveBeenCalledOnce();
     expect(rpc.sendInput).toHaveBeenCalledOnce();
+});
+
+it("waits for the providers and offers a retry when they cannot be loaded", async () => {
+    const user = userEvent.setup();
+    const onRetryProviders = vi.fn<() => void>();
+    rpc.getDraft.mockResolvedValue("typed before");
+    const { rerender } = render(
+        stage({ providers: LOADING, onRetryProviders }),
+    );
+    const composer = await screen.findByDisplayValue("typed before");
+    const expectWaiting = () => {
+        expect(composer).toHaveProperty("disabled", true);
+        expect(composer).toHaveProperty("value", "typed before");
+        expect(composer).toHaveProperty("placeholder", "Type a message…");
+    };
+    expectWaiting();
+    expect(screen.getByRole("button", { name: "Loading…" })).toHaveProperty(
+        "disabled",
+        true,
+    );
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+
+    const failure = new RpcError(ENGINE_DISCONNECTED);
+    rerender(stage({ providers: loadFailed(failure), onRetryProviders }));
+    expectWaiting();
+    expect(screen.getByText("Connection failed. Try again.")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Select model" })).toHaveProperty(
+        "disabled",
+        true,
+    );
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(onRetryProviders).toHaveBeenCalledOnce();
+
+    rerender(stage({ onRetryProviders }));
+    expect(composer).toHaveProperty("disabled", false);
+    expect(screen.getByRole("button", { name: "m1" })).toBeDefined();
+});
+
+const submitPending = async () => {
+    const user = userEvent.setup();
+    const created = Promise.withResolvers<string>();
+    createSession.mockReturnValueOnce(created.promise);
+    const onSessionCreated = vi.fn<(id: string) => void>();
+    const view = renderStage({ onSessionCreated });
+    await user.type(
+        screen.getByRole("textbox", { name: "Type a message…" }),
+        "ask in passing{Enter}",
+    );
+    expect(createSession).toHaveBeenCalledOnce();
+    return { user, created, onSessionCreated, view };
+};
+
+it("asks the question of a stage left before its session was created without opening it", async () => {
+    const { user, created, onSessionCreated, view } = await submitPending();
+
+    view.unmount();
+    rpc.getDraft.mockResolvedValue("ask in passing");
+    const onLaterCreated = vi.fn<(id: string) => void>();
+    renderStage({ onSessionCreated: onLaterCreated });
+    const composer = await screen.findByDisplayValue("ask in passing");
+    expect(composer).toHaveProperty("disabled", false);
+    await user.clear(composer);
+    await user.type(composer, "a fresh idea");
+    created.resolve("unseen");
+
+    await waitFor(() => {
+        expect(rpc.releaseControl).toHaveBeenCalledWith({
+            sessionId: "unseen",
+        });
+    });
+    expect(rpc.sendInput.mock.lastCall?.[0]).toMatchObject({
+        sessionId: "unseen",
+        content: "ask in passing",
+        endpointId: "p1:openai-chat-completions",
+    });
+    expect(composer).toHaveProperty("value", "a fresh idea");
+    expect(useActiveSessionStore.getState().openSession.case).toBe("closed");
+    expect(onSessionCreated).not.toHaveBeenCalled();
+    expect(onLaterCreated).not.toHaveBeenCalled();
+});
+
+it("reports a creation that failed after its stage was left", async () => {
+    const { created, onSessionCreated, view } = await submitPending();
+
+    view.unmount();
+    rpc.getDraft.mockResolvedValue("ask in passing");
+    renderStage();
+    created.reject(new RpcError(ENGINE_DISCONNECTED));
+
+    expect(
+        await screen.findByText("Connection failed. Try again."),
+    ).toBeDefined();
+    expect(useActiveSessionStore.getState().drafts).toEqual({
+        "": "ask in passing",
+    });
+    expect(onSessionCreated).not.toHaveBeenCalled();
+    expect(rpc.sendInput).not.toHaveBeenCalled();
 });

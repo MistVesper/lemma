@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ListDirectoriesReply } from "@/gen/wire/ListDirectoriesReply";
@@ -20,7 +21,23 @@ interface Visit {
     path: string | undefined;
 }
 
-const START: Visit = { path: undefined };
+type BrowserState =
+    | { status: "initialLoading"; visit: Visit }
+    | { status: "initialFailed"; visit: Visit }
+    | {
+          status: "listed";
+          /** The last request; `listing` answers it unless `navigating`. */
+          visit: Visit;
+          listing: ListDirectoriesReply;
+          /** Whether the start place of the host lists drives. */
+          startsAtDrives: boolean;
+          navigating: boolean;
+      };
+
+const START: BrowserState = {
+    status: "initialLoading",
+    visit: { path: undefined },
+};
 
 /**
  * Walks the directories of the engine's host from its start place and adds the
@@ -30,78 +47,115 @@ const START: Visit = { path: undefined };
  */
 export function DirectoryBrowser({ selected, onAdd }: DirectoryBrowserProps) {
     const { t } = useTranslation();
-    const [visit, setVisit] = useState(START);
-    const [loading, setLoading] = useState(true);
-    const [listing, setListing] = useState<ListDirectoriesReply | undefined>(
-        undefined,
-    );
-    const [startsAtDrives, setStartsAtDrives] = useState(false);
+    const [state, setState] = useState(START);
+    const { visit } = state;
 
     useEffect(() => {
         const leaving = new AbortController();
         const list = async () => {
             try {
-                const reply = await listDirectories(visit.path, leaving.signal);
-                setListing(reply);
-                setStartsAtDrives(
-                    (known) => known || reply.current === undefined,
+                const listing = await listDirectories(
+                    visit.path,
+                    leaving.signal,
                 );
+                if (!leaving.signal.aborted) {
+                    setState((left) =>
+                        left.visit === visit ? arrived(left, listing) : left,
+                    );
+                }
             } catch (error) {
                 showFailureToast(error, t);
-            }
-            if (!leaving.signal.aborted) {
-                setLoading(false);
+                if (!leaving.signal.aborted) {
+                    setState((left) =>
+                        left.visit === visit ? refused(left) : left,
+                    );
+                }
             }
         };
         void list();
         return () => leaving.abort();
     }, [visit, t]);
 
-    const open = (path: string | undefined) => {
-        setLoading(true);
-        setVisit({ path });
-    };
+    const open = (path: string | undefined) =>
+        setState((left) =>
+            left.status === "listed"
+                ? { ...left, visit: { path }, navigating: true }
+                : { status: "initialLoading", visit: { path } },
+        );
 
     if (
-        listing !== undefined &&
-        listing.current === undefined &&
-        listing.entries.length === 0
+        state.status === "listed" &&
+        state.listing.current === undefined &&
+        state.listing.entries.length === 0
     ) {
         return null;
     }
+
+    const renderContent = (): ReactNode => {
+        switch (state.status) {
+            case "initialLoading":
+                return (
+                    <output aria-label={t("common.loading")}>
+                        <Skeleton className="h-64 w-full" />
+                    </output>
+                );
+            case "initialFailed":
+                return (
+                    <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => open(visit.path)}
+                    >
+                        {t("common.retry")}
+                    </Button>
+                );
+            case "listed":
+                return (
+                    <DirectoryListing
+                        listing={state.listing}
+                        atTop={
+                            state.listing.parent === undefined &&
+                            (state.listing.current === undefined ||
+                                !state.startsAtDrives)
+                        }
+                        loading={state.navigating}
+                        selected={selected}
+                        onOpen={open}
+                        onAdd={onAdd}
+                    />
+                );
+        }
+    };
 
     return (
         <PaneSection
             title={t("session.hostDirectories")}
             divider="none"
         >
-            {listing !== undefined && (
-                <DirectoryListing
-                    listing={listing}
-                    atTop={
-                        listing.parent === undefined &&
-                        (listing.current === undefined || !startsAtDrives)
-                    }
-                    loading={loading}
-                    selected={selected}
-                    onOpen={open}
-                    onAdd={onAdd}
-                />
-            )}
-            {listing === undefined && loading && (
-                <output aria-label={t("common.loading")}>
-                    <Skeleton className="h-64 w-full" />
-                </output>
-            )}
-            {listing === undefined && !loading && (
-                <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => open(visit.path)}
-                >
-                    {t("common.retry")}
-                </Button>
-            )}
+            {renderContent()}
         </PaneSection>
     );
+}
+
+/** `left` once its visit is answered with `listing`. */
+function arrived(
+    left: BrowserState,
+    listing: ListDirectoriesReply,
+): BrowserState {
+    return {
+        status: "listed",
+        visit: left.visit,
+        listing,
+        startsAtDrives:
+            listing.current === undefined ||
+            (left.status === "listed" && left.startsAtDrives),
+        navigating: false,
+    };
+}
+
+/** `left` once its visit cannot be listed; a listing on screen stays. */
+function refused(left: BrowserState): BrowserState {
+    return left.status === "listed"
+        ? { ...left, navigating: false }
+        : { status: "initialFailed", visit: left.visit };
 }

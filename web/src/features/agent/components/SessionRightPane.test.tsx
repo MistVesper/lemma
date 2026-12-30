@@ -1,4 +1,4 @@
-import { act, render, renderHook, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -6,11 +6,13 @@ import type { StepDetail } from "@/gen/surface/StepDetail";
 import type { StepView } from "@/gen/surface/StepView";
 import { surfaceStep, surfaceTurn } from "@/testing/surface";
 
+import { selectVisibleRightPane } from "../session-view";
+import type { PaneSelection } from "../session-view";
 import { useActiveSessionStore } from "../store";
-import { useSessionRightPane } from "../useSessionRightPane";
-import type { RightPane } from "../useSessionRightPane";
 import { ComposerDock } from "./ComposerDock";
 import { SessionRightPane } from "./SessionRightPane";
+
+const state = () => useActiveSessionStore.getState();
 
 const showSteps = (...steps: StepView[]) =>
     useActiveSessionStore.setState({ turns: [surfaceTurn({ steps })] });
@@ -20,13 +22,13 @@ const inspect = (step: Partial<StepView>, detail: StepDetail) => {
     act(() => {
         showSteps(shown);
         useActiveSessionStore.setState({
-            inspectedStepId: shown.id,
+            rightPane: { mode: "step", stepId: shown.id },
             inspectedDetail: detail,
         });
     });
 };
 
-const renderPane = (pane: RightPane) => {
+const renderPane = (pane: PaneSelection) => {
     const onClose = vi.fn<() => void>();
     render(
         <SessionRightPane
@@ -50,7 +52,7 @@ it("shows the verb, title, note, and detail of the inspected step", () => {
         { label: { case: "read" }, argument: "src/app.ts" },
         { case: "code", value: { code: "hello" } },
     );
-    renderPane({ mode: "step" });
+    renderPane({ mode: "step", stepId: "a1:0" });
     expect(screen.getByText("Read")).toBeDefined();
     expect(
         screen.getByRole("heading", { level: 2, name: "src/app.ts" }),
@@ -87,7 +89,7 @@ it("shows a waiting notice only while a running step has empty output", () => {
     );
     const { container } = render(
         <SessionRightPane
-            pane={{ mode: "step" }}
+            pane={{ mode: "step", stepId: "a1:0" }}
             params={[]}
             onSelectTreeRow={vi.fn<() => void>()}
             onChangeParam={vi.fn<() => void>()}
@@ -128,7 +130,7 @@ it("lists web sources that share a URL without a duplicate key warning", () => {
             },
         },
     );
-    renderPane({ mode: "step" });
+    renderPane({ mode: "step", stepId: "a1:0" });
 
     expect(screen.getByText("ddg")).toBeDefined();
     expect(screen.getByText("Search summary")).toBeDefined();
@@ -163,21 +165,33 @@ it("shows the request parameter pane and its empty state", async () => {
 
 it("shows one pane at a time and an inspected step while the path has it", () => {
     showSteps(surfaceStep({ id: "a1:0" }));
-    const { result, unmount } = renderHook(() => useSessionRightPane());
+    const visible = () => selectVisibleRightPane(state());
+    const step = { mode: "step", stepId: "a1:0" };
 
-    act(() => result.current.openStep("a1:0"));
-    expect(result.current.pane).toEqual({ mode: "step" });
-    act(() => result.current.toggle("tree"));
-    expect(result.current.pane).toEqual({ mode: "tree" });
-    expect(useActiveSessionStore.getState().inspectedStepId).toBeNull();
-    act(() => result.current.toggle("tree"));
-    expect(result.current.pane).toBeUndefined();
+    state().openStep("a1:0");
+    expect(visible()).toEqual(step);
+    useActiveSessionStore.setState({
+        inspectedDetail: { case: "prose", value: "One" },
+    });
+    state().openStep("a1:0");
+    expect(state().inspectedDetail).not.toBeNull();
+    state().togglePane("tree");
+    expect(visible()).toEqual({ mode: "tree" });
+    expect(state().inspectedDetail).toBeNull();
+    state().togglePane("params");
+    expect(visible()).toEqual({ mode: "params" });
+    state().togglePane("params");
+    expect(visible()).toBeUndefined();
 
-    act(() => result.current.openStep("a1:0"));
-    act(() => showSteps(surfaceStep({ id: "a2:0" })));
-    expect(result.current.pane).toBeUndefined();
-    unmount();
-    expect(useActiveSessionStore.getState().inspectedStepId).toBeNull();
+    state().openStep("a1:0");
+    showSteps(surfaceStep({ id: "a2:0" }));
+    expect(visible()).toBeUndefined();
+    showSteps(surfaceStep({ id: "a1:0" }));
+    expect(visible()).toEqual(step);
+    state().openCode("x = 1", "py");
+    expect(visible()).toEqual({ mode: "code", code: "x = 1", language: "py" });
+    state().reset();
+    expect(state().rightPane).toBeNull();
 });
 
 it("docks the actions of a failed turn in their order", () => {

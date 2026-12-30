@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { readyValue } from "@/store/loaded-hook";
 import { Button } from "@/ui/primitives/button";
 import {
     Dialog,
@@ -92,8 +93,7 @@ function DirectoryDialogContent({
 >) {
     const { t } = useTranslation();
     const [draft, setDraft] = useState(directories);
-    const { workspaces, loadState, refresh } = useWorkspaces();
-    const loading = loadState.status === "loading";
+    const { data: workspaces, refresh } = useWorkspaces();
     const shown = editable ? draft : directories;
     const changed =
         draft.length !== directories.length ||
@@ -116,14 +116,14 @@ function DirectoryDialogContent({
                 <DialogTitle>{t("session.directories")}</DialogTitle>
             </DialogHeader>
             <DialogBody>
-                {loading && shown.length > 0 ? (
+                {workspaces.status === "loading" && shown.length > 0 ? (
                     <output aria-label={t("common.loading")}>
                         <Skeleton className="h-8 w-full" />
                     </output>
                 ) : (
                     <BoundDirectories
                         directories={shown}
-                        workspaces={workspaces}
+                        workspaces={readyValue(workspaces) ?? []}
                         editable={editable}
                         onRemove={remove}
                     />
@@ -132,7 +132,6 @@ function DirectoryDialogContent({
                     <>
                         <WorkspaceSection
                             workspaces={workspaces}
-                            loadState={loadState}
                             selected={draft}
                             onRetry={() => void refresh()}
                             onAdd={add}

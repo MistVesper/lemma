@@ -10,21 +10,27 @@ import type { UpdateProviderEndpointRequest } from "@/gen/wire/UpdateProviderEnd
 import { providerClient } from "@/rpc/clients";
 import {
     createLoadedHook,
-    LOADING_STATE,
-    READY_STATE,
+    loadFailed,
+    LOADING,
+    mapReady,
+    ready,
     singleFlight,
 } from "@/store/loaded-hook";
-import type { LoadState } from "@/store/loaded-hook";
+import type { Loadable } from "@/store/loaded-hook";
 
 export type EndpointPatch = Omit<UpdateProviderEndpointRequest, "endpointId">;
 
 export type NewProvider = Omit<CreateProviderRequest, "models">;
 
-interface ProviderState {
+/** The providers with the catalogs their settings are drawn from. */
+interface ProviderCatalog {
     list: Provider[];
     capabilityCatalog: CapabilityCatalogItem[];
     paramCatalog: ParamCatalogItem[];
-    loadState: LoadState;
+}
+
+interface ProviderState {
+    data: Loadable<ProviderCatalog>;
     refresh: () => Promise<void>;
     create: (input: NewProvider) => Promise<Provider>;
     rename: (id: string, name: string) => Promise<void>;
@@ -46,95 +52,99 @@ interface ProviderState {
     checkEndpoint: (endpointId: string, model: string) => Promise<void>;
 }
 
-export const useProviderStore = create<ProviderState>()((set, get) => ({
-    list: [],
-    capabilityCatalog: [],
-    paramCatalog: [],
-    loadState: LOADING_STATE,
+export const useProviderStore = create<ProviderState>()((set, get) => {
+    const changeList = (change: (list: Provider[]) => Provider[]) =>
+        set(({ data }) => ({
+            data: mapReady(data, (catalog) => ({
+                ...catalog,
+                list: change(catalog.list),
+            })),
+        }));
 
-    refresh: singleFlight(async () => {
-        if (get().loadState.status === "error") {
-            set({ loadState: LOADING_STATE });
-        }
-        try {
-            const res = await providerClient.listProviders();
-            set({
-                list: res.providers,
-                capabilityCatalog: res.capabilityCatalog,
-                paramCatalog: res.paramCatalog,
-                loadState: READY_STATE,
-            });
-        } catch (error) {
-            set({ loadState: { status: "error", error } });
-        }
-    }),
-
-    create: async (input) => {
-        const created = await providerClient.createProvider({
-            ...input,
-            models: [],
-        });
-        set((s) => ({ list: [...s.list, created] }));
-        return created;
-    },
-
-    rename: async (id, name) => {
-        replaceProvider(set, await providerClient.updateProvider({ id, name }));
-    },
-
-    updateEndpoint: async (endpointId, patch) => {
-        replaceProvider(
-            set,
-            await providerClient.updateProviderEndpoint({
-                endpointId,
-                ...patch,
-            }),
+    const replaceProvider = (updated: Provider) =>
+        changeList((list) =>
+            list.map((item) => (item.id === updated.id ? updated : item)),
         );
-    },
 
-    addEndpoint: async (providerId, apiFormat, baseUrl) => {
-        const updated = await providerClient.addProviderEndpoint({
-            providerId,
-            apiFormat,
-            baseUrl,
-        });
-        replaceProvider(set, updated);
-        return updated;
-    },
+    return {
+        data: LOADING,
 
-    removeEndpoint: async (endpointId) => {
-        const updated = await providerClient.removeProviderEndpoint({
-            endpointId,
-        });
-        replaceProvider(set, updated);
-        return updated;
-    },
+        refresh: singleFlight(async () => {
+            if (get().data.status === "error") {
+                set({ data: LOADING });
+            }
+            try {
+                const { providers, capabilityCatalog, paramCatalog } =
+                    await providerClient.listProviders();
+                set({
+                    data: ready({
+                        list: providers,
+                        capabilityCatalog,
+                        paramCatalog,
+                    }),
+                });
+            } catch (error) {
+                set({ data: loadFailed(error) });
+            }
+        }),
 
-    reset: async (id) => {
-        replaceProvider(set, await providerClient.resetProvider({ id }));
-    },
+        create: async (input) => {
+            const created = await providerClient.createProvider({
+                ...input,
+                models: [],
+            });
+            changeList((list) => [...list, created]);
+            return created;
+        },
 
-    remove: async (id) => {
-        await providerClient.deleteProvider({ id });
-        set((s) => ({ list: s.list.filter((p) => p.id !== id) }));
-    },
+        rename: async (id, name) => {
+            replaceProvider(await providerClient.updateProvider({ id, name }));
+        },
 
-    fetchModels: (endpointId) => providerClient.fetchModels({ endpointId }),
+        updateEndpoint: async (endpointId, patch) => {
+            replaceProvider(
+                await providerClient.updateProviderEndpoint({
+                    endpointId,
+                    ...patch,
+                }),
+            );
+        },
 
-    newModels: (apiFormat, baseUrl, ids) =>
-        providerClient.newModels({ apiFormat, baseUrl, ids }),
+        addEndpoint: async (providerId, apiFormat, baseUrl) => {
+            const updated = await providerClient.addProviderEndpoint({
+                providerId,
+                apiFormat,
+                baseUrl,
+            });
+            replaceProvider(updated);
+            return updated;
+        },
 
-    checkEndpoint: (endpointId, model) =>
-        providerClient.checkProvider({ endpointId, model }),
-}));
+        removeEndpoint: async (endpointId) => {
+            const updated = await providerClient.removeProviderEndpoint({
+                endpointId,
+            });
+            replaceProvider(updated);
+            return updated;
+        },
+
+        reset: async (id) => {
+            replaceProvider(await providerClient.resetProvider({ id }));
+        },
+
+        remove: async (id) => {
+            await providerClient.deleteProvider({ id });
+            changeList((list) => list.filter((item) => item.id !== id));
+        },
+
+        fetchModels: (endpointId) => providerClient.fetchModels({ endpointId }),
+
+        newModels: (apiFormat, baseUrl, ids) =>
+            providerClient.newModels({ apiFormat, baseUrl, ids }),
+
+        checkEndpoint: (endpointId, model) =>
+            providerClient.checkProvider({ endpointId, model }),
+    };
+});
 
 export const useProviders = createLoadedHook(useProviderStore);
-
-function replaceProvider(
-    set: (updater: (state: ProviderState) => Partial<ProviderState>) => void,
-    updated: Provider,
-): void {
-    set((s) => ({
-        list: s.list.map((p) => (p.id === updated.id ? updated : p)),
-    }));
-}

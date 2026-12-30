@@ -7,6 +7,7 @@ import type { Model } from "@/gen/wire/Model";
 import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
 import type { Provider } from "@/gen/wire/Provider";
 import type { UpdateProviderEndpointRequest } from "@/gen/wire/UpdateProviderEndpointRequest";
+import { readyValue } from "@/store/loaded-hook";
 import {
     wireCapabilities,
     wireCapabilityItem,
@@ -123,6 +124,8 @@ const predefinedProvider = (patch: object = {}) =>
     });
 
 const state = () => useProviderStore.getState();
+const catalog = () => readyValue(state().data);
+const list = () => catalog()?.list ?? [];
 
 beforeEach(async () => {
     vi.resetAllMocks();
@@ -145,11 +148,11 @@ beforeEach(async () => {
 });
 
 it("loads custom and predefined providers and catalogs as the engine sends them", () => {
-    expect(state().loadState).toEqual({ status: "ready" });
-    expect(state().capabilityCatalog).toHaveLength(1);
-    expect(state().paramCatalog).toHaveLength(1);
+    expect(state().data.status).toBe("ready");
+    expect(catalog()?.capabilityCatalog).toHaveLength(1);
+    expect(catalog()?.paramCatalog).toHaveLength(1);
     expect(
-        state().list.map((provider) => [
+        list().map((provider) => [
             provider.id,
             provider.builtin,
             provider.endpoints.map(({ apiFormat }) => apiFormat),
@@ -162,12 +165,12 @@ it("loads custom and predefined providers and catalogs as the engine sends them"
     ]);
 });
 
-it("captures refresh failures in loadState and recovers on retry", async () => {
+it("captures refresh failures and recovers on retry", async () => {
     useProviderStore.setState(useProviderStore.getInitialState());
     rpc.listProviders.mockRejectedValueOnce(new Error("boom"));
 
     await state().refresh();
-    expect(state().loadState.status).toBe("error");
+    expect(state().data.status).toBe("error");
 
     rpc.listProviders.mockResolvedValueOnce({
         providers: [predefinedProvider()],
@@ -175,8 +178,8 @@ it("captures refresh failures in loadState and recovers on retry", async () => {
         paramCatalog: [],
     });
     await state().refresh();
-    expect(state().loadState.status).toBe("ready");
-    expect(state().list).toHaveLength(1);
+    expect(state().data.status).toBe("ready");
+    expect(list()).toHaveLength(1);
 });
 
 it.each([
@@ -202,7 +205,7 @@ it.each([
         id: `n-${apiFormat}`,
         models: [],
     });
-    expect(state().list.at(-1)).toBe(created);
+    expect(list().at(-1)).toBe(created);
 });
 
 it("renames a provider, updates its endpoint, and resets it", async () => {
@@ -215,7 +218,7 @@ it("renames a provider, updates its endpoint, and resets it", async () => {
         id: "anthropic",
         name: "Claude",
     });
-    expect(state().list.at(-1)?.name).toBe("Claude");
+    expect(list().at(-1)?.name).toBe("Claude");
 
     const updated = predefinedProvider({ enabled: true, apiKey: "sk-new" });
     rpc.updateProviderEndpoint.mockResolvedValue(updated);
@@ -225,13 +228,13 @@ it("renames a provider, updates its endpoint, and resets it", async () => {
         endpointId,
         ...patch,
     });
-    expect(state().list.at(-1)).toBe(updated);
+    expect(list().at(-1)).toBe(updated);
 
     const restored = predefinedProvider({ resettable: false, apiKey: "" });
     rpc.resetProvider.mockResolvedValue(restored);
     await state().reset("anthropic");
-    expect(state().list.at(-1)).toBe(restored);
-    expect(state().list).toHaveLength(4);
+    expect(list().at(-1)).toBe(restored);
+    expect(list()).toHaveLength(4);
 });
 
 it("adds and removes an endpoint of a custom provider", async () => {
@@ -247,7 +250,7 @@ it("adds and removes an endpoint of a custom provider", async () => {
         apiFormat: "anthropic-messages",
         baseUrl: "https://a.dev",
     });
-    expect(state().list[2]).toBe(extended);
+    expect(list()[2]).toBe(extended);
 
     const reduced = customProvider("o", "openai-chat-completions");
     rpc.removeProviderEndpoint.mockResolvedValue(reduced);
@@ -257,14 +260,14 @@ it("adds and removes an endpoint of a custom provider", async () => {
     expect(rpc.removeProviderEndpoint).toHaveBeenCalledExactlyOnceWith({
         endpointId: "o:anthropic-messages",
     });
-    expect(state().list[2]).toBe(reduced);
+    expect(list()[2]).toBe(reduced);
 });
 
 it("removes a deleted custom provider", async () => {
     rpc.deleteProvider.mockResolvedValue();
     await state().remove("g");
 
-    expect(state().list.map((p) => p.id)).toEqual(["a", "o", "anthropic"]);
+    expect(list().map((p) => p.id)).toEqual(["a", "o", "anthropic"]);
 });
 
 it("asks the engine to build the models a provider is about to list", async () => {

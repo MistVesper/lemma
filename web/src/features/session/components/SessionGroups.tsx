@@ -57,14 +57,9 @@ export function SessionGroups({
 }: SessionGroupsProps) {
     const { t } = useTranslation();
     const { setOpenMobile } = useSidebar();
-    const {
-        list: sessions,
-        loadState,
-        refresh,
-    } = useSessions((s) => ({
-        list: s.list,
-        loadState: s.loadState,
-        refresh: s.refresh,
+    const { data, refresh } = useSessions((state) => ({
+        data: state.data,
+        refresh: state.refresh,
     }));
     const [collapsedDirs, setCollapsedDirs] = useState<Set<string>>(
         () => new Set(),
@@ -77,7 +72,7 @@ export function SessionGroups({
         };
     }, [activeSessionId]);
 
-    if (loadState.status === "loading") {
+    if (data.status === "loading") {
         return (
             <output
                 aria-label={t("common.loading")}
@@ -100,7 +95,7 @@ export function SessionGroups({
         );
     }
 
-    if (loadState.status === "error") {
+    if (data.status === "error") {
         return (
             <div className="px-4 pt-6">
                 <LoadFailure
@@ -108,7 +103,7 @@ export function SessionGroups({
                     onRetry={() => void refresh()}
                 >
                     <FailureNotice
-                        cause={loadState.error}
+                        cause={data.error}
                         t={t}
                     />
                 </LoadFailure>
@@ -116,7 +111,7 @@ export function SessionGroups({
         );
     }
 
-    const groups = groupSessions(sessions);
+    const groups = groupSessions(data.value);
 
     return (
         <>

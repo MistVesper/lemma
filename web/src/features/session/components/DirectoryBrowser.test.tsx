@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
@@ -155,4 +155,27 @@ it("drops the listing of a directory left before it arrived", async () => {
         ).toBe("false");
     });
     expect(screen.queryByText("Internal error")).toBeNull();
+});
+
+it("ignores the answer of a directory left before it arrived", async () => {
+    const slow = Promise.withResolvers<ListDirectoriesReply>();
+    const { user } = renderBrowser();
+    await user.click(await button("C:\\"));
+    await button("work");
+    rpc.listDirectories.mockReturnValueOnce(slow.promise);
+
+    await user.click(await button("lemma-data"));
+    await user.click(await button("work"));
+    expect(await button("alpha")).toBeDefined();
+    await act(async () => {
+        slow.resolve({
+            current: "C:\\lemma-data",
+            parent: "C:\\",
+            entries: [{ name: "late", path: "C:\\lemma-data\\late" }],
+        });
+        await slow.promise;
+    });
+
+    expect(await button("alpha")).toBeDefined();
+    expect(screen.queryByRole("button", { name: "late" })).toBeNull();
 });

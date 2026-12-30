@@ -17,6 +17,10 @@ pub struct RegistryProvider {
 }
 
 /// What models.dev publishes about one model of one provider.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent input modality flags published by models.dev"
+)]
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RegistryModel {
     /// Context window in tokens.

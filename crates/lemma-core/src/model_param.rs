@@ -4,6 +4,10 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 /// Static boolean capabilities mounted on a model.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent static boolean capability flags mounted on a model"
+)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]

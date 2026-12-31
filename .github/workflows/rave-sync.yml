@@ -1,0 +1,36 @@
+name: Rave board sync
+
+on:
+  schedule:
+    - cron: "17 20 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Preview changes without writing to Rave
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: rave-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    name: Sync GitHub Project to Rave
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Run Rave sync script
+        env:
+          RAVESYNC_GH_PAT: ${{ secrets.RAVESYNC_GH_PAT }}
+          RAVEMCP_TOKEN: ${{ secrets.RAVEMCP_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: python3 scripts/rave-sync/sync.py

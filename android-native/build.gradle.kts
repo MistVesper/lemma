@@ -1,4 +1,6 @@
+import java.io.ByteArrayOutputStream
 import java.util.Properties
+import javax.inject.Inject
 import javax.xml.parsers.DocumentBuilderFactory
 import org.w3c.dom.Element
 
@@ -38,7 +40,14 @@ val generateStrings =
         outputs.dir(rootProject.file("web/src/i18n/locales"))
     }
 
-val allAndroidAbis = listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+val androidAbiToRustTarget =
+    mapOf(
+        "arm64-v8a" to "aarch64-linux-android",
+        "armeabi-v7a" to "armv7-linux-androideabi",
+        "x86" to "i686-linux-android",
+        "x86_64" to "x86_64-linux-android",
+    )
+val allAndroidAbis = androidAbiToRustTarget.keys.toList()
 val lemmaRustProfile = providers.gradleProperty("lemma.rust.profile").orElse("debug").get()
 val lemmaAndroidAbis =
     providers.gradleProperty("lemma.android.abis").orNull?.let { raw ->
@@ -60,6 +69,7 @@ val lemmaAndroidAbis =
             ?.firstOrNull { it in allAndroidAbis }
             ?.let(::listOf)
         ?: if (lemmaRustProfile == "release") allAndroidAbis else listOf("arm64-v8a")
+val lemmaAndroidRustTargets = lemmaAndroidAbis.map(androidAbiToRustTarget::getValue)
 val lemmaHostLibPath =
     "target/debug/" +
         when {
@@ -293,8 +303,54 @@ val generateUniffiBindings =
         doFirst { outputDir.deleteRecursively() }
     }
 
+abstract class EnsureAndroidRustTargetsTask : DefaultTask() {
+    @get:Inject abstract val execOps: ExecOperations
+
+    @get:Input abstract val targets: ListProperty<String>
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val toolchainFile: RegularFileProperty
+
+    @get:Internal abstract val repoDir: DirectoryProperty
+
+    @TaskAction
+    fun ensureTargets() {
+        val workDir = repoDir.get().asFile
+        val stdout = ByteArrayOutputStream()
+        execOps.exec {
+            workingDir = workDir
+            commandLine("rustup", "target", "list", "--installed")
+            standardOutput = stdout
+        }
+        val installed =
+            stdout
+                .toString(Charsets.UTF_8)
+                .lineSequence()
+                .map(String::trim)
+                .filter(String::isNotEmpty)
+                .toSet()
+        val missing = targets.get().filterNot { it in installed }
+        if (missing.isNotEmpty()) {
+            execOps.exec {
+                workingDir = workDir
+                commandLine(listOf("rustup", "target", "add") + missing)
+            }
+        }
+    }
+}
+
+val ensureAndroidRustTargets =
+    tasks.register<EnsureAndroidRustTargetsTask>("ensureAndroidRustTargets") {
+        targets.set(lemmaAndroidRustTargets)
+        toolchainFile.set(rootProject.layout.projectDirectory.file("rust-toolchain.toml"))
+        repoDir.set(rootProject.layout.projectDirectory)
+        outputs.upToDateWhen { false }
+    }
+
 val buildLemmaUniffiJniLibs =
     tasks.register<Exec>("buildLemmaUniffiJniLibs") {
+        dependsOn(ensureAndroidRustTargets)
         workingDir = rootProject.projectDir
         androidNdkDir?.let { environment("ANDROID_NDK_HOME", it.absolutePath) }
         commandLine(

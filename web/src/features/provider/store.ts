@@ -4,6 +4,7 @@ import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import type { CapabilityCatalogItem } from "@/gen/wire/CapabilityCatalogItem";
 import type { CreateProviderRequest } from "@/gen/wire/CreateProviderRequest";
 import type { Model } from "@/gen/wire/Model";
+import type { ModelChoice } from "@/gen/wire/ModelChoice";
 import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
 import type { Provider } from "@/gen/wire/Provider";
 import type { UpdateProviderEndpointRequest } from "@/gen/wire/UpdateProviderEndpointRequest";
@@ -25,6 +26,7 @@ export type NewProvider = Omit<CreateProviderRequest, "models">;
 /** The providers with the catalogs their settings are drawn from. */
 interface ProviderCatalog {
     list: Provider[];
+    defaultModel: ModelChoice | undefined;
     capabilityCatalog: CapabilityCatalogItem[];
     paramCatalog: ParamCatalogItem[];
 }
@@ -50,6 +52,7 @@ interface ProviderState {
         ids: string[],
     ) => Promise<Model[]>;
     checkEndpoint: (endpointId: string, model: string) => Promise<void>;
+    setDefaultModel: (model: ModelChoice | null) => Promise<void>;
 }
 
 export const useProviderStore = create<ProviderState>()((set, get) => {
@@ -74,11 +77,16 @@ export const useProviderStore = create<ProviderState>()((set, get) => {
                 set({ data: LOADING });
             }
             try {
-                const { providers, capabilityCatalog, paramCatalog } =
-                    await providerClient.listProviders();
+                const {
+                    providers,
+                    defaultModel,
+                    capabilityCatalog,
+                    paramCatalog,
+                } = await providerClient.listProviders();
                 set({
                     data: ready({
                         list: providers,
+                        defaultModel,
                         capabilityCatalog,
                         paramCatalog,
                     }),
@@ -144,6 +152,18 @@ export const useProviderStore = create<ProviderState>()((set, get) => {
 
         checkEndpoint: (endpointId, model) =>
             providerClient.checkProvider({ endpointId, model }),
+
+        setDefaultModel: async (model) => {
+            await providerClient.setDefaultModel(
+                model === null ? {} : { model },
+            );
+            set(({ data }) => ({
+                data: mapReady(data, (catalog) => ({
+                    ...catalog,
+                    defaultModel: model ?? undefined,
+                })),
+            }));
+        },
     };
 });
 

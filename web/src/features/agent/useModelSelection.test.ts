@@ -1,10 +1,15 @@
 import { act, renderHook } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { useState } from "react";
+import { expect, it } from "vitest";
 
-import type { ModelChoice } from "@/gen/surface/ModelChoice";
+import type { ModelChoice } from "@/gen/wire/ModelChoice";
 import { wireModel, wireProvider } from "@/testing/wire";
 
-import { useModelSelection } from "./useModelSelection";
+import {
+    resolveOpenSessionModel,
+    useModelSelection,
+} from "./useModelSelection";
+import type { PickedModel } from "./useModelSelection";
 
 const M1: ModelChoice = {
     endpointId: "p1:openai-chat-completions",
@@ -28,36 +33,44 @@ const PROVIDERS = [
     }),
 ];
 
-const store = (value: unknown) =>
-    localStorage.setItem("lemma.model", JSON.stringify(value));
-
-const modelOver = (lastModel: ModelChoice | undefined) =>
-    renderHook(() => useModelSelection(PROVIDERS, lastModel)).result.current
-        .model;
-
-afterEach(() => {
-    localStorage.clear();
-});
-
-it("prefers the latest reply model, then the stored one, then the first offered one", () => {
-    expect(modelOver(undefined)).toEqual(M1);
-    store(M2);
-    expect(modelOver(undefined)).toEqual(M2);
-    expect(modelOver(M3)).toEqual(M3);
+it("prefers the latest reply model, then the engine default, then the first offered one", () => {
     expect(
-        modelOver({ endpointId: "p9:openai-chat-completions", model: "gone" }),
+        resolveOpenSessionModel(PROVIDERS, undefined, null, undefined),
+    ).toEqual(M1);
+    expect(resolveOpenSessionModel(PROVIDERS, undefined, null, M2)).toEqual(M2);
+    expect(resolveOpenSessionModel(PROVIDERS, M3, null, M2)).toEqual(M3);
+    expect(
+        resolveOpenSessionModel(
+            PROVIDERS,
+            { endpointId: "p9:openai-chat-completions", model: "gone" },
+            null,
+            M2,
+        ),
     ).toEqual(M2);
+    expect(
+        resolveOpenSessionModel(PROVIDERS, undefined, null, {
+            endpointId: "p9:openai-chat-completions",
+            model: "gone",
+        }),
+    ).toEqual(M1);
 });
 
 it("offers no model without providers", () => {
-    const { result } = renderHook(() => useModelSelection([], M1));
-
-    expect(result.current.model).toBeNull();
+    expect(resolveOpenSessionModel([], M1, null, M2)).toBeNull();
 });
 
-it("keeps a picked model over an equal latest reply model until another one replies", () => {
+it("keeps a picked model over an equal latest reply model until another one replies without writing localStorage", () => {
     const { result, rerender } = renderHook(
-        ({ lastModel }) => useModelSelection(PROVIDERS, lastModel),
+        ({ lastModel }) => {
+            const [picked, setPicked] = useState<PickedModel | null>(null);
+            return useModelSelection(
+                PROVIDERS,
+                lastModel,
+                M3,
+                picked,
+                setPicked,
+            );
+        },
         { initialProps: { lastModel: M1 } },
     );
 
@@ -65,30 +78,10 @@ it("keeps a picked model over an equal latest reply model until another one repl
         result.current.selectModel(M2);
     });
     expect(result.current.model).toEqual(M2);
+    expect(localStorage.getItem("lemma.model")).toBeNull();
+
     rerender({ lastModel: { ...M1 } });
     expect(result.current.model).toEqual(M2);
     rerender({ lastModel: M3 });
     expect(result.current.model).toEqual(M3);
-
-    expect(modelOver(undefined)).toEqual(M2);
-});
-
-it.each([
-    ["malformed JSON", "{"],
-    ["a non-object", '"p2/m2"'],
-    [
-        "an empty model",
-        JSON.stringify({ endpointId: "p2:openai-chat-completions", model: "" }),
-    ],
-    ["an empty endpoint", JSON.stringify({ endpointId: "", model: "m2" })],
-    ["a provider id", JSON.stringify({ providerId: "p2", model: "m2" })],
-    [
-        "a missing model",
-        JSON.stringify({ endpointId: "p2:openai-chat-completions" }),
-    ],
-    ["a model no longer offered", JSON.stringify({ ...M2, model: "gone" })],
-])("ignores a stored choice with %s", (_case, raw) => {
-    localStorage.setItem("lemma.model", raw);
-
-    expect(modelOver(undefined)).toEqual(M1);
 });

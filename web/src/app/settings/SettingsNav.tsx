@@ -39,6 +39,7 @@ export function SettingsNav() {
             case "web":
                 return webProviders?.filter(isWebProviderActive).length;
             case "appearance":
+            case "models":
             case "environment":
                 return undefined;
         }

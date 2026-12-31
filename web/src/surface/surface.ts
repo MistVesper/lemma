@@ -1,13 +1,13 @@
 import initSurface from "@/gen/surface.wasm?init";
 import type { ListedSession } from "@/gen/surface/ListedSession";
 import type { ModelCapabilityBadge } from "@/gen/surface/ModelCapabilityBadge";
-import type { ModelChoice } from "@/gen/surface/ModelChoice";
 import type { ParamControl } from "@/gen/surface/ParamControl";
 import type { SurfaceInput } from "@/gen/surface/SurfaceInput";
 import type { SurfaceOutput } from "@/gen/surface/SurfaceOutput";
 import type { TreeRow } from "@/gen/surface/TreeRow";
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import type { ModelCapabilities } from "@/gen/wire/ModelCapabilities";
+import type { ModelChoice } from "@/gen/wire/ModelChoice";
 import type { ParamSpec } from "@/gen/wire/ParamSpec";
 import type { ParamState } from "@/gen/wire/ParamState";
 import type { Provider } from "@/gen/wire/Provider";

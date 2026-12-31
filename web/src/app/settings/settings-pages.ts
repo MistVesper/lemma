@@ -46,6 +46,11 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
                     (await import("./ProvidersPage")).ProvidersPage,
             },
             {
+                segment: "models",
+                titleKey: "settings.models",
+                loadPage: async () => (await import("./ModelsPage")).ModelsPage,
+            },
+            {
                 segment: "web",
                 titleKey: "settings.web",
                 loadPage: async () =>

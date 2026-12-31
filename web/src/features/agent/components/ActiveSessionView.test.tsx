@@ -147,6 +147,7 @@ const viewOf = ({
             key={sessionId}
             sessionId={sessionId}
             providers={ready(PROVIDERS)}
+            defaultModel={undefined}
             onRetryProviders={vi.fn<() => void>()}
             followSession={followSession}
             renderDirectoryControl={(editable) => (

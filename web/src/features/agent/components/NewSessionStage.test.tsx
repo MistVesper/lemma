@@ -11,6 +11,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 import type { InputDisposition } from "@/gen/wire/InputDisposition";
 import type { ListMessagesReply } from "@/gen/wire/ListMessagesReply";
+import type { ModelChoice } from "@/gen/wire/ModelChoice";
 import type { SessionFrame } from "@/gen/wire/SessionFrame";
 import type { SessionSettings } from "@/gen/wire/SessionSettings";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
@@ -113,6 +114,7 @@ const stage = (props: Partial<ComponentProps<typeof NewSessionStage>> = {}) => (
         <Toaster />
         <NewSessionStage
             providers={ready(defaultProviders)}
+            defaultModel={undefined}
             onRetryProviders={vi.fn<() => void>()}
             createSession={createSession}
             followSession={followSession}
@@ -343,4 +345,66 @@ it("reports a creation that failed after its stage was left", async () => {
     });
     expect(onSessionCreated).not.toHaveBeenCalled();
     expect(rpc.sendInput).not.toHaveBeenCalled();
+});
+
+it("resolves newSessionModel over carriedModel over engine defaultModel and clears after creation", async () => {
+    const user = userEvent.setup();
+    const m1: ModelChoice = {
+        endpointId: "p1:openai-chat-completions",
+        model: "m1",
+    };
+    const m2: ModelChoice = {
+        endpointId: "p1:openai-chat-completions",
+        model: "m2",
+    };
+    const m3: ModelChoice = {
+        endpointId: "p1:openai-chat-completions",
+        model: "m3",
+    };
+    const threeModels = [
+        wireProvider({
+            id: "p1",
+            models: [
+                wireModel({ id: "m1", name: "M1" }),
+                wireModel({ id: "m2", name: "M2" }),
+                wireModel({ id: "m3", name: "M3" }),
+            ],
+        }),
+    ];
+
+    const { rerender } = renderStage({
+        providers: ready(threeModels),
+        defaultModel: m2,
+    });
+    expect(screen.getByRole("button", { name: "M2" })).toBeDefined();
+
+    act(() => {
+        useActiveSessionStore.getState().carryModel(m3);
+    });
+    expect(screen.getByRole("button", { name: "M3" })).toBeDefined();
+
+    await user.click(screen.getByRole("button", { name: "M3" }));
+    await user.click(await screen.findByRole("option", { name: /M1/u }));
+    expect(screen.getByRole("button", { name: "M1" })).toBeDefined();
+    expect(useActiveSessionStore.getState().newSessionModel).toEqual(m1);
+    expect(useActiveSessionStore.getState().carriedModel).toBeNull();
+
+    act(() => {
+        useActiveSessionStore.getState().carryModel(m3);
+    });
+    expect(screen.getByRole("button", { name: "M1" })).toBeDefined();
+
+    await user.type(
+        screen.getByRole("textbox", { name: "Type a message…" }),
+        "first{Enter}",
+    );
+    await waitFor(() => {
+        expect(rpc.sendInput).toHaveBeenCalledOnce();
+    });
+    expect(rpc.sendInput.mock.lastCall?.[0]).toMatchObject({ model: "m1" });
+    expect(useActiveSessionStore.getState().newSessionModel).toBeNull();
+    expect(useActiveSessionStore.getState().carriedModel).toBeNull();
+
+    rerender(stage({ providers: ready(threeModels), defaultModel: m2 }));
+    expect(screen.getByRole("button", { name: "M2" })).toBeDefined();
 });

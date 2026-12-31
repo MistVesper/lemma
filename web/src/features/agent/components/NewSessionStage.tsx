@@ -1,23 +1,25 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { ModelChoice } from "@/gen/wire/ModelChoice";
 import type { Provider } from "@/gen/wire/Provider";
 import type { SessionSettings } from "@/gen/wire/SessionSettings";
 import { showFailureToast } from "@/store/failure-toast";
 import type { Loadable } from "@/store/loaded-hook";
+import { pickModel } from "@/surface/surface";
 import { Wordmark } from "@/ui/composites/Wordmark";
 
 import type { FollowSession } from "../active-session-state";
 import { offeredProviders } from "../offered-models";
 import { useActiveSessionStore } from "../store";
-import { useModelSelection } from "../useModelSelection";
 import { useSessionRequest } from "../useSessionRequest";
 import type { PreparedTurn } from "../useSessionRequest";
 import { AgentComposer } from "./AgentComposer";
 
 interface NewSessionStageProps {
     providers: Loadable<readonly Provider[]>;
+    defaultModel: ModelChoice | undefined;
     onRetryProviders: () => void;
     createSession: (settings?: SessionSettings) => Promise<string>;
     followSession: FollowSession;
@@ -38,6 +40,7 @@ type CreationState =
  */
 export function NewSessionStage({
     providers,
+    defaultModel,
     onRetryProviders,
     createSession,
     followSession,
@@ -51,8 +54,19 @@ export function NewSessionStage({
         failures: 0,
     });
     const attemptRef = useRef<AbortController | null>(null);
+    const newSessionModel = useActiveSessionStore(
+        (state) => state.newSessionModel,
+    );
+    const carriedModel = useActiveSessionStore((state) => state.carriedModel);
+    const setNewSessionModel = useActiveSessionStore(
+        (state) => state.setNewSessionModel,
+    );
     const offered = offeredProviders(providers);
-    const { model, selectModel } = useModelSelection(offered, undefined);
+    const preferred = newSessionModel ?? carriedModel ?? undefined;
+    const model = useMemo(
+        () => pickModel(offered, preferred, defaultModel),
+        [offered, preferred, defaultModel],
+    );
     const request = useSessionRequest("", offered, model);
     const { prepareTurn } = request;
     const creating = creation.case === "creating";
@@ -123,7 +137,7 @@ export function NewSessionStage({
                     providers={providers}
                     onRetryProviders={onRetryProviders}
                     model={model}
-                    onSelectModel={selectModel}
+                    onSelectModel={setNewSessionModel}
                     request={request}
                     onOpenProviders={onOpenProviders}
                     onSubmit={handleSubmit}

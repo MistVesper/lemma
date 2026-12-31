@@ -1,5 +1,5 @@
-import type { ModelChoice } from "@/gen/surface/ModelChoice";
 import type { ParamControl } from "@/gen/surface/ParamControl";
+import type { ModelChoice } from "@/gen/wire/ModelChoice";
 import type { ParamState } from "@/gen/wire/ParamState";
 import type { SessionSettings } from "@/gen/wire/SessionSettings";
 import type { WebSearchMode } from "@/gen/wire/WebSearchMode";

@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 
-import type { ModelChoice } from "@/gen/surface/ModelChoice";
+import type { ModelChoice } from "@/gen/wire/ModelChoice";
 import type { ParamState } from "@/gen/wire/ParamState";
 import type { Provider } from "@/gen/wire/Provider";
 import { API_FORMAT_SHORT_I18N_KEYS } from "@/i18n/api-format-keys";

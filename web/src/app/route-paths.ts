@@ -2,6 +2,7 @@
 export type SettingsSegment =
     | "appearance"
     | "providers"
+    | "models"
     | "web"
     | "environment";
 

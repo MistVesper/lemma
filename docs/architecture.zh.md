@@ -20,7 +20,7 @@
 | 引擎 | `lemma-engine` | 智能体会话运行（`send_input`、`watch_session_frames`、`watch_sessions`、`abort_session`，每个会话由一个状态机驱动）、steer/follow-up 队列、记录已列出会话及其控制连接的 `SessionTable`、应答 `wire` 请求的 `Engine::call` 与 `Engine::watch`，以及供以 JSON 行通信的客户端使用的 `ClientConnection` |
 | 宿主 | `lemma-daemon`、`lemma-napi`、`lemma-uniffi` | 守护进程二进制、Electron Node-API addon 与 Android UniFFI 门面 |
 
-[`architecture-rules.ts`](../scripts/repo-check/architecture-rules.ts) 强制扁平 crate 布局、crate 之间的精确依赖（`CRATE_DAG`，一个同时约束开发依赖与构建依赖的无环图）、可使用 `reqwest`、`rusqlite`、`scraper`、`libc` 与 `windows-sys` 的 crate（`EXTERNAL_OWNERS`），以及需编译为 WebAssembly 的 crate 的依赖（`PURE_CRATES`）（[crates/AGENTS.md](../crates/AGENTS.md)）。
+[`architecture-rules.ts`](../scripts/repo-check/architecture-rules.ts) 强制扁平 crate 布局、crate 之间的精确依赖（`CRATE_DAG`，一个同时约束开发依赖与构建依赖的无环图）、可使用 `reqwest`、`rusqlite`、`scraper`、`libc` 与 `windows-sys` 的 crate（`EXTERNAL_OWNERS`），以及需编译为 WebAssembly 的 crate 的依赖（`PURE_CRATES`）（[crates/AGENTS.md](../crates/AGENTS.md)）。[`verify-architecture.ts`](../scripts/repo-check/verify-architecture.ts) 还强制检查 `PURE_CRATES` 中公开类型成对派生 `ts-rs` 与 UniFFI（[`contract-derive-parity.ts`](../scripts/repo-check/contract-derive-parity.ts)，单侧例外列于 `TS_ONLY_CONTRACTS`），以及无状态 WASM 与 UniFFI surface 导出一致性（[`surface-export-parity.ts`](../scripts/repo-check/surface-export-parity.ts)）。
 
 三端共享的会话视图状态与会话列表归约放在 `crates/lemma-surface`，该 crate 不执行任何 I/O。输入框缓冲区、输入法合成（IME）、布局、导航、会话列表分组、本地化文案拼接与单端特有行为留在客户端（`web/`、`desktop/`、`android-native/`）。三端共享的领域状态、持久化、传输契约以及模型与工具执行逻辑放入 `crates/` 下的其他共享 crate。
 

@@ -50,7 +50,7 @@ const EXTERNAL_OWNERS: Readonly<Record<string, readonly string[]>> = {
 };
 
 /** Crates without I/O that also compile to WebAssembly. */
-const PURE_CRATES: readonly string[] = ["lemma-core", "lemma-surface"];
+export const PURE_CRATES: readonly string[] = ["lemma-core", "lemma-surface"];
 const PURE_DEPENDENCIES: readonly string[] = [
     "chrono",
     "serde",

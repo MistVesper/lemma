@@ -7,6 +7,7 @@ import { ROOT_DIR, git, readText } from "../shared/repository.ts";
 import {
     ARCHITECTURE_PATH_RULES,
     CRATE_DAG,
+    PURE_CRATES,
     checkCrateArchitecture,
     checkCrateDag,
     checkNpmDependencyRanges,
@@ -16,6 +17,7 @@ import {
     checkAndroidBoundaries,
     checkWebFeatureBoundaries,
 } from "./client-boundaries.ts";
+import { checkContractDeriveParity } from "./contract-derive-parity.ts";
 import { SKILL_MD, checkPathRuleCoverage } from "./path-rules.ts";
 import { reportProblems } from "./report-problems.ts";
 import {
@@ -94,10 +96,22 @@ if (surfaceFunctionText !== null && uniffiSurfaceText !== null) {
     checkSurfaceExportParity(surfaceFunctionText, uniffiSurfaceText, problems);
 }
 
+const pureCratePrefixes = PURE_CRATES.map((crate) => `crates/${crate}/src/`);
+const pureCrateSources = loadEntries(
+    (file) =>
+        file.endsWith(".rs") &&
+        pureCratePrefixes.some(
+            (prefix) =>
+                file.startsWith(prefix) && !file.startsWith(`${prefix}bin/`),
+        ),
+);
+checkContractDeriveParity(pureCrateSources, problems);
+
 const totalChecked =
     crateManifests.length +
     npmManifests.length +
     kotlinSources.length +
     webFeatureSources.length +
-    2;
+    2 +
+    pureCrateSources.length;
 reportProblems(problems, `${totalChecked} architecture inputs`);

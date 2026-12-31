@@ -91,6 +91,10 @@ pull request 与 `main` push 运行时每个 job 只使用一个 Ubuntu runner�
 - **`In Progress`：** 正在实施中的 Issue。创建正文含 `Closes #<n>` 的 pull request 时，看板会自动将该 Issue 移入此列；在本地分支或 worktree 开发并直接合并到 `main` 时，开工时在看板界面拖动或通过 `gh project item-edit` 移入 `In Progress`，若中途暂停或放弃则移回 `Todo` 或 `Backlog`。
 - **`Done`：** 已关闭 Issue 与已合并 pull request。合入 `main` 的 pull request 正文或提交 trailer 包含 `Closes #<n>` 或 `Fixes #<n>` 时，推送后由 GitHub 自动关单并移入此列（满 2 周自动归档）。部分完成时使用 `Refs: #<n>`，按后续安排保留开启于对应状态列，或关单并新建独立后续 Issue。
 
+排期日期以活跃看板的 `Target date` 字段（`YYYY-MM-DD`）作为主截止日期，`Start date`（`YYYY-MM-DD`）为可选字段，用于在看板的 Roadmap 视图中展示起止跨度。当打开中的 Issue 或 pull request 未填写 `Target date` 且关联了带 `dueOn` 的仓库 Milestone 时，外部日历与脚本回落读取该 Milestone 的 `dueOn` 前 10 位（UTC 日期 `YYYY-MM-DD`）；`createdAt`、`updatedAt` 与 `closedAt` 属于操作时间戳，禁止充当截止日期。`Backlog` 与 `Todo` 中的条目默认留空 `Target date`（已有明确截止日的 `Todo` 条目可提前填写），进入 `In Progress` 动工且已有明确目标日时再填写 `Target date`（以及可选的 `Start date`）；已关闭条目、`Done` 列条目、常驻追踪项（`#142`、`#260`）、外部阻塞项与未排期项不设置截止日期。`DraftIssue` 卡片仅用于临时草稿，进入 `Todo` 或 `In Progress` 前须转为仓库 Issue，以便跨年度看板保持稳定的全局节点 ID。
+
+年度切换看板（从 `Lemma Product <YYYY>` 迁至 `Lemma Product <YYYY+1>`）时，从 `[TEMPLATE] Lemma Product`（已内置 `Target date` 与 `Start date` 字段）创建新看板，绑定仓库 [MistVesper/lemma](https://github.com/MistVesper/lemma)，开启 `Sync with issue status` 与 `Auto-add to project`，并在通过 `gh project item-add` 迁移未关闭条目时同步搬运每条的 `Status`、`Target date` 与 `Start date` 字段值。核对新看板的未关闭条数及全部已迁移日期与旧看板一致后，再关闭旧看板的 `Auto-add to project` 或将其关闭归档。
+
 ### 数据文件格式
 
 由生成器或构建读取的仓库自有数据按内容选用 YAML 或 JSON；第三方工具配置使用该工具读取的格式。

@@ -12,6 +12,8 @@ How to set up a machine for Lemma and run each client. [justfile](../justfile) (
 - [rustup](https://rustup.rs/) installs the toolchain, components, and targets (Android and `wasm32-unknown-unknown`) pinned in [rust-toolchain.toml](../rust-toolchain.toml).
 - For Android only: an Android SDK (`ANDROID_HOME` or `sdk.dir` in `local.properties`) with an NDK under `<sdk>/ndk/`.
 
+Gradle aligns the CLI, Android Studio, and CI onto the `mise`-managed Adoptium JDK via [gradle/gradle-daemon-jvm.properties](../gradle/gradle-daemon-jvm.properties), and [gradle.properties](../gradle.properties) disables automatic JDK downloads in Gradle. Because GUI processes such as Android Studio start without running shell hooks, expose the `mise`-installed JDK to them so they share the same Gradle Daemon with the CLI: on Windows, point the user `JAVA_HOME` environment variable to the `%LOCALAPPDATA%\mise\installs\java\temurin-25` junction directory; on macOS and Linux, set a global `JAVA_HOME` or configure `org.gradle.java.installations.paths` in `~/.gradle/gradle.properties`.
+
 ### Windows
 
 Native Windows is the primary environment. `just` runs recipes with `sh`, so a POSIX `sh` (such as Git for Windows' `bin`) must be on `PATH`.

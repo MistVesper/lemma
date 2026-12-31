@@ -12,6 +12,8 @@
 - [rustup](https://rustup.rs/) 安装 [rust-toolchain.toml](../rust-toolchain.toml) 中固定的工具链、组件与 target（Android 与 `wasm32-unknown-unknown`）。
 - 仅 Android 需要：Android SDK（通过 `ANDROID_HOME` 或 `local.properties` 中的 `sdk.dir` 指定），并在 `<sdk>/ndk/` 下装有 NDK。
 
+Gradle 通过 [gradle/gradle-daemon-jvm.properties](../gradle/gradle-daemon-jvm.properties) 统一 CLI、Android Studio 与 CI 使用 `mise` 管理的 Adoptium JDK，且 [gradle.properties](../gradle.properties) 已禁用 Gradle 自动下载 JDK。由于 Android Studio 等 GUI 进程启动时不经过 shell hook，需向其暴露 `mise` 安装的 JDK 以与 CLI 共用同一个 Gradle Daemon：在 Windows 上，将用户环境变量 `JAVA_HOME` 指向 `%LOCALAPPDATA%\mise\installs\java\temurin-25` 联接目录；在 macOS 与 Linux 上，设置全局 `JAVA_HOME` 或在 `~/.gradle/gradle.properties` 中配置 `org.gradle.java.installations.paths`。
+
 ### Windows
 
 原生 Windows 是主要开发环境。`just` 通过 `sh` 执行 recipe，因此 `PATH` 上需要有 POSIX `sh`（例如 Git for Windows 的 `bin` 目录）。

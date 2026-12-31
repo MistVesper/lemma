@@ -1014,6 +1014,46 @@ class ProviderDetailViewModelTest {
         )
     }
 
+    @Test
+    fun updatingAModelSavesItsChangedFieldsAndTracksValidationFailure() = runTest {
+        var current = stored
+        api.onUpdateProviderEndpoint = { req -> current.applied(req).also { current = it } }
+        val viewModel = viewModel()
+        val updated =
+            viewModel.endpoint.models.first().copy(name = "GPT-4 Omni", contextWindow = 200_000L)
+
+        viewModel.updateModel(updated)
+        advanceUntilIdle()
+
+        assertEquals("GPT-4 Omni", viewModel.endpoint.models.first().name)
+        assertEquals(200_000L, viewModel.endpoint.models.first().contextWindow)
+        assertNull(viewModel.modelSaveFailure)
+
+        val invalid =
+            fieldFailure(listOf(violation(Field.ModelContextWindow(0), FieldRule.OUT_OF_RANGE)))
+        api.onUpdateProviderEndpoint = { throw ServiceException(invalid) }
+        viewModel.updateModel(updated.copy(contextWindow = 0L))
+        advanceUntilIdle()
+
+        assertEquals(invalid, viewModel.modelSaveFailure)
+        assertEquals(200_000L, viewModel.endpoint.models.first().contextWindow)
+    }
+
+    @Test
+    fun addingModelsTracksLoadingMetadataState() = runTest {
+        val loading = CompletableDeferred<List<Model>>()
+        api.onNewModels = { _, _, _ -> loading.await() }
+        val viewModel = viewModel()
+
+        viewModel.addModel("o3")
+        assertTrue(viewModel.addingModels)
+        loading.complete(listOf(sampleModel("o3")))
+        advanceUntilIdle()
+
+        assertFalse(viewModel.addingModels)
+        assertTrue(viewModel.endpoint.models.any { it.id == "o3" })
+    }
+
     private val messages =
         sampleEndpoint(
                 "openai",

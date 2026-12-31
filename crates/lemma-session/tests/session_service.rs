@@ -168,8 +168,8 @@ async fn a_session_keeps_its_directories_after_a_restart() -> Result<(), Box<dyn
     let sessions = SessionService::open(&data.0).await?;
     let directories = vec!["/a".to_owned(), "/b/nested".to_owned()];
 
-    let bound = sessions.create(directories.clone()).await?;
-    let unbound = sessions.create(Vec::new()).await?;
+    let bound = sessions.create(directories.clone(), None).await?;
+    let unbound = sessions.create(Vec::new(), None).await?;
 
     assert_eq!(bound.directories, directories);
     assert!(unbound.directories.is_empty(), "no directory");
@@ -190,8 +190,10 @@ async fn a_directory_is_bound_while_a_session_names_it_or_one_inside_it()
 -> Result<(), Box<dyn Error>> {
     let data = TempDir::new()?;
     let sessions = SessionService::open(&data.0).await?;
-    let nested = sessions.create(vec!["/w/notes/nested".to_owned()]).await?;
-    sessions.create(vec!["/w/notes-2".to_owned()]).await?;
+    let nested = sessions
+        .create(vec!["/w/notes/nested".to_owned()], None)
+        .await?;
+    sessions.create(vec!["/w/notes-2".to_owned()], None).await?;
 
     assert!(sessions.is_bound(Path::new("/w/notes")), "one inside it");
     assert!(sessions.is_bound(Path::new("/w/notes/nested")), "itself");
@@ -213,7 +215,7 @@ async fn a_directories_record_replaces_the_bound_directories() -> Result<(), Box
     let data = TempDir::new()?;
     let (first, second) = (TempDir::new()?, TempDir::new()?);
     let sessions = SessionService::open(&data.0).await?;
-    let created = sessions.create(vec![path_text(&first.0)]).await?;
+    let created = sessions.create(vec![path_text(&first.0)], None).await?;
     let directories = vec![path_text(&second.0)];
     let rebound = Session {
         directories: directories.clone(),
@@ -250,7 +252,7 @@ async fn a_context_update_round_trips_and_is_left_out_of_other_records()
 -> Result<(), Box<dyn Error>> {
     let data = TempDir::new()?;
     let sessions = SessionService::open(&data.0).await?;
-    let session = sessions.create(Vec::new()).await?;
+    let session = sessions.create(Vec::new(), None).await?;
     let mut question = entry(None, "q", at(0));
     question.context_update = Some(ContextUpdate {
         values: BTreeMap::from([
@@ -284,9 +286,9 @@ async fn deleting_removes_the_draft_then_the_log_and_can_be_retried() -> Result<
 {
     let data = TempDir::new()?;
     let sessions = SessionService::open(&data.0).await?;
-    let kept = sessions.create(Vec::new()).await?;
+    let kept = sessions.create(Vec::new(), None).await?;
     append_chain(&sessions, kept.id, 2).await?;
-    let doomed = sessions.create(Vec::new()).await?;
+    let doomed = sessions.create(Vec::new(), None).await?;
     let log_path = sessions.log_path(doomed.id);
     let staged_drafts = data.0.join("drafts.json.tmp");
     sessions.set_draft(Some(doomed.id), "unsent").await?;
@@ -331,9 +333,9 @@ async fn drafts_are_kept_per_session_until_cleared_or_their_session_is_deleted()
 -> Result<(), Box<dyn Error>> {
     let data = TempDir::new()?;
     let sessions = SessionService::open(&data.0).await?;
-    let deleted = sessions.create(Vec::new()).await?;
-    let cleared = sessions.create(Vec::new()).await?;
-    let kept = sessions.create(Vec::new()).await?;
+    let deleted = sessions.create(Vec::new(), None).await?;
+    let cleared = sessions.create(Vec::new(), None).await?;
+    let kept = sessions.create(Vec::new(), None).await?;
 
     sessions.set_draft(Some(deleted.id), "first").await?;
     sessions
@@ -391,7 +393,7 @@ async fn a_parsed_log_replays_messages_labels_title_and_the_active_leaf()
 -> Result<(), Box<dyn Error>> {
     let data = TempDir::new()?;
     let sessions = SessionService::open(&data.0).await?;
-    let session = sessions.create(Vec::new()).await?;
+    let session = sessions.create(Vec::new(), None).await?;
     let log_path = sessions.log_path(session.id);
 
     let (created, messages) = read_log(&log_path).await?;
@@ -459,7 +461,7 @@ async fn a_parsed_log_replays_messages_labels_title_and_the_active_leaf()
 async fn a_stored_failure_round_trips_its_reason_and_detail() -> Result<(), Box<dyn Error>> {
     let data = TempDir::new()?;
     let sessions = SessionService::open(&data.0).await?;
-    let session = sessions.create(Vec::new()).await?;
+    let session = sessions.create(Vec::new(), None).await?;
 
     let failures = [
         Failure::new(
@@ -507,8 +509,8 @@ async fn clones_share_one_session_list_with_recent_sessions_first() -> Result<()
     let data = TempDir::new()?;
     let sessions = SessionService::open(&data.0).await?;
     let clone = sessions.clone();
-    let older = sessions.create(Vec::new()).await?;
-    let newer = clone.create(Vec::new()).await?;
+    let older = sessions.create(Vec::new(), None).await?;
+    let newer = clone.create(Vec::new(), None).await?;
 
     let recorded = Session {
         title: "Renamed".to_owned(),
@@ -531,7 +533,7 @@ async fn a_batch_is_one_record_per_line_and_a_torn_last_line_keeps_the_others()
 -> Result<(), Box<dyn Error>> {
     let data = TempDir::new()?;
     let sessions = SessionService::open(&data.0).await?;
-    let session = sessions.create(Vec::new()).await?;
+    let session = sessions.create(Vec::new(), None).await?;
     let log_path = sessions.log_path(session.id);
     let first = entry(None, "first", at(0));
     let second = assistant_entry(Some(first.id), "second", None, at(1));
@@ -569,7 +571,7 @@ async fn records_past_the_last_good_record_are_cut_by_the_next_append() -> Resul
 {
     let data = TempDir::new()?;
     let sessions = SessionService::open(&data.0).await?;
-    let session = sessions.create(Vec::new()).await?;
+    let session = sessions.create(Vec::new(), None).await?;
     let log_path = sessions.log_path(session.id);
     let (.., mut log) = SessionLogWriter::load(log_path.clone()).await?;
     let first = entry(None, "first", at(0));
@@ -595,7 +597,7 @@ async fn records_past_the_last_good_record_are_cut_by_the_next_append() -> Resul
 async fn a_torn_tail_is_cut_by_the_first_append_and_kept_by_load() -> Result<(), Box<dyn Error>> {
     let data = TempDir::new()?;
     let sessions = SessionService::open(&data.0).await?;
-    let session = sessions.create(Vec::new()).await?;
+    let session = sessions.create(Vec::new(), None).await?;
     let log_path = sessions.log_path(session.id);
     let header = fs::read(&log_path)?;
     let torn = [header.as_slice(), b"{\"type\":\"leaf\""].concat();
@@ -618,7 +620,7 @@ async fn a_log_shorter_than_its_last_good_record_is_an_error_and_kept() -> Resul
 {
     let data = TempDir::new()?;
     let sessions = SessionService::open(&data.0).await?;
-    let session = sessions.create(Vec::new()).await?;
+    let session = sessions.create(Vec::new(), None).await?;
     let log_path = sessions.log_path(session.id);
     let header = fs::read(&log_path)?;
     let (.., mut log) = SessionLogWriter::load(log_path.clone()).await?;
@@ -641,7 +643,7 @@ async fn a_log_shorter_than_its_last_good_record_is_an_error_and_kept() -> Resul
 async fn a_writer_appends_again_after_a_failed_append() -> Result<(), Box<dyn Error>> {
     let data = TempDir::new()?;
     let sessions = SessionService::open(&data.0).await?;
-    let session = sessions.create(Vec::new()).await?;
+    let session = sessions.create(Vec::new(), None).await?;
     let log_path = sessions.log_path(session.id);
     let header = fs::read(&log_path)?;
     let (.., mut log) = SessionLogWriter::load(log_path.clone()).await?;
@@ -669,7 +671,7 @@ async fn a_failed_log_or_draft_write_is_reported_and_changes_nothing() -> Result
     let data = TempDir::new()?;
     let sessions = SessionService::open(&data.0).await?;
     fs::write(data.0.join("sessions"), "not a directory")?;
-    let created = sessions.create(Vec::new()).await;
+    let created = sessions.create(Vec::new(), None).await;
     assert!(
         matches!(created, Err(SessionError::Store(_))),
         "{created:?}"
@@ -677,7 +679,7 @@ async fn a_failed_log_or_draft_write_is_reported_and_changes_nothing() -> Result
     assert!(sessions.list_sessions().is_empty(), "no session is listed");
     fs::remove_file(data.0.join("sessions"))?;
 
-    let session = sessions.create(Vec::new()).await?;
+    let session = sessions.create(Vec::new(), None).await?;
     let missing_log = SessionLogWriter::load(sessions.log_path(Uuid::new_v4())).await;
     assert!(
         matches!(missing_log, Err(SessionError::Store(_))),
@@ -719,7 +721,7 @@ async fn concurrent_drafts_never_overwrite_each_other() -> Result<(), Box<dyn Er
     let mut writes = JoinSet::new();
     let mut expected = Vec::new();
     for n in 0..16 {
-        let session = sessions.create(Vec::new()).await?;
+        let session = sessions.create(Vec::new(), None).await?;
         let text = format!("draft {n}");
         expected.push((session.id, text.clone()));
         let sessions = sessions.clone();
@@ -758,7 +760,7 @@ async fn an_unparsable_drafts_file_fails_to_open_by_name_and_is_kept() -> Result
 async fn malformed_or_corrupt_jsonl_logs_fail_as_store_errors() -> Result<(), Box<dyn Error>> {
     let data = TempDir::new()?;
     let sessions = SessionService::open(&data.0).await?;
-    let session = sessions.create(Vec::new()).await?;
+    let session = sessions.create(Vec::new(), None).await?;
     let log_path = sessions.log_path(session.id);
     let header_line = fs::read_to_string(&log_path)?;
 
@@ -823,7 +825,7 @@ async fn malformed_or_corrupt_jsonl_logs_fail_as_store_errors() -> Result<(), Bo
 async fn opening_lists_the_sessions_their_logs_describe() -> Result<(), Box<dyn Error>> {
     let data = TempDir::new()?;
     let sessions = SessionService::open(&data.0).await?;
-    let branched = sessions.create(Vec::new()).await?;
+    let branched = sessions.create(Vec::new(), None).await?;
     let u0 = entry(None, "q", at(1));
     let a1 = assistant_entry(Some(u0.id), "branch 1", None, at(2));
     let a2 = assistant_entry(Some(u0.id), "branch 2", None, at(3));
@@ -846,7 +848,7 @@ async fn opening_lists_the_sessions_their_logs_describe() -> Result<(), Box<dyn 
         append(&sessions, branched.id, &[record]).await?;
     }
 
-    let rewound = sessions.create(Vec::new()).await?;
+    let rewound = sessions.create(Vec::new(), None).await?;
     let ru = entry(None, "rq", at(7));
     let ra = assistant_entry(Some(ru.id), "ra", None, at(8));
     append_messages(&sessions, rewound.id, &[&ru, &ra]).await?;
@@ -856,7 +858,7 @@ async fn opening_lists_the_sessions_their_logs_describe() -> Result<(), Box<dyn 
     };
     append(&sessions, rewound.id, &[rewind]).await?;
 
-    let user_leaf = sessions.create(Vec::new()).await?;
+    let user_leaf = sessions.create(Vec::new(), None).await?;
     let lu = entry(None, "lq", at(10));
     let la = assistant_entry(Some(lu.id), "la", None, at(11));
     append_messages(&sessions, user_leaf.id, &[&lu, &la]).await?;
@@ -902,22 +904,22 @@ async fn opening_quarantines_corrupt_and_other_version_logs_and_lists_the_rest()
     let sessions = SessionService::open(&data.0).await?;
     let sessions_dir = data.0.join("sessions");
 
-    let corrupt = sessions.create(Vec::new()).await?;
+    let corrupt = sessions.create(Vec::new(), None).await?;
     let corrupt_path = sessions.log_path(corrupt.id);
     let mut corrupt_bytes = fs::read(&corrupt_path)?;
     corrupt_bytes.extend_from_slice(b"not-json\n");
     fs::write(&corrupt_path, corrupt_bytes)?;
 
-    let source = sessions.create(Vec::new()).await?;
+    let source = sessions.create(Vec::new(), None).await?;
     let renamed_id = Uuid::new_v4();
     fs::copy(sessions.log_path(source.id), sessions.log_path(renamed_id))?;
 
-    let other = sessions.create(Vec::new()).await?;
+    let other = sessions.create(Vec::new(), None).await?;
     let other_path = sessions.log_path(other.id);
     let other_log = fs::read_to_string(&other_path)?.replace("\"version\":1", "\"version\":2");
     fs::write(&other_path, &other_log)?;
 
-    let legacy = sessions.create(Vec::new()).await?;
+    let legacy = sessions.create(Vec::new(), None).await?;
     let legacy_path = sessions.log_path(legacy.id);
     let legacy_log =
         fs::read_to_string(&legacy_path)?.replace("\"directories\":[]", "\"directory\":\"/work\"");
@@ -926,13 +928,13 @@ async fn opening_quarantines_corrupt_and_other_version_logs_and_lists_the_rest()
     fs::write(sessions_dir.join("not-a-uuid.jsonl"), "{}\n")?;
     fs::create_dir_all(sessions_dir.join(format!("{}.jsonl", Uuid::new_v4())))?;
 
-    let read_only = sessions.create(Vec::new()).await?;
+    let read_only = sessions.create(Vec::new(), None).await?;
     let answered = entry(None, "read me", at(1));
     append_messages(&sessions, read_only.id, &[&answered]).await?;
     let read_only_path = sessions.log_path(read_only.id);
     let read_only_permissions = set_read_only(&read_only_path)?;
 
-    let torn = sessions.create(Vec::new()).await?;
+    let torn = sessions.create(Vec::new(), None).await?;
     let torn_path = sessions.log_path(torn.id);
     append_chain(&sessions, torn.id, 1).await?;
     let mut torn_bytes = fs::read(&torn_path)?;
@@ -995,8 +997,8 @@ async fn opening_quarantines_corrupt_and_other_version_logs_and_lists_the_rest()
 async fn a_corrupt_log_that_cannot_be_moved_aside_is_skipped() -> Result<(), Box<dyn Error>> {
     let data = TempDir::new()?;
     let sessions = SessionService::open(&data.0).await?;
-    let intact = sessions.create(Vec::new()).await?;
-    let corrupt = sessions.create(Vec::new()).await?;
+    let intact = sessions.create(Vec::new(), None).await?;
+    let corrupt = sessions.create(Vec::new(), None).await?;
     let corrupt_path = sessions.log_path(corrupt.id);
     fs::write(&corrupt_path, "not-json\n")?;
     let now = Utc::now().timestamp();
@@ -1018,7 +1020,7 @@ async fn incomplete_tail_over_8kb_is_truncated_and_incomplete_creates_are_delete
 -> Result<(), Box<dyn Error>> {
     let data = TempDir::new()?;
     let sessions = SessionService::open(&data.0).await?;
-    let session = sessions.create(Vec::new()).await?;
+    let session = sessions.create(Vec::new(), None).await?;
     let first = entry(None, "first", at(0));
     append_messages(&sessions, session.id, &[&first]).await?;
     let log_path = sessions.log_path(session.id);
@@ -1050,7 +1052,7 @@ async fn incomplete_tail_over_8kb_is_truncated_and_incomplete_creates_are_delete
     fs::write(&partial_header, vec![b'{'; 10_000])?;
     let empty = sessions_dir.join(format!("{}.jsonl", Uuid::new_v4()));
     fs::write(&empty, b"")?;
-    let torn_session = sessions.create(Vec::new()).await?;
+    let torn_session = sessions.create(Vec::new(), None).await?;
     let torn_path = sessions.log_path(torn_session.id);
     let mut torn_bytes = fs::read(&torn_path)?;
     let header_len = torn_bytes.len();
@@ -1066,5 +1068,70 @@ async fn incomplete_tail_over_8kb_is_truncated_and_incomplete_creates_are_delete
         "opening truncates a torn tail"
     );
     assert!(reopened.find(torn_session.id).is_some());
+    Ok(())
+}
+
+#[tokio::test]
+async fn session_settings_persist_prune_skip_unchanged_and_clean_up() -> Result<(), Box<dyn Error>>
+{
+    use std::collections::HashMap;
+
+    use lemma_core::wire::SessionSettings;
+    use lemma_core::{ParamState, WebSearchMode};
+
+    let data = TempDir::new()?;
+    let sessions = SessionService::open(&data.0).await?;
+    let settings_file = data.0.join("session_settings.json");
+
+    assert_eq!(
+        sessions.session_settings(None).await,
+        SessionSettings::default()
+    );
+    sessions
+        .set_session_settings(None, SessionSettings::default())
+        .await?;
+    assert!(
+        !settings_file.exists(),
+        "unchanged empty settings skip disk write"
+    );
+
+    let initial = SessionSettings {
+        web_search_mode: Some(WebSearchMode::Builtin),
+        params: HashMap::from([
+            (
+                "openai:openai-responses/gpt-5".to_owned(),
+                HashMap::from([(
+                    "temperature".to_owned(),
+                    ParamState::Float {
+                        on: true,
+                        value: 0.7,
+                    },
+                )]),
+            ),
+            ("empty/model".to_owned(), HashMap::new()),
+        ]),
+    };
+    let created = sessions.create(Vec::new(), Some(initial.clone())).await?;
+    let stored = sessions.session_settings(Some(created.id)).await;
+    assert_eq!(stored.web_search_mode, Some(WebSearchMode::Builtin));
+    assert!(!stored.params.contains_key("empty/model"));
+    assert_eq!(stored.params.len(), 1);
+
+    let missing_id = Uuid::new_v4();
+    let err = sessions
+        .set_session_settings(Some(missing_id), initial.clone())
+        .await;
+    assert!(matches!(err, Err(SessionError::NotFound)));
+
+    sessions.set_session_settings(None, stored.clone()).await?;
+    let reopened = SessionService::open(&data.0).await?;
+    assert_eq!(reopened.session_settings(None).await, stored);
+    assert_eq!(reopened.session_settings(Some(created.id)).await, stored);
+
+    reopened.delete(created.id).await?;
+    assert_eq!(
+        reopened.session_settings(Some(created.id)).await,
+        SessionSettings::default()
+    );
     Ok(())
 }

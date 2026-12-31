@@ -23,7 +23,8 @@ async fn an_older_session_that_is_renamed_and_labeled_keeps_its_time_and_place()
     let newer = call!(
         chat.engine,
         CreateSession(CreateSessionRequest {
-            directories: Vec::new()
+            directories: Vec::new(),
+            settings: None,
         })
     );
     let before = list_sessions(&chat.engine).await;

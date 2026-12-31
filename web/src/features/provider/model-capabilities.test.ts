@@ -1,21 +1,11 @@
 import { expect, it } from "vitest";
 
 import type { ParamSpec } from "@/gen/wire/ParamSpec";
-import { wireCapabilities, wireModel, wireParamItem } from "@/testing/wire";
+import { wireCapabilities, wireModel } from "@/testing/wire";
 
 import { formatContextWindow, modelCapabilities } from "./model-capabilities";
 
 const param = (key: string): ParamSpec => ({ key, domain: { kind: "bool" } });
-
-const CATALOG = [
-    wireParamItem({
-        template: param("include_thoughts"),
-        surface: "params",
-        reasoning: true,
-    }),
-    wireParamItem({ template: param("web_search_max_uses"), surface: "web" }),
-    wireParamItem({ template: param("stream"), surface: "params" }),
-];
 
 it("lists mounted capabilities once each, in display order", () => {
     const model = wireModel({
@@ -27,30 +17,36 @@ it("lists mounted capabilities once each, in display order", () => {
             tools: true,
             deepseek_web_search: true,
         }),
-        params: [param("include_thoughts"), param("web_search_max_uses")],
+        params: [param("reasoning_effort"), param("web_search_context_size")],
     });
 
-    expect(
-        modelCapabilities(model, "openai-chat-completions", CATALOG),
-    ).toEqual(["image", "audio", "video", "file", "tools", "reasoning", "web"]);
+    expect(modelCapabilities(model, "openai-chat-completions")).toEqual([
+        "image",
+        "audio",
+        "video",
+        "file",
+        "tools",
+        "reasoning",
+        "web",
+    ]);
 });
 
-it("takes reasoning from the catalog and web search from the parameters of the API format", () => {
+it("takes reasoning and web search from the parameters of the API format", () => {
     const byReasoningParam = wireModel({ params: [param("include_thoughts")] });
     const byWebParam = wireModel({ params: [param("web_search_max_uses")] });
 
+    expect(modelCapabilities(byReasoningParam, "google-generative-ai")).toEqual(
+        ["reasoning"],
+    );
     expect(
-        modelCapabilities(byReasoningParam, "openai-chat-completions", CATALOG),
-    ).toEqual(["reasoning"]);
-    expect(
-        modelCapabilities(byReasoningParam, "openai-chat-completions", []),
+        modelCapabilities(byReasoningParam, "openai-chat-completions"),
     ).toEqual([]);
-    expect(
-        modelCapabilities(byWebParam, "anthropic-messages", CATALOG),
-    ).toEqual(["web"]);
-    expect(
-        modelCapabilities(byWebParam, "openai-chat-completions", CATALOG),
-    ).toEqual([]);
+    expect(modelCapabilities(byWebParam, "anthropic-messages")).toEqual([
+        "web",
+    ]);
+    expect(modelCapabilities(byWebParam, "openai-chat-completions")).toEqual(
+        [],
+    );
 });
 
 it.each([
@@ -62,8 +58,8 @@ it.each([
         capabilities: wireCapabilities({ [flag]: true }),
     });
 
-    expect(modelCapabilities(model, apiFormat, [])).toEqual(["web"]);
-    expect(modelCapabilities(model, "openai-responses", [])).toEqual([]);
+    expect(modelCapabilities(model, apiFormat)).toEqual(["web"]);
+    expect(modelCapabilities(model, "openai-responses")).toEqual([]);
 });
 
 it.each([

@@ -9,4 +9,6 @@ import kotlinx.serialization.Serializable
 
 @Serializable internal data class ProviderDetailRoute(val endpointId: String)
 
+@Serializable internal data class ModelEditRoute(val endpointId: String, val modelId: String)
+
 @Serializable internal data object NewProviderRoute

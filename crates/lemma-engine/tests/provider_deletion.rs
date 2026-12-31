@@ -43,7 +43,7 @@ async fn deleting_a_provider_keeps_the_messages_and_sessions_that_used_it()
             }],
         })
         .await?;
-    let session = sessions.create(Vec::new()).await?;
+    let session = sessions.create(Vec::new(), None).await?;
     let answer = Message {
         id: Uuid::new_v4(),
         parent_id: None,

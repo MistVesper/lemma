@@ -124,8 +124,8 @@ class UniffiLemmaApiTest {
     @Test
     fun sessionsListMostRecentlyUpdatedFirst() = runTest {
         val api = api()
-        val first = api.createSession(emptyList())
-        val second = api.createSession(emptyList())
+        val first = api.createSession(emptyList(), null)
+        val second = api.createSession(emptyList(), null)
 
         assertEquals(listOf(second.id, first.id), api.listSessions().map { it.id })
     }
@@ -133,7 +133,7 @@ class UniffiLemmaApiTest {
     @Test
     fun draftsAreKeptPerSessionUntilClearedOrTheirSessionIsDeleted() = runTest {
         val api = api()
-        val session = api.createSession(emptyList())
+        val session = api.createSession(emptyList(), null)
 
         api.setDraft(session.id, "half a thought")
         api.setDraft(null, "next session")
@@ -351,7 +351,7 @@ class UniffiLemmaApiTest {
     fun aTurnStreamsBatchedFramesPersistsMessagesAndListsItsEnd() = runTest {
         val api = api()
         api.createProvider(vendorRequest("answer"))
-        val session = api.createSession(emptyList())
+        val session = api.createSession(emptyList(), null)
 
         assertTrue(api.listMessages(session.id).messages.isEmpty())
         val listing =
@@ -397,7 +397,7 @@ class UniffiLemmaApiTest {
     fun aTurnSentAtTheRootBranchesAndTheLeafAndLabelsMove() = runTest {
         val api = api()
         api.createProvider(vendorRequest("answer"))
-        val session = api.createSession(emptyList())
+        val session = api.createSession(emptyList(), null)
         api.sendInput(
             inputRequest(session.id, VENDOR_ENDPOINT, "answer", "hi", InputDelivery.START)
         )
@@ -438,7 +438,7 @@ class UniffiLemmaApiTest {
     fun aTurnWithAToolCallStreamsAndStoresOrderedBlocksAndDetails() = runTest {
         val api = api()
         api.createProvider(vendorRequest("tool"))
-        val session = api.createSession(emptyList())
+        val session = api.createSession(emptyList(), null)
 
         api.sendInput(
             inputRequest(session.id, VENDOR_ENDPOINT, "tool", "save a note", InputDelivery.START)
@@ -487,7 +487,7 @@ class UniffiLemmaApiTest {
     fun aRunningTurnReplaysAfterSeqQueuesInputsAndClosesCleanlyOnceAborted() = runTest {
         val api = api()
         api.createProvider(vendorRequest("hang", "answer"))
-        val session = api.createSession(emptyList())
+        val session = api.createSession(emptyList(), null)
         suspend fun send(model: String, content: String, delivery: InputDelivery) =
             api.sendInput(inputRequest(session.id, VENDOR_ENDPOINT, model, content, delivery))
 
@@ -550,7 +550,7 @@ class UniffiLemmaApiTest {
     @Test
     fun sessionsAreRenamedAndDeleted() = runTest {
         val api = api()
-        val session = api.createSession(emptyList())
+        val session = api.createSession(emptyList(), null)
 
         val renamed = api.renameSession(session.id, "Trip")
         val listed = api.listSessions()
@@ -577,7 +577,7 @@ class UniffiLemmaApiTest {
 
         val listed = api.listDirectories(host.toString())
         val (code, notes) = listed.entries.map { it.path }
-        val session = api.createSession(listOf(notes))
+        val session = api.createSession(listOf(notes), null)
         val both = api.setSessionDirectories(session.id, listOf(notes, code))
         val refused =
             assertFailsWith<ServiceException> {
@@ -606,7 +606,7 @@ class UniffiLemmaApiTest {
         val notes = api.createWorkspace(" notes ")
         val drafts = api.createWorkspace("Drafts")
         val taken = assertFailsWith<ServiceException> { api.createWorkspace("notes") }
-        val session = api.createSession(listOf(notes.path))
+        val session = api.createSession(listOf(notes.path), null)
         val used = assertFailsWith<ServiceException> { api.deleteWorkspace("notes") }
         val listed = api.listWorkspaces()
         api.setSessionDirectories(session.id, emptyList())
@@ -696,7 +696,7 @@ class UniffiLemmaApiTest {
     fun aFailingVendorEndsTheTurnWithItsError() = runTest {
         val api = api()
         api.createProvider(vendorRequest("broken"))
-        val session = api.createSession(emptyList())
+        val session = api.createSession(emptyList(), null)
 
         api.sendInput(
             inputRequest(session.id, VENDOR_ENDPOINT, "broken", "hi", InputDelivery.START)
@@ -711,7 +711,7 @@ class UniffiLemmaApiTest {
     fun anAbortedTurnEndsAsAborted() = runTest {
         val api = api()
         api.createProvider(vendorRequest("hang"))
-        val session = api.createSession(emptyList())
+        val session = api.createSession(emptyList(), null)
 
         api.sendInput(inputRequest(session.id, VENDOR_ENDPOINT, "hang", "hi", InputDelivery.START))
         var aborted = false
@@ -737,7 +737,7 @@ class UniffiLemmaApiTest {
     @Test
     fun aWatchCancelledWhileItsNextIsPendingCanBeSubscribedAgain() = runTest {
         val api = api()
-        val session = api.createSession(emptyList())
+        val session = api.createSession(emptyList(), null)
 
         val pending = launch(Dispatchers.IO) { api.watchSessions().collect {} }
         withContext(Dispatchers.IO) { delay(500) }
@@ -749,7 +749,7 @@ class UniffiLemmaApiTest {
     @Test
     fun controlOfASessionIsGivenUpAndTakenAgain() = runTest {
         val api = api()
-        val session = api.createSession(emptyList())
+        val session = api.createSession(emptyList(), null)
         val created = api.listSessions().single().control
 
         api.releaseControl(session.id)
@@ -784,7 +784,7 @@ class UniffiLemmaApiTest {
         val lane = Dispatchers.Default.limitedParallelism(1)
         val session =
             OpenSession(
-                id = api.createSession(emptyList()).id,
+                id = api.createSession(emptyList(), null).id,
                 api = api,
                 parent = this,
                 lane = lane,
@@ -819,7 +819,7 @@ class UniffiLemmaApiTest {
         val directory = dataDir.newFolder().path
         val engine = LemmaEngine.open(directory).also { engines += it }
         val api = UniffiLemmaApi(engine)
-        val session = api.createSession(emptyList())
+        val session = api.createSession(emptyList(), null)
 
         engine.shutdown()
 
@@ -831,6 +831,40 @@ class UniffiLemmaApiTest {
             listOf(session.id),
             UniffiLemmaApi(reopened).listSessions().map { it.id },
         )
+    }
+
+    @Test
+    fun sessionSettingsRoundTripAndAdoptOnCreateSession() = runTest {
+        val api = api()
+        val initial =
+            io.github.mistvesper.lemma.core.SessionSettings(
+                webSearchMode = WebSearchMode.TOOL,
+                params =
+                    mapOf(
+                        "openai:openai-chat-completions/gpt-4o" to
+                            mapOf(
+                                "temperature" to
+                                    io.github.mistvesper.lemma.core.ParamState.Float(
+                                        on = true,
+                                        value = 0.5,
+                                    )
+                            )
+                    ),
+            )
+
+        assertEquals(
+            io.github.mistvesper.lemma.core.SessionSettings(null, emptyMap()),
+            api.getSessionSettings(null),
+        )
+        api.setSessionSettings(null, initial)
+        assertEquals(initial, api.getSessionSettings(null))
+
+        val session = api.createSession(emptyList(), initial)
+        assertEquals(initial, api.getSessionSettings(session.id))
+
+        val updated = initial.copy(webSearchMode = WebSearchMode.OFF)
+        api.setSessionSettings(session.id, updated)
+        assertEquals(updated, api.getSessionSettings(session.id))
     }
 
     private suspend fun api(): UniffiLemmaApi {

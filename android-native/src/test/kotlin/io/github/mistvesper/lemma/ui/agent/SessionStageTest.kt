@@ -504,7 +504,7 @@ class SessionStageTest {
 
     @Test
     fun aFirstMessageCanBeStoppedWhileItsSessionIsCreated() {
-        api.onCreateSession = { awaitCancellation() }
+        api.onCreateSession = { _, _ -> awaitCancellation() }
         showStage()
         send("Hello")
 
@@ -1003,6 +1003,8 @@ class SessionStageTest {
                 ModelPickerSheet(
                     providers = listOf(sampleProvider("bare")),
                     selection = null,
+                    pillParams = emptyList(),
+                    onParamChange = { _, _ -> },
                     onSelect = {},
                     onManageProviders = { providerRequests++ },
                     onDismiss = {},

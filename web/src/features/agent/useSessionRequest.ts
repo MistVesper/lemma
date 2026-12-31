@@ -1,9 +1,11 @@
+import { useEffect } from "react";
+
 import type { ModelChoice } from "@/gen/surface/ModelChoice";
-import type { ParamState } from "@/gen/surface/ParamState";
 import type { TurnTarget } from "@/gen/surface/TurnTarget";
+import type { ParamState } from "@/gen/wire/ParamState";
 import type { Provider } from "@/gen/wire/Provider";
+import type { SessionSettings } from "@/gen/wire/SessionSettings";
 import type { WebSearchMode } from "@/gen/wire/WebSearchMode";
-import { useStoredValue } from "@/store/useStoredValue";
 import {
     offersBuiltinWebSearch,
     paramControls,
@@ -14,11 +16,19 @@ import {
 import { isRequestParam } from "./param-surfaces";
 import type { RequestParam } from "./param-surfaces";
 import {
+    EMPTY_SESSION_SETTINGS,
     pinModelRequest,
     requestModelKey,
-    SESSION_REQUEST_CODEC,
-    sessionRequestKey,
+    withModelParamState,
+    withWebSearchMode,
 } from "./session-request";
+import { useActiveSessionStore } from "./store";
+
+export interface PreparedTurn {
+    target: TurnTarget;
+    settings: SessionSettings;
+    submittedSettings: SessionSettings;
+}
 
 interface SessionRequestControls {
     params: RequestParam[];
@@ -31,23 +41,41 @@ interface SessionRequestControls {
      * while no model is selected.
      */
     turnTarget: (() => TurnTarget) | undefined;
+    /**
+     * Snapshots the home stage choices and computes the first turn target with
+     * pinned settings without mutating the home draft settings in place.
+     */
+    prepareTurn: (() => PreparedTurn) | undefined;
 }
 
 /**
- * The stored request choices of one session for the selected model `choice`,
- * and the target of each turn the session sends.
+ * The engine-stored request choices of one session for the selected model
+ * `choice`, and the target of each turn the session sends.
  */
 export function useSessionRequest(
     sessionKey: string,
     providers: readonly Provider[],
     choice: ModelChoice | null,
 ): SessionRequestControls {
-    const [stored, setStored] = useStoredValue(
-        sessionRequestKey(sessionKey),
-        SESSION_REQUEST_CODEC,
+    const stored = useActiveSessionStore(
+        (state) => state.sessionSettings[sessionKey] ?? EMPTY_SESSION_SETTINGS,
     );
+    const loadSessionSettings = useActiveSessionStore(
+        (state) => state.loadSessionSettings,
+    );
+    const setSessionSettings = useActiveSessionStore(
+        (state) => state.setSessionSettings,
+    );
+
+    useEffect(() => {
+        void loadSessionSettings(sessionKey);
+    }, [sessionKey, loadSessionSettings]);
+
     const setWebSearchMode = (webSearchMode: WebSearchMode) =>
-        setStored({ ...stored, webSearchMode });
+        setSessionSettings(
+            sessionKey,
+            withWebSearchMode(stored, webSearchMode),
+        );
 
     const endpoint = providers
         .flatMap(({ endpoints }) => endpoints)
@@ -61,6 +89,7 @@ export function useSessionRequest(
             setParam: () => {},
             setWebSearchMode,
             turnTarget: undefined,
+            prepareTurn: undefined,
         };
     }
 
@@ -77,6 +106,15 @@ export function useSessionRequest(
         capabilities,
         specs,
     );
+    const buildTurn = (): PreparedTurn => ({
+        target: {
+            choice,
+            webSearchMode,
+            params: turnParams(params, webSearchMode),
+        },
+        settings: pinModelRequest(stored, modelKey, params, webSearchMode),
+        submittedSettings: stored,
+    });
     return {
         params,
         webSearchMode,
@@ -86,21 +124,16 @@ export function useSessionRequest(
             specs,
         ),
         setParam: (name, state) =>
-            setStored({
-                ...stored,
-                params: {
-                    ...stored.params,
-                    [modelKey]: { ...states, [name]: state },
-                },
-            }),
+            setSessionSettings(
+                sessionKey,
+                withModelParamState(stored, modelKey, name, state),
+            ),
         setWebSearchMode,
         turnTarget: () => {
-            setStored(pinModelRequest(stored, modelKey, params, webSearchMode));
-            return {
-                choice,
-                webSearchMode,
-                params: turnParams(params, webSearchMode),
-            };
+            const prepared = buildTurn();
+            setSessionSettings(sessionKey, prepared.settings);
+            return prepared.target;
         },
+        prepareTurn: buildTurn,
     };
 }

@@ -20,6 +20,8 @@ internal sealed interface SessionSheet {
 
     data object Directories : SessionSheet
 
+    data object RequestParams : SessionSheet
+
     data class Step(val stepId: String) : SessionSheet
 
     data class Code(val messageId: String, val blockIndex: Int) : SessionSheet
@@ -38,6 +40,7 @@ internal fun encodeSessionSheet(sheet: SessionSheet): String =
         SessionSheet.Tree -> "tree"
         SessionSheet.Usage -> "usage"
         SessionSheet.Directories -> "directories"
+        SessionSheet.RequestParams -> "params"
         is SessionSheet.Step -> "step:${sheet.stepId}"
         is SessionSheet.Code -> "code:${sheet.blockIndex}:${sheet.messageId}"
     }
@@ -48,6 +51,7 @@ internal fun decodeSessionSheet(raw: String): SessionSheet =
         raw == "tree" -> SessionSheet.Tree
         raw == "usage" -> SessionSheet.Usage
         raw == "directories" -> SessionSheet.Directories
+        raw == "params" -> SessionSheet.RequestParams
         raw.startsWith("step:") -> SessionSheet.Step(raw.removePrefix("step:"))
         raw.startsWith("code:") -> {
             val payload = raw.removePrefix("code:")

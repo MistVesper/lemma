@@ -13,11 +13,11 @@ use common::{SilentVendor, next_list, open_engine, rejected};
 use lemma_core::FailureReason;
 use lemma_core::wire::{
     AbortSessionRequest, ClientFrame, CreateSessionRequest, DeleteSessionRequest, GetDraftRequest,
-    ListMessagesRequest, ReleaseControlRequest, RenameSessionRequest, Reply, Request,
-    SendInputRequest, ServerFrame, Session, SessionControl, SessionEventKind, SessionEvents,
-    SessionFrame, SessionListFrame, SessionReset, SetDraftRequest, SetMessageLabelRequest,
-    SetSessionDirectoriesRequest, SetSessionLeafRequest, TakeControlRequest, TurnOutcome,
-    WatchFrame, WatchRequest,
+    GetSessionSettingsRequest, ListMessagesRequest, ReleaseControlRequest, RenameSessionRequest,
+    Reply, Request, SendInputRequest, ServerFrame, Session, SessionControl, SessionEventKind,
+    SessionEvents, SessionFrame, SessionListFrame, SessionReset, SessionSettings, SetDraftRequest,
+    SetMessageLabelRequest, SetSessionDirectoriesRequest, SetSessionLeafRequest,
+    SetSessionSettingsRequest, TakeControlRequest, TurnOutcome, WatchFrame, WatchRequest,
 };
 use lemma_engine::{ClientConnection, Engine};
 use tokio::time;
@@ -392,6 +392,7 @@ impl Pair {
         let first = Client::connect(engine);
         let request = CreateSessionRequest {
             directories: Vec::new(),
+            settings: None,
         };
         let Ok(Reply::CreateSession(created)) =
             first.answer(Request::CreateSession(request)).await?
@@ -458,6 +459,10 @@ impl Pair {
                 title: "t".to_owned(),
             }),
             self.draft("overwritten"),
+            Request::SetSessionSettings(SetSessionSettingsRequest {
+                session_id: Some(session_id()),
+                settings: SessionSettings::default(),
+            }),
             Request::DeleteSession(DeleteSessionRequest { id: session_id() }),
         ]
     }
@@ -512,6 +517,13 @@ async fn only_the_connection_that_controls_a_session_changes_it() -> Result<(), 
         Request::SetDraft(SetDraftRequest {
             session_id: None,
             text: "new session".to_owned(),
+        }),
+        Request::GetSessionSettings(GetSessionSettingsRequest {
+            session_id: Some(pair.session_id.clone()),
+        }),
+        Request::SetSessionSettings(SetSessionSettingsRequest {
+            session_id: None,
+            settings: SessionSettings::default(),
         }),
         Request::ListProviders,
         pair.release(),

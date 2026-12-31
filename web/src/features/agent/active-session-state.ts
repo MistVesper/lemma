@@ -1,5 +1,6 @@
 import type { TreeRow } from "@/gen/surface/TreeRow";
 import type { TurnTarget } from "@/gen/surface/TurnTarget";
+import type { SessionSettings } from "@/gen/wire/SessionSettings";
 import type { FollowedSessionEvent } from "@/store/followed-session-event";
 
 import type { SessionView } from "./session-view";
@@ -23,9 +24,11 @@ type OpenSessionSlot =
     | { case: "deleted"; sessionId: string };
 
 interface NewSessionInput {
-    createSession: () => Promise<string>;
+    createSession: (settings?: SessionSettings) => Promise<string>;
     followSession: FollowSession;
     target: TurnTarget;
+    settings: SessionSettings;
+    submittedSettings: SessionSettings;
     content: string;
     /** Aborts once the user leaves the stage that asked for the session. */
     signal: AbortSignal;
@@ -45,9 +48,13 @@ export interface ActiveSessionState extends SessionView {
     openSession: OpenSessionSlot;
     /** Composer text by session id, `""` for the session not created yet. */
     drafts: Record<string, string>;
+    /** Request settings by session id, `""` for the session not created yet. */
+    sessionSettings: Record<string, SessionSettings>;
     setDraft: (sessionKey: string, text: string) => void;
     loadDraft: (sessionKey: string) => Promise<void>;
     flushDrafts: () => void;
+    setSessionSettings: (sessionKey: string, settings: SessionSettings) => void;
+    loadSessionSettings: (sessionKey: string) => Promise<void>;
     /**
      * Creates a session and asks its first question `content`. The session
      * opens unless the user went elsewhere before it was created.

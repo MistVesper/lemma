@@ -21,8 +21,26 @@ export function draftSession(sessionKey: string): { sessionId?: string } {
     return sessionKey === "" ? {} : { sessionId: sessionKey };
 }
 
+/**
+ * Runs a session-controlled save, returning `"refused"` when another client
+ * controls it.
+ */
+export async function runControlledSave(
+    write: () => Promise<unknown>,
+): Promise<"saved" | "refused"> {
+    try {
+        await write();
+        return "saved";
+    } catch (error) {
+        if (isControlledElsewhere(error)) {
+            return "refused";
+        }
+        throw error;
+    }
+}
+
 /** Whether the engine refused a change because another client has control. */
-export function isControlledElsewhere(error: unknown): boolean {
+function isControlledElsewhere(error: unknown): boolean {
     const failure = toFailure(error);
     return (
         failure?.case === "answered" &&

@@ -106,7 +106,7 @@ async fn deleting_a_running_session_stops_its_run_and_keeps_its_bound_directory(
     let directories = [bound.0.display().to_string()];
     let creator = ConnectionId::ENGINE;
     let directories = env.agent.normalize_directories(&directories).await?;
-    let session = env.agent.create_session(directories, creator).await?;
+    let session = env.agent.create_session(directories, None, creator).await?;
     env.agent
         .send_input(SendInputRequest {
             session_id: session.id,

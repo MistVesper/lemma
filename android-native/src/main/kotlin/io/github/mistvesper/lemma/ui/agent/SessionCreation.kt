@@ -7,10 +7,18 @@ import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.core.Request
 import io.github.mistvesper.lemma.core.Session
+import io.github.mistvesper.lemma.core.SessionSettings
 import io.github.mistvesper.lemma.surface.ClientFailure
 import io.github.mistvesper.lemma.surface.SubmitInput
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+
+/** New-session drafts carried into [SessionCreation]. */
+internal class NewSessionInputs(
+    val draft: ComposerDraft,
+    val directories: SessionDirectories,
+    val requestSettings: SessionRequestController,
+)
 
 /**
  * Creates the session of a first question and has [openCreated] show it and ask the question. Once
@@ -19,8 +27,7 @@ import kotlinx.coroutines.launch
  */
 internal class SessionCreation(
     private val api: LemmaApi,
-    private val draft: ComposerDraft,
-    private val directories: SessionDirectories,
+    private val inputs: NewSessionInputs,
     stage: MutableState<StageState>,
     private val openCreated: (Session, SubmitInput) -> Unit,
     private val onFailure: (ClientFailure) -> Unit,
@@ -33,14 +40,23 @@ internal class SessionCreation(
     fun start(
         scope: CoroutineScope,
         submit: SubmitInput,
-        createSession: suspend (directories: List<String>) -> Session,
+        pinnedSettings: SessionSettings,
+        createSession: suspend (directories: List<String>, settings: SessionSettings?) -> Session,
     ) {
-        val attempt = StageState.Creating(++attempts, draft.text, directories.ofNewSession)
+        val snapshot = inputs.requestSettings.snapshotNewSession()
+        val attempt =
+            StageState.Creating(
+                ++attempts,
+                inputs.draft.text,
+                inputs.directories.ofNewSession,
+                snapshot,
+            )
         stage = attempt
+        val initialSettings = pinnedSettings.takeUnless(::isEmptySessionSettings)
         scope.launch {
             val created =
                 try {
-                    createSession(attempt.directories)
+                    createSession(attempt.directories, initialSettings)
                 } catch (e: ServiceException) {
                     cancelled -= attempt.attemptId
                     onFailure(e.failure)
@@ -61,10 +77,15 @@ internal class SessionCreation(
     private suspend fun ask(attempt: StageState.Creating, created: Session, submit: SubmitInput) {
         val isWaiting = stage == attempt
         if (isWaiting || stage !is StageState.Creating) {
-            directories.resetNewSessionIfUnchanged(attempt.directories)
-            draft.clearNewSessionIfUnchanged(
+            inputs.directories.resetNewSessionIfUnchanged(attempt.directories)
+            val isNewSessionActive = stage !is StageState.Open
+            inputs.draft.clearNewSessionIfUnchanged(
                 attempt.submittedDraft,
-                isNewSessionActive = stage !is StageState.Open,
+                isNewSessionActive = isNewSessionActive,
+            )
+            inputs.requestSettings.clearNewSessionIfUnchanged(
+                attempt.submittedSettings,
+                isNewSessionActive = isNewSessionActive,
             )
         }
         if (isWaiting) openCreated(created, submit) else askInBackground(created.id, submit)
@@ -75,14 +96,14 @@ internal class SessionCreation(
             api.call(Request.SendInput(firstTurnRequest(sessionId, submit)))
         } catch (e: ServiceException) {
             onFailure(e.failure)
-            draft.restoreDraft(sessionId, submit.text)
+            inputs.draft.restoreDraft(sessionId, submit.text)
         }
         release(sessionId)
     }
 
     /** Gives up control of [sessionId] behind its last draft, unless the user opened it. */
     private suspend fun release(sessionId: String) {
-        draft.awaitSavedDraft(sessionId)
+        inputs.draft.awaitSavedDraft(sessionId)
         if ((stage as? StageState.Open)?.session?.id == sessionId) return
         try {
             api.releaseControl(sessionId)

@@ -14,8 +14,9 @@ use lemma_engine::{Engine, Watch};
 use thiserror::Error;
 
 pub use surface::{
-    SessionList, SessionSurface, offers_builtin_web_search, pick_model, reconnect_delay_ms,
-    web_search_mode_for,
+    SessionList, SessionSurface, capability_enabled, model_capability_badges,
+    offers_builtin_web_search, param_controls, pick_model, reconnect_delay_ms, turn_params,
+    web_search_mode_for, with_capability, with_model_param,
 };
 
 uniffi::setup_scaffolding!();

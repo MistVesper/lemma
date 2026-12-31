@@ -4,7 +4,7 @@ import type { UserEvent } from "@testing-library/user-event";
 import { useState } from "react";
 import { expect, it, vi } from "vitest";
 
-import type { ParamState } from "@/gen/surface/ParamState";
+import type { ParamState } from "@/gen/wire/ParamState";
 import { paramControls } from "@/surface/surface";
 import { wireEndpoint, wireModel, wireProvider } from "@/testing/wire";
 

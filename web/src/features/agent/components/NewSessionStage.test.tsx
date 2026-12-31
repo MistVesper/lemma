@@ -12,6 +12,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import type { InputDisposition } from "@/gen/wire/InputDisposition";
 import type { ListMessagesReply } from "@/gen/wire/ListMessagesReply";
 import type { SessionFrame } from "@/gen/wire/SessionFrame";
+import type { SessionSettings } from "@/gen/wire/SessionSettings";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
 import { loadFailed, LOADING, ready } from "@/store/loaded-hook";
 import {
@@ -26,7 +27,8 @@ import { toast, Toaster } from "@/ui/primitives/sonner";
 import { TooltipProvider } from "@/ui/primitives/tooltip";
 
 import type { FollowSession } from "../active-session-state";
-import { useActiveSessionStore } from "../store";
+import { EMPTY_SESSION_SETTINGS } from "../session-request";
+import { forgetSession, useActiveSessionStore } from "../store";
 import { NewSessionStage } from "./NewSessionStage";
 
 const rpc = vi.hoisted(() => ({
@@ -53,9 +55,18 @@ const rpc = vi.hoisted(() => ({
     getDraft: vi.fn<(req: { sessionId?: string }) => Promise<string>>(),
     setDraft:
         vi.fn<(req: { sessionId?: string; text: string }) => Promise<void>>(),
+    getSessionSettings:
+        vi.fn<(req: { sessionId?: string }) => Promise<SessionSettings>>(),
+    setSessionSettings:
+        vi.fn<
+            (req: {
+                sessionId?: string;
+                settings: SessionSettings;
+            }) => Promise<void>
+        >(),
 }));
 
-const createSession = vi.fn<() => Promise<string>>();
+const createSession = vi.fn<(settings?: SessionSettings) => Promise<string>>();
 const followSession: FollowSession = () => () => {};
 
 vi.mock("@/rpc/clients", async () => {
@@ -69,7 +80,12 @@ vi.mock("@/rpc/clients", async () => {
             }),
             watchSession: rpc.watchSession,
         },
-        sessionClient: { getDraft: rpc.getDraft, setDraft: rpc.setDraft },
+        sessionClient: {
+            getDraft: rpc.getDraft,
+            setDraft: rpc.setDraft,
+            getSessionSettings: rpc.getSessionSettings,
+            setSessionSettings: rpc.setSessionSettings,
+        },
     };
 });
 
@@ -113,7 +129,11 @@ const renderStage = (
 
 beforeEach(() => {
     useActiveSessionStore.getState().reset();
-    useActiveSessionStore.setState({ drafts: {} });
+    forgetSession("");
+    forgetSession("new");
+    forgetSession("created");
+    forgetSession("unseen");
+    useActiveSessionStore.setState({ drafts: {}, sessionSettings: {} });
     localStorage.clear();
     vi.resetAllMocks();
     toast.dismiss();
@@ -127,6 +147,8 @@ beforeEach(() => {
     rpc.getDraft.mockResolvedValue("");
     rpc.releaseControl.mockResolvedValue();
     rpc.setDraft.mockResolvedValue();
+    rpc.getSessionSettings.mockResolvedValue(EMPTY_SESSION_SETTINGS);
+    rpc.setSessionSettings.mockResolvedValue();
 });
 
 it("atomically creates a session, adopts request choices, notifies onSessionCreated, and preserves draft on failure", async () => {
@@ -142,7 +164,10 @@ it("atomically creates a session, adopts request choices, notifies onSessionCrea
     await waitFor(() => {
         expect(rpc.sendInput).toHaveBeenCalled();
     });
-    expect(createSession).toHaveBeenCalledOnce();
+    expect(createSession).toHaveBeenCalledExactlyOnceWith({
+        webSearchMode: "tool",
+        params: {},
+    });
     expect(onSessionCreated).toHaveBeenCalledWith("new");
     expect(rpc.sendInput.mock.lastCall?.[0]).toMatchObject({
         sessionId: "new",
@@ -151,8 +176,13 @@ it("atomically creates a session, adopts request choices, notifies onSessionCrea
         model: "m1",
         webSearchMode: "tool",
     });
-    expect(localStorage.getItem("lemma.request")).toBeNull();
-    expect(localStorage.getItem("lemma.request.new")).not.toBeNull();
+    expect(
+        useActiveSessionStore.getState().sessionSettings[""],
+    ).toBeUndefined();
+    expect(useActiveSessionStore.getState().sessionSettings["new"]).toEqual({
+        webSearchMode: "tool",
+        params: {},
+    });
 
     createSession.mockRejectedValueOnce(new RpcError(ENGINE_DISCONNECTED));
     const failedComposer = screen.getByRole("textbox", {

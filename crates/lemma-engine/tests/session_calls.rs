@@ -3,18 +3,19 @@
 
 mod common;
 
+use std::collections::HashMap;
 use std::error::Error;
 use std::path::Path;
 use std::{fs, slice};
 
 use common::{DataDir, assert_internal, broken_fields, call, list_sessions, open_engine, rejected};
 use lemma_core::wire::{
-    CreateSessionRequest, DeleteSessionRequest, GetDraftRequest, ListDirectoriesRequest,
-    ListMessagesReply, ListMessagesRequest, RenameSessionRequest, Reply, Request, Session,
-    SessionControl, SetDraftRequest, SetMessageLabelRequest, SetSessionDirectoriesRequest,
-    SetSessionLeafRequest,
+    CreateSessionRequest, DeleteSessionRequest, GetDraftRequest, GetSessionSettingsRequest,
+    ListDirectoriesRequest, ListMessagesReply, ListMessagesRequest, RenameSessionRequest, Reply,
+    Request, Session, SessionControl, SessionSettings, SetDraftRequest, SetMessageLabelRequest,
+    SetSessionDirectoriesRequest, SetSessionLeafRequest, SetSessionSettingsRequest,
 };
-use lemma_core::{Failure, FailureReason, Field, FieldRule};
+use lemma_core::{Failure, FailureReason, Field, FieldRule, ParamState, WebSearchMode};
 use lemma_engine::Engine;
 
 const UNKNOWN: &str = "00000000-0000-4000-8000-000000000000";
@@ -23,7 +24,8 @@ async fn create(engine: &Engine) -> Session {
     call!(
         engine,
         CreateSession(CreateSessionRequest {
-            directories: Vec::new()
+            directories: Vec::new(),
+            settings: None,
         })
     )
 }
@@ -261,6 +263,7 @@ async fn a_storage_failure_is_an_internal_error() -> Result<(), Box<dyn Error>> 
 
     let request = CreateSessionRequest {
         directories: Vec::new(),
+        settings: None,
     };
     let created = engine.call(Request::CreateSession(request)).await;
 
@@ -284,6 +287,7 @@ async fn a_session_is_bound_to_existing_directories_outside_the_data_directory()
         engine,
         CreateSession(CreateSessionRequest {
             directories: vec![sorted[1].clone(), sorted[0].clone(), format!("{first}/.")],
+            settings: None,
         })
     );
     assert_eq!(created.directories, sorted);
@@ -294,7 +298,10 @@ async fn a_session_is_bound_to_existing_directories_outside_the_data_directory()
         let refused = Err(Failure::new(reason, directory.clone()));
         let directories = vec![first.clone(), directory];
         let change = set_directories(&created.id, &directories);
-        let create = Request::CreateSession(CreateSessionRequest { directories });
+        let create = Request::CreateSession(CreateSessionRequest {
+            directories,
+            settings: None,
+        });
         assert_eq!(engine.call(create).await, refused);
         assert_eq!(engine.call(change).await, refused);
     }
@@ -385,5 +392,104 @@ async fn directories_of_the_host_are_listed_without_the_data_directory()
     );
     assert!(!start.entries.is_empty(), "{start:?}");
     engine.close().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn session_settings_are_adopted_persisted_and_cleaned_up_on_delete()
+-> Result<(), Box<dyn Error>> {
+    let (dir, engine) = open_engine().await?;
+    let initial = SessionSettings {
+        web_search_mode: Some(WebSearchMode::Builtin),
+        params: HashMap::from([(
+            "openai:openai-responses/gpt-5".to_owned(),
+            HashMap::from([(
+                "reasoning_effort".to_owned(),
+                ParamState::Choice {
+                    on: true,
+                    value: "high".to_owned(),
+                },
+            )]),
+        )]),
+    };
+
+    let created = call!(
+        engine,
+        CreateSession(CreateSessionRequest {
+            directories: Vec::new(),
+            settings: Some(initial.clone()),
+        })
+    );
+    let read = call!(
+        engine,
+        GetSessionSettings(GetSessionSettingsRequest {
+            session_id: Some(created.id.clone()),
+        })
+    );
+    assert_eq!(read, initial);
+
+    let draft_settings = SessionSettings {
+        web_search_mode: Some(WebSearchMode::Off),
+        params: HashMap::new(),
+    };
+    assert_eq!(
+        engine
+            .call(Request::SetSessionSettings(SetSessionSettingsRequest {
+                session_id: None,
+                settings: draft_settings.clone(),
+            }))
+            .await,
+        Ok(Reply::SetSessionSettings)
+    );
+    assert_eq!(
+        engine
+            .call(Request::SetSessionSettings(SetSessionSettingsRequest {
+                session_id: Some(UNKNOWN.to_owned()),
+                settings: initial.clone(),
+            }))
+            .await,
+        Err(rejected(FailureReason::SessionNotFound))
+    );
+    assert_internal(
+        &engine
+            .call(Request::GetSessionSettings(GetSessionSettingsRequest {
+                session_id: Some("bad-id".to_owned()),
+            }))
+            .await,
+        "invalid id `",
+    );
+    engine.close().await;
+
+    let reopened = Engine::open(&dir.0).await?;
+    assert_eq!(
+        call!(
+            reopened,
+            GetSessionSettings(GetSessionSettingsRequest {
+                session_id: Some(created.id.clone()),
+            })
+        ),
+        initial
+    );
+    assert_eq!(
+        call!(
+            reopened,
+            GetSessionSettings(GetSessionSettingsRequest { session_id: None })
+        ),
+        draft_settings
+    );
+    assert_eq!(
+        reopened.call(delete(&created.id)).await,
+        Ok(Reply::DeleteSession)
+    );
+    assert_eq!(
+        call!(
+            reopened,
+            GetSessionSettings(GetSessionSettingsRequest {
+                session_id: Some(created.id),
+            })
+        ),
+        SessionSettings::default()
+    );
+    reopened.close().await;
     Ok(())
 }

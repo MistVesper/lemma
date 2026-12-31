@@ -41,7 +41,9 @@ export function SessionPage() {
             <NewSessionStage
                 providers={providers}
                 onRetryProviders={retryProviders}
-                createSession={() => createSession(directories)}
+                createSession={(settings) =>
+                    createSession(directories, settings)
+                }
                 followSession={followSession}
                 directoryControl={<SessionDirectoryPicker />}
                 onOpenProviders={openProviders}

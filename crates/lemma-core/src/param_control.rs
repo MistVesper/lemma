@@ -7,6 +7,7 @@ use crate::param_state::ParamState;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ParamControl {
     /// Canonical parameter key.
     pub name: String,
@@ -21,6 +22,7 @@ pub struct ParamControl {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ParamControlMeta {
     /// Where clients show the parameter.
     pub surface: ParamSurface,
@@ -38,6 +40,7 @@ pub struct ParamControlMeta {
     rename_all_fields = "camelCase"
 )]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum ParamControlVariant {
     /// Boolean switch.
     Bool {

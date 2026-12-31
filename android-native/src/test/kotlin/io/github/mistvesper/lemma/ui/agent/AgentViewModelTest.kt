@@ -273,13 +273,18 @@ class AgentViewModelTest {
         val viewModel = viewModel()
 
         send(viewModel, "First")
+        viewModel.newSession()
         viewModel.selectModel(ModelChoice(OPENAI_ENDPOINT, "plain"))
         send(viewModel, "Second")
 
+        val streamOn =
+            TurnParams.Explicit(
+                mapOf("stream" to io.github.mistvesper.lemma.core.ParamValue.Bool(true))
+            )
         assertEquals(
             listOf(
-                Triple("tools", WebSearchMode.TOOL, TurnParams.ModelDefaults),
-                Triple("plain", WebSearchMode.OFF, TurnParams.ModelDefaults),
+                Triple("tools", WebSearchMode.TOOL, streamOn),
+                Triple("plain", WebSearchMode.OFF, streamOn),
             ),
             sendRequests().map { Triple(it.model, it.webSearchMode, it.params) },
         )
@@ -289,7 +294,7 @@ class AgentViewModelTest {
     fun theFirstTurnCreatesTheSessionAndStreams() = runTest {
         startsAs("q1")
         val creating = CompletableDeferred<Session>()
-        api.onCreateSession = { creating.await() }
+        api.onCreateSession = { _, _ -> creating.await() }
         val frames = watchedFrames()
         val viewModel = viewModel()
 
@@ -947,7 +952,7 @@ class AgentViewModelTest {
         viewModel.dismissError()
         assertNull(viewModel.error)
 
-        api.onCreateSession = { throw ServiceException(gone) }
+        api.onCreateSession = { _, _ -> throw ServiceException(gone) }
         send(viewModel, "Hello")
         assertEquals(failureNotice(gone), viewModel.error)
         assertEquals("Hello", viewModel.input)
@@ -987,7 +992,7 @@ class AgentViewModelTest {
         text: String,
     ): CompletableDeferred<Session> {
         val creating = CompletableDeferred<Session>()
-        api.onCreateSession = { creating.await() }
+        api.onCreateSession = { _, _ -> creating.await() }
         send(viewModel, text)
         return creating
     }
@@ -1429,4 +1434,92 @@ class AgentViewModelTest {
         assertEquals(1, api.calls.count { it.name == "abortSession" })
         assertEquals(0, api.calls.count { it.name == "releaseControl" })
     }
+
+    @Test
+    fun requestSettingsPinAndAdoptOnNewSessionCreate() = runTest {
+        val model = modelWithTemperature("gpt-5")
+        api.onListProviders = { listOf(openai.withEndpoints { copy(models = listOf(model)) }) }
+        val viewModel = viewModel()
+        viewModel.requestSettings.setWebSearchMode(WebSearchMode.OFF)
+        viewModel.requestSettings.setParamState(
+            "temperature",
+            io.github.mistvesper.lemma.core.ParamState.Float(on = true, value = 0.7),
+        )
+        advanceUntilIdle()
+
+        keepRunning()
+        send(viewModel, "First")
+        advanceUntilIdle()
+
+        val createdSettings = api.createdSessionSettings.single()
+        assertEquals(WebSearchMode.OFF, createdSettings?.webSearchMode)
+        val modelKey = "$OPENAI_ENDPOINT/gpt-5"
+        assertEquals(
+            io.github.mistvesper.lemma.core.ParamState.Float(on = true, value = 0.7),
+            createdSettings?.params?.get(modelKey)?.get("temperature"),
+        )
+        assertNull(api.sessionSettings[null])
+        val firstSend = sendRequests().single()
+        assertEquals(WebSearchMode.OFF, firstSend.webSearchMode)
+        assertEquals(
+            TurnParams.Explicit(
+                mapOf(
+                    "stream" to io.github.mistvesper.lemma.core.ParamValue.Bool(true),
+                    "temperature" to io.github.mistvesper.lemma.core.ParamValue.Float(0.7),
+                )
+            ),
+            firstSend.params,
+        )
+    }
+
+    @Test
+    fun requestSettingsDeliverOnSteerFollowUpAndRegenerate() = runTest {
+        val model = modelWithTemperature("gpt-5")
+        api.onListProviders = { listOf(openai.withEndpoints { copy(models = listOf(model)) }) }
+        val viewModel = viewModel()
+        keepRunning()
+        send(viewModel, "First")
+        advanceUntilIdle()
+
+        viewModel.requestSettings.setWebSearchMode(WebSearchMode.TOOL)
+        viewModel.changeInput("Steer now")
+        viewModel.steer()
+        viewModel.changeInput("Follow up")
+        viewModel.send(sessions::createSession)
+        advanceUntilIdle()
+
+        val later = sendRequests().drop(1)
+        assertEquals(2, later.size)
+        assertTrue(later.all { it.webSearchMode == WebSearchMode.TOOL })
+
+        api.onWatchSession = { _, _, _ ->
+            kotlinx.coroutines.flow.flowOf(io.github.mistvesper.lemma.client.defaultDoneFrame())
+        }
+        api.onListMessages = {
+            sampleMessageTree(
+                listOf(
+                    sampleMessage("q1", USER),
+                    sampleMessage("a1", ASSISTANT).copy(parentId = "q1"),
+                ),
+                activeMessageId = "a1",
+            )
+        }
+        open(viewModel, trip)
+        viewModel.requestSettings.setWebSearchMode(WebSearchMode.OFF)
+        viewModel.regenerate("q1")
+        advanceUntilIdle()
+        assertEquals(WebSearchMode.OFF, sendRequests().last().webSearchMode)
+    }
+
+    private fun modelWithTemperature(id: String) =
+        sampleModel(id).let { base ->
+            base.copy(
+                params =
+                    base.params +
+                        io.github.mistvesper.lemma.core.ParamSpec(
+                            "temperature",
+                            io.github.mistvesper.lemma.core.ParamDomain.FloatRange(0.0, 2.0, null),
+                        )
+            )
+        }
 }

@@ -17,6 +17,7 @@ import io.github.mistvesper.lemma.core.Failure
 import io.github.mistvesper.lemma.core.FailureReason
 import io.github.mistvesper.lemma.core.FetchModelsRequest
 import io.github.mistvesper.lemma.core.GetDraftRequest
+import io.github.mistvesper.lemma.core.GetSessionSettingsRequest
 import io.github.mistvesper.lemma.core.ListDirectoriesReply
 import io.github.mistvesper.lemma.core.ListDirectoriesRequest
 import io.github.mistvesper.lemma.core.ListProvidersReply
@@ -32,8 +33,10 @@ import io.github.mistvesper.lemma.core.ResetProviderRequest
 import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.core.SessionFrame
 import io.github.mistvesper.lemma.core.SessionListFrame
+import io.github.mistvesper.lemma.core.SessionSettings
 import io.github.mistvesper.lemma.core.SetDraftRequest
 import io.github.mistvesper.lemma.core.SetSessionDirectoriesRequest
+import io.github.mistvesper.lemma.core.SetSessionSettingsRequest
 import io.github.mistvesper.lemma.core.SetWebProviderOrderRequest
 import io.github.mistvesper.lemma.core.TakeControlRequest
 import io.github.mistvesper.lemma.core.UpdateEnvironmentRequest
@@ -69,8 +72,11 @@ class UniffiLemmaApi(private val engine: LemmaEngine) : LemmaApi {
             }
         }
 
-    override suspend fun createSession(directories: List<String>): Session =
-        call(Request.CreateSession(CreateSessionRequest(directories)))
+    override suspend fun createSession(
+        directories: List<String>,
+        settings: SessionSettings?,
+    ): Session =
+        call(Request.CreateSession(CreateSessionRequest(directories, settings)))
             .expect<Reply.CreateSession>()
             .v1
 
@@ -132,6 +138,15 @@ class UniffiLemmaApi(private val engine: LemmaEngine) : LemmaApi {
 
     override suspend fun setDraft(sessionId: String?, text: String) {
         call(Request.SetDraft(SetDraftRequest(sessionId, text)))
+    }
+
+    override suspend fun getSessionSettings(sessionId: String?): SessionSettings =
+        call(Request.GetSessionSettings(GetSessionSettingsRequest(sessionId)))
+            .expect<Reply.GetSessionSettings>()
+            .v1
+
+    override suspend fun setSessionSettings(sessionId: String?, settings: SessionSettings) {
+        call(Request.SetSessionSettings(SetSessionSettingsRequest(sessionId, settings)))
     }
 
     override suspend fun listProviders(): ListProvidersReply =

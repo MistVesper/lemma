@@ -13,7 +13,6 @@ import { useTranslation } from "react-i18next";
 
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import type { Model } from "@/gen/wire/Model";
-import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
 import { FailureLines } from "@/store/failure-notice";
 import { IconButton } from "@/ui/composites/IconButton";
 import { IconHint } from "@/ui/composites/IconHint";
@@ -54,7 +53,6 @@ const CAPABILITY_LABELS: Record<ModelCapability, ParseKeys> = {
 interface ModelRowProps {
     model: Model;
     apiFormat: ApiFormat;
-    paramCatalog: readonly ParamCatalogItem[];
     lines: readonly string[];
     detail: string;
     disabled: boolean;
@@ -72,7 +70,6 @@ interface ModelRowProps {
 export function ModelRow({
     model,
     apiFormat,
-    paramCatalog,
     lines,
     detail,
     disabled,
@@ -101,16 +98,14 @@ export function ModelRow({
                                 )}
                             </span>
                             <span className="flex items-center gap-2 font-normal text-text-tertiary empty:hidden">
-                                {modelCapabilities(
-                                    model,
-                                    apiFormat,
-                                    paramCatalog,
-                                ).map((capability) => (
-                                    <CapabilityIcon
-                                        key={capability}
-                                        capability={capability}
-                                    />
-                                ))}
+                                {modelCapabilities(model, apiFormat).map(
+                                    (capability) => (
+                                        <CapabilityIcon
+                                            key={capability}
+                                            capability={capability}
+                                        />
+                                    ),
+                                )}
                                 {model.contextWindow !== undefined && (
                                     <span
                                         aria-label={t("provider.contextWindow")}

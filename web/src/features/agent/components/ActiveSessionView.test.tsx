@@ -17,6 +17,7 @@ import type { SendInputReply } from "@/gen/wire/SendInputReply";
 import type { SendInputRequest } from "@/gen/wire/SendInputRequest";
 import type { Session } from "@/gen/wire/Session";
 import type { SessionFrame } from "@/gen/wire/SessionFrame";
+import type { SessionSettings } from "@/gen/wire/SessionSettings";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
 import type { FollowedSessionEvent } from "@/store/followed-session-event";
 import { loadFailed, LOADING, ready } from "@/store/loaded-hook";
@@ -46,7 +47,8 @@ import { toast, Toaster } from "@/ui/primitives/sonner";
 import { TooltipProvider } from "@/ui/primitives/tooltip";
 
 import type { FollowSession } from "../active-session-state";
-import { useActiveSessionStore } from "../store";
+import { EMPTY_SESSION_SETTINGS } from "../session-request";
+import { forgetSession, useActiveSessionStore } from "../store";
 import { ActiveSessionView } from "./ActiveSessionView";
 import * as composerModule from "./SessionComposer";
 
@@ -66,14 +68,35 @@ const rpc = vi.hoisted(() => ({
     getDraft: vi.fn<(req: { sessionId?: string }) => Promise<string>>(),
     setDraft:
         vi.fn<(req: { sessionId?: string; text: string }) => Promise<void>>(),
+    getSessionSettings:
+        vi.fn<(req: { sessionId?: string }) => Promise<SessionSettings>>(),
+    setSessionSettings:
+        vi.fn<
+            (req: {
+                sessionId?: string;
+                settings: SessionSettings;
+            }) => Promise<void>
+        >(),
 }));
 
 vi.mock("@/rpc/clients", async () => {
     const { executeWith } = await import("@/testing/engine");
-    const { watchSession, getDraft, setDraft, ...answers } = rpc;
+    const {
+        watchSession,
+        getDraft,
+        setDraft,
+        getSessionSettings,
+        setSessionSettings,
+        ...answers
+    } = rpc;
     return {
         agentClient: { execute: executeWith(answers), watchSession },
-        sessionClient: { getDraft, setDraft },
+        sessionClient: {
+            getDraft,
+            setDraft,
+            getSessionSettings,
+            setSessionSettings,
+        },
     };
 });
 
@@ -247,12 +270,16 @@ beforeEach(() => {
     );
     rpc.getDraft.mockResolvedValue("");
     rpc.setDraft.mockResolvedValue();
+    rpc.getSessionSettings.mockResolvedValue(EMPTY_SESSION_SETTINGS);
+    rpc.setSessionSettings.mockResolvedValue();
 });
 
 afterEach(() => {
     act(() => {
         useActiveSessionStore.getState().reset();
-        useActiveSessionStore.setState({ drafts: {} });
+        forgetSession("s1");
+        forgetSession("s2");
+        useActiveSessionStore.setState({ drafts: {}, sessionSettings: {} });
     });
     followers.clear();
     localStorage.clear();

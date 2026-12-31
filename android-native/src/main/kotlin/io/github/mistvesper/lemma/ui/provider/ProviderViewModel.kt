@@ -7,6 +7,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
+import io.github.mistvesper.lemma.core.CapabilityCatalogItem
+import io.github.mistvesper.lemma.core.ParamCatalogItem
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.failureNotice
@@ -18,8 +20,12 @@ internal sealed interface ProviderListState {
 
     data class Error(val notice: FailureNotice) : ProviderListState
 
-    /** Loaded [providers]. */
-    data class Ready(val providers: List<Provider>) : ProviderListState
+    /** Loaded [providers] with the engine's canonical capability and parameter catalogs. */
+    data class Ready(
+        val providers: List<Provider>,
+        val capabilityCatalog: List<CapabilityCatalogItem>,
+        val paramCatalog: List<ParamCatalogItem>,
+    ) : ProviderListState
 }
 
 /**
@@ -89,7 +95,11 @@ internal class ProviderViewModel(private val api: LemmaApi) : ViewModel() {
             state =
                 try {
                     val listed = api.listProviders()
-                    ProviderListState.Ready(listed.providers)
+                    ProviderListState.Ready(
+                        providers = listed.providers,
+                        capabilityCatalog = listed.capabilityCatalog,
+                        paramCatalog = listed.paramCatalog,
+                    )
                 } catch (e: ServiceException) {
                     ProviderListState.Error(failureNotice(e.failure))
                 }

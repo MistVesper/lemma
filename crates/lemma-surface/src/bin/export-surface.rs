@@ -7,7 +7,7 @@ use std::error::Error;
 use std::fs;
 use std::path::PathBuf;
 
-use lemma_core::{ParamControl, ParamState};
+use lemma_core::{ModelCapabilityBadge, ParamControl, ParamState};
 use lemma_surface::{ListedSession, ModelChoice, SurfaceInput, SurfaceOutput, TreeRow};
 use ts_rs::{Config, TS};
 
@@ -27,5 +27,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     ListedSession::export_all(&config)?;
     ParamControl::export_all(&config)?;
     ParamState::export_all(&config)?;
+    ModelCapabilityBadge::export_all(&config)?;
     Ok(())
 }

@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 
-import type { ParamState } from "@/gen/surface/ParamState";
+import type { ParamState } from "@/gen/wire/ParamState";
 import { BOOL_CHOICES } from "@/i18n/model-feature-keys";
 import { WireValueSelect } from "@/ui/composites/WireValueSelect";
 

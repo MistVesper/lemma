@@ -214,12 +214,13 @@ describe("changes", () => {
         rpc.createSession.mockResolvedValue(wireSession({ id: "c3" }));
 
         const bound = ["C:\\work\\docs", "C:\\work\\new"];
+        const settings = { webSearchMode: "off" as const, params: {} };
         await expect(createSession(bound)).resolves.toBe("c3");
-        await expect(createSession([])).resolves.toBe("c3");
+        await expect(createSession([], settings)).resolves.toBe("c3");
 
         expect(rpc.createSession.mock.calls).toEqual([
             [{ directories: bound }],
-            [{ directories: [] }],
+            [{ directories: [], settings }],
         ]);
     });
 

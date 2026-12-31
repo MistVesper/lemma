@@ -1,15 +1,20 @@
 use serde::{Deserialize, Serialize};
 
+use crate::wire::session::SessionSettings;
+
 /// A session to create.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct CreateSessionRequest {
     /// Absolute paths of the existing directories the tools work in; empty gives the session a
     /// scratch directory of its own.
     #[serde(default)]
     pub directories: Vec<String>,
+    /// Initial per-session request settings adopted atomically on creation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings: Option<SessionSettings>,
 }
 
 /// New directories of a session.
@@ -126,4 +131,28 @@ pub struct SetDraftRequest {
     pub session_id: Option<String>,
     /// Unsent composer text; empty deletes the draft.
     pub text: String,
+}
+
+/// Session request settings to read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct GetSessionSettingsRequest {
+    /// Session whose settings to read; absent for the session not created yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
+}
+
+/// Session request settings to store.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct SetSessionSettingsRequest {
+    /// Session whose settings to store; absent for the session not created yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
+    /// Request settings to store; empty settings delete the stored entry.
+    pub settings: SessionSettings,
 }

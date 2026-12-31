@@ -1,7 +1,7 @@
 import CircleQuestionMarkIcon from "lucide-react/icons/circle-question-mark";
 import { useTranslation } from "react-i18next";
 
-import type { ParamState } from "@/gen/surface/ParamState";
+import type { ParamState } from "@/gen/wire/ParamState";
 import { PaneSection } from "@/ui/composites/PaneSection";
 import { Badge } from "@/ui/primitives/badge";
 import { Button } from "@/ui/primitives/button";

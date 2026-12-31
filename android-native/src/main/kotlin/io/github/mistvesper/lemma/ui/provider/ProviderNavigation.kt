@@ -29,16 +29,31 @@ internal fun NavGraphBuilder.providerGraph(navController: NavController, api: Le
             )
         }
         composable<ProviderDetailRoute> { entry ->
+            val endpointId = entry.toRoute<ProviderDetailRoute>().endpointId
             ProviderDetailDestination(
-                endpointId = entry.toRoute<ProviderDetailRoute>().endpointId,
+                endpointId = endpointId,
                 providers = sharedViewModel(navController, entry, api),
                 api = api,
                 onBack = { navController.navigateUp() },
-                onOpenEndpoint = { endpointId ->
-                    navController.navigate(ProviderDetailRoute(endpointId)) {
+                onOpenEndpoint = { nextEndpointId ->
+                    navController.navigate(ProviderDetailRoute(nextEndpointId)) {
                         popUpTo<ProviderDetailRoute> { inclusive = true }
                     }
                 },
+                onEditModel = { modelId ->
+                    navController.navigate(ModelEditRoute(endpointId, modelId))
+                },
+            )
+        }
+        composable<ModelEditRoute> { entry ->
+            val route = entry.toRoute<ModelEditRoute>()
+            ModelEditDestination(
+                endpointId = route.endpointId,
+                modelId = route.modelId,
+                providers = sharedViewModel(navController, entry, api),
+                detailOwner = remember(entry) { navController.previousBackStackEntry },
+                api = api,
+                onBack = { navController.navigateUp() },
             )
         }
         composable<NewProviderRoute> { entry ->
@@ -63,6 +78,7 @@ private fun ProviderDetailDestination(
     api: LemmaApi,
     onBack: () -> Unit,
     onOpenEndpoint: (String) -> Unit,
+    onEditModel: (String) -> Unit,
 ) {
     when (val state = providers.state) {
         is ProviderListState.Error -> SideEffect(Unit) { onBack() }
@@ -87,12 +103,93 @@ private fun ProviderDetailDestination(
                         },
                     onBack = onBack,
                     onOpenEndpoint = onOpenEndpoint,
+                    onEditModel = onEditModel,
                 )
             }
         }
         ProviderListState.Loading -> ProviderLoadingScreen(onBack = onBack)
     }
 }
+
+@Composable
+private fun ModelEditDestination(
+    endpointId: String,
+    modelId: String,
+    providers: ProviderViewModel,
+    detailOwner: NavBackStackEntry?,
+    api: LemmaApi,
+    onBack: () -> Unit,
+) {
+    when (val state = providers.state) {
+        is ProviderListState.Error -> SideEffect(Unit) { onBack() }
+        ProviderListState.Loading -> ProviderLoadingScreen(onBack = onBack)
+        is ProviderListState.Ready -> {
+            val target = findEditTarget(state, endpointId, modelId)
+            if (target == null || detailOwner == null) {
+                SideEffect(Unit) { onBack() }
+            } else {
+                val detailViewModel =
+                    sharedDetailViewModel(
+                        owner = detailOwner,
+                        api = api,
+                        provider = target.provider,
+                        endpointId = endpointId,
+                        providers = providers,
+                    )
+                ModelEditScreen(
+                    model = target.model,
+                    apiFormat = target.endpoint.apiFormat,
+                    capabilityCatalog = state.capabilityCatalog,
+                    paramCatalog = state.paramCatalog,
+                    onSave = { updated ->
+                        detailViewModel.updateModel(updated)
+                        onBack()
+                    },
+                    onCancel = onBack,
+                )
+            }
+        }
+    }
+}
+
+private data class EditTarget(
+    val provider: io.github.mistvesper.lemma.core.Provider,
+    val endpoint: io.github.mistvesper.lemma.core.ProviderEndpoint,
+    val model: io.github.mistvesper.lemma.core.Model,
+)
+
+private fun findEditTarget(
+    state: ProviderListState.Ready,
+    endpointId: String,
+    modelId: String,
+): EditTarget? {
+    val provider = state.providers.find { item -> item.endpoints.any { it.id == endpointId } }
+    val endpoint = provider?.endpoints?.find { it.id == endpointId }
+    val model = endpoint?.models?.find { it.id == modelId }
+    return if (provider != null && endpoint != null && model != null) {
+        EditTarget(provider, endpoint, model)
+    } else {
+        null
+    }
+}
+
+@Composable
+private fun sharedDetailViewModel(
+    owner: NavBackStackEntry,
+    api: LemmaApi,
+    provider: io.github.mistvesper.lemma.core.Provider,
+    endpointId: String,
+    providers: ProviderViewModel,
+): ProviderDetailViewModel =
+    viewModel(viewModelStoreOwner = owner) {
+        ProviderDetailViewModel(
+            api,
+            provider,
+            endpointId,
+            providers::store,
+            providers::remove,
+        )
+    }
 
 @Composable
 private fun sharedViewModel(

@@ -17,8 +17,7 @@ provider:
     zh:
       other: "添加 {count} 个模型"
   allowedValues:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "Allowed values"
     zh: "允许的取值"
   apiFormat:
@@ -78,18 +77,15 @@ provider:
     en: "Base URL"
     zh: "接口地址"
   basicFeatures:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "Basic features"
     zh: "基础特性"
   capabilityReasoning:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "Reasoning"
     zh: "推理"
   capabilityWeb:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "Built-in web search"
     zh: "内置网页搜索"
   check:
@@ -109,8 +105,7 @@ provider:
     en: "Provider responded"
     zh: "服务商响应正常"
   contextWindow:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "Context window"
     zh: "上下文窗口"
   createAction:
@@ -134,8 +129,7 @@ provider:
     en: "Delete provider?"
     zh: "删除服务商？"
   editModel:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "Edit model"
     zh: "编辑模型"
   emptyList:
@@ -198,8 +192,7 @@ provider:
     en: "Enable provider"
     zh: "启用服务商"
   extendedFeatures:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "Request parameters"
     zh: "请求参数"
   fetchModelList:
@@ -219,13 +212,11 @@ provider:
     en: "open-ai"
     zh: "open-ai"
   loadingModelMetadata:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "Loading model details…"
     zh: "正在获取模型信息…"
   maxSequences:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "Max sequences"
     zh: "最多条数"
   modelAdded:
@@ -253,34 +244,28 @@ provider:
     en: "New provider"
     zh: "新建服务商"
   modelId:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "Model ID"
     zh: "模型 ID"
   modelIdDesc:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "Can't be changed."
     zh: "不可修改。"
   modelName:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "Display name"
     zh: "展示名称"
   modelVendor:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "Vendor"
     zh: "厂商"
   mountFeature:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     params: { name: string }
     en: "Add {name}"
     zh: "添加 {name}"
   noLimit:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "No limit"
     zh: "不限"
   noModels:
@@ -288,8 +273,7 @@ provider:
     en: "No matching models"
     zh: "没有匹配的模型"
   notSent:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "Not sent"
     zh: "不发送"
   pickModelsTitle:
@@ -301,18 +285,15 @@ provider:
     en: "Predefined"
     zh: "预置"
   rangeMax:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "Maximum"
     zh: "最大值"
   rangeMin:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "Minimum"
     zh: "最小值"
   releaseDate:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "Release date"
     zh: "发布日期"
   removeFormat:
@@ -367,8 +348,7 @@ provider:
     en: "Select all"
     zh: "全选"
   sessionDefault:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "New session default"
     zh: "新会话默认值"
   statusDisabled:
@@ -380,63 +360,51 @@ provider:
     en: "Enabled"
     zh: "已启用"
   unmountFeature:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     params: { name: string }
     en: "Remove {name}"
     zh: "移除 {name}"
   upperLimit:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "Upper limit"
     zh: "上限"
   vendorAnthropic:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "Anthropic"
     zh: "Anthropic"
   vendorAuto:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "Auto-detect"
     zh: "自动识别"
   vendorDeepseek:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "DeepSeek"
     zh: "DeepSeek"
   vendorGemini:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "Gemini"
     zh: "Gemini"
   vendorGeneric:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "Generic"
     zh: "通用扩展"
   vendorGlm:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "GLM"
     zh: "GLM"
   vendorKimi:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "Kimi"
     zh: "Kimi"
   vendorLegacy:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "Legacy"
     zh: "旧版"
   vendorOpenai:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "OpenAI"
     zh: "OpenAI"
   vendorQwen:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "Qwen"
     zh: "Qwen"

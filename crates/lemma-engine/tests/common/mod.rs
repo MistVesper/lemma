@@ -391,7 +391,7 @@ pub(crate) async fn setup(
 ) -> Result<TestEnv, Box<dyn Error>> {
     let data_dir = TempDir::new()?;
     let sessions = SessionService::open(&data_dir.0).await?;
-    let session_id = sessions.create(Vec::new()).await?.id;
+    let session_id = sessions.create(Vec::new(), None).await?.id;
     let workspaces = WorkspaceService::open(&data_dir.0).await?;
     let providers = scripted_providers(&data_dir.0, script)?;
     let endpoint_id = providers

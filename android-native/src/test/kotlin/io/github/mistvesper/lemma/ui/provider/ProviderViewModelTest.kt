@@ -52,7 +52,7 @@ class ProviderViewModelTest {
         viewModel.query = " ope "
 
         assertEquals(
-            ProviderListState.Ready(listOf(openai, claude)),
+            ProviderListState.Ready(listOf(openai, claude), emptyList(), emptyList()),
             viewModel.state,
         )
         assertEquals(listOf(openai), viewModel.matches)
@@ -77,7 +77,7 @@ class ProviderViewModelTest {
         viewModel.remove("claude")
 
         assertEquals(
-            ProviderListState.Ready(listOf(disabled, gemini)),
+            ProviderListState.Ready(listOf(disabled, gemini), emptyList(), emptyList()),
             viewModel.state,
         )
         assertEquals(gemini, viewModel.provider("gemini"))
@@ -102,7 +102,7 @@ class ProviderViewModelTest {
         advanceUntilIdle()
 
         assertEquals(
-            ProviderListState.Ready(listOf(openai)),
+            ProviderListState.Ready(listOf(openai), emptyList(), emptyList()),
             viewModel.state,
         )
         viewModel.retry()

@@ -1,7 +1,11 @@
+use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use lemma_core::wire::{Provider, SessionListFrame};
-use lemma_core::{ApiFormat, ModelCapabilities, ParamSpec, WebSearchMode};
+use lemma_core::{
+    ApiFormat, ModelCapabilities, ModelCapabilityBadge, ParamControl, ParamSpec, ParamState,
+    TurnParams, WebSearchMode,
+};
 use lemma_surface::{ListedSession, ModelChoice, SurfaceInput, SurfaceOutput, TreeRow};
 
 /// View state of one open session.
@@ -130,4 +134,66 @@ pub fn web_search_mode_for(
     specs: &[ParamSpec],
 ) -> WebSearchMode {
     lemma_core::web_search_mode_for(chosen, api_format, capabilities, specs)
+}
+
+/// Resolves the request parameters `specs` mounts on a model, fitting `stored` session states
+/// to their declared domains and falling back to the model's defaults.
+#[must_use]
+#[expect(clippy::needless_pass_by_value, reason = "UniFFI lifts maps by value")]
+#[uniffi::export]
+pub fn param_controls(
+    api_format: ApiFormat,
+    specs: &[ParamSpec],
+    stored: HashMap<String, ParamState>,
+) -> Vec<ParamControl> {
+    lemma_core::param_controls(api_format, specs, &stored)
+}
+
+/// Encodes the switched-on `controls` as the parameters of a turn; parameters of the web
+/// surface are sent only when `web_search_mode` is [`WebSearchMode::Builtin`].
+#[must_use]
+#[uniffi::export]
+pub fn turn_params(controls: &[ParamControl], web_search_mode: WebSearchMode) -> TurnParams {
+    lemma_core::turn_params(controls, web_search_mode)
+}
+
+/// Whether capability `key` is enabled on `capabilities`; `false` for unknown keys.
+#[must_use]
+#[uniffi::export]
+pub fn capability_enabled(capabilities: ModelCapabilities, key: &str) -> bool {
+    lemma_core::capability_enabled(capabilities, key)
+}
+
+/// Returns `capabilities` with capability `key` set to `enabled`; unknown keys leave it unchanged.
+#[must_use]
+#[uniffi::export]
+pub fn with_capability(
+    capabilities: ModelCapabilities,
+    key: &str,
+    enabled: bool,
+) -> ModelCapabilities {
+    lemma_core::with_capability(capabilities, key, enabled)
+}
+
+/// Capability badges a model displays under `api_format`, in canonical display order.
+#[must_use]
+#[uniffi::export]
+pub fn model_capability_badges(
+    api_format: ApiFormat,
+    capabilities: ModelCapabilities,
+    specs: &[ParamSpec],
+) -> Vec<ModelCapabilityBadge> {
+    lemma_core::model_capability_badges(api_format, capabilities, specs)
+}
+
+/// Inserts, replaces, or removes parameter `key` in `params`, keeping entries in catalog order.
+#[must_use]
+#[uniffi::export]
+pub fn with_model_param(
+    api_format: ApiFormat,
+    params: Vec<ParamSpec>,
+    key: &str,
+    next_spec: Option<ParamSpec>,
+) -> Vec<ParamSpec> {
+    lemma_core::with_model_param(api_format, params, key, next_spec)
 }

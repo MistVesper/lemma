@@ -47,15 +47,16 @@ pub use send_input::{
     SendInputRequest,
 };
 pub use server_frame::ServerFrame;
-pub use session::{EndedRun, ListMessagesReply, Session, SessionControl};
+pub use session::{EndedRun, ListMessagesReply, Session, SessionControl, SessionSettings};
 pub use session_event::{
     BlockDelta, QueueDelivery, QueuedInput, SessionEvent, SessionEventKind, StepStart,
     ToolCallOutput, ToolCallStart, TurnStart, WebSearchStart,
 };
 pub use session_request::{
-    CreateSessionRequest, DeleteSessionRequest, GetDraftRequest, ListMessagesRequest,
-    ReleaseControlRequest, RenameSessionRequest, SetDraftRequest, SetMessageLabelRequest,
-    SetSessionDirectoriesRequest, SetSessionLeafRequest, TakeControlRequest,
+    CreateSessionRequest, DeleteSessionRequest, GetDraftRequest, GetSessionSettingsRequest,
+    ListMessagesRequest, ReleaseControlRequest, RenameSessionRequest, SetDraftRequest,
+    SetMessageLabelRequest, SetSessionDirectoriesRequest, SetSessionLeafRequest,
+    SetSessionSettingsRequest, TakeControlRequest,
 };
 pub use watch_frame::{
     SessionEvents, SessionFrame, SessionListFrame, SessionReset, TurnOutcome, WatchFrame,

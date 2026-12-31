@@ -1,5 +1,6 @@
 package io.github.mistvesper.lemma.ui.provider
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,12 +23,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.R
+import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.Model
+import io.github.mistvesper.lemma.surface.ClientFailure
 import io.github.mistvesper.lemma.theme.LemmaTheme
+import io.github.mistvesper.lemma.ui.components.FailureNoticeText
 import io.github.mistvesper.lemma.ui.components.LemmaButton
 import io.github.mistvesper.lemma.ui.components.LemmaButtonVariant
 import io.github.mistvesper.lemma.ui.components.LemmaConfirmDialog
 import io.github.mistvesper.lemma.ui.components.LemmaIconButton
+import io.github.mistvesper.lemma.ui.components.LemmaSpinner
 import io.github.mistvesper.lemma.ui.components.LemmaTextField
 import io.github.mistvesper.lemma.ui.components.settingsCard
 
@@ -35,9 +40,13 @@ import io.github.mistvesper.lemma.ui.components.settingsCard
 @Composable
 internal fun ModelList(
     models: List<Model>,
+    apiFormat: ApiFormat,
     fetching: Boolean,
+    addingModels: Boolean,
+    saveFailure: ClientFailure?,
     onFetch: () -> Unit,
     onAdd: (String) -> Unit,
+    onEdit: (String) -> Unit,
     onRemove: (String) -> Unit,
     onEnabledChange: (String, Boolean) -> Unit,
     modifier: Modifier = Modifier,
@@ -51,6 +60,17 @@ internal fun ModelList(
     val visible = models.filter {
         it.name.contains(text, ignoreCase = true) || it.id.contains(text, ignoreCase = true)
     }
+    val visibleIndices = remember(models, visible) { visible.map { models.indexOf(it) }.toSet() }
+    val violationsById =
+        remember(models, visible, saveFailure) {
+            visible.associate { model ->
+                model.id to modelRowViolations(saveFailure, models.indexOf(model))
+            }
+        }
+    val listFailure =
+        remember(saveFailure, visibleIndices) {
+            listModelFailureNotice(saveFailure, visibleIndices)
+        }
     val closeAdding = {
         adding = false
         newModel = ""
@@ -114,6 +134,24 @@ internal fun ModelList(
                     )
                 }
             }
+            if (addingModels) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LemmaSpinner()
+                    Text(
+                        text = stringResource(R.string.provider_loading_model_metadata),
+                        style = LemmaTheme.typography.small,
+                        color = LemmaTheme.colors.textSecondary,
+                    )
+                }
+            }
+            listFailure?.let { notice ->
+                Spacer(modifier = Modifier.height(8.dp))
+                FailureNoticeText(notice = notice)
+            }
         }
         Spacer(modifier = Modifier.height(12.dp))
         if (visible.isEmpty()) {
@@ -130,6 +168,9 @@ internal fun ModelList(
         } else {
             ModelRows(
                 models = visible,
+                apiFormat = apiFormat,
+                violationsById = violationsById,
+                onEdit = onEdit,
                 onEnabledChange = onEnabledChange,
                 onRemove = { removingId = it },
             )

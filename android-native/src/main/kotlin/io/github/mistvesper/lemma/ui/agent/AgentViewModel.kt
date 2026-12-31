@@ -7,15 +7,13 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.mistvesper.lemma.client.LemmaApi
-import io.github.mistvesper.lemma.core.FailureReason
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.core.Session
+import io.github.mistvesper.lemma.core.SessionSettings
 import io.github.mistvesper.lemma.data.SettingsRepository
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.failureNotice
-import io.github.mistvesper.lemma.surface.ClientFailure
 import io.github.mistvesper.lemma.surface.ComposerControl
-import io.github.mistvesper.lemma.surface.EditAvailability
 import io.github.mistvesper.lemma.surface.LabelInput
 import io.github.mistvesper.lemma.surface.ModelChoice
 import io.github.mistvesper.lemma.surface.RegenerateInput
@@ -42,18 +40,35 @@ internal class AgentViewModel(
 ) : ViewModel() {
     private val surfaceLane = defaultDispatcher.limitedParallelism(1)
     private val stageState = mutableStateOf<StageState>(StageState.NewSession)
-    private val draft =
-        ComposerDraft(api, viewModelScope, openSession = { openSession }) { error = it }
     private val models =
         ModelSelection(api, viewModelScope, settings, lastModel = { openSession?.lastModel }) {
             error = failureNotice(it)
+        }
+    val requestSettings =
+        SessionRequestController(
+            api,
+            viewModelScope,
+            openSessionId = { openSession?.id },
+            providers = { providers },
+            selection = { selection },
+        ) {
+            error = failureNotice(it)
+        }
+    private val draft =
+        ComposerDraft(api, viewModelScope, { openSession }, requestSettings::awaitQueued) {
+            error = it
         }
     val directories =
         SessionDirectories(api, viewModelScope, savedState, openSession = { openSession }) {
             error = failureNotice(it)
         }
     private val creation =
-        SessionCreation(api, draft, directories, stageState, openCreated = ::openCreated) {
+        SessionCreation(
+            api,
+            NewSessionInputs(draft, directories, requestSettings),
+            stageState,
+            ::openCreated,
+        ) {
             error = failureNotice(it)
         }
 
@@ -89,48 +104,37 @@ internal class AgentViewModel(
 
     /** Whether a turn runs, or the session it starts is being created. */
     val turnRunning: Boolean
-        get() =
-            when (val current = stage) {
-                StageState.NewSession -> false
-                is StageState.Creating -> true
-                is StageState.Open -> current.session.status.run != null
-            }
+        get() = stage.isTurnRunning
 
     /** Whether the user can write in the composer and change the open session. */
     val control: ComposerControl
         get() = openSession?.status?.control ?: ComposerControl.ACTIVE
 
-    /**
-     * Whether the user can retry, branch, or change directories: the open session takes edits, or
-     * none is open and the directories are those of the session to create.
-     */
+    /** Whether the user can retry, branch, or change directories on the active stage. */
     val canEditSession: Boolean
-        get() =
-            when (val current = stage) {
-                StageState.NewSession -> true
-                is StageState.Creating -> false
-                is StageState.Open -> current.session.status.edit == EditAvailability.Available
-            }
+        get() = stage.isEditable
 
     init {
         val restoredId = savedState.get<String>(KEY_OPEN_SESSION) ?: settings.getOpenSessionId()
-        if (restoredId == null) draft.open(null) else restore(restoredId)
+        if (restoredId == null) {
+            draft.open(null)
+            requestSettings.open(null)
+        } else {
+            restore(restoredId)
+        }
     }
 
-    fun loadProviders() {
-        models.load()
-    }
+    fun loadProviders() = models.load()
 
     /** Loads the providers again after they could not be loaded. */
-    fun retryProviders() {
-        models.retry()
-    }
+    fun retryProviders() = models.retry()
 
     fun newSession() {
         leave()
         savedState.remove<String>(KEY_OPEN_SESSION)
         settings.setOpenSessionId(null)
         draft.open(null)
+        requestSettings.open(null)
     }
 
     fun selectSession(session: Session) {
@@ -147,6 +151,7 @@ internal class AgentViewModel(
     /** Leaves the deleted session [sessionId] when it is open, and drops its draft. */
     fun closeSession(sessionId: String) {
         draft.forget(sessionId)
+        requestSettings.forget(sessionId)
         if (openSession?.id == sessionId) newSession()
     }
 
@@ -171,13 +176,18 @@ internal class AgentViewModel(
      * Sends the input to the open session, or to the one [createSession] returns for the
      * directories picked for it; does nothing while that one is being created.
      */
-    fun send(createSession: suspend (directories: List<String>) -> Session) {
+    fun send(
+        createSession: suspend (directories: List<String>, settings: SessionSettings?) -> Session
+    ) {
         when (val current = stage) {
             StageState.NewSession ->
-                submitInput()?.let { creation.start(viewModelScope, it, createSession) }
+                submitInput()?.let { (submit, pinned) ->
+                    creation.start(viewModelScope, submit, pinned, createSession)
+                }
             is StageState.Creating -> Unit
             is StageState.Open ->
-                submitInput()?.let { submit ->
+                submitInput()?.let { (submit, pinned) ->
+                    requestSettings.pinOpenSession(current.session.id, pinned)
                     changeInput("")
                     current.session.apply(SurfaceInput.Submit(submit))
                 }
@@ -187,7 +197,8 @@ internal class AgentViewModel(
     /** Sends the input into the running turn; does nothing while none runs. */
     fun steer() {
         val session = openSession?.takeIf { it.status.run != null } ?: return
-        val submit = submitInput() ?: return
+        val (submit, pinned) = submitInput() ?: return
+        requestSettings.pinOpenSession(session.id, pinned)
         changeInput("")
         session.apply(SurfaceInput.Steer(submit))
     }
@@ -212,8 +223,10 @@ internal class AgentViewModel(
     }
 
     fun regenerate(questionId: String) {
-        val target = selection?.let(providers::turnTargetOf) ?: return
-        openSession?.apply(SurfaceInput.Regenerate(RegenerateInput(questionId, target)))
+        val session = openSession ?: return
+        val prepared = requestSettings.prepareTurn(selection) ?: return
+        requestSettings.pinOpenSession(session.id, prepared.pinnedSettings)
+        session.apply(SurfaceInput.Regenerate(RegenerateInput(questionId, prepared.target)))
     }
 
     fun switchLeaf(messageId: String) {
@@ -266,14 +279,11 @@ internal class AgentViewModel(
             )
         stage = StageState.Open(session)
         draft.open(sessionId)
+        requestSettings.open(sessionId)
         session.apply(SurfaceInput.Load)
         return session
     }
 
-    /**
-     * Saves the input and empties the stage: the open session closes, which returns its unsent text
-     * to its draft, and a session being created goes on in the background.
-     */
     private fun leave() {
         draft.flush()
         val left = openSession
@@ -282,9 +292,6 @@ internal class AgentViewModel(
         left?.let { closings[it.id] = it.close() }
     }
 
-    private fun submitInput(): SubmitInput? = providers.submitInputOf(input, selection)
+    private fun submitInput(): Pair<SubmitInput, SessionSettings>? =
+        providers.submitInputOf(input, selection, requestSettings.current)
 }
-
-/** Whether the engine has no session with the requested ID. */
-private val ClientFailure.isSessionNotFound: Boolean
-    get() = this is ClientFailure.Answered && v1.reason == FailureReason.SessionNotFound

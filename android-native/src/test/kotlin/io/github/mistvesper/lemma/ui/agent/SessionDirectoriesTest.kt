@@ -99,7 +99,7 @@ class SessionDirectoriesTest {
 
     @Test
     fun pickedDirectoriesOutliveARefusedCreationAndTheProcess() = runTest {
-        api.onCreateSession = { throw ServiceException(forbidden) }
+        api.onCreateSession = { _, _ -> throw ServiceException(forbidden) }
         val state = SavedStateHandle()
         val viewModel = viewModel(state)
         viewModel.directories.add("/data")

@@ -6,7 +6,7 @@ use crate::wire::message::Message;
 use crate::wire::provider::{Model, Provider};
 use crate::wire::provider_catalog::ListProvidersReply;
 use crate::wire::send_input::SendInputReply;
-use crate::wire::session::{ListMessagesReply, Session};
+use crate::wire::session::{ListMessagesReply, Session, SessionSettings};
 use crate::wire::web_provider::WebProvider;
 use crate::wire::workspace::Workspace;
 
@@ -74,6 +74,10 @@ pub enum Reply {
     GetDraft(String),
     /// The draft is stored.
     SetDraft,
+    /// The session request settings; empty when none are stored.
+    GetSessionSettings(SessionSettings),
+    /// The session request settings are stored.
+    SetSessionSettings,
     /// The accepted message.
     SendInput(SendInputReply),
     /// The run was told to stop; its watch reports the end.

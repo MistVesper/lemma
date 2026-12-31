@@ -242,7 +242,7 @@ mod tests {
             let dir = env::temp_dir().join(format!("lemma-handle-{}", Uuid::new_v4()));
             fs::create_dir_all(&dir)?;
             let sessions = SessionService::open(&dir).await?;
-            let session = sessions.create(Vec::new()).await?;
+            let session = sessions.create(Vec::new(), None).await?;
             let open_sessions = Arc::new(OpenSessions::new(sessions));
             let handle = open_sessions.open(session.id)?;
             Ok(Self {

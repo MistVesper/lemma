@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 
-import type { ParamState } from "@/gen/surface/ParamState";
+import type { ParamState } from "@/gen/wire/ParamState";
 import { DrawerHeader } from "@/ui/composites/DrawerLayout";
 import { ScrollArea } from "@/ui/primitives/scroll-area";
 

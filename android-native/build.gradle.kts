@@ -266,6 +266,7 @@ tasks.withType<Test>().configureEach {
     jvmArgs(
         "--add-opens=java.base/jdk.internal.access=ALL-UNNAMED",
         "--add-opens=java.base/jdk.internal.ref=ALL-UNNAMED",
+        "--enable-native-access=ALL-UNNAMED",
     )
     listOf("lemma_core", "lemma_surface", "lemma_uniffi").forEach { component ->
         systemProperty(

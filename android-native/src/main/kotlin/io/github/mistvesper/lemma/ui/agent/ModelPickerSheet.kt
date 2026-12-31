@@ -32,11 +32,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.core.Model
+import io.github.mistvesper.lemma.core.ModelChoice
 import io.github.mistvesper.lemma.core.ParamControl
 import io.github.mistvesper.lemma.core.ParamState
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.i18n.modelFeatureLabel
-import io.github.mistvesper.lemma.surface.ModelChoice
 import io.github.mistvesper.lemma.theme.LemmaMonoFontFamily
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.LemmaBottomSheet
@@ -44,6 +44,7 @@ import io.github.mistvesper.lemma.ui.components.LemmaButton
 import io.github.mistvesper.lemma.ui.components.LemmaButtonVariant
 import io.github.mistvesper.lemma.ui.components.ModelBrandIcon
 import io.github.mistvesper.lemma.ui.components.modelBrand
+import io.github.mistvesper.lemma.ui.components.modelOffers
 import io.github.mistvesper.lemma.ui.components.shortLabel
 
 /**

@@ -220,6 +220,13 @@ model.remove-confirm:
   web: yes
   android: yes
 
+model.default:
+  title: Choose a default model for new sessions
+  zh: 设置新会话的默认模型
+  uses: [wire.SetDefaultModel]
+  web: yes
+  android: yes
+
 # Web, environment & appearance
 
 web.providers:

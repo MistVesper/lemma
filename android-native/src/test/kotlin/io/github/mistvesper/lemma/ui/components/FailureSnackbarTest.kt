@@ -1,4 +1,4 @@
-package io.github.mistvesper.lemma.ui.agent
+package io.github.mistvesper.lemma.ui.components
 
 import android.content.ClipboardManager
 import androidx.compose.material3.SnackbarHostState
@@ -14,7 +14,6 @@ import androidx.compose.ui.test.performClick
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.theme.LemmaTheme
-import io.github.mistvesper.lemma.ui.components.LemmaSnackbarHost
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import org.junit.Rule

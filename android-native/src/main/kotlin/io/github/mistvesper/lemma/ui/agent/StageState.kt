@@ -1,6 +1,7 @@
 package io.github.mistvesper.lemma.ui.agent
 
 import io.github.mistvesper.lemma.core.FailureReason
+import io.github.mistvesper.lemma.core.ModelChoice
 import io.github.mistvesper.lemma.core.SessionSettings
 import io.github.mistvesper.lemma.surface.ClientFailure
 import io.github.mistvesper.lemma.surface.EditAvailability
@@ -18,6 +19,7 @@ internal sealed interface StageState {
         val submittedDraft: String,
         val directories: List<String>,
         val submittedSettings: SessionSettings,
+        val submittedModel: ModelChoice?,
     ) : StageState
 
     data class Open(val session: OpenSession) : StageState

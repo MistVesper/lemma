@@ -7,12 +7,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import io.github.mistvesper.lemma.client.OPENAI_ENDPOINT
 import io.github.mistvesper.lemma.client.sampleProvider
+import io.github.mistvesper.lemma.core.ModelChoice
 import io.github.mistvesper.lemma.core.ParamControl
 import io.github.mistvesper.lemma.core.ParamControlMeta
 import io.github.mistvesper.lemma.core.ParamControlVariant
 import io.github.mistvesper.lemma.core.ParamState
 import io.github.mistvesper.lemma.core.ParamSurface
-import io.github.mistvesper.lemma.surface.ModelChoice
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals

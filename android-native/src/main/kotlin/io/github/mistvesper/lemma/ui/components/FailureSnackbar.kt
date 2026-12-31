@@ -1,4 +1,4 @@
-package io.github.mistvesper.lemma.ui.agent
+package io.github.mistvesper.lemma.ui.components
 
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -11,7 +11,6 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
 import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.i18n.FailureNotice
-import io.github.mistvesper.lemma.ui.components.copyPlainText
 
 /**
  * Shows [notice] in [snackbar] and calls [onDismiss] once the snackbar closes; a failure that

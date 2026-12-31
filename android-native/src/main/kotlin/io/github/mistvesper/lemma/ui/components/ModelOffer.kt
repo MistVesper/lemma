@@ -1,10 +1,10 @@
-package io.github.mistvesper.lemma.ui.agent
+package io.github.mistvesper.lemma.ui.components
 
 import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.Model
+import io.github.mistvesper.lemma.core.ModelChoice
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.core.ProviderEndpoint
-import io.github.mistvesper.lemma.surface.ModelChoice
 
 /** The enabled [models], at least one, of an enabled [endpoint] of [provider]. */
 internal class ModelOffer(

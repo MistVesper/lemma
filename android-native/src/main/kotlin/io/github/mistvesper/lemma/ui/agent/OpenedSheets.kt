@@ -5,10 +5,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import io.github.mistvesper.lemma.core.ModelChoice
 import io.github.mistvesper.lemma.core.ParamControl
 import io.github.mistvesper.lemma.core.ParamState
 import io.github.mistvesper.lemma.core.Provider
-import io.github.mistvesper.lemma.surface.ModelChoice
 import io.github.mistvesper.lemma.surface.SurfaceInput
 import io.github.mistvesper.lemma.surface.TreeRow
 import io.github.mistvesper.lemma.surface.TreeRowKind

@@ -75,6 +75,7 @@ import io.github.mistvesper.lemma.core.InputDisposition
 import io.github.mistvesper.lemma.core.ListMessagesReply
 import io.github.mistvesper.lemma.core.MessageRole
 import io.github.mistvesper.lemma.core.MessageStatus
+import io.github.mistvesper.lemma.core.ModelChoice
 import io.github.mistvesper.lemma.core.QueueDelivery
 import io.github.mistvesper.lemma.core.QueuedInput
 import io.github.mistvesper.lemma.core.SendInputReply
@@ -87,7 +88,6 @@ import io.github.mistvesper.lemma.core.WebSearchSource
 import io.github.mistvesper.lemma.data.SettingsRepository
 import io.github.mistvesper.lemma.data.inMemoryPreferences
 import io.github.mistvesper.lemma.surface.ComposerControl
-import io.github.mistvesper.lemma.surface.ModelChoice
 import io.github.mistvesper.lemma.surface.StepDetail
 import io.github.mistvesper.lemma.surface.StepLabel
 import io.github.mistvesper.lemma.surface.TurnState

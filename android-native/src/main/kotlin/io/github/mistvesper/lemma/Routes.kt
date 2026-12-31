@@ -8,6 +8,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable internal data object AppearanceRoute
 
+@Serializable internal data object ModelsRoute
+
 @Serializable internal data object WebProviderRoute
 
 @Serializable internal data object EnvironmentRoute

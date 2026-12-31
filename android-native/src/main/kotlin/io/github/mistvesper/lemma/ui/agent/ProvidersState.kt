@@ -1,5 +1,6 @@
 package io.github.mistvesper.lemma.ui.agent
 
+import io.github.mistvesper.lemma.core.ModelChoice
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.i18n.FailureNotice
 
@@ -9,7 +10,7 @@ internal sealed interface ProvidersState {
 
     data class Failed(val notice: FailureNotice) : ProvidersState
 
-    data class Ready(val providers: List<Provider>) : ProvidersState
+    data class Ready(val providers: List<Provider>, val defaultModel: ModelChoice?) : ProvidersState
 }
 
 /** Whether the user can pick any model; null until the providers are loaded. */

@@ -1,12 +1,12 @@
-package io.github.mistvesper.lemma.ui.agent
+package io.github.mistvesper.lemma.ui.components
 
 import io.github.mistvesper.lemma.client.sampleEndpointId
 import io.github.mistvesper.lemma.client.sampleProvider
 import io.github.mistvesper.lemma.client.withEndpoints
 import io.github.mistvesper.lemma.client.withFormats
 import io.github.mistvesper.lemma.core.ApiFormat
+import io.github.mistvesper.lemma.core.ModelChoice
 import io.github.mistvesper.lemma.core.Provider
-import io.github.mistvesper.lemma.surface.ModelChoice
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

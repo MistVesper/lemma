@@ -7,6 +7,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.mistvesper.lemma.client.LemmaApi
+import io.github.mistvesper.lemma.core.ModelChoice
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.core.SessionSettings
@@ -15,11 +16,11 @@ import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.failureNotice
 import io.github.mistvesper.lemma.surface.ComposerControl
 import io.github.mistvesper.lemma.surface.LabelInput
-import io.github.mistvesper.lemma.surface.ModelChoice
 import io.github.mistvesper.lemma.surface.RegenerateInput
 import io.github.mistvesper.lemma.surface.RewindInput
 import io.github.mistvesper.lemma.surface.SubmitInput
 import io.github.mistvesper.lemma.surface.SurfaceInput
+import io.github.mistvesper.lemma.ui.components.modelOf
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -41,7 +42,7 @@ internal class AgentViewModel(
     private val surfaceLane = defaultDispatcher.limitedParallelism(1)
     private val stageState = mutableStateOf<StageState>(StageState.NewSession)
     private val models =
-        ModelSelection(api, viewModelScope, settings, lastModel = { openSession?.lastModel }) {
+        ModelSelection(api, viewModelScope, { openSession != null }, { openSession?.lastModel }) {
             error = failureNotice(it)
         }
     val requestSettings =
@@ -65,7 +66,7 @@ internal class AgentViewModel(
     private val creation =
         SessionCreation(
             api,
-            NewSessionInputs(draft, directories, requestSettings),
+            NewSessionInputs(draft, directories, requestSettings, models),
             stageState,
             ::openCreated,
         ) {
@@ -130,11 +131,9 @@ internal class AgentViewModel(
     fun retryProviders() = models.retry()
 
     fun newSession() {
-        leave()
-        savedState.remove<String>(KEY_OPEN_SESSION)
-        settings.setOpenSessionId(null)
-        draft.open(null)
-        requestSettings.open(null)
+        val leaving = if (openSession != null) models.current else null
+        resetToNewSession()
+        leaving?.let(models::carry)
     }
 
     fun selectSession(session: Session) {
@@ -152,25 +151,22 @@ internal class AgentViewModel(
     fun closeSession(sessionId: String) {
         draft.forget(sessionId)
         requestSettings.forget(sessionId)
-        if (openSession?.id == sessionId) newSession()
+        if (openSession?.id == sessionId) {
+            models.clearCarried()
+            resetToNewSession()
+        }
     }
 
     fun showError(notice: FailureNotice) {
         error = notice
     }
 
-    fun changeInput(value: String) {
-        draft.change(value)
-    }
+    fun changeInput(value: String) = draft.change(value)
 
     /** Saves every draft still waiting for its quiet period, such as when the app stops. */
-    fun flushDrafts() {
-        draft.flush()
-    }
+    fun flushDrafts() = draft.flush()
 
-    fun selectModel(choice: ModelChoice) {
-        models.pick(choice)
-    }
+    fun selectModel(choice: ModelChoice) = models.pick(choice)
 
     /**
      * Sends the input to the open session, or to the one [createSession] returns for the
@@ -212,12 +208,10 @@ internal class AgentViewModel(
         }
     }
 
-    /** Asks for control of the open session, in which another client may be writing. */
     fun takeControl() {
         openSession?.apply(SurfaceInput.TakeControl)
     }
 
-    /** Loads the open session again after its messages could not be loaded. */
     fun reload() {
         openSession?.apply(SurfaceInput.Load)
     }
@@ -249,9 +243,7 @@ internal class AgentViewModel(
         error = null
     }
 
-    override fun onCleared() {
-        leave()
-    }
+    override fun onCleared() = leave()
 
     /** Opens the session [sessionId] of an earlier launch, or a new one when it is gone. */
     private fun restore(sessionId: String) {
@@ -266,6 +258,7 @@ internal class AgentViewModel(
 
     private fun open(sessionId: String): OpenSession {
         leave()
+        models.clearCarried()
         savedState[KEY_OPEN_SESSION] = sessionId
         settings.setOpenSessionId(sessionId)
         val session =
@@ -284,11 +277,19 @@ internal class AgentViewModel(
         return session
     }
 
+    private fun resetToNewSession() {
+        leave()
+        savedState.remove<String>(KEY_OPEN_SESSION)
+        settings.setOpenSessionId(null)
+        draft.open(null)
+        requestSettings.open(null)
+    }
+
     private fun leave() {
         draft.flush()
         val left = openSession
         stage = StageState.NewSession
-        models.resetPick()
+        models.resetOpenPick()
         left?.let { closings[it.id] = it.close() }
     }
 

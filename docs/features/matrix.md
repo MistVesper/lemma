@@ -8,9 +8,9 @@ Generated from [features.yaml](features.yaml), the client journey tags, and `i18
 
 | Client | Supported | Open gaps | N/A | Journey-verified |
 | --- | --- | --- | --- | --- |
-| Web | 41 | 0 | 1 | 4 / 41 |
-| Desktop | 42 | 0 | 0 | 2 / 42 |
-| Android | 42 | 0 | 0 | 4 / 42 |
+| Web | 42 | 0 | 1 | 4 / 42 |
+| Desktop | 43 | 0 | 0 | 2 / 43 |
+| Android | 43 | 0 | 0 | 4 / 43 |
 
 ## Open cross-client gaps
 
@@ -67,6 +67,7 @@ Generated from [features.yaml](features.yaml), the client journey tags, and `i18
 | `model.fetch` | Add models a provider reports | `wire.FetchModels`, `wire.NewModels` | Yes | Yes | Yes | — |
 | `model.features` | Edit model capabilities and parameters | — | Yes | Yes | Yes | — |
 | `model.remove-confirm` | Confirm before removing a model | — | Yes | Yes | Yes | — |
+| `model.default` | Choose a default model for new sessions | `wire.SetDefaultModel` | Yes | Yes | Yes | — |
 
 ## Web, environment & appearance
 

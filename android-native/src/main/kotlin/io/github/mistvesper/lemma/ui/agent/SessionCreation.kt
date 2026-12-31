@@ -18,6 +18,7 @@ internal class NewSessionInputs(
     val draft: ComposerDraft,
     val directories: SessionDirectories,
     val requestSettings: SessionRequestController,
+    val models: ModelSelection,
 )
 
 /**
@@ -44,12 +45,14 @@ internal class SessionCreation(
         createSession: suspend (directories: List<String>, settings: SessionSettings?) -> Session,
     ) {
         val snapshot = inputs.requestSettings.snapshotNewSession()
+        val submittedModel = inputs.models.snapshotNewSession()
         val attempt =
             StageState.Creating(
                 ++attempts,
                 inputs.draft.text,
                 inputs.directories.ofNewSession,
                 snapshot,
+                submittedModel,
             )
         stage = attempt
         val initialSettings = pinnedSettings.takeUnless(::isEmptySessionSettings)
@@ -87,6 +90,7 @@ internal class SessionCreation(
                 attempt.submittedSettings,
                 isNewSessionActive = isNewSessionActive,
             )
+            inputs.models.clearNewSessionIfUnchanged(attempt.submittedModel)
         }
         if (isWaiting) openCreated(created, submit) else askInBackground(created.id, submit)
     }

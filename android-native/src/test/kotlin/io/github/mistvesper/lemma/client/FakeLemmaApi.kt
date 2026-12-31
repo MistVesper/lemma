@@ -14,6 +14,7 @@ import io.github.mistvesper.lemma.core.ListProvidersReply
 import io.github.mistvesper.lemma.core.Message
 import io.github.mistvesper.lemma.core.MessageRole
 import io.github.mistvesper.lemma.core.Model
+import io.github.mistvesper.lemma.core.ModelChoice
 import io.github.mistvesper.lemma.core.ParamCatalogItem
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.core.Reply
@@ -88,6 +89,9 @@ class FakeLemmaApi : LemmaApi {
                 .copy(label = label.takeIf { it.isNotEmpty() })
         }
     var onListProviders: suspend () -> List<Provider> = { emptyList() }
+    var defaultModel: ModelChoice? = null
+    var onDefaultModel: () -> ModelChoice? = { defaultModel }
+    var onSetDefaultModel: suspend (ModelChoice?) -> Unit = { defaultModel = it }
     var onCapabilityCatalog: () -> List<CapabilityCatalogItem> = { emptyList() }
     var onParamCatalog: () -> List<ParamCatalogItem> = { emptyList() }
     var onCreateProvider: suspend (CreateProviderRequest) -> Provider = {
@@ -271,9 +275,15 @@ class FakeLemmaApi : LemmaApi {
         calls += Call("listProviders")
         return ListProvidersReply(
             providers = onListProviders(),
+            defaultModel = onDefaultModel(),
             capabilityCatalog = onCapabilityCatalog(),
             paramCatalog = onParamCatalog(),
         )
+    }
+
+    override suspend fun setDefaultModel(model: ModelChoice?) {
+        calls += Call("setDefaultModel", model)
+        onSetDefaultModel(model)
     }
 
     override suspend fun createProvider(request: CreateProviderRequest): Provider {

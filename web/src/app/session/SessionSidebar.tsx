@@ -22,6 +22,7 @@ import { paths, rememberSessionPath, sessionPath } from "../route-paths";
 import { AppBrand } from "../shell/AppBrand";
 import { SidebarToggleButton } from "../shell/SidebarToggleButton";
 import { NewSessionButton } from "./NewSessionButton";
+import { useStartSession } from "./useStartSession";
 
 /**
  * The sessions sidebar: brand, collapse toggle, new session, directory-grouped
@@ -31,6 +32,7 @@ export function SessionSidebar({ activeId }: { activeId: string | null }) {
     const { t } = useTranslation();
     const { setOpenMobile } = useSidebar();
     const navigate = useNavigate();
+    const startSession = useStartSession();
     const { directories, selectDirectories } = useNewSessionDirectories();
 
     return (
@@ -65,8 +67,7 @@ export function SessionSidebar({ activeId }: { activeId: string | null }) {
                             }}
                             onNewInDirectory={(next) => {
                                 selectDirectories(next);
-                                setOpenMobile(false);
-                                void navigate(paths.home);
+                                startSession();
                             }}
                             onSessionDeleted={forgetSession}
                         />

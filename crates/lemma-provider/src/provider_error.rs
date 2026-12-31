@@ -26,10 +26,10 @@ pub enum ProviderError {
     /// Enabling a key-authenticated endpoint requires a saved API key.
     #[error("provider key required")]
     KeyRequired,
-    /// A connectivity check omitted the model ID.
+    /// A required endpoint or model ID was omitted.
     #[error("model required")]
     ModelRequired,
-    /// The model is absent from its endpoint's model list.
+    /// The model is absent from its endpoint's model list or not enabled.
     #[error("model not found")]
     ModelNotFound,
     /// Target provider or endpoint is absent, or not of the kind the operation applies to.

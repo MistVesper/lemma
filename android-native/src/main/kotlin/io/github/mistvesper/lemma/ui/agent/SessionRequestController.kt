@@ -1,13 +1,13 @@
 package io.github.mistvesper.lemma.ui.agent
 
 import io.github.mistvesper.lemma.client.LemmaApi
+import io.github.mistvesper.lemma.core.ModelChoice
 import io.github.mistvesper.lemma.core.ParamControl
 import io.github.mistvesper.lemma.core.ParamState
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.core.SessionSettings
 import io.github.mistvesper.lemma.core.WebSearchMode
 import io.github.mistvesper.lemma.surface.ClientFailure
-import io.github.mistvesper.lemma.surface.ModelChoice
 import kotlinx.coroutines.CoroutineScope
 
 /**

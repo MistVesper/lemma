@@ -41,6 +41,7 @@ import io.github.mistvesper.lemma.core.ListMessagesReply
 import io.github.mistvesper.lemma.core.MessageRole.ASSISTANT
 import io.github.mistvesper.lemma.core.MessageRole.USER
 import io.github.mistvesper.lemma.core.MessageStatus
+import io.github.mistvesper.lemma.core.ModelChoice
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.core.QueueDelivery
 import io.github.mistvesper.lemma.core.QueuedInput
@@ -59,7 +60,6 @@ import io.github.mistvesper.lemma.i18n.failureNotice
 import io.github.mistvesper.lemma.i18n.failureText
 import io.github.mistvesper.lemma.surface.ComposerControl
 import io.github.mistvesper.lemma.surface.DockView
-import io.github.mistvesper.lemma.surface.ModelChoice
 import io.github.mistvesper.lemma.surface.StepDetail
 import io.github.mistvesper.lemma.surface.SurfaceInput
 import io.github.mistvesper.lemma.surface.SurfacePhase
@@ -193,16 +193,19 @@ class AgentViewModelTest {
         )
 
     @Test
-    fun theSelectionStaysWhileItIsOfferedAndIsStoredAsTheDefault() = runTest {
-        settings.setModelChoice(mini)
+    fun coldStartResolvesFromEngineDefaultAndDraftPickBeatsCarriedModel() = runTest {
+        api.defaultModel = mini
         val viewModel = viewModel()
         assertEquals(mini, viewModel.selection)
 
         viewModel.selectModel(standard)
-        viewModel.loadProviders()
-        advanceUntilIdle()
         assertEquals(standard, viewModel.selection)
-        assertEquals(standard, settings.getModelChoice())
+        assertEquals(mini, api.defaultModel)
+
+        open(viewModel, work)
+        assertEquals(mini, viewModel.selection)
+        viewModel.newSession()
+        assertEquals(standard, viewModel.selection)
 
         api.onListProviders = { listOf(sampleProvider("openai", "gpt-4o-mini")) }
         viewModel.loadProviders()
@@ -211,8 +214,9 @@ class AgentViewModelTest {
     }
 
     @Test
-    fun theSelectionFollowsTheLatestReplyOfThePathUntilAModelIsPicked() = runTest {
+    fun theSelectionFollowsTheLatestReplyOfThePathAndCarriesOnExplicitNewSession() = runTest {
         val providers = CompletableDeferred<List<Provider>>()
+        api.defaultModel = mini
         api.onListProviders = { providers.await() }
         api.onListMessages = { sessionId ->
             forkedTree().copy(leafId = if (sessionId == "trip") "a2" else "a3")
@@ -231,17 +235,46 @@ class AgentViewModelTest {
 
         viewModel.selectModel(mini)
         assertEquals(mini, viewModel.selection)
+        assertEquals(mini, api.defaultModel)
 
         open(viewModel, work)
         assertEquals(standard, viewModel.selection)
         viewModel.newSession()
+        assertEquals(standard, viewModel.selection)
+
+        viewModel.newSession()
+        assertEquals(standard, viewModel.selection)
+
+        open(viewModel, work)
+        assertEquals(standard, viewModel.selection)
+        viewModel.closeSession(work.id)
+        assertEquals(mini, viewModel.selection)
+    }
+
+    @Test
+    fun sessionCreationClearsNewSessionPickAndCarriedModelUnlessChangedInFlight() = runTest {
+        api.defaultModel = mini
+        val viewModel = viewModel()
+        viewModel.selectModel(standard)
+        assertEquals(standard, viewModel.selection)
+
+        send(viewModel, "Hello")
+        advanceUntilIdle()
+        viewModel.closeSession(assertNotNull(viewModel.openSession).id)
+        assertEquals(mini, viewModel.selection)
+
+        viewModel.selectModel(standard)
+        val creating = sendSlowly(viewModel, "Slow")
+        viewModel.stop()
+        viewModel.selectModel(mini)
+        finish(creating, "late")
         assertEquals(mini, viewModel.selection)
     }
 
     @Test
     fun aDisabledModelIsNeverSelected() = runTest {
         val models = listOf(sampleModel("off").copy(enabled = false), sampleModel("on"))
-        settings.setModelChoice(ModelChoice(OPENAI_ENDPOINT, "off"))
+        api.defaultModel = ModelChoice(OPENAI_ENDPOINT, "off")
         api.onListProviders = { listOf(openai.withEndpoints { copy(models = models) }) }
 
         assertEquals(ModelChoice(OPENAI_ENDPOINT, "on"), viewModel().selection)
@@ -978,11 +1011,17 @@ class AgentViewModelTest {
         loading.complete(listOf(openai))
         advanceUntilIdle()
 
-        assertEquals(ProvidersState.Ready(listOf(openai)), viewModel.providersState)
+        assertEquals(
+            ProvidersState.Ready(listOf(openai), defaultModel = null),
+            viewModel.providersState,
+        )
         api.onListProviders = { throw ServiceException(engineDisconnectedFailure()) }
         viewModel.loadProviders()
         advanceUntilIdle()
-        assertEquals(ProvidersState.Ready(listOf(openai)), viewModel.providersState)
+        assertEquals(
+            ProvidersState.Ready(listOf(openai), defaultModel = null),
+            viewModel.providersState,
+        )
         assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.error)
     }
 

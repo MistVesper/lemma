@@ -6,11 +6,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
+import io.github.mistvesper.lemma.core.ModelChoice
 import io.github.mistvesper.lemma.core.Provider
-import io.github.mistvesper.lemma.data.SettingsRepository
 import io.github.mistvesper.lemma.i18n.failureNotice
 import io.github.mistvesper.lemma.surface.ClientFailure
-import io.github.mistvesper.lemma.surface.ModelChoice
 import io.github.mistvesper.lemma.uniffi.pickModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -22,14 +21,20 @@ import kotlinx.coroutines.launch
 internal class ModelSelection(
     private val api: LemmaApi,
     private val scope: CoroutineScope,
-    private val settings: SettingsRepository,
+    private val isOpenSession: () -> Boolean,
     private val lastModel: () -> ModelChoice?,
     private val onFailure: (ClientFailure) -> Unit,
 ) {
     private var loading = false
 
     /** The model picked for the open session, until another one opens. */
-    private var picked by mutableStateOf<ModelChoice?>(null)
+    private var openSessionPicked by mutableStateOf<ModelChoice?>(null)
+
+    /** The model explicitly picked on the New Session draft stage. */
+    private var newSessionPicked by mutableStateOf<ModelChoice?>(null)
+
+    /** The model carried from an open session on explicit New Session navigation. */
+    private var carriedModel by mutableStateOf<ModelChoice?>(null)
 
     var providersState by mutableStateOf<ProvidersState>(ProvidersState.Loading)
         private set
@@ -38,12 +43,20 @@ internal class ModelSelection(
     val providers: List<Provider>
         get() = (providersState as? ProvidersState.Ready)?.providers.orEmpty()
 
+    /** The engine-persisted default model; null when automatic or not yet loaded. */
+    val defaultModel: ModelChoice?
+        get() = (providersState as? ProvidersState.Ready)?.defaultModel
+
     /**
-     * The model of the next turn: the picked one, else that of the latest reply, else the saved
-     * one, else the first one offered; null when no endpoint offers any.
+     * The model of the next turn: session pick or latest reply on an open session, else draft pick
+     * or carried model on New Session, else the engine default model, else the first one offered;
+     * null when no endpoint offers any.
      */
     val current: ModelChoice? by derivedStateOf {
-        pickModel(providers, picked ?: lastModel(), settings.getModelChoice())
+        val preferred =
+            if (isOpenSession()) openSessionPicked ?: lastModel()
+            else newSessionPicked ?: carriedModel
+        pickModel(providers, preferred, defaultModel)
     }
 
     /** Reads the providers unless a read is running; a failure keeps the ones read before. */
@@ -52,7 +65,8 @@ internal class ModelSelection(
         loading = true
         scope.launch {
             try {
-                providersState = ProvidersState.Ready(api.listProviders().providers)
+                val reply = api.listProviders()
+                providersState = ProvidersState.Ready(reply.providers, reply.defaultModel)
             } catch (e: ServiceException) {
                 if (providersState is ProvidersState.Ready) onFailure(e.failure)
                 else providersState = ProvidersState.Failed(failureNotice(e.failure))
@@ -69,14 +83,39 @@ internal class ModelSelection(
         load()
     }
 
-    /** Selects [choice] for the open session and as the saved one. */
+    /** Selects [choice] for the open session or the New Session draft without altering defaults. */
     fun pick(choice: ModelChoice) {
-        settings.setModelChoice(choice)
-        picked = choice
+        if (isOpenSession()) {
+            openSessionPicked = choice
+        } else {
+            newSessionPicked = choice
+            carriedModel = null
+        }
     }
 
-    /** Forgets the model picked for the session that is left. */
-    fun resetPick() {
-        picked = null
+    /** Carries [choice] from a left open session into New Session without overriding a draft. */
+    fun carry(choice: ModelChoice) {
+        carriedModel = choice
+    }
+
+    /** Clears any carried model when opening a session or closing a deleted session. */
+    fun clearCarried() {
+        carriedModel = null
+    }
+
+    /** Forgets the model picked for the open session that is left. */
+    fun resetOpenPick() {
+        openSessionPicked = null
+    }
+
+    /** Captures the New Session draft pick at creation submit time. */
+    fun snapshotNewSession(): ModelChoice? = newSessionPicked
+
+    /** Clears the New Session draft and carried models unless a new pick occurred in flight. */
+    fun clearNewSessionIfUnchanged(submitted: ModelChoice?) {
+        if (newSessionPicked == submitted) {
+            newSessionPicked = null
+            carriedModel = null
+        }
     }
 }

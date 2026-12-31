@@ -4,8 +4,10 @@ import type { AddProviderEndpointRequest } from "@/gen/wire/AddProviderEndpointR
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import type { CapabilityCatalogItem } from "@/gen/wire/CapabilityCatalogItem";
 import type { Model } from "@/gen/wire/Model";
+import type { ModelChoice } from "@/gen/wire/ModelChoice";
 import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
 import type { Provider } from "@/gen/wire/Provider";
+import type { SetDefaultModelRequest } from "@/gen/wire/SetDefaultModelRequest";
 import type { UpdateProviderEndpointRequest } from "@/gen/wire/UpdateProviderEndpointRequest";
 import { readyValue } from "@/store/loaded-hook";
 import {
@@ -25,6 +27,7 @@ const rpc = vi.hoisted(() => ({
                 req: object,
             ) => Promise<{
                 providers: Provider[];
+                defaultModel?: ModelChoice;
                 capabilityCatalog: CapabilityCatalogItem[];
                 paramCatalog: ParamCatalogItem[];
             }>
@@ -51,6 +54,7 @@ const rpc = vi.hoisted(() => ({
         >(),
     checkProvider:
         vi.fn<(req: { endpointId: string; model: string }) => Promise<void>>(),
+    setDefaultModel: vi.fn<(req: SetDefaultModelRequest) => Promise<void>>(),
 }));
 
 vi.mock("@/rpc/clients", () => ({ providerClient: rpc }));
@@ -283,4 +287,34 @@ it("asks the engine to build the models a provider is about to list", async () =
         baseUrl: "https://api.example.com",
         ids: ["claude-opus-5-5"],
     });
+});
+
+it("loads, updates, clears, and preserves the default model on failure", async () => {
+    const choice: ModelChoice = {
+        endpointId: "a:anthropic-messages",
+        model: "m1",
+    };
+    rpc.setDefaultModel.mockResolvedValue();
+
+    expect(catalog()?.defaultModel).toBeUndefined();
+    await state().setDefaultModel(choice);
+    expect(rpc.setDefaultModel).toHaveBeenLastCalledWith({ model: choice });
+    expect(catalog()?.defaultModel).toEqual(choice);
+
+    rpc.setDefaultModel.mockRejectedValueOnce(new Error("rejected"));
+    await expect(state().setDefaultModel(null)).rejects.toThrow("rejected");
+    expect(catalog()?.defaultModel).toEqual(choice);
+
+    await state().setDefaultModel(null);
+    expect(rpc.setDefaultModel).toHaveBeenLastCalledWith({});
+    expect(catalog()?.defaultModel).toBeUndefined();
+
+    rpc.listProviders.mockResolvedValueOnce({
+        providers: [customProvider("a", "anthropic-messages", {}, "sk-a")],
+        defaultModel: choice,
+        capabilityCatalog: [],
+        paramCatalog: [],
+    });
+    await state().refresh();
+    expect(catalog()?.defaultModel).toEqual(choice);
 });

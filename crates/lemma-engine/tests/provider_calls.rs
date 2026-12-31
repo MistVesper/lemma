@@ -15,9 +15,10 @@ use common::{
 };
 use lemma_core::wire::{
     AddProviderEndpointRequest, CheckProviderRequest, CreateProviderRequest, DeleteProviderRequest,
-    FetchModelsRequest, Model, Provider, ProviderEndpoint, RemoveProviderEndpointRequest, Reply,
-    Request, ResetProviderRequest, SetWebProviderOrderRequest, UpdateProviderEndpointRequest,
-    UpdateProviderRequest, UpdateWebProviderRequest, WebFunction, WebProvider, WebProviderKind,
+    FetchModelsRequest, Model, ModelChoice, Provider, ProviderEndpoint,
+    RemoveProviderEndpointRequest, Reply, Request, ResetProviderRequest, SetDefaultModelRequest,
+    SetWebProviderOrderRequest, UpdateProviderEndpointRequest, UpdateProviderRequest,
+    UpdateWebProviderRequest, WebFunction, WebProvider, WebProviderKind,
 };
 use lemma_core::{
     ApiFormat, FailureReason, Field, FieldRule, ModelCapabilities, ParamDomain, ParamSpec,
@@ -705,6 +706,74 @@ async fn rejected_provider_calls_carry_their_failures() -> Result<(), Box<dyn Er
     fs::create_dir(dir.0.join("providers.json.tmp"))?;
     let unwritten = engine.call(rename("main", "Renamed")).await;
     assert_internal(&unwritten, "store: ");
+    engine.close().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn default_model_round_trips_and_validates_through_engine() -> Result<(), Box<dyn Error>> {
+    let (_dir, engine) = open_engine().await?;
+    assert_eq!(call!(engine, ListProviders).default_model, None);
+
+    let created = call!(engine, CreateProvider(provider("https://api.example.com")));
+    let endpoint_id = created.endpoints[0].id.clone();
+    let target = ModelChoice {
+        endpoint_id: endpoint_id.clone(),
+        model: "m1".to_owned(),
+    };
+
+    assert_eq!(
+        engine
+            .call(Request::SetDefaultModel(SetDefaultModelRequest {
+                model: Some(target.clone()),
+            }))
+            .await,
+        Ok(Reply::SetDefaultModel)
+    );
+    assert_eq!(call!(engine, ListProviders).default_model, Some(target));
+
+    assert_eq!(
+        engine
+            .call(Request::SetDefaultModel(SetDefaultModelRequest {
+                model: None,
+            }))
+            .await,
+        Ok(Reply::SetDefaultModel)
+    );
+    assert_eq!(call!(engine, ListProviders).default_model, None);
+
+    for (model, expected) in [
+        (
+            ModelChoice {
+                endpoint_id: endpoint_id.clone(),
+                model: " ".to_owned(),
+            },
+            broken_fields(vec![(Field::Model, FieldRule::Required)]),
+        ),
+        (
+            ModelChoice {
+                endpoint_id: "unknown:openai-chat-completions".to_owned(),
+                model: "m1".to_owned(),
+            },
+            rejected(FailureReason::ProviderNotFound),
+        ),
+        (
+            ModelChoice {
+                endpoint_id,
+                model: "unlisted".to_owned(),
+            },
+            rejected(FailureReason::ModelNotFound),
+        ),
+    ] {
+        assert_eq!(
+            engine
+                .call(Request::SetDefaultModel(SetDefaultModelRequest {
+                    model: Some(model),
+                }))
+                .await,
+            Err(expected)
+        );
+    }
     engine.close().await;
     Ok(())
 }

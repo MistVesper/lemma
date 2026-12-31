@@ -28,6 +28,7 @@ internal fun SettingsScreen(
     theme: ThemePreference,
     onAppearance: () -> Unit,
     onProviders: () -> Unit,
+    onModels: () -> Unit,
     onWebProviders: () -> Unit,
     onEnvironment: () -> Unit,
     onBack: () -> Unit,
@@ -60,21 +61,28 @@ internal fun SettingsScreen(
                     icon = R.drawable.icon_bot,
                     title = stringResource(R.string.settings_ai_providers),
                     index = 0,
-                    count = 3,
+                    count = 4,
                     onClick = onProviders,
+                )
+                LemmaSettingsRow(
+                    icon = R.drawable.icon_cpu,
+                    title = stringResource(R.string.settings_models),
+                    index = 1,
+                    count = 4,
+                    onClick = onModels,
                 )
                 LemmaSettingsRow(
                     icon = R.drawable.icon_search,
                     title = stringResource(R.string.settings_web),
-                    index = 1,
-                    count = 3,
+                    index = 2,
+                    count = 4,
                     onClick = onWebProviders,
                 )
                 LemmaSettingsRow(
                     icon = R.drawable.icon_terminal,
                     title = stringResource(R.string.settings_environment),
-                    index = 2,
-                    count = 3,
+                    index = 3,
+                    count = 4,
                     onClick = onEnvironment,
                 )
             }

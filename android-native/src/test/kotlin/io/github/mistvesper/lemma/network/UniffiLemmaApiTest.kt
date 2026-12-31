@@ -24,6 +24,7 @@ import io.github.mistvesper.lemma.core.Message
 import io.github.mistvesper.lemma.core.MessageRole
 import io.github.mistvesper.lemma.core.MessageStatus
 import io.github.mistvesper.lemma.core.Model
+import io.github.mistvesper.lemma.core.ModelChoice
 import io.github.mistvesper.lemma.core.Reply
 import io.github.mistvesper.lemma.core.Request
 import io.github.mistvesper.lemma.core.SendInputReply
@@ -45,7 +46,6 @@ import io.github.mistvesper.lemma.core.WebFunction
 import io.github.mistvesper.lemma.core.WebProviderKind
 import io.github.mistvesper.lemma.core.WebSearchMode
 import io.github.mistvesper.lemma.surface.ClientFailure
-import io.github.mistvesper.lemma.surface.ModelChoice
 import io.github.mistvesper.lemma.surface.StepLabel
 import io.github.mistvesper.lemma.surface.SubmitInput
 import io.github.mistvesper.lemma.surface.SurfaceInput
@@ -183,6 +183,27 @@ class UniffiLemmaApiTest {
         assertEquals(emptyList(), api.listProviders().providers.filterNot { it.builtin })
         val missing = assertFailsWith<ServiceException> { api.deleteProvider(created.id) }
         assertEquals(FailureReason.ProviderNotFound, missing.answered().reason)
+    }
+
+    @Test
+    fun defaultModelRoundTripsAndValidatesThroughUniFfi() = runTest {
+        val api = api()
+        api.createProvider(vendorRequest("answer"))
+        assertNull(api.listProviders().defaultModel)
+
+        val target = ModelChoice(VENDOR_ENDPOINT, "answer")
+        api.setDefaultModel(target)
+        assertEquals(target, api.listProviders().defaultModel)
+
+        val missing =
+            assertFailsWith<ServiceException> {
+                api.setDefaultModel(ModelChoice(VENDOR_ENDPOINT, "unlisted"))
+            }
+        assertEquals(FailureReason.ModelNotFound, missing.answered().reason)
+        assertEquals(target, api.listProviders().defaultModel)
+
+        api.setDefaultModel(null)
+        assertNull(api.listProviders().defaultModel)
     }
 
     @Test

@@ -106,6 +106,7 @@ impl RequestHandler {
             | Request::FetchModels(_)
             | Request::NewModels(_)
             | Request::CheckProvider(_)
+            | Request::SetDefaultModel(_)
             | Request::ListWebProviders
             | Request::UpdateWebProvider(_)
             | Request::SetWebProviderOrder(_) => return Ok(()),
@@ -163,6 +164,10 @@ impl RequestHandler {
                 .check_provider(&request)
                 .await
                 .map(|()| Reply::CheckProvider),
+            Request::SetDefaultModel(request) => self
+                .set_default_model(request.model)
+                .await
+                .map(|()| Reply::SetDefaultModel),
             Request::ListWebProviders => {
                 Ok(Reply::ListWebProviders(self.list_web_providers().await))
             }

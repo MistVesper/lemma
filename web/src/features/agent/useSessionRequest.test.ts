@@ -1,9 +1,9 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import type { ModelChoice } from "@/gen/surface/ModelChoice";
 import type { TurnTarget } from "@/gen/surface/TurnTarget";
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
+import type { ModelChoice } from "@/gen/wire/ModelChoice";
 import type { Provider } from "@/gen/wire/Provider";
 import type { SessionSettings } from "@/gen/wire/SessionSettings";
 import { wireCapabilities, wireModel, wireProvider } from "@/testing/wire";

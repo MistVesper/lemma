@@ -1,4 +1,4 @@
-import type { ModelChoice } from "@/gen/surface/ModelChoice";
+import type { ModelChoice } from "@/gen/wire/ModelChoice";
 import type { Provider } from "@/gen/wire/Provider";
 import { readyValue } from "@/store/loaded-hook";
 import type { Loadable } from "@/store/loaded-hook";

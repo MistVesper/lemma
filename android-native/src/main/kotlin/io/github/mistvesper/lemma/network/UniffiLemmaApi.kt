@@ -22,6 +22,7 @@ import io.github.mistvesper.lemma.core.ListDirectoriesReply
 import io.github.mistvesper.lemma.core.ListDirectoriesRequest
 import io.github.mistvesper.lemma.core.ListProvidersReply
 import io.github.mistvesper.lemma.core.Model
+import io.github.mistvesper.lemma.core.ModelChoice
 import io.github.mistvesper.lemma.core.NewModelsRequest
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.core.ReleaseControlRequest
@@ -34,6 +35,7 @@ import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.core.SessionFrame
 import io.github.mistvesper.lemma.core.SessionListFrame
 import io.github.mistvesper.lemma.core.SessionSettings
+import io.github.mistvesper.lemma.core.SetDefaultModelRequest
 import io.github.mistvesper.lemma.core.SetDraftRequest
 import io.github.mistvesper.lemma.core.SetSessionDirectoriesRequest
 import io.github.mistvesper.lemma.core.SetSessionSettingsRequest
@@ -151,6 +153,10 @@ class UniffiLemmaApi(private val engine: LemmaEngine) : LemmaApi {
 
     override suspend fun listProviders(): ListProvidersReply =
         call(Request.ListProviders).expect<Reply.ListProviders>().v1
+
+    override suspend fun setDefaultModel(model: ModelChoice?) {
+        call(Request.SetDefaultModel(SetDefaultModelRequest(model)))
+    }
 
     override suspend fun createProvider(request: CreateProviderRequest): Provider =
         call(Request.CreateProvider(request)).expect<Reply.CreateProvider>().v1

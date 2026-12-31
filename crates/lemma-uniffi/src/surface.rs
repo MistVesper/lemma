@@ -3,10 +3,10 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use lemma_core::wire::{Provider, SessionListFrame};
 use lemma_core::{
-    ApiFormat, ModelCapabilities, ModelCapabilityBadge, ParamControl, ParamSpec, ParamState,
-    TurnParams, WebSearchMode,
+    ApiFormat, ModelCapabilities, ModelCapabilityBadge, ModelChoice, ParamControl, ParamSpec,
+    ParamState, TurnParams, WebSearchMode,
 };
-use lemma_surface::{ListedSession, ModelChoice, SurfaceInput, SurfaceOutput, TreeRow};
+use lemma_surface::{ListedSession, SurfaceInput, SurfaceOutput, TreeRow};
 
 /// View state of one open session.
 ///

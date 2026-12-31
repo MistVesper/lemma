@@ -1,76 +1,61 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
-import type { ModelChoice } from "@/gen/surface/ModelChoice";
+import type { ModelChoice } from "@/gen/wire/ModelChoice";
 import type { Provider } from "@/gen/wire/Provider";
-import { useStoredValue } from "@/store/useStoredValue";
-import type { StoredCodec } from "@/store/useStoredValue";
 import { pickModel } from "@/surface/surface";
 
 /** A model the user chose while `over` was the latest reply model. */
-interface PickedModel {
+export interface PickedModel {
     choice: ModelChoice;
     over: ModelChoice | undefined;
 }
 
-const MODEL_CODEC: StoredCodec<ModelChoice | null> = {
-    parse: (raw) => {
-        if (raw === null) {
-            return null;
-        }
-        try {
-            const parsed: unknown = JSON.parse(raw);
-            return isModelChoice(parsed) ? parsed : null;
-        } catch {
-            return null;
-        }
-    },
-    serialize: (choice) => JSON.stringify(choice),
-};
-
 /**
- * The model the next turn runs on. `lastModel`, the latest reply model on the
- * active path, comes before the stored choice and the first offered model; a
- * model the user picks comes first until `lastModel` changes.
+ * Resolves the active model for an open session: a session-local pick while
+ * `lastModel` has not changed, else `lastModel`, else the engine
+ * `defaultModel`, else the first offered model.
  */
-export function useModelSelection(
+export function resolveOpenSessionModel(
     providers: readonly Provider[],
     lastModel: ModelChoice | undefined,
-): { model: ModelChoice | null; selectModel: (choice: ModelChoice) => void } {
-    const [stored, setStored] = useStoredValue("lemma.model", MODEL_CODEC);
-    const [picked, setPicked] = useState<PickedModel | null>(null);
+    picked: PickedModel | null,
+    defaultModel: ModelChoice | undefined,
+): ModelChoice | null {
     const lastUsed =
         picked !== null && isSameModel(picked.over, lastModel)
             ? picked.choice
             : lastModel;
+    return pickModel(providers, lastUsed, defaultModel);
+}
+
+/**
+ * The model the next turn of an open session runs on. Picking a model updates
+ * only the open session's in-memory choice without changing the engine
+ * default.
+ */
+export function useModelSelection(
+    providers: readonly Provider[],
+    lastModel: ModelChoice | undefined,
+    defaultModel: ModelChoice | undefined,
+    picked: PickedModel | null,
+    onPick: (picked: PickedModel) => void,
+): { model: ModelChoice | null; selectModel: (choice: ModelChoice) => void } {
     const model = useMemo(
-        () => pickModel(providers, lastUsed, stored ?? undefined),
-        [providers, lastUsed, stored],
+        () =>
+            resolveOpenSessionModel(providers, lastModel, picked, defaultModel),
+        [providers, lastModel, picked, defaultModel],
     );
 
     const selectModel = (choice: ModelChoice) => {
-        setPicked({ choice, over: lastModel });
-        setStored(choice);
+        onPick({ choice, over: lastModel });
     };
 
     return { model, selectModel };
 }
 
-function isSameModel(
-    a: ModelChoice | undefined,
-    b: ModelChoice | undefined,
+export function isSameModel(
+    a: ModelChoice | null | undefined,
+    b: ModelChoice | null | undefined,
 ): boolean {
     return a?.endpointId === b?.endpointId && a?.model === b?.model;
-}
-
-function isModelChoice(value: unknown): value is ModelChoice {
-    return (
-        typeof value === "object" &&
-        value !== null &&
-        "endpointId" in value &&
-        typeof value.endpointId === "string" &&
-        value.endpointId !== "" &&
-        "model" in value &&
-        typeof value.model === "string" &&
-        value.model !== ""
-    );
 }

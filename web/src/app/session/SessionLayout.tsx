@@ -1,15 +1,15 @@
 import { useEffect } from "react";
-import { Outlet, useNavigate, useParams } from "react-router";
+import { Outlet, useParams } from "react-router";
 
 import { isShortcutIgnored } from "@/ui/lib/shortcut";
 
-import { paths } from "../route-paths";
 import { ShellFrame } from "../shell/ShellFrame";
 import { SessionSidebar } from "./SessionSidebar";
+import { useStartSession } from "./useStartSession";
 
 /** The layout route of home and the sessions, owning the Ctrl/Cmd+N shortcut. */
 export function SessionLayout() {
-    const navigate = useNavigate();
+    const startSession = useStartSession();
     const activeId = useParams().id ?? null;
 
     useEffect(() => {
@@ -22,12 +22,12 @@ export function SessionLayout() {
                 event.key.toLowerCase() === "n"
             ) {
                 event.preventDefault();
-                void navigate(paths.home);
+                startSession();
             }
         };
         window.addEventListener("keydown", handleKeyDown);
         return () => window.removeEventListener("keydown", handleKeyDown);
-    }, [navigate]);
+    }, [startSession]);
 
     return (
         <ShellFrame sidebar={<SessionSidebar activeId={activeId} />}>

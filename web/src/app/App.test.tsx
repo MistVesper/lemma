@@ -13,9 +13,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Environment } from "@/gen/wire/Environment";
 import type { InputDisposition } from "@/gen/wire/InputDisposition";
 import type { ListMessagesReply } from "@/gen/wire/ListMessagesReply";
+import type { ModelChoice } from "@/gen/wire/ModelChoice";
 import type { Provider } from "@/gen/wire/Provider";
 import type { Session } from "@/gen/wire/Session";
 import type { SessionListFrame } from "@/gen/wire/SessionListFrame";
+import type { SetDefaultModelRequest } from "@/gen/wire/SetDefaultModelRequest";
 import type { WebProvider } from "@/gen/wire/WebProvider";
 import type { Workspace } from "@/gen/wire/Workspace";
 import { frameSource, listing } from "@/testing/engine";
@@ -52,10 +54,12 @@ const rpc = vi.hoisted(() => ({
                 req: object,
             ) => Promise<{
                 providers: Provider[];
+                defaultModel?: ModelChoice;
                 capabilityCatalog: never[];
                 paramCatalog: never[];
             }>
         >(),
+    setDefaultModel: vi.fn<(req: SetDefaultModelRequest) => Promise<void>>(),
     listWebProviders: vi.fn<(req: object) => Promise<WebProvider[]>>(),
     getEnvironment: vi.fn<() => Promise<Environment>>(),
     sendInput:
@@ -83,6 +87,7 @@ vi.mock("@/rpc/clients", async () => {
         },
         providerClient: {
             listProviders: rpc.listProviders,
+            setDefaultModel: rpc.setDefaultModel,
             listWebProviders: rpc.listWebProviders,
         },
         environmentClient: { getEnvironment: rpc.getEnvironment },
@@ -184,6 +189,7 @@ beforeEach(() => {
         capabilityCatalog: [],
         paramCatalog: [],
     });
+    rpc.setDefaultModel.mockResolvedValue();
     rpc.listWebProviders.mockResolvedValue([]);
     rpc.getEnvironment.mockResolvedValue({
         resolvedShell: "bash",
@@ -394,6 +400,13 @@ it("navigates settings with active counts and returns to the active session", as
     await atPath("/settings/providers");
     expect(
         await screen.findByRole("region", { name: "AI providers" }),
+    ).toBeDefined();
+
+    const modelsLink = screen.getByRole("link", { name: "Models" });
+    await user.click(modelsLink);
+    await atPath("/settings/models");
+    expect(
+        await screen.findByRole("heading", { level: 1, name: "Models" }),
     ).toBeDefined();
 
     await user.click(webLink);
@@ -741,4 +754,72 @@ it("forgets sessions deleted while the settings are open", async () => {
     await atPath("/");
     expect(window.location.pathname).toBe("/");
     expectNothingSent();
+});
+
+it("carries the open session model on explicit New Session and falls back to the engine default after deletion", async () => {
+    const user = userEvent.setup();
+    const { reportDeleted } = listOpenly();
+    const m1: ModelChoice = {
+        endpointId: "p1:openai-chat-completions",
+        model: "m1",
+    };
+    const m2: ModelChoice = {
+        endpointId: "p1:openai-chat-completions",
+        model: "m2",
+    };
+    rpc.listProviders.mockResolvedValue({
+        capabilityCatalog: [],
+        paramCatalog: [],
+        defaultModel: m2,
+        providers: [
+            wireProvider({
+                id: "p1",
+                models: [
+                    wireModel({ id: "m1", name: "M1" }),
+                    wireModel({ id: "m2", name: "M2" }),
+                ],
+            }),
+        ],
+    });
+    rpc.listMessages.mockResolvedValue(
+        wireMessages({
+            messages: [
+                wireMessage({
+                    id: "u1",
+                    role: "user",
+                    blocks: [{ case: "text", value: "Hi" }],
+                }),
+                wireMessage({
+                    id: "a1",
+                    parentId: "u1",
+                    role: "assistant",
+                    endpointId: m1.endpointId,
+                    model: m1.model,
+                    blocks: [{ case: "text", value: "Hello" }],
+                }),
+            ],
+            leafId: "a1",
+        }),
+    );
+
+    await start("/");
+    expect(await screen.findByRole("button", { name: "M2" })).toBeDefined();
+
+    await user.click((await sessionRows()).getByText("Trip plans"));
+    await atPath("/sessions/c1");
+    expect(await screen.findByRole("button", { name: "M1" })).toBeDefined();
+
+    await user.click(
+        within(sidebar()).getAllByRole("button", { name: "New session" })[0]!,
+    );
+    await atPath("/");
+    expect(await screen.findByRole("button", { name: "M1" })).toBeDefined();
+
+    await user.click((await sessionRows()).getByText("Trip plans"));
+    await atPath("/sessions/c1");
+    expect(await screen.findByRole("button", { name: "M1" })).toBeDefined();
+
+    reportDeleted("c1");
+    await atPath("/");
+    expect(await screen.findByRole("button", { name: "M2" })).toBeDefined();
 });

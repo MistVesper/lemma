@@ -4,6 +4,7 @@ import io.github.mistvesper.lemma.client.OPENAI_ENDPOINT
 import io.github.mistvesper.lemma.client.sampleModel
 import io.github.mistvesper.lemma.client.sampleProvider
 import io.github.mistvesper.lemma.client.withEndpoints
+import io.github.mistvesper.lemma.core.ModelChoice
 import io.github.mistvesper.lemma.core.ParamDomain
 import io.github.mistvesper.lemma.core.ParamSpec
 import io.github.mistvesper.lemma.core.ParamState
@@ -11,7 +12,6 @@ import io.github.mistvesper.lemma.core.ParamValue
 import io.github.mistvesper.lemma.core.SessionSettings
 import io.github.mistvesper.lemma.core.TurnParams
 import io.github.mistvesper.lemma.core.WebSearchMode
-import io.github.mistvesper.lemma.surface.ModelChoice
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

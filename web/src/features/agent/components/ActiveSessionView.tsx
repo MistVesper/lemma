@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 
 import type { TreeRow } from "@/gen/surface/TreeRow";
+import type { ModelChoice } from "@/gen/wire/ModelChoice";
 import type { Provider } from "@/gen/wire/Provider";
 import type { Loadable } from "@/store/loaded-hook";
 import { PickerTrigger } from "@/ui/composites/PickerTrigger";
@@ -37,6 +38,7 @@ import { SessionUsageIndicator } from "./SessionUsageIndicator";
 interface ActiveSessionViewProps {
     sessionId: string;
     providers: Loadable<readonly Provider[]>;
+    defaultModel: ModelChoice | undefined;
     onRetryProviders: () => void;
     followSession: FollowSession;
     renderDirectoryControl: (editable: boolean) => ReactNode;
@@ -54,6 +56,7 @@ interface ActiveSessionViewProps {
 export function ActiveSessionView({
     sessionId,
     providers,
+    defaultModel,
     onRetryProviders,
     followSession,
     renderDirectoryControl,
@@ -88,8 +91,20 @@ export function ActiveSessionView({
         togglePane,
         closePane,
     } = useActiveSessionStore(useShallow(selectActions));
+    const openSessionPicked = useActiveSessionStore(
+        (state) => state.openSessionPicked,
+    );
+    const setOpenSessionPicked = useActiveSessionStore(
+        (state) => state.setOpenSessionPicked,
+    );
     const offered = offeredProviders(providers);
-    const { model, selectModel } = useModelSelection(offered, lastModel);
+    const { model, selectModel } = useModelSelection(
+        offered,
+        lastModel,
+        defaultModel,
+        openSessionPicked,
+        setOpenSessionPicked,
+    );
     const request = useSessionRequest(sessionId, offered, model);
     const { turnTarget } = request;
     const isReady = phase.case === "ready";

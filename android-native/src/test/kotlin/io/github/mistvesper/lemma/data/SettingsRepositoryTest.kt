@@ -1,6 +1,5 @@
 package io.github.mistvesper.lemma.data
 
-import io.github.mistvesper.lemma.surface.ModelChoice
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -33,29 +32,6 @@ class SettingsRepositoryTest {
         val corrupted = SettingsRepository(preferences)
         assertEquals(ThemePreference.System, corrupted.theme.value)
         assertEquals(LanguagePreference.System, corrupted.language.value)
-    }
-
-    @Test
-    fun storesTheDefaultModel() {
-        val preferences = inMemoryPreferences()
-        val repo = SettingsRepository(preferences)
-        assertNull(repo.getModelChoice())
-
-        preferences.edit().putString("lemma_default_endpoint_id", "openai").apply()
-        assertNull(repo.getModelChoice())
-
-        preferences.edit().putString("lemma_default_model", "").apply()
-        assertNull(repo.getModelChoice())
-
-        preferences
-            .edit()
-            .putString("lemma_default_endpoint_id", "")
-            .putString("lemma_default_model", "gpt-4o")
-            .apply()
-        assertNull(repo.getModelChoice())
-
-        repo.setModelChoice(ModelChoice("openai", "gpt-4o"))
-        assertEquals(ModelChoice("openai", "gpt-4o"), repo.getModelChoice())
     }
 
     @Test

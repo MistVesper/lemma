@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 
-import type { ModelChoice } from "@/gen/surface/ModelChoice";
 import type { TurnTarget } from "@/gen/surface/TurnTarget";
+import type { ModelChoice } from "@/gen/wire/ModelChoice";
 import type { ParamState } from "@/gen/wire/ParamState";
 import type { Provider } from "@/gen/wire/Provider";
 import type { SessionSettings } from "@/gen/wire/SessionSettings";

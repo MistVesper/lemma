@@ -8,6 +8,7 @@ import io.github.mistvesper.lemma.core.Environment
 import io.github.mistvesper.lemma.core.ListDirectoriesReply
 import io.github.mistvesper.lemma.core.ListProvidersReply
 import io.github.mistvesper.lemma.core.Model
+import io.github.mistvesper.lemma.core.ModelChoice
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.core.Reply
 import io.github.mistvesper.lemma.core.Request
@@ -98,8 +99,11 @@ interface LemmaApi {
     /** Stores [settings] for [sessionId], or for the session not created yet when null. */
     suspend fun setSessionSettings(sessionId: String?, settings: SessionSettings)
 
-    /** Lists every provider together with the canonical capability and parameter catalogs. */
+    /** Lists every provider, the stored default model, and the canonical catalogs. */
     suspend fun listProviders(): ListProvidersReply
+
+    /** Stores [model] as the default for new sessions; null restores automatic selection. */
+    suspend fun setDefaultModel(model: ModelChoice?)
 
     suspend fun createProvider(request: CreateProviderRequest): Provider
 

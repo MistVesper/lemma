@@ -54,6 +54,8 @@ it("forwards provider requests without attaching a client timeout signal", async
     void providerClient.checkProvider({ endpointId, model: "m1" });
     void providerClient.fetchModels({ endpointId });
     void providerClient.newModels(catalog);
+    void providerClient.setDefaultModel({ model: { endpointId, model: "m1" } });
+    void providerClient.setDefaultModel({});
 
     await vi.waitFor(() => {
         expect(sent).toEqual([
@@ -64,6 +66,12 @@ it("forwards provider requests without attaching a client timeout signal", async
             },
             { id: 2, method: "fetchModels", params: { endpointId } },
             { id: 3, method: "newModels", params: catalog },
+            {
+                id: 4,
+                method: "setDefaultModel",
+                params: { model: { endpointId, model: "m1" } },
+            },
+            { id: 5, method: "setDefaultModel", params: {} },
         ]);
     });
     expect(timeout).not.toHaveBeenCalled();

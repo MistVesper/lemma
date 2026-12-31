@@ -1,12 +1,12 @@
 package io.github.mistvesper.lemma.ui.agent
 
+import io.github.mistvesper.lemma.core.ModelChoice
 import io.github.mistvesper.lemma.core.ParamControl
 import io.github.mistvesper.lemma.core.ParamControlVariant
 import io.github.mistvesper.lemma.core.ParamState
 import io.github.mistvesper.lemma.core.ParamSurface
 import io.github.mistvesper.lemma.core.SessionSettings
 import io.github.mistvesper.lemma.core.WebSearchMode
-import io.github.mistvesper.lemma.surface.ModelChoice
 import kotlinx.coroutines.sync.Mutex
 
 /** Empty per-session request settings with no chosen web search mode or parameter states. */

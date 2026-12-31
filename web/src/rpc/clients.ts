@@ -15,6 +15,7 @@ import type { ReleaseControlRequest } from "@/gen/wire/ReleaseControlRequest";
 import type { RemoveProviderEndpointRequest } from "@/gen/wire/RemoveProviderEndpointRequest";
 import type { RenameSessionRequest } from "@/gen/wire/RenameSessionRequest";
 import type { ResetProviderRequest } from "@/gen/wire/ResetProviderRequest";
+import type { SetDefaultModelRequest } from "@/gen/wire/SetDefaultModelRequest";
 import type { SetDraftRequest } from "@/gen/wire/SetDraftRequest";
 import type { SetSessionDirectoriesRequest } from "@/gen/wire/SetSessionDirectoriesRequest";
 import type { SetSessionSettingsRequest } from "@/gen/wire/SetSessionSettingsRequest";
@@ -88,6 +89,8 @@ export const providerClient = {
         call({ method: "newModels", params }),
     checkProvider: (params: CheckProviderRequest) =>
         call({ method: "checkProvider", params }),
+    setDefaultModel: (params: SetDefaultModelRequest) =>
+        call({ method: "setDefaultModel", params }),
     listWebProviders: () => call({ method: "listWebProviders" }),
     updateWebProvider: (params: UpdateWebProviderRequest) =>
         call({ method: "updateWebProvider", params }),

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use lemma_ai::LlmClient;
-use lemma_core::format_endpoint_id;
+use lemma_core::{ModelChoice, format_endpoint_id, parse_endpoint_id};
 use lemma_fs::JsonFile;
 use lemma_http::HttpTransport;
 use tokio::sync::Mutex;
@@ -66,6 +66,12 @@ impl ProviderService {
 
     /// Lists built-in providers in catalog order, followed by custom providers in creation order.
     pub async fn list(&self) -> Vec<ProviderView> {
+        self.list_with_default().await.0
+    }
+
+    /// Lists built-in providers in catalog order, followed by custom providers in creation order,
+    /// together with the stored default model from the same snapshot.
+    pub async fn list_with_default(&self) -> (Vec<ProviderView>, Option<ModelChoice>) {
         let credentials = self.credentials.lock().await;
         self.settings.peek(|file| {
             let builtin = preset::catalog()
@@ -76,8 +82,50 @@ impl ProviderService {
                 .iter()
                 .filter(|stored| preset::find(&stored.id).is_none())
                 .map(|stored| ProviderView::custom(stored.clone(), &credentials));
-            builtin.chain(custom).collect()
+            (builtin.chain(custom).collect(), file.default_model.clone())
         })
+    }
+
+    /// Stores `model` as the default for new sessions, or clears it when `None`.
+    ///
+    /// # Errors
+    ///
+    /// [`ProviderError::ModelRequired`] when `endpoint_id` or `model` is blank,
+    /// [`ProviderError::NotFound`] when no such endpoint exists,
+    /// [`ProviderError::ModelNotFound`] when the endpoint is disabled or does not offer an enabled
+    /// model with that id, and [`ProviderError::Store`] when `providers.json` cannot be written.
+    pub async fn set_default_model(&self, model: Option<ModelChoice>) -> Result<(), ProviderError> {
+        let Some(choice) = model else {
+            let mut transaction = self.begin().await;
+            if transaction.file.default_model.is_none() {
+                return Ok(());
+            }
+            transaction.file.default_model = None;
+            return transaction.commit().await;
+        };
+        if choice.endpoint_id.trim().is_empty() || choice.model.trim().is_empty() {
+            return Err(ProviderError::ModelRequired);
+        }
+        let (provider_id, api_format) =
+            parse_endpoint_id(&choice.endpoint_id).ok_or(ProviderError::NotFound)?;
+        let mut transaction = self.begin().await;
+        let endpoint = transaction
+            .file
+            .endpoint(provider_id, api_format)
+            .ok_or(ProviderError::NotFound)?;
+        if !endpoint.enabled
+            || !endpoint
+                .models
+                .iter()
+                .any(|entry| entry.enabled && entry.id == choice.model)
+        {
+            return Err(ProviderError::ModelNotFound);
+        }
+        if transaction.file.default_model.as_ref() == Some(&choice) {
+            return Ok(());
+        }
+        transaction.file.default_model = Some(choice);
+        transaction.commit().await
     }
 
     /// Validates and stores a new custom provider with one enabled endpoint; a blank name stores

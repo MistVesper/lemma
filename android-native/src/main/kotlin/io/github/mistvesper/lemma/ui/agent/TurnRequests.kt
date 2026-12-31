@@ -2,14 +2,16 @@ package io.github.mistvesper.lemma.ui.agent
 
 import io.github.mistvesper.lemma.core.BranchTarget
 import io.github.mistvesper.lemma.core.InputDelivery
+import io.github.mistvesper.lemma.core.ModelChoice
 import io.github.mistvesper.lemma.core.ParamControl
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.core.SendInputRequest
 import io.github.mistvesper.lemma.core.SessionSettings
 import io.github.mistvesper.lemma.core.WebSearchMode
-import io.github.mistvesper.lemma.surface.ModelChoice
 import io.github.mistvesper.lemma.surface.SubmitInput
 import io.github.mistvesper.lemma.surface.TurnTarget
+import io.github.mistvesper.lemma.ui.components.endpointOf
+import io.github.mistvesper.lemma.ui.components.modelOf
 import io.github.mistvesper.lemma.uniffi.offersBuiltinWebSearch
 import io.github.mistvesper.lemma.uniffi.paramControls
 import io.github.mistvesper.lemma.uniffi.turnParams

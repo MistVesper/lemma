@@ -149,7 +149,12 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
             notify: (failure) =>
                 showFailureToast(new RpcError(failure), i18n.t),
         });
-        set({ openSession: { case: "open", sessionId }, ...EMPTY_VIEW });
+        set({
+            openSession: { case: "open", sessionId },
+            openSessionPicked: null,
+            carriedModel: null,
+            ...EMPTY_VIEW,
+        });
         apply({ case: "load" });
         unfollow = followSession(sessionId, (event) => {
             switch (event.case) {
@@ -192,7 +197,12 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
             driver?.discard();
             unfollow = null;
             driver = null;
-            set({ openSession: { case: "deleted", sessionId }, ...EMPTY_VIEW });
+            set({
+                openSession: { case: "deleted", sessionId },
+                openSessionPicked: null,
+                carriedModel: null,
+                ...EMPTY_VIEW,
+            });
         }
         draftSync.forget(sessionId);
         showDraft(sessionId, "");
@@ -202,9 +212,18 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
 
     return {
         openSession: { case: "closed" },
+        openSessionPicked: null,
+        newSessionModel: null,
+        carriedModel: null,
         ...EMPTY_VIEW,
         drafts: {},
         sessionSettings: {},
+        setOpenSessionPicked: (picked) => set({ openSessionPicked: picked }),
+        setNewSessionModel: (choice) =>
+            set({ newSessionModel: choice, carriedModel: null }),
+        carryModel: (choice) => set({ carriedModel: choice }),
+        clearNewSessionModel: () =>
+            set({ newSessionModel: null, carriedModel: null }),
         setDraft,
         loadDraft: async (sessionKey) => {
             try {
@@ -236,6 +255,8 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
                     release,
                     setDraft,
                     setSessionSettings,
+                    clearNewSessionModel: () =>
+                        set({ newSessionModel: null, carriedModel: null }),
                     adoptSettings: (sessionId, settings) => {
                         requestSync.adopt(sessionId, settings);
                         showSettings(sessionId, settings);
@@ -246,9 +267,13 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
                 input,
             ),
         open: (sessionId, followSession) => {
-            if (!isOpen(sessionId)) {
-                show(sessionId, followSession);
+            if (isOpen(sessionId)) {
+                if (get().carriedModel !== null) {
+                    set({ carriedModel: null });
+                }
+                return;
             }
+            show(sessionId, followSession);
         },
         retryLoad: () => apply({ case: "load" }),
         submit: (text, target) => send("submit", text, target),
@@ -281,7 +306,13 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
             leave();
             unfollow = null;
             driver = null;
-            set({ openSession: { case: "closed" }, ...EMPTY_VIEW });
+            set({
+                openSession: { case: "closed" },
+                openSessionPicked: null,
+                newSessionModel: null,
+                carriedModel: null,
+                ...EMPTY_VIEW,
+            });
         },
         forget,
     };

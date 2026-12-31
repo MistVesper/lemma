@@ -8,7 +8,7 @@ import { SessionDirectoryBadge } from "@/features/session/components/SessionDire
 import { SessionDirectoryPicker } from "@/features/session/components/SessionDirectoryPicker";
 import { createSession, followSession } from "@/features/session/store";
 import { useNewSessionDirectories } from "@/features/session/useSessionDirectories";
-import { mapReady } from "@/store/loaded-hook";
+import { mapReady, readyValue } from "@/store/loaded-hook";
 
 import { paths, rememberSessionPath, sessionPath } from "../route-paths";
 import { useStartSession } from "./useStartSession";
@@ -26,6 +26,7 @@ export function SessionPage() {
         refresh: state.refresh,
     }));
     const providers = mapReady(data, ({ list }) => list);
+    const defaultModel = readyValue(data)?.defaultModel;
     const retryProviders = () => void refresh();
     const { directories } = useNewSessionDirectories();
     const startSession = useStartSession();
@@ -40,6 +41,7 @@ export function SessionPage() {
         return (
             <NewSessionStage
                 providers={providers}
+                defaultModel={defaultModel}
                 onRetryProviders={retryProviders}
                 createSession={(settings) =>
                     createSession(directories, settings)
@@ -68,6 +70,7 @@ export function SessionPage() {
             key={activeId}
             sessionId={activeId}
             providers={providers}
+            defaultModel={defaultModel}
             onRetryProviders={retryProviders}
             followSession={followSession}
             renderDirectoryControl={(editable) => (

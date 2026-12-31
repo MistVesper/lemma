@@ -10,10 +10,10 @@ import androidx.compose.ui.test.performClick
 import io.github.mistvesper.lemma.client.OPENAI_ENDPOINT
 import io.github.mistvesper.lemma.client.answeredFailure
 import io.github.mistvesper.lemma.core.FailureReason
+import io.github.mistvesper.lemma.core.ModelChoice
 import io.github.mistvesper.lemma.surface.DockView
 import io.github.mistvesper.lemma.surface.FailedTurn
 import io.github.mistvesper.lemma.surface.FailureAction
-import io.github.mistvesper.lemma.surface.ModelChoice
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals

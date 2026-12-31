@@ -24,16 +24,19 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.R
+import io.github.mistvesper.lemma.core.ModelChoice
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.core.SessionSettings
 import io.github.mistvesper.lemma.i18n.failureNotice
 import io.github.mistvesper.lemma.surface.ComposerControl
-import io.github.mistvesper.lemma.surface.ModelChoice
 import io.github.mistvesper.lemma.surface.SurfacePhase
 import io.github.mistvesper.lemma.theme.LemmaTheme
+import io.github.mistvesper.lemma.ui.components.FailureSnackbar
 import io.github.mistvesper.lemma.ui.components.LemmaSnackbarHost
 import io.github.mistvesper.lemma.ui.components.LoadFailure
+import io.github.mistvesper.lemma.ui.components.distinguishingFormat
+import io.github.mistvesper.lemma.ui.components.modelOf
 import io.github.mistvesper.lemma.ui.components.shortLabel
 
 /**

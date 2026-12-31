@@ -11,7 +11,7 @@ use futures::future;
 use lemma_ai::{BuiltinWebSearchWire, LlmClient, ModelRequest};
 use lemma_core::{
     ApiFormat, Failure, FailureReason, Field, FieldRule, FieldViolation, ModelCapabilities,
-    ParamDomain, ParamSpec, ParamValue, TurnParams, WebSearchMode, format_endpoint_id,
+    ModelChoice, ParamDomain, ParamSpec, ParamValue, TurnParams, WebSearchMode, format_endpoint_id,
     new_model_defaults, validate_and_normalize_params,
 };
 use lemma_provider::{
@@ -1909,5 +1909,135 @@ async fn presets_mount_the_protocol_behavior_each_vendor_requires() -> Result<()
         seen,
         expected.map(|(format, id, inline)| (format, id.to_owned(), inline))
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn default_model_persists_validates_skips_unchanged_writes_and_survives_disabling()
+-> Result<(), Box<dyn Error>> {
+    let dir = TempDir::new()?;
+    let providers = service(&dir)?;
+    let (_, initial) = providers.list_with_default().await;
+    assert_eq!(initial, None);
+
+    providers.set_default_model(None).await?;
+    assert!(
+        !dir.file().exists(),
+        "clearing an unset default writes nothing"
+    );
+
+    providers.create(new_provider("main")).await?;
+    let choice = ModelChoice {
+        endpoint_id: MAIN.to_owned(),
+        model: "model-a".to_owned(),
+    };
+    providers.set_default_model(Some(choice.clone())).await?;
+    assert_eq!(providers.list_with_default().await.1, Some(choice.clone()));
+    assert_eq!(
+        service(&dir)?.list_with_default().await.1,
+        Some(choice.clone()),
+        "persists across reopen"
+    );
+
+    fs::create_dir(dir.staged())?;
+    providers.set_default_model(Some(choice.clone())).await?;
+    fs::remove_dir(dir.staged())?;
+
+    providers
+        .update_endpoint(
+            MAIN,
+            UpdateEndpointInput {
+                models: Some(vec![ProviderModel {
+                    enabled: false,
+                    ..provider_model("model-a")
+                }]),
+                ..UpdateEndpointInput::default()
+            },
+        )
+        .await?;
+    assert_eq!(
+        providers.list_with_default().await.1,
+        Some(choice.clone()),
+        "disabling the model keeps the stored default"
+    );
+
+    providers.delete("main").await?;
+    assert_eq!(
+        providers.list_with_default().await.1,
+        Some(choice),
+        "deleting the provider keeps the stored default"
+    );
+
+    providers.set_default_model(None).await?;
+    assert_eq!(service(&dir)?.list_with_default().await.1, None);
+    fs::create_dir(dir.staged())?;
+    providers.set_default_model(None).await?;
+    fs::remove_dir(dir.staged())?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn default_model_rejects_invalid_and_unavailable_targets_and_reads_legacy_files()
+-> Result<(), Box<dyn Error>> {
+    let dir = TempDir::new()?;
+    fs::write(dir.file(), r#"{"providers":[]}"#)?;
+    let providers = service(&dir)?;
+    assert_eq!(providers.list_with_default().await.1, None);
+
+    providers
+        .create(CreateProviderInput {
+            models: vec![
+                provider_model("enabled-m"),
+                ProviderModel {
+                    enabled: false,
+                    ..provider_model("disabled-m")
+                },
+            ],
+            ..new_provider("main")
+        })
+        .await?;
+
+    let choice = |endpoint_id: &str, model: &str| {
+        Some(ModelChoice {
+            endpoint_id: endpoint_id.to_owned(),
+            model: model.to_owned(),
+        })
+    };
+    assert!(matches!(
+        providers.set_default_model(choice(" ", "enabled-m")).await,
+        Err(ProviderError::ModelRequired)
+    ));
+    assert!(matches!(
+        providers.set_default_model(choice(MAIN, " ")).await,
+        Err(ProviderError::ModelRequired)
+    ));
+    assert!(matches!(
+        providers
+            .set_default_model(choice("malformed", "enabled-m"))
+            .await,
+        Err(ProviderError::NotFound)
+    ));
+    assert!(matches!(
+        providers
+            .set_default_model(choice("missing:openai-chat-completions", "enabled-m"))
+            .await,
+        Err(ProviderError::NotFound)
+    ));
+    assert!(matches!(
+        providers
+            .set_default_model(choice(MAIN, "disabled-m"))
+            .await,
+        Err(ProviderError::ModelNotFound)
+    ));
+    assert!(matches!(
+        providers.set_default_model(choice(MAIN, "unknown")).await,
+        Err(ProviderError::ModelNotFound)
+    ));
+    assert!(matches!(
+        providers
+            .set_default_model(choice("deepseek:openai-chat-completions", "deepseek-flash"))
+            .await,
+        Err(ProviderError::ModelNotFound)
+    ));
     Ok(())
 }

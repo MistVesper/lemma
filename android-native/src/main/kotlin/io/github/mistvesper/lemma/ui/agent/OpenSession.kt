@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
+import io.github.mistvesper.lemma.core.ModelChoice
 import io.github.mistvesper.lemma.core.Request
 import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.surface.CallEffect
@@ -16,7 +17,6 @@ import io.github.mistvesper.lemma.surface.DetailPatch
 import io.github.mistvesper.lemma.surface.EditAvailability
 import io.github.mistvesper.lemma.surface.EffectFailure
 import io.github.mistvesper.lemma.surface.InputRejection
-import io.github.mistvesper.lemma.surface.ModelChoice
 import io.github.mistvesper.lemma.surface.StepDetail
 import io.github.mistvesper.lemma.surface.SurfaceEffect
 import io.github.mistvesper.lemma.surface.SurfaceInput

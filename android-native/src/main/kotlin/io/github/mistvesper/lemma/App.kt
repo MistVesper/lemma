@@ -38,6 +38,8 @@ import io.github.mistvesper.lemma.ui.agent.SessionStage
 import io.github.mistvesper.lemma.ui.components.LoadFailure
 import io.github.mistvesper.lemma.ui.environment.EnvironmentScreen
 import io.github.mistvesper.lemma.ui.environment.EnvironmentViewModel
+import io.github.mistvesper.lemma.ui.model.ModelsScreen
+import io.github.mistvesper.lemma.ui.model.ModelsViewModel
 import io.github.mistvesper.lemma.ui.preferences.AppearanceScreen
 import io.github.mistvesper.lemma.ui.provider.ProviderDetailRoute
 import io.github.mistvesper.lemma.ui.provider.ProviderGraph
@@ -160,8 +162,16 @@ private fun NavGraphBuilder.settingsRoutes(
             theme = theme,
             onAppearance = { navController.navigate(AppearanceRoute) },
             onProviders = { navController.navigate(ProviderGraph) },
+            onModels = { navController.navigate(ModelsRoute) },
             onWebProviders = { navController.navigate(WebProviderRoute) },
             onEnvironment = { navController.navigate(EnvironmentRoute) },
+            onBack = { navController.navigateUp() },
+        )
+    }
+    composable<ModelsRoute> {
+        ModelsScreen(
+            viewModel = viewModel { ModelsViewModel(api) },
+            onManageProviders = { navController.navigate(ProviderGraph) },
             onBack = { navController.navigateUp() },
         )
     }

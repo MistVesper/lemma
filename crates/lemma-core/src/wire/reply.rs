@@ -38,6 +38,8 @@ pub enum Reply {
     NewModels(Vec<Model>),
     /// The endpoint answered.
     CheckProvider,
+    /// The default model is stored.
+    SetDefaultModel,
     /// Every web provider.
     ListWebProviders(Vec<WebProvider>),
     /// The updated web provider.

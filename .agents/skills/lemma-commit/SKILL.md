@@ -83,7 +83,7 @@ web_search tool specs invited arguments whose responses were discarded.
 
 ## Pull requests
 
-Write the pull request title and body in English. Single-concern pull requests use the [subject line](#subject-line) format as the title; multi-commit pull requests use a concise imperative English summary. When a pull request resolves an issue, include `Closes #<n>` (or `Refs #<n>` when partial) in the body so GitHub links the issue and advances its project status.
+Write the pull request title and body in English. Single-concern pull requests use the [subject line](#subject-line) format as the title; multi-commit pull requests use a concise imperative English summary. When a pull request or direct merge to `main` resolves an issue, include `Closes #<n>` (or `Fixes #<n>`, and `Refs: #<n>` when partial) in the pull request body or commit trailer so GitHub links or closes the issue and advances its project status ([docs/development.md#github-project](../../../docs/development.md#github-project)).
 
 Skip preambles, use domain terms from [docs/glossary/README.md](../../../docs/glossary/README.md), and organize the body into three sections:
 

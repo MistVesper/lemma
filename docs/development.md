@@ -82,6 +82,15 @@ Each job installs only the mise tools its `install_args` names: every workflow s
 
 [Repo CI](../.github/workflows/repo-ci.yml) enforces `just actions-lint-check` before merge, running `arbitre --strict-exit` configured by [.github/arbitre.yaml](../.github/arbitre.yaml) (with `shellcheck` for `run:` scripts) across `.github/`; `just check-plan` selects this recipe when `.github/` or `mise.toml` changes.
 
+### GitHub Project
+
+Work items are tracked on the active non-template `Lemma Product <YYYY>` board under the `MistVesper` organization. Scripts and CLI commands resolve the active board, `Status` field, and option identifiers dynamically through `gh project list`, `gh project field-list`, and `gh project item-list` so annual board rollovers keep working without edits.
+
+- **`Backlog`:** newly opened issues (added automatically by board rules), unscheduled items, and long-lived roadmap tracking (`#142`).
+- **`Todo`:** issues queued into the active batch to pick up next, plus open pull requests without a linked issue.
+- **`In Progress`:** issues under active implementation. Opening a pull request whose body contains `Closes #<n>` moves the issue automatically; when developing on a local branch or worktree that lands directly on `main` without a pull request, move the issue to `In Progress` when work starts (in the board UI or with `gh project item-edit`), and move it back to `Todo` or `Backlog` if work is paused or dropped.
+- **`Done`:** closed issues and merged pull requests, moved automatically when a pull request body or commit trailer landing on `main` includes `Closes #<n>` or `Fixes #<n>` (archived automatically after two weeks). Partial work uses `Refs: #<n>` and either remains open in the column matching its next step or closes alongside a dedicated follow-up issue.
+
 ### Data file formats
 
 Repository-owned data that a generator or build reads uses YAML or JSON by content; third-party tool configuration uses the format its tool reads.

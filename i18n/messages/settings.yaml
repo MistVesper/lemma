@@ -7,6 +7,23 @@ settings:
     platforms: [web, android]
     en: "Appearance"
     zh: "外观"
+  defaultModelAutomatic:
+    platforms: [web, android]
+    en: "Automatic (first available)"
+    zh: "自动（首个可用模型）"
+  defaultModelDesc:
+    platforms: [web, android]
+    en: "Used when starting a new session."
+    zh: "开启新会话时默认选用的模型。"
+  defaultModelLabel:
+    platforms: [web, android]
+    en: "Default model"
+    zh: "默认模型"
+  defaultModelUnavailableWarning:
+    platforms: [web, android]
+    params: { model: string }
+    en: "{model} is currently unavailable. New sessions fall back to the first available model."
+    zh: "已保存的默认模型 {model} 当前不可用，新会话将回退到首个可用模型。"
   environment:
     platforms: [web, android]
     en: "Environment"
@@ -23,6 +40,10 @@ settings:
     platforms: [web, android]
     en: "Language"
     zh: "语言"
+  models:
+    platforms: [web, android]
+    en: "Models"
+    zh: "模型"
   themeLabel:
     platforms: [web, android]
     en: "Theme"

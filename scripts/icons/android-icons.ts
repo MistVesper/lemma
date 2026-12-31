@@ -10,6 +10,7 @@ export const ANDROID_ICONS: readonly string[] = [
     "circle-question-mark",
     "clapperboard",
     "copy",
+    "cpu",
     "ellipsis",
     "ellipsis-vertical",
     "eye",

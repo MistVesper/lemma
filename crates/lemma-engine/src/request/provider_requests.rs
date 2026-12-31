@@ -1,9 +1,9 @@
-use lemma_core::Failure;
 use lemma_core::wire::{
     AddProviderEndpointRequest, CheckProviderRequest, CreateProviderRequest, ListProvidersReply,
     Model, NewModelsRequest, Provider, SetWebProviderOrderRequest, UpdateProviderEndpointRequest,
     UpdateProviderRequest, UpdateWebProviderRequest, WebFunction as WireWebFunction, WebProvider,
 };
+use lemma_core::{Failure, ModelChoice};
 use lemma_provider::{
     CreateProviderInput, ProviderError, UpdateEndpointInput, UpdateWebInput, WebFunction,
     WebProviderKind,
@@ -17,9 +17,10 @@ use super::RequestHandler;
 
 impl RequestHandler {
     pub(super) async fn list_providers(&self) -> ListProvidersReply {
-        let providers = self.providers.list().await;
+        let (providers, default_model) = self.providers.list_with_default().await;
         ListProvidersReply {
             providers: providers.into_iter().map(projection::provider).collect(),
+            default_model,
             capability_catalog: projection::capability_catalog(),
             param_catalog: projection::param_catalog(),
         }
@@ -121,6 +122,16 @@ impl RequestHandler {
             .check(&request.endpoint_id, &request.model)
             .await;
         checked.map_err(from_provider)
+    }
+
+    pub(super) async fn set_default_model(
+        &self,
+        model: Option<ModelChoice>,
+    ) -> Result<(), Failure> {
+        self.providers
+            .set_default_model(model)
+            .await
+            .map_err(from_provider)
     }
 
     pub(super) async fn list_web_providers(&self) -> Vec<WebProvider> {

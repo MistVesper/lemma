@@ -1,4 +1,4 @@
-use lemma_core::ApiFormat;
+use lemma_core::{ApiFormat, ModelChoice};
 use serde::{Deserialize, Serialize};
 
 use crate::preset;
@@ -7,13 +7,17 @@ use crate::stored_provider::{StoredEndpoint, StoredProvider};
 use crate::stored_web_provider::StoredWebProvider;
 use crate::web_provider_kind::WebProviderKind;
 
-/// The content of `providers.json`: custom providers in creation order, and the built-in model and
-/// web providers whose settings were changed. Every other built-in provider has its preset
-/// settings.
+/// The content of `providers.json`: custom providers in creation order, the built-in model and
+/// web providers whose settings were changed, and the optional default model for new sessions.
+/// Every other built-in provider has its preset settings.
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub(crate) struct ProviderFile {
+    #[serde(default)]
     pub(crate) providers: Vec<StoredProvider>,
+    #[serde(default)]
     pub(crate) web_providers: Vec<StoredWebProvider>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) default_model: Option<ModelChoice>,
 }
 
 impl ProviderFile {

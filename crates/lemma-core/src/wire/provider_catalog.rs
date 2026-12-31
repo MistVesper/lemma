@@ -1,17 +1,21 @@
 use serde::{Deserialize, Serialize};
 
 use crate::api_format::ApiFormat;
+use crate::model_choice::ModelChoice;
 use crate::model_param::{ParamSpec, ParamSurface};
 use crate::wire::provider::Provider;
 
 /// Every provider with the catalogs its models are configured from.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ListProvidersReply {
     /// Built-in providers in catalog order, then custom ones in creation order.
     pub providers: Vec<Provider>,
+    /// Stored default model for new sessions; absent restores automatic selection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_model: Option<ModelChoice>,
     /// Capabilities each API format offers.
     pub capability_catalog: Vec<CapabilityCatalogItem>,
     /// Request parameters each API format offers.

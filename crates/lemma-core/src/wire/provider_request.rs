@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::api_format::ApiFormat;
+use crate::model_choice::ModelChoice;
 use crate::wire::provider::Model;
 
 /// A custom provider to create with one enabled endpoint.
@@ -142,4 +143,15 @@ pub struct CheckProviderRequest {
     pub endpoint_id: String,
     /// Model id the request is sent to.
     pub model: String,
+}
+
+/// Default model to store for new sessions; absent restores automatic selection.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct SetDefaultModelRequest {
+    /// Default model for new sessions; absent restores automatic selection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<ModelChoice>,
 }

@@ -6,12 +6,12 @@ use std::fmt::Debug;
 use lemma_core::wire::{
     BranchTarget, ClientFrame, ContentBlock, CreateWorkspaceRequest, DeleteWorkspaceRequest,
     DirectoryEntry, EndedRun, EnvVar, Environment, InputDelivery, ListDirectoriesReply,
-    ListDirectoriesRequest, Message, MessageRole, MessageStatus, Model, Provider, ProviderEndpoint,
-    Reply, Request, SendInputRequest, ServerFrame, Session, SessionControl, SessionEvent,
-    SessionEventKind, SessionEvents, SessionFrame, SessionListFrame, SessionReset,
-    SetSessionDirectoriesRequest, ShellOption, TakeControlRequest, ToolResult, TurnOutcome,
-    UpdateEnvironmentRequest, UpdateProviderEndpointRequest, WatchFrame, WatchRequest,
-    WatchSessionRequest, Workspace,
+    ListDirectoriesRequest, ListProvidersReply, Message, MessageRole, MessageStatus, Model,
+    ModelChoice, Provider, ProviderEndpoint, Reply, Request, SendInputRequest, ServerFrame,
+    Session, SessionControl, SessionEvent, SessionEventKind, SessionEvents, SessionFrame,
+    SessionListFrame, SessionReset, SetDefaultModelRequest, SetSessionDirectoriesRequest,
+    ShellOption, TakeControlRequest, ToolResult, TurnOutcome, UpdateEnvironmentRequest,
+    UpdateProviderEndpointRequest, WatchFrame, WatchRequest, WatchSessionRequest, Workspace,
 };
 use lemma_core::{
     ApiFormat, Failure, FailureReason, Field, FieldRule, FieldViolation, ModelCapabilities,
@@ -594,4 +594,62 @@ fn a_float_parameter_reads_the_integer_javascript_writes_for_a_whole_number()
         ParamValue::Float(1.0)
     );
     Ok(())
+}
+
+#[test]
+fn the_default_model_is_optional_on_provider_lists_and_updates() -> Result<(), serde_json::Error> {
+    let choice = ModelChoice {
+        endpoint_id: "deepseek:anthropic-messages".to_owned(),
+        model: "deepseek-flash".to_owned(),
+    };
+    let choice_json = json!({
+        "endpointId": "deepseek:anthropic-messages",
+        "model": "deepseek-flash"
+    });
+    assert_line(
+        &Reply::ListProviders(ListProvidersReply {
+            providers: Vec::new(),
+            default_model: None,
+            capability_catalog: Vec::new(),
+            param_catalog: Vec::new(),
+        }),
+        &json!({
+            "case": "listProviders",
+            "value": { "providers": [], "capabilityCatalog": [], "paramCatalog": [] }
+        }),
+    )?;
+    assert_line(
+        &Reply::ListProviders(ListProvidersReply {
+            providers: Vec::new(),
+            default_model: Some(choice.clone()),
+            capability_catalog: Vec::new(),
+            param_catalog: Vec::new(),
+        }),
+        &json!({
+            "case": "listProviders",
+            "value": {
+                "providers": [],
+                "defaultModel": choice_json,
+                "capabilityCatalog": [],
+                "paramCatalog": []
+            }
+        }),
+    )?;
+    assert_line(
+        &Request::SetDefaultModel(SetDefaultModelRequest {
+            model: Some(choice),
+        }),
+        &json!({
+            "method": "setDefaultModel",
+            "params": { "model": choice_json }
+        }),
+    )?;
+    assert_line(
+        &Request::SetDefaultModel(SetDefaultModelRequest { model: None }),
+        &json!({ "method": "setDefaultModel", "params": {} }),
+    )?;
+    assert_line(
+        &Reply::SetDefaultModel,
+        &json!({ "case": "setDefaultModel" }),
+    )
 }

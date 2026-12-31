@@ -26,6 +26,7 @@ mod watch_request;
 mod web_provider;
 mod workspace;
 
+pub use crate::model_choice::ModelChoice;
 pub use client_frame::ClientFrame;
 pub use content_block::{
     ContentBlock, ThinkingBlock, ToolCallBlock, WebSearchBlock, WebSearchSource,
@@ -38,7 +39,7 @@ pub use provider_catalog::{CapabilityCatalogItem, ListProvidersReply, ParamCatal
 pub use provider_request::{
     AddProviderEndpointRequest, CheckProviderRequest, CreateProviderRequest, DeleteProviderRequest,
     FetchModelsRequest, NewModelsRequest, RemoveProviderEndpointRequest, ResetProviderRequest,
-    UpdateProviderEndpointRequest, UpdateProviderRequest,
+    SetDefaultModelRequest, UpdateProviderEndpointRequest, UpdateProviderRequest,
 };
 pub use reply::Reply;
 pub use request::Request;

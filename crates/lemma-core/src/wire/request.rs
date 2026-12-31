@@ -5,7 +5,7 @@ use crate::wire::environment::UpdateEnvironmentRequest;
 use crate::wire::provider_request::{
     AddProviderEndpointRequest, CheckProviderRequest, CreateProviderRequest, DeleteProviderRequest,
     FetchModelsRequest, NewModelsRequest, RemoveProviderEndpointRequest, ResetProviderRequest,
-    UpdateProviderEndpointRequest, UpdateProviderRequest,
+    SetDefaultModelRequest, UpdateProviderEndpointRequest, UpdateProviderRequest,
 };
 use crate::wire::send_input::{AbortSessionRequest, SendInputRequest};
 use crate::wire::session_request::{
@@ -46,6 +46,8 @@ pub enum Request {
     NewModels(NewModelsRequest),
     /// Sends a minimal generation request to confirm the endpoint answers.
     CheckProvider(CheckProviderRequest),
+    /// Stores or clears the default model for new sessions.
+    SetDefaultModel(SetDefaultModelRequest),
     /// Lists every web provider in the order of [`WebProviderKind`](crate::wire::WebProviderKind).
     ListWebProviders,
     /// Changes the given fields of a web provider.

@@ -9,6 +9,7 @@ mod endpoint_id;
 mod failure;
 mod field_violation;
 mod message;
+mod model_choice;
 mod model_features;
 mod model_param;
 mod param_catalog;
@@ -33,6 +34,7 @@ pub use endpoint_id::{format_endpoint_id, parse_endpoint_id};
 pub use failure::{Failure, FailureReason};
 pub use field_violation::{Field, FieldRule, FieldViolation};
 pub use message::{Message, StopReason};
+pub use model_choice::ModelChoice;
 pub use model_features::{
     ModelCapabilityBadge, capability_enabled, model_capability_badges, with_capability,
     with_model_param,

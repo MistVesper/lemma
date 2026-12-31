@@ -2,6 +2,7 @@ package io.github.mistvesper.lemma.client
 
 import io.github.mistvesper.lemma.core.AddProviderEndpointRequest
 import io.github.mistvesper.lemma.core.ApiFormat
+import io.github.mistvesper.lemma.core.CapabilityCatalogItem
 import io.github.mistvesper.lemma.core.CreateProviderRequest
 import io.github.mistvesper.lemma.core.EnvVar
 import io.github.mistvesper.lemma.core.Environment
@@ -13,6 +14,7 @@ import io.github.mistvesper.lemma.core.ListProvidersReply
 import io.github.mistvesper.lemma.core.Message
 import io.github.mistvesper.lemma.core.MessageRole
 import io.github.mistvesper.lemma.core.Model
+import io.github.mistvesper.lemma.core.ParamCatalogItem
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.core.Reply
 import io.github.mistvesper.lemma.core.Request
@@ -21,6 +23,7 @@ import io.github.mistvesper.lemma.core.SendInputRequest
 import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.core.SessionFrame
 import io.github.mistvesper.lemma.core.SessionListFrame
+import io.github.mistvesper.lemma.core.SessionSettings
 import io.github.mistvesper.lemma.core.UpdateProviderEndpointRequest
 import io.github.mistvesper.lemma.core.UpdateProviderRequest
 import io.github.mistvesper.lemma.core.UpdateWebProviderRequest
@@ -44,13 +47,15 @@ class FakeLemmaApi : LemmaApi {
 
     val calls = mutableListOf<Call>()
 
-    var onCreateSession: suspend (directories: List<String>) -> Session = { directories ->
-        sampleSession(
-            "session-${calls.count { it.name == "createSession" }}",
-            "",
-            directories = directories,
-        )
-    }
+    var onCreateSession:
+        suspend (directories: List<String>, settings: SessionSettings?) -> Session =
+        { directories, _ ->
+            sampleSession(
+                "session-${calls.count { it.name == "createSession" }}",
+                "",
+                directories = directories,
+            )
+        }
     var onSetSessionDirectories: suspend (sessionId: String, directories: List<String>) -> Session =
         { sessionId, directories ->
             sampleSession(sessionId, directories = directories)
@@ -83,6 +88,8 @@ class FakeLemmaApi : LemmaApi {
                 .copy(label = label.takeIf { it.isNotEmpty() })
         }
     var onListProviders: suspend () -> List<Provider> = { emptyList() }
+    var onCapabilityCatalog: () -> List<CapabilityCatalogItem> = { emptyList() }
+    var onParamCatalog: () -> List<ParamCatalogItem> = { emptyList() }
     var onCreateProvider: suspend (CreateProviderRequest) -> Provider = {
         sampleProvider("provider-1")
     }
@@ -141,13 +148,35 @@ class FakeLemmaApi : LemmaApi {
     var onGetDraft: suspend (sessionId: String?) -> String = { drafts[it].orEmpty() }
     var onSetDraft: suspend (sessionId: String?, text: String) -> Unit = { _, _ -> }
 
+    /** Stored per-session request settings by session ID, null for the session not created yet. */
+    val sessionSettings = mutableMapOf<String?, SessionSettings>()
+
+    /** Every [setSessionSettings] call in order, kept apart from [calls]. */
+    val sessionSettingsWrites = mutableListOf<Pair<String?, SessionSettings>>()
+    var onGetSessionSettings: suspend (sessionId: String?) -> SessionSettings = {
+        sessionSettings[it] ?: SessionSettings(webSearchMode = null, params = emptyMap())
+    }
+    var onSetSessionSettings: suspend (sessionId: String?, settings: SessionSettings) -> Unit =
+        { _, _ ->
+        }
+
     override suspend fun call(request: Request): Reply = answerOpenSession(request)
 
     /** Creates a session and lists it, as the engine does. */
-    override suspend fun createSession(directories: List<String>): Session {
-        calls += Call("createSession", directories)
-        return onCreateSession(directories).also {
-            sessionFrames.send(sampleSessionListFrame(it))
+    override suspend fun createSession(
+        directories: List<String>,
+        settings: SessionSettings?,
+    ): Session {
+        calls +=
+            if (settings == null) Call("createSession", directories)
+            else Call("createSession", directories, settings)
+        return onCreateSession(directories, settings).also { created ->
+            if (
+                settings != null && (settings.webSearchMode != null || settings.params.isNotEmpty())
+            ) {
+                sessionSettings[created.id] = settings
+            }
+            sessionFrames.send(sampleSessionListFrame(created))
         }
     }
 
@@ -202,6 +231,7 @@ class FakeLemmaApi : LemmaApi {
         calls += Call("deleteSession", id)
         onDeleteSession(id)
         drafts.remove(id)
+        sessionSettings.remove(id)
     }
 
     override suspend fun takeControl(id: String): Session {
@@ -222,12 +252,25 @@ class FakeLemmaApi : LemmaApi {
         if (text.isEmpty()) drafts.remove(sessionId) else drafts[sessionId] = text
     }
 
+    override suspend fun getSessionSettings(sessionId: String?): SessionSettings =
+        onGetSessionSettings(sessionId)
+
+    override suspend fun setSessionSettings(sessionId: String?, settings: SessionSettings) {
+        sessionSettingsWrites += sessionId to settings
+        onSetSessionSettings(sessionId, settings)
+        if (settings.webSearchMode == null && settings.params.isEmpty()) {
+            sessionSettings.remove(sessionId)
+        } else {
+            sessionSettings[sessionId] = settings
+        }
+    }
+
     override suspend fun listProviders(): ListProvidersReply {
         calls += Call("listProviders")
         return ListProvidersReply(
             providers = onListProviders(),
-            capabilityCatalog = emptyList(),
-            paramCatalog = emptyList(),
+            capabilityCatalog = onCapabilityCatalog(),
+            paramCatalog = onParamCatalog(),
         )
     }
 

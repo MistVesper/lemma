@@ -7,6 +7,7 @@ import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.core.Request
 import io.github.mistvesper.lemma.core.Session
+import io.github.mistvesper.lemma.core.SessionSettings
 import io.github.mistvesper.lemma.surface.ClientFailure
 import io.github.mistvesper.lemma.surface.SubmitInput
 import kotlinx.coroutines.CoroutineScope
@@ -33,14 +34,14 @@ internal class SessionCreation(
     fun start(
         scope: CoroutineScope,
         submit: SubmitInput,
-        createSession: suspend (directories: List<String>) -> Session,
+        createSession: suspend (directories: List<String>, settings: SessionSettings?) -> Session,
     ) {
         val attempt = StageState.Creating(++attempts, draft.text, directories.ofNewSession)
         stage = attempt
         scope.launch {
             val created =
                 try {
-                    createSession(attempt.directories)
+                    createSession(attempt.directories, null)
                 } catch (e: ServiceException) {
                     cancelled -= attempt.attemptId
                     onFailure(e.failure)

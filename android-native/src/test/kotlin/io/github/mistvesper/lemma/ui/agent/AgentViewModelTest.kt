@@ -289,7 +289,7 @@ class AgentViewModelTest {
     fun theFirstTurnCreatesTheSessionAndStreams() = runTest {
         startsAs("q1")
         val creating = CompletableDeferred<Session>()
-        api.onCreateSession = { creating.await() }
+        api.onCreateSession = { _, _ -> creating.await() }
         val frames = watchedFrames()
         val viewModel = viewModel()
 
@@ -947,7 +947,7 @@ class AgentViewModelTest {
         viewModel.dismissError()
         assertNull(viewModel.error)
 
-        api.onCreateSession = { throw ServiceException(gone) }
+        api.onCreateSession = { _, _ -> throw ServiceException(gone) }
         send(viewModel, "Hello")
         assertEquals(failureNotice(gone), viewModel.error)
         assertEquals("Hello", viewModel.input)
@@ -987,7 +987,7 @@ class AgentViewModelTest {
         text: String,
     ): CompletableDeferred<Session> {
         val creating = CompletableDeferred<Session>()
-        api.onCreateSession = { creating.await() }
+        api.onCreateSession = { _, _ -> creating.await() }
         send(viewModel, text)
         return creating
     }

@@ -11,6 +11,7 @@ import io.github.mistvesper.lemma.core.Field
 import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.core.SessionControl
 import io.github.mistvesper.lemma.core.SessionListFrame
+import io.github.mistvesper.lemma.core.SessionSettings
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.failureNotice
 import io.github.mistvesper.lemma.i18n.fieldText
@@ -103,7 +104,8 @@ internal class SessionListViewModel(
         agent.followListed(listOf(session))
     }
 
-    suspend fun createSession(directories: List<String>): Session = api.createSession(directories)
+    suspend fun createSession(directories: List<String>, settings: SessionSettings?): Session =
+        api.createSession(directories, settings)
 
     /** Opens the rename dialog of [session]. */
     fun openRename(session: Session) {

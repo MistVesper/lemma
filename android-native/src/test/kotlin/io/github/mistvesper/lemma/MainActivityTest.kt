@@ -63,7 +63,7 @@ class MainActivityTest {
 
         compose.activityRule.scenario.close()
 
-        val created = runBlocking { other.createSession(emptyList()) }
+        val created = runBlocking { other.createSession(emptyList(), null) }
         val listed = runBlocking { other.watchSessions().first() }.sessions
         assertEquals(listOf(created.id), listed.map { it.id })
     }

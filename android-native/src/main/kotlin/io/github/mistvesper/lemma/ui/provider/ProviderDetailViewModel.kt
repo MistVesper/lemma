@@ -15,6 +15,7 @@ import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.failureNotice
 import io.github.mistvesper.lemma.i18n.fieldText
+import io.github.mistvesper.lemma.surface.ClientFailure
 import io.github.mistvesper.lemma.ui.components.AutoSave
 import kotlinx.coroutines.launch
 
@@ -61,6 +62,15 @@ internal class ProviderDetailViewModel(
 
     /** Why the last addition of models failed. */
     private var addModelError by mutableStateOf<FailureNotice?>(null)
+    private var pendingAdditions = 0
+
+    /** Whether new model metadata is currently being fetched from the engine. */
+    var addingModels by mutableStateOf(false)
+        private set
+
+    /** Why the last model list save failed; null after a later save starts or succeeds. */
+    var modelSaveFailure by mutableStateOf<ClientFailure?>(null)
+        private set
 
     /** Why the last addition and the last fetch of models failed. */
     val errors: List<FailureNotice>
@@ -189,6 +199,13 @@ internal class ProviderDetailViewModel(
         }
     }
 
+    /** Saves [updated] in place of the existing model with the same ID. */
+    fun updateModel(updated: Model) {
+        saveModels("edit:${updated.id}") { current ->
+            current.map { if (it.id == updated.id) updated else it }
+        }
+    }
+
     /** Fetches the models upstream lists for the connection, saving a typed one first. */
     fun fetchModels() {
         if (fetchState is ModelFetchState.Fetching) return
@@ -223,6 +240,7 @@ internal class ProviderDetailViewModel(
      */
     private fun addNewModels(ids: List<String>, place: (List<Model>, List<Model>) -> List<Model>) {
         addModelError = null
+        addingModels = ++pendingAdditions > 0
         viewModelScope.launch {
             try {
                 if (writes.storeDrafts()) {
@@ -236,21 +254,14 @@ internal class ProviderDetailViewModel(
                 }
             } catch (e: ServiceException) {
                 addModelError = failureNotice(e.failure)
+            } finally {
+                addingModels = --pendingAdditions > 0
             }
         }
     }
 
     private fun saveModels(key: String, transform: (List<Model>) -> List<Model>) = afterDrafts {
-        writes.update(
-            "models:$key",
-            endpointId,
-            { previous ->
-                val updated = transform(previous.models)
-                if (updated == previous.models) null else previous.copy(models = updated)
-            },
-        ) { changed ->
-            emptyUpdate(changed.id).copy(models = changed.models)
-        }
+        writes.updateModels(key, endpointId, { modelSaveFailure = it }, transform)
     }
 
     /** Runs [action] once the typed connection is stored, and not at all when it is refused. */

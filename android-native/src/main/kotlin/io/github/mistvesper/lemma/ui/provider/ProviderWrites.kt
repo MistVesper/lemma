@@ -2,9 +2,11 @@ package io.github.mistvesper.lemma.ui.provider
 
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
+import io.github.mistvesper.lemma.core.Model
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.core.ProviderEndpoint
 import io.github.mistvesper.lemma.core.UpdateProviderEndpointRequest
+import io.github.mistvesper.lemma.surface.ClientFailure
 import io.github.mistvesper.lemma.ui.components.SaveQueue
 
 private const val CONNECTION = "connection"
@@ -62,6 +64,31 @@ internal class ProviderWrites(
                     show(previous)
                     throw e
                 }
+            }
+        }
+    }
+
+    /** Queues a model list replacement, reporting any save failure to [onFailure]. */
+    fun updateModels(
+        key: String,
+        endpointId: String,
+        onFailure: (ClientFailure?) -> Unit,
+        transform: (List<Model>) -> List<Model>,
+    ) {
+        queue.commit("models:$key:$endpointId") {
+            val previous = provider()
+            val endpoint = previous.endpoints.first { it.id == endpointId }
+            val updated = transform(endpoint.models)
+            if (updated == endpoint.models) return@commit
+            onFailure(null)
+            val changed = endpoint.copy(models = updated)
+            show(previous.withEndpoint(changed))
+            try {
+                show(api.updateProviderEndpoint(emptyUpdate(changed.id).copy(models = updated)))
+            } catch (e: ServiceException) {
+                show(previous)
+                onFailure(e.failure)
+                throw e
             }
         }
     }

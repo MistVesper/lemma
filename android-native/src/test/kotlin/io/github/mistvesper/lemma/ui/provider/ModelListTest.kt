@@ -18,10 +18,19 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
+import io.github.mistvesper.lemma.client.fieldFailure
 import io.github.mistvesper.lemma.client.sampleModel
+import io.github.mistvesper.lemma.client.violation
+import io.github.mistvesper.lemma.core.ApiFormat
+import io.github.mistvesper.lemma.core.Field
+import io.github.mistvesper.lemma.core.FieldRule
 import io.github.mistvesper.lemma.core.Model
+import io.github.mistvesper.lemma.core.ParamDomain
+import io.github.mistvesper.lemma.core.ParamSpec
+import io.github.mistvesper.lemma.surface.ClientFailure
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.junit.Rule
 import org.junit.runner.RunWith
@@ -38,15 +47,22 @@ class ModelListTest {
     @get:Rule val compose = createComposeRule()
 
     private var models by mutableStateOf<List<Model>>(emptyList())
+    private var addingModels by mutableStateOf(false)
+    private var saveFailure by mutableStateOf<ClientFailure?>(null)
+    private val editedIds = mutableListOf<String>()
 
     private fun showList() {
         compose.setContent {
             LemmaTheme {
                 ModelList(
                     models = models,
+                    apiFormat = ApiFormat.OPEN_AI_CHAT_COMPLETIONS,
                     fetching = false,
+                    addingModels = addingModels,
+                    saveFailure = saveFailure,
                     onFetch = {},
                     onAdd = {},
+                    onEdit = { editedIds += it },
                     onRemove = { id -> models = models.filter { it.id != id } },
                     onEnabledChange = { id, enabled ->
                         models = models.map { if (it.id == id) it.copy(enabled = enabled) else it }
@@ -131,5 +147,37 @@ class ModelListTest {
         compose.onNodeWithContentDescription("Add model").performClick()
 
         compose.onNode(hasSetTextAction()).assertIsFocused()
+    }
+
+    @Test
+    fun rowShowsCapabilitiesContextWindowEditActionLoadingAndValidation() {
+        val model =
+            sampleModel("gpt-5").let { base ->
+                base.copy(
+                    contextWindow = 131_072L,
+                    capabilities = base.capabilities.copy(imageInput = true, tools = true),
+                    params =
+                        base.params +
+                            ParamSpec(
+                                "reasoning_effort",
+                                ParamDomain.Enum(listOf("low", "high"), "high"),
+                            ),
+                )
+            }
+        models = listOf(model)
+        addingModels = true
+        saveFailure =
+            fieldFailure(listOf(violation(Field.ModelContextWindow(0), FieldRule.OUT_OF_RANGE)))
+        showList()
+
+        compose.onNodeWithText("Loading model details…").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Image input").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Tool calling").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Reasoning").assertIsDisplayed()
+        compose.onNodeWithText("128K").assertIsDisplayed()
+        compose.onNodeWithText("Context window is out of range").assertIsDisplayed()
+
+        compose.onNodeWithContentDescription("Edit model").performClick()
+        assertEquals(listOf("gpt-5"), editedIds)
     }
 }

@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.core.Session
+import io.github.mistvesper.lemma.core.SessionSettings
 import io.github.mistvesper.lemma.i18n.failureNotice
 import io.github.mistvesper.lemma.surface.ComposerControl
 import io.github.mistvesper.lemma.surface.ModelChoice
@@ -45,7 +46,7 @@ import io.github.mistvesper.lemma.ui.components.shortLabel
 internal fun SessionStage(
     viewModel: AgentViewModel,
     sessionTitle: String?,
-    createSession: suspend (directories: List<String>) -> Session,
+    createSession: suspend (directories: List<String>, settings: SessionSettings?) -> Session,
     onOpenDrawer: () -> Unit,
     onManageProviders: () -> Unit,
     onOpenEndpoint: (String) -> Unit,

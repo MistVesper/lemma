@@ -504,7 +504,7 @@ class SessionStageTest {
 
     @Test
     fun aFirstMessageCanBeStoppedWhileItsSessionIsCreated() {
-        api.onCreateSession = { awaitCancellation() }
+        api.onCreateSession = { _, _ -> awaitCancellation() }
         showStage()
         send("Hello")
 

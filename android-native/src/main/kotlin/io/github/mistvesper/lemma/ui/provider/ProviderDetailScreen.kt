@@ -22,6 +22,7 @@ internal fun ProviderDetailScreen(
     viewModel: ProviderDetailViewModel,
     onBack: () -> Unit,
     onOpenEndpoint: (String) -> Unit,
+    onEditModel: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val provider = viewModel.provider
@@ -78,9 +79,13 @@ internal fun ProviderDetailScreen(
         }
         ModelList(
             models = endpoint.models,
+            apiFormat = endpoint.apiFormat,
             fetching = viewModel.fetchState is ModelFetchState.Fetching,
+            addingModels = viewModel.addingModels,
+            saveFailure = viewModel.modelSaveFailure,
             onFetch = viewModel::fetchModels,
             onAdd = viewModel::addModel,
+            onEdit = onEditModel,
             onRemove = viewModel::removeModel,
             onEnabledChange = viewModel::setModelEnabled,
         )

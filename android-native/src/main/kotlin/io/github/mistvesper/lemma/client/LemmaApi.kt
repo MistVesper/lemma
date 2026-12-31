@@ -14,6 +14,7 @@ import io.github.mistvesper.lemma.core.Request
 import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.core.SessionFrame
 import io.github.mistvesper.lemma.core.SessionListFrame
+import io.github.mistvesper.lemma.core.SessionSettings
 import io.github.mistvesper.lemma.core.UpdateProviderEndpointRequest
 import io.github.mistvesper.lemma.core.UpdateProviderRequest
 import io.github.mistvesper.lemma.core.UpdateWebProviderRequest
@@ -34,9 +35,9 @@ interface LemmaApi {
 
     /**
      * Creates a session, which this client controls, whose tools work in [directories], or in a
-     * scratch directory of its own when empty.
+     * scratch directory of its own when empty, adopting [settings] when non-null.
      */
-    suspend fun createSession(directories: List<String>): Session
+    suspend fun createSession(directories: List<String>, settings: SessionSettings?): Session
 
     /**
      * Replaces the directories the tools of the idle session [sessionId] work in; empty returns
@@ -90,6 +91,12 @@ interface LemmaApi {
      * text deletes it.
      */
     suspend fun setDraft(sessionId: String?, text: String)
+
+    /** Reads the request settings of [sessionId], or of the session not created yet when null. */
+    suspend fun getSessionSettings(sessionId: String?): SessionSettings
+
+    /** Stores [settings] for [sessionId], or for the session not created yet when null. */
+    suspend fun setSessionSettings(sessionId: String?, settings: SessionSettings)
 
     /** Lists every provider together with the canonical capability and parameter catalogs. */
     suspend fun listProviders(): ListProvidersReply

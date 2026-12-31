@@ -10,6 +10,7 @@ import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.core.FailureReason
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.core.Session
+import io.github.mistvesper.lemma.core.SessionSettings
 import io.github.mistvesper.lemma.data.SettingsRepository
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.failureNotice
@@ -171,7 +172,9 @@ internal class AgentViewModel(
      * Sends the input to the open session, or to the one [createSession] returns for the
      * directories picked for it; does nothing while that one is being created.
      */
-    fun send(createSession: suspend (directories: List<String>) -> Session) {
+    fun send(
+        createSession: suspend (directories: List<String>, settings: SessionSettings?) -> Session
+    ) {
         when (val current = stage) {
             StageState.NewSession ->
                 submitInput()?.let { creation.start(viewModelScope, it, createSession) }

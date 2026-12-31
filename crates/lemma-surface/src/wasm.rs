@@ -216,6 +216,26 @@ enum Function {
         controls: Vec<ParamControl>,
         web_search_mode: WebSearchMode,
     },
+    CapabilityEnabled {
+        capabilities: ModelCapabilities,
+        key: String,
+    },
+    WithCapability {
+        capabilities: ModelCapabilities,
+        key: String,
+        enabled: bool,
+    },
+    ModelCapabilityBadges {
+        api_format: ApiFormat,
+        capabilities: ModelCapabilities,
+        specs: Vec<ParamSpec>,
+    },
+    WithModelParam {
+        api_format: ApiFormat,
+        params: Vec<ParamSpec>,
+        key: String,
+        next_spec: Option<ParamSpec>,
+    },
 }
 
 impl Instance {
@@ -267,6 +287,31 @@ impl Instance {
                 controls,
                 web_search_mode,
             } => self.answer(&lemma_core::turn_params(&controls, web_search_mode)),
+            Function::CapabilityEnabled { capabilities, key } => {
+                self.answer(&lemma_core::capability_enabled(capabilities, &key))
+            }
+            Function::WithCapability {
+                capabilities,
+                key,
+                enabled,
+            } => self.answer(&lemma_core::with_capability(capabilities, &key, enabled)),
+            Function::ModelCapabilityBadges {
+                api_format,
+                capabilities,
+                specs,
+            } => self.answer(&lemma_core::model_capability_badges(
+                api_format,
+                capabilities,
+                &specs,
+            )),
+            Function::WithModelParam {
+                api_format,
+                params,
+                key,
+                next_spec,
+            } => self.answer(&lemma_core::with_model_param(
+                api_format, params, &key, next_spec,
+            )),
         }
     }
 

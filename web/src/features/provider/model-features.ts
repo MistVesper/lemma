@@ -6,6 +6,11 @@ import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
 import type { ParamSpec } from "@/gen/wire/ParamSpec";
 import { isModelFeatureKey } from "@/i18n/model-feature-keys";
 import type { ModelFeatureKey } from "@/i18n/model-feature-keys";
+import {
+    capabilityEnabled,
+    withCapability as setCapability,
+    withModelParam as setModelParam,
+} from "@/surface/surface";
 
 type CapabilityKey = ModelFeatureKey & keyof ModelCapabilities;
 
@@ -43,7 +48,14 @@ export function basicCapabilityEntries(
             format === apiFormat &&
             surface === "capability" &&
             isCapabilityKey(model, key)
-                ? [{ key, wire, vendors, enabled: model.capabilities[key] }]
+                ? [
+                      {
+                          key,
+                          wire,
+                          vendors,
+                          enabled: capabilityEnabled(model.capabilities, key),
+                      },
+                  ]
                 : [],
     );
 }
@@ -69,7 +81,7 @@ export function extendedFeatureEntries(
                           key,
                           wire,
                           vendors,
-                          mounted: model.capabilities[key],
+                          mounted: capabilityEnabled(model.capabilities, key),
                       },
                   ]
                 : [],
@@ -102,35 +114,24 @@ export function withCapability(
 ): Model {
     return {
         ...model,
-        capabilities: { ...model.capabilities, [key]: enabled },
+        capabilities: setCapability(model.capabilities, key, enabled),
     };
 }
 
 /**
  * Returns `model` with parameter `key` set to `nextSpec` (or removed when
- * `undefined`), keeping `params` ordered by `paramCatalog`.
+ * `undefined`), keeping `params` in catalog order for `apiFormat`.
  */
 export function withModelParam(
     model: Model,
     apiFormat: ApiFormat,
-    paramCatalog: readonly ParamCatalogItem[],
     key: string,
     nextSpec: ParamSpec | undefined,
 ): Model {
-    const order = new Map<string, number>();
-    paramCatalog.forEach((item, index) => {
-        if (item.apiFormat === apiFormat) {
-            order.set(item.template.key, index);
-        }
-    });
-    const filtered = model.params.filter((spec) => spec.key !== key);
-    const next = nextSpec === undefined ? filtered : [...filtered, nextSpec];
-    next.sort(
-        (a, b) =>
-            (order.get(a.key) ?? Number.MAX_SAFE_INTEGER) -
-            (order.get(b.key) ?? Number.MAX_SAFE_INTEGER),
-    );
-    return { ...model, params: next };
+    return {
+        ...model,
+        params: setModelParam(apiFormat, model.params, key, nextSpec),
+    };
 }
 
 /** Whether the catalog `key` names a localized capability of `model`. */

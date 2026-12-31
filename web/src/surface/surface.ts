@@ -1,5 +1,6 @@
 import initSurface from "@/gen/surface.wasm?init";
 import type { ListedSession } from "@/gen/surface/ListedSession";
+import type { ModelCapabilityBadge } from "@/gen/surface/ModelCapabilityBadge";
 import type { ModelChoice } from "@/gen/surface/ModelChoice";
 import type { ParamControl } from "@/gen/surface/ParamControl";
 import type { ParamState } from "@/gen/surface/ParamState";
@@ -38,6 +39,10 @@ interface FunctionResults {
     webSearchModeFor: WebSearchMode;
     paramControls: ParamControl[];
     turnParams: TurnParams;
+    capabilityEnabled: boolean;
+    withCapability: ModelCapabilities;
+    modelCapabilityBadges: ModelCapabilityBadge[];
+    withModelParam: ParamSpec[];
 }
 
 interface Answers extends FunctionResults {
@@ -188,6 +193,57 @@ export function turnParams(
     webSearchMode: WebSearchMode,
 ): TurnParams {
     return evaluate("turnParams", { controls, webSearchMode });
+}
+
+/**
+ * Whether capability `key` is enabled on `capabilities`; `false` for unknown
+ * keys.
+ */
+export function capabilityEnabled(
+    capabilities: ModelCapabilities,
+    key: string,
+): boolean {
+    return evaluate("capabilityEnabled", { capabilities, key });
+}
+
+/** Returns `capabilities` with capability `key` set to `enabled`. */
+export function withCapability(
+    capabilities: ModelCapabilities,
+    key: string,
+    enabled: boolean,
+): ModelCapabilities {
+    return evaluate("withCapability", { capabilities, key, enabled });
+}
+
+/** Capability badges a model displays under `apiFormat`, in display order. */
+export function modelCapabilityBadges(
+    apiFormat: ApiFormat,
+    capabilities: ModelCapabilities,
+    specs: readonly ParamSpec[],
+): ModelCapabilityBadge[] {
+    return evaluate("modelCapabilityBadges", {
+        apiFormat,
+        capabilities,
+        specs,
+    });
+}
+
+/**
+ * Inserts, replaces, or removes parameter `key` in `params`, keeping entries in
+ * catalog order for `apiFormat`.
+ */
+export function withModelParam(
+    apiFormat: ApiFormat,
+    params: readonly ParamSpec[],
+    key: string,
+    nextSpec: ParamSpec | undefined,
+): ParamSpec[] {
+    return evaluate("withModelParam", {
+        apiFormat,
+        params,
+        key,
+        nextSpec: nextSpec ?? null,
+    });
 }
 
 async function instantiate(): Promise<void> {

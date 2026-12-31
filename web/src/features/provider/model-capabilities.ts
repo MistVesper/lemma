@@ -1,52 +1,21 @@
+import type { ModelCapabilityBadge } from "@/gen/surface/ModelCapabilityBadge";
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import type { Model } from "@/gen/wire/Model";
-import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
-import { offersBuiltinWebSearch } from "@/surface/surface";
+import { modelCapabilityBadges } from "@/surface/surface";
 
 /** A capability badge shown on a model row. */
-export type ModelCapability =
-    | "image"
-    | "audio"
-    | "video"
-    | "file"
-    | "tools"
-    | "reasoning"
-    | "web";
-
-const CAPABILITY_ORDER: readonly ModelCapability[] = [
-    "image",
-    "audio",
-    "video",
-    "file",
-    "tools",
-    "reasoning",
-    "web",
-];
+export type ModelCapability = ModelCapabilityBadge;
 
 /**
- * The capabilities `model` declares, plus reasoning from parameters
- * `paramCatalog` marks as reasoning ones and the web search its vendor offers
- * under `apiFormat`.
+ * The capabilities `model` declares, plus reasoning from parameters the catalog
+ * marks as reasoning ones and the web search its vendor offers under
+ * `apiFormat`.
  */
 export function modelCapabilities(
     model: Pick<Model, "capabilities" | "params">,
     apiFormat: ApiFormat,
-    paramCatalog: readonly ParamCatalogItem[],
 ): ModelCapability[] {
-    const { capabilities, params } = model;
-    const has: Record<ModelCapability, boolean> = {
-        image: capabilities.image_input,
-        audio: capabilities.audio_input,
-        video: capabilities.video_input,
-        file: capabilities.file_input,
-        tools: capabilities.tools,
-        reasoning: paramCatalog.some(
-            ({ reasoning, template }) =>
-                reasoning && params.some(({ key }) => key === template.key),
-        ),
-        web: offersBuiltinWebSearch(apiFormat, capabilities, params),
-    };
-    return CAPABILITY_ORDER.filter((capability) => has[capability]);
+    return modelCapabilityBadges(apiFormat, model.capabilities, model.params);
 }
 
 /**

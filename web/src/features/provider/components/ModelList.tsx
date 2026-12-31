@@ -171,7 +171,6 @@ export function ModelList({
                         key={model.id}
                         model={model}
                         apiFormat={apiFormat}
-                        paramCatalog={paramCatalog}
                         lines={rowLines}
                         detail={model === detailed?.model ? detail : ""}
                         disabled={adding}

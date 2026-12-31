@@ -129,7 +129,6 @@ function ModelEditForm({
                 withModelParam(
                     cur,
                     apiFormat,
-                    paramCatalog,
                     entry.key,
                     entry.catalog.template,
                 ),
@@ -218,7 +217,6 @@ function ModelEditForm({
                                                 withModelParam(
                                                     cur,
                                                     apiFormat,
-                                                    paramCatalog,
                                                     entry.key,
                                                     nextSpec,
                                                 ),
@@ -229,7 +227,6 @@ function ModelEditForm({
                                                 withModelParam(
                                                     cur,
                                                     apiFormat,
-                                                    paramCatalog,
                                                     entry.key,
                                                     undefined,
                                                 ),

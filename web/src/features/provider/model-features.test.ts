@@ -112,14 +112,12 @@ describe("model-features", () => {
         const m1 = withModelParam(
             bare,
             "openai-chat-completions",
-            paramCatalog,
             "stream",
             streamSpec,
         );
         const m2 = withModelParam(
             m1,
             "openai-chat-completions",
-            paramCatalog,
             "reasoning_effort",
             effortSpec,
         );
@@ -130,7 +128,6 @@ describe("model-features", () => {
         const m3 = withModelParam(
             m2,
             "openai-chat-completions",
-            paramCatalog,
             "unlisted",
             customSpec,
         );
@@ -141,7 +138,6 @@ describe("model-features", () => {
         const m3b = withModelParam(
             m3,
             "openai-chat-completions",
-            paramCatalog,
             "unlisted_2",
             customSpec2,
         );
@@ -155,7 +151,6 @@ describe("model-features", () => {
         const m4 = withModelParam(
             m3b,
             "openai-chat-completions",
-            paramCatalog,
             "reasoning_effort",
             undefined,
         );

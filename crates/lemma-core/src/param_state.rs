@@ -2,11 +2,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::model_param::ParamValue;
 
-/// A session's switch and value for one request parameter, in the JSON form web clients keep
-/// in `localStorage`.
+/// A session's switch and value for one request parameter.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum ParamState {
     /// State of a boolean parameter.
     Bool {

@@ -82,6 +82,15 @@ pull request 与 `main` push 运行时每个 job 只使用一个 Ubuntu runner�
 
 [Repo CI](../.github/workflows/repo-ci.yml) 在合并前执行 `just actions-lint-check`，对 `.github/` 运行按 [.github/arbitre.yaml](../.github/arbitre.yaml) 配置的 `arbitre --strict-exit`（配合 `shellcheck` 检查 `run:` 脚本）；当 `.github/` 或 `mise.toml` 变更时，`just check-plan` 会选中该 recipe。
 
+### GitHub 项目看板
+
+任务条目统一在 `MistVesper` 组织下当前未关闭的非模板 `Lemma Product <YYYY>` 看板上追踪。脚本与命令行操作通过 `gh project list`、`gh project field-list` 与 `gh project item-list` 动态解析活跃看板、`Status` 字段及选项标识，避免写死年度编号或内部 ID，确保年度切换看板后流程持续有效。
+
+- **`Backlog`：** 新建 Issue（由看板规则自动加入）、未排期事项以及常驻路线图（`#142`）。
+- **`Todo`：** 已排入当前批次、准备依次开展的 Issue，以及尚未关联 Issue 的打开中 pull request。
+- **`In Progress`：** 正在实施中的 Issue。创建正文含 `Closes #<n>` 的 pull request 时，看板会自动将该 Issue 移入此列；在本地分支或 worktree 开发并直接合并到 `main` 时，开工时在看板界面拖动或通过 `gh project item-edit` 移入 `In Progress`，若中途暂停或放弃则移回 `Todo` 或 `Backlog`。
+- **`Done`：** 已关闭 Issue 与已合并 pull request。合入 `main` 的 pull request 正文或提交 trailer 包含 `Closes #<n>` 或 `Fixes #<n>` 时，推送后由 GitHub 自动关单并移入此列（满 2 周自动归档）。部分完成时使用 `Refs: #<n>`，按后续安排保留开启于对应状态列，或关单并新建独立后续 Issue。
+
 ### 数据文件格式
 
 由生成器或构建读取的仓库自有数据按内容选用 YAML 或 JSON；第三方工具配置使用该工具读取的格式。

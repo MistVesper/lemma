@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use chrono::Utc;
+use lemma_core::wire::SessionSettings;
 use lemma_session::{Message as StoredMessage, Session, SessionEntry, SessionError, SessionTree};
 use uuid::Uuid;
 
@@ -115,5 +116,18 @@ impl SessionHandle {
         self.sessions.set_draft(Some(session_id), text).await?;
         self.table.set_draft(session_id, text);
         Ok(())
+    }
+
+    /// Stores the session's request settings under the session lock, so that a session being
+    /// deleted cannot gain new ones.
+    pub(crate) async fn set_session_settings(
+        &self,
+        settings: SessionSettings,
+    ) -> Result<(), SessionError> {
+        let state = self.state.lock().await;
+        state.ensure_present()?;
+        self.sessions
+            .set_session_settings(Some(self.session_id), settings)
+            .await
     }
 }

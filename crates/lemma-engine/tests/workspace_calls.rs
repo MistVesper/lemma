@@ -38,6 +38,7 @@ async fn a_workspace_is_created_bound_and_deleted_once_no_session_uses_it()
         engine,
         CreateSession(CreateSessionRequest {
             directories: vec![workspace.path.clone()],
+            settings: None,
         })
     );
     assert_eq!(session.directories, slice::from_ref(&workspace.path));
@@ -86,6 +87,7 @@ async fn a_refused_workspace_name_or_directory_names_its_cause() -> Result<(), B
     let bound = engine
         .call(Request::CreateSession(CreateSessionRequest {
             directories: vec![root.clone()],
+            settings: None,
         }))
         .await;
     assert_eq!(

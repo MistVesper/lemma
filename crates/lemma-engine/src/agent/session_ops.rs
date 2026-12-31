@@ -2,6 +2,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use futures::Stream;
+use lemma_core::wire::SessionSettings;
 use lemma_session::{Message as StoredMessage, Session, SessionError, SessionTree};
 use lemma_workspace::{CancelToken, HostDirectoryError, HostDirectoryList, WorkspaceError};
 use uuid::Uuid;
@@ -36,12 +37,13 @@ impl Agent {
     pub async fn create_session(
         &self,
         directories: Vec<String>,
+        settings: Option<SessionSettings>,
         creator: ConnectionId,
     ) -> Result<Session, SessionError> {
         let sessions = self.sessions.clone();
         let table = Arc::clone(&self.open_sessions.table);
         detached(async move {
-            let session = sessions.create(directories).await?;
+            let session = sessions.create(directories, settings).await?;
             table.insert(&session, creator);
             Ok(session)
         })
@@ -83,6 +85,35 @@ impl Agent {
         match session_id.map(|id| self.open_sessions.open(id)) {
             Some(Ok(handle)) => handle.set_draft(text).await,
             None | Some(Err(_)) => self.sessions.set_draft(session_id, text).await,
+        }
+    }
+
+    /// Reads the stored request settings of `session_id`, or of the session not created yet
+    /// when `None`.
+    pub async fn session_settings(&self, session_id: Option<Uuid>) -> SessionSettings {
+        self.sessions.session_settings(session_id).await
+    }
+
+    /// Stores `settings` for `session_id`, or for the session not created yet when `None`.
+    /// A session's settings are stored under its session lock, so a session being deleted
+    /// cannot gain new ones.
+    ///
+    /// # Errors
+    ///
+    /// [`SessionError::NotFound`] when storing non-empty settings for an absent session, or
+    /// [`SessionError::Store`] when writing `session_settings.json` fails.
+    pub async fn set_session_settings(
+        &self,
+        session_id: Option<Uuid>,
+        settings: SessionSettings,
+    ) -> Result<(), SessionError> {
+        match session_id.map(|id| self.open_sessions.open(id)) {
+            Some(Ok(handle)) => handle.set_session_settings(settings).await,
+            None | Some(Err(_)) => {
+                self.sessions
+                    .set_session_settings(session_id, settings)
+                    .await
+            }
         }
     }
 

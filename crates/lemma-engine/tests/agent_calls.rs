@@ -567,6 +567,7 @@ async fn an_input_is_rejected_once_the_bound_directory_is_gone() -> Result<(), B
         chat.engine,
         CreateSession(CreateSessionRequest {
             directories: vec![bound.clone()],
+            settings: None,
         })
     );
     drop(dir);
@@ -662,7 +663,8 @@ async fn invalid_watches_carry_their_failures() -> Result<(), Box<dyn Error>> {
     let session = call!(
         engine,
         CreateSession(CreateSessionRequest {
-            directories: Vec::new()
+            directories: Vec::new(),
+            settings: None,
         })
     );
     let watch = |session_id: &str, after_seq: i64, epoch: i64| {
@@ -860,7 +862,8 @@ async fn run_with_defaults(
     let session = call!(
         chat.engine,
         CreateSession(CreateSessionRequest {
-            directories: Vec::new()
+            directories: Vec::new(),
+            settings: None,
         })
     );
     chat.send(SendInputRequest {

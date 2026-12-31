@@ -1,3 +1,4 @@
+use lemma_core::wire::SessionSettings;
 use lemma_session::SessionError;
 use lemma_workspace::WorkspaceService;
 
@@ -41,6 +42,9 @@ impl SessionHandle {
     async fn delete_files(&self, workspaces: &WorkspaceService) -> Result<(), SessionError> {
         let id = self.session_id;
         self.sessions.set_draft(Some(id), "").await?;
+        self.sessions
+            .set_session_settings(Some(id), SessionSettings::default())
+            .await?;
         workspaces.delete_scratch(id).await?;
         self.sessions.delete(id).await
     }

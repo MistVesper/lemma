@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use chrono::Utc;
+use lemma_core::wire::SessionSettings;
 use lemma_fs::JsonFile;
 use tokio::fs;
 use uuid::Uuid;
@@ -15,9 +16,11 @@ use crate::session_error::SessionError;
 use crate::session_log_writer;
 
 use super::drafts::Drafts;
+use super::session_settings::StoredSessionSettings;
 use super::startup_scan;
 
-/// Session domain service over the logs in `<data_dir>/sessions/` and `<data_dir>/drafts.json`.
+/// Session domain service over the logs in `<data_dir>/sessions/`, `<data_dir>/drafts.json`,
+/// and `<data_dir>/session_settings.json`.
 ///
 /// Clones share one in-memory session list. Appends to an existing log go through
 /// the engine's session handle, the single writer per session, which then lists the
@@ -27,6 +30,7 @@ pub struct SessionService {
     sessions_dir: PathBuf,
     listed: Arc<Mutex<HashMap<Uuid, Session>>>,
     pub(super) drafts: JsonFile<Drafts>,
+    pub(super) session_settings: JsonFile<StoredSessionSettings>,
 }
 
 impl SessionService {
@@ -47,12 +51,14 @@ impl SessionService {
         fs::create_dir_all(data_dir).await?;
         let canonical_data_dir = fs::canonicalize(data_dir).await?;
         let drafts = JsonFile::open(data_dir.join("drafts.json"))?;
+        let session_settings = JsonFile::open(data_dir.join("session_settings.json"))?;
         let sessions_dir = dunce::simplified(&canonical_data_dir).join("sessions");
         let listed = startup_scan::scan(&sessions_dir).await?;
         Ok(Self {
             sessions_dir,
             listed: Arc::new(Mutex::new(listed)),
             drafts,
+            session_settings,
         })
     }
 
@@ -91,7 +97,11 @@ impl SessionService {
     /// # Errors
     ///
     /// [`SessionError::Store`] when I/O fails.
-    pub async fn create(&self, directories: Vec<String>) -> Result<Session, SessionError> {
+    pub async fn create(
+        &self,
+        directories: Vec<String>,
+        settings: Option<SessionSettings>,
+    ) -> Result<Session, SessionError> {
         let (id, now) = (Uuid::new_v4(), Utc::now());
         let session = Session {
             id,
@@ -106,7 +116,14 @@ impl SessionService {
             directories,
             created_at: now,
         };
-        session_log_writer::write_new_log(&self.sessions_dir, &self.log_path(id), &header).await?;
+        let log_path = self.log_path(id);
+        session_log_writer::write_new_log(&self.sessions_dir, &log_path, &header).await?;
+        if let Some(settings) = settings
+            && let Err(error) = self.store_initial_settings(id, settings).await
+        {
+            let _ = fs::remove_file(&log_path).await;
+            return Err(error);
+        }
         self.record_append(&session);
         Ok(session)
     }
@@ -126,6 +143,8 @@ impl SessionService {
     pub async fn delete(&self, id: Uuid) -> Result<(), SessionError> {
         self.find(id).ok_or(SessionError::NotFound)?;
         self.set_draft(Some(id), "").await?;
+        self.set_session_settings(Some(id), SessionSettings::default())
+            .await?;
         match fs::remove_file(self.log_path(id)).await {
             Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(SessionError::from(e)),
             Ok(()) | Err(_) => {}

@@ -9,9 +9,10 @@ use crate::wire::provider_request::{
 };
 use crate::wire::send_input::{AbortSessionRequest, SendInputRequest};
 use crate::wire::session_request::{
-    CreateSessionRequest, DeleteSessionRequest, GetDraftRequest, ListMessagesRequest,
-    ReleaseControlRequest, RenameSessionRequest, SetDraftRequest, SetMessageLabelRequest,
-    SetSessionDirectoriesRequest, SetSessionLeafRequest, TakeControlRequest,
+    CreateSessionRequest, DeleteSessionRequest, GetDraftRequest, GetSessionSettingsRequest,
+    ListMessagesRequest, ReleaseControlRequest, RenameSessionRequest, SetDraftRequest,
+    SetMessageLabelRequest, SetSessionDirectoriesRequest, SetSessionLeafRequest,
+    SetSessionSettingsRequest, TakeControlRequest,
 };
 use crate::wire::web_provider::{SetWebProviderOrderRequest, UpdateWebProviderRequest};
 use crate::wire::workspace::{CreateWorkspaceRequest, DeleteWorkspaceRequest};
@@ -87,6 +88,10 @@ pub enum Request {
     GetDraft(GetDraftRequest),
     /// Stores or deletes the unsent composer text of a session.
     SetDraft(SetDraftRequest),
+    /// Reads the request settings of a session.
+    GetSessionSettings(GetSessionSettingsRequest),
+    /// Stores or deletes the request settings of a session.
+    SetSessionSettings(SetSessionSettingsRequest),
     /// Starts a turn or queues its message on the running one.
     SendInput(SendInputRequest),
     /// Cancels the running turn of a session and clears its queue, whoever controls the session.

@@ -72,7 +72,8 @@ impl Chat {
         let session = call!(
             engine,
             CreateSession(CreateSessionRequest {
-                directories: Vec::new()
+                directories: Vec::new(),
+                settings: None,
             })
         );
         Ok(Self {

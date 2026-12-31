@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use lemma_core::wire::{Reply, Request, SetDraftRequest};
+use lemma_core::wire::{Reply, Request, SetDraftRequest, SetSessionSettingsRequest};
 use lemma_core::{Failure, FailureReason};
 use lemma_provider::ProviderService;
 use lemma_workspace::EnvironmentService;
@@ -74,11 +74,19 @@ impl RequestHandler {
             Request::SetDraft(SetDraftRequest {
                 session_id: Some(session_id),
                 ..
+            })
+            | Request::SetSessionSettings(SetSessionSettingsRequest {
+                session_id: Some(session_id),
+                ..
             }) => session_id,
             Request::SetDraft(SetDraftRequest {
                 session_id: None, ..
             })
+            | Request::SetSessionSettings(SetSessionSettingsRequest {
+                session_id: None, ..
+            })
             | Request::GetDraft(_)
+            | Request::GetSessionSettings(_)
             | Request::CreateSession(_)
             | Request::ListDirectories(_)
             | Request::ListWorkspaces
@@ -213,6 +221,14 @@ impl RequestHandler {
                 .map(|()| Reply::DeleteSession),
             Request::GetDraft(request) => self.get_draft(&request).await.map(Reply::GetDraft),
             Request::SetDraft(request) => self.set_draft(&request).await.map(|()| Reply::SetDraft),
+            Request::GetSessionSettings(request) => self
+                .get_session_settings(&request)
+                .await
+                .map(Reply::GetSessionSettings),
+            Request::SetSessionSettings(request) => self
+                .set_session_settings(request)
+                .await
+                .map(|()| Reply::SetSessionSettings),
             Request::SendInput(request) => self.send_input(request).await.map(Reply::SendInput),
             Request::AbortSession(request) => self
                 .abort_session(&request.session_id)

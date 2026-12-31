@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { TurnTarget } from "@/gen/surface/TurnTarget";
 import type { Provider } from "@/gen/wire/Provider";
+import type { SessionSettings } from "@/gen/wire/SessionSettings";
 import { showFailureToast } from "@/store/failure-toast";
 import type { Loadable } from "@/store/loaded-hook";
 import { Wordmark } from "@/ui/composites/Wordmark";
@@ -13,12 +13,13 @@ import { offeredProviders } from "../offered-models";
 import { useActiveSessionStore } from "../store";
 import { useModelSelection } from "../useModelSelection";
 import { useSessionRequest } from "../useSessionRequest";
+import type { PreparedTurn } from "../useSessionRequest";
 import { AgentComposer } from "./AgentComposer";
 
 interface NewSessionStageProps {
     providers: Loadable<readonly Provider[]>;
     onRetryProviders: () => void;
-    createSession: () => Promise<string>;
+    createSession: (settings?: SessionSettings) => Promise<string>;
     followSession: FollowSession;
     directoryControl: ReactNode;
     onOpenProviders: () => void;
@@ -53,7 +54,7 @@ export function NewSessionStage({
     const offered = offeredProviders(providers);
     const { model, selectModel } = useModelSelection(offered, undefined);
     const request = useSessionRequest("", offered, model);
-    const { turnTarget } = request;
+    const { prepareTurn } = request;
     const creating = creation.case === "creating";
 
     useEffect(
@@ -64,7 +65,7 @@ export function NewSessionStage({
         [],
     );
 
-    const create = async (content: string, target: TurnTarget) => {
+    const create = async (content: string, prepared: PreparedTurn) => {
         const attempt = new AbortController();
         attemptRef.current = attempt;
         const { failures } = creation;
@@ -81,7 +82,9 @@ export function NewSessionStage({
                 .startNewSession({
                     createSession,
                     followSession,
-                    target,
+                    target: prepared.target,
+                    settings: prepared.settings,
+                    submittedSettings: prepared.submittedSettings,
                     content,
                     signal: attempt.signal,
                 });
@@ -100,11 +103,11 @@ export function NewSessionStage({
     };
 
     const handleSubmit =
-        turnTarget === undefined
+        prepareTurn === undefined
             ? undefined
             : (text: string) => {
                   if (attemptRef.current === null) {
-                      void create(text, turnTarget());
+                      void create(text, prepareTurn());
                   }
               };
 
@@ -126,7 +129,7 @@ export function NewSessionStage({
                     onSubmit={handleSubmit}
                     streaming={creating}
                     focusTrigger={creation.failures}
-                    disabled={turnTarget === undefined || creating}
+                    disabled={prepareTurn === undefined || creating}
                     footerControls={directoryControl}
                 />
             </div>

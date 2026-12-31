@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ModelChoice } from "@/gen/surface/ModelChoice";
-import type { ParamState } from "@/gen/surface/ParamState";
+import type { ParamState } from "@/gen/wire/ParamState";
 import type { Provider } from "@/gen/wire/Provider";
 import type { WebSearchMode } from "@/gen/wire/WebSearchMode";
 import { FailureNotice } from "@/store/failure-notice";

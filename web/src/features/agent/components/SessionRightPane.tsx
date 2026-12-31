@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { ParamState } from "@/gen/surface/ParamState";
 import type { TreeRow } from "@/gen/surface/TreeRow";
+import type { ParamState } from "@/gen/wire/ParamState";
 
 import type { RequestParam } from "../param-surfaces";
 import { selectInspectedStep } from "../session-view";

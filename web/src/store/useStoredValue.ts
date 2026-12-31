@@ -1,6 +1,6 @@
 import { useCallback, useRef, useSyncExternalStore } from "react";
 
-export type StorageKey = `lemma.${string}`;
+type StorageKey = `lemma.${string}`;
 
 export interface StoredCodec<T> {
     parse: (raw: string | null) => T;
@@ -114,14 +114,6 @@ export function writeStoredValue<T>(
 ): void {
     try {
         localStorage.setItem(key, codec.serialize(value));
-    } catch {}
-    notifyKey(key);
-}
-
-/** Removes the value under `key` and notifies mounted subscribers. */
-export function removeStoredValue(key: StorageKey): void {
-    try {
-        localStorage.removeItem(key);
     } catch {}
     notifyKey(key);
 }

@@ -4,6 +4,7 @@ import type { ListedSession } from "@/gen/surface/ListedSession";
 import type { ListDirectoriesReply } from "@/gen/wire/ListDirectoriesReply";
 import type { Session } from "@/gen/wire/Session";
 import type { SessionListFrame } from "@/gen/wire/SessionListFrame";
+import type { SessionSettings } from "@/gen/wire/SessionSettings";
 import type { Workspace } from "@/gen/wire/Workspace";
 import { sessionClient } from "@/rpc/clients";
 import { abortableDelay } from "@/store/abortable-delay";
@@ -37,7 +38,10 @@ interface SessionState {
      * once they are listed or listing failed. A started list stays up to date.
      */
     refresh: () => Promise<void>;
-    create: (directories: string[]) => Promise<string>;
+    create: (
+        directories: string[],
+        settings?: SessionSettings,
+    ) => Promise<string>;
     /** Binds session `id` to `directories` in place of the bound ones. */
     setDirectories: (id: string, directories: string[]) => Promise<void>;
     /** Renames session `id`, which stays free if no client controls it. */
@@ -110,9 +114,12 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
         await started.promise;
     }),
 
-    create: async (directories) => {
-        const session = await sessionClient.createSession({ directories });
-        return session.id;
+    create: async (directories, settings) => {
+        const params =
+            settings === undefined
+                ? { directories }
+                : { directories, settings };
+        return (await sessionClient.createSession(params)).id;
     },
 
     setDirectories: async (id, directories) => {
@@ -153,8 +160,11 @@ export function refreshSessions(): Promise<void> {
 }
 
 /** Creates a session bound to `directories`, or a scratch directory when empty. */
-export function createSession(directories: string[]): Promise<string> {
-    return useSessionStore.getState().create(directories);
+export function createSession(
+    directories: string[],
+    settings?: SessionSettings,
+): Promise<string> {
+    return useSessionStore.getState().create(directories, settings);
 }
 
 /**

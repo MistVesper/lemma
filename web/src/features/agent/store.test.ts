@@ -8,6 +8,7 @@ import type { SendInputReply } from "@/gen/wire/SendInputReply";
 import type { SendInputRequest } from "@/gen/wire/SendInputRequest";
 import type { Session } from "@/gen/wire/Session";
 import type { SessionFrame } from "@/gen/wire/SessionFrame";
+import type { SessionSettings } from "@/gen/wire/SessionSettings";
 import type { WatchSessionRequest } from "@/gen/wire/WatchSessionRequest";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
 import * as failureToast from "@/store/failure-toast";
@@ -27,6 +28,7 @@ import {
 import { wireMessages, wireSession } from "@/testing/wire";
 
 import type { FollowSession } from "./active-session-state";
+import { EMPTY_SESSION_SETTINGS } from "./session-request";
 import { forgetSession, useActiveSessionStore } from "./store";
 
 const TARGET: TurnTarget = {
@@ -54,11 +56,20 @@ const rpc = vi.hoisted(() => ({
     getDraft: vi.fn<(req: { sessionId?: string }) => Promise<string>>(),
     setDraft:
         vi.fn<(req: { sessionId?: string; text: string }) => Promise<void>>(),
+    getSessionSettings:
+        vi.fn<(req: { sessionId?: string }) => Promise<SessionSettings>>(),
+    setSessionSettings:
+        vi.fn<
+            (req: {
+                sessionId?: string;
+                settings: SessionSettings;
+            }) => Promise<void>
+        >(),
 }));
 
 const loadSignals = vi.hoisted((): (AbortSignal | undefined)[] => []);
 
-const createSession = vi.fn<() => Promise<string>>();
+const createSession = vi.fn<(settings?: SessionSettings) => Promise<string>>();
 
 vi.mock("@/rpc/clients", async () => {
     const { executeWith } = await import("@/testing/engine");
@@ -81,7 +92,12 @@ vi.mock("@/rpc/clients", async () => {
             },
             watchSession: rpc.watchSession,
         },
-        sessionClient: { getDraft: rpc.getDraft, setDraft: rpc.setDraft },
+        sessionClient: {
+            getDraft: rpc.getDraft,
+            setDraft: rpc.setDraft,
+            getSessionSettings: rpc.getSessionSettings,
+            setSessionSettings: rpc.setSessionSettings,
+        },
     };
 });
 
@@ -138,11 +154,23 @@ const nextSource = (): FrameSource => {
     return source;
 };
 
-const startNew = (content: string, { signal } = new AbortController()) =>
+const DEFAULT_NEW_SETTINGS: SessionSettings = {
+    webSearchMode: "off",
+    params: {},
+};
+
+const startNew = (
+    content: string,
+    { signal } = new AbortController(),
+    settings: SessionSettings = DEFAULT_NEW_SETTINGS,
+    submittedSettings: SessionSettings = settings,
+) =>
     state().startNewSession({
         createSession,
         followSession,
         target: TARGET,
+        settings,
+        submittedSettings,
         content,
         signal,
     });
@@ -171,6 +199,8 @@ beforeEach(() => {
     rpc.abortSession.mockResolvedValue();
     rpc.getDraft.mockResolvedValue("");
     rpc.setDraft.mockResolvedValue();
+    rpc.getSessionSettings.mockResolvedValue(EMPTY_SESSION_SETTINGS);
+    rpc.setSessionSettings.mockResolvedValue();
     rpc.releaseControl.mockResolvedValue();
 });
 
@@ -180,7 +210,7 @@ afterEach(() => {
     for (const sessionKey of ["", "s1", "s2", "s-new"]) {
         forgetSession(sessionKey);
     }
-    useActiveSessionStore.setState({ drafts: {} });
+    useActiveSessionStore.setState({ drafts: {}, sessionSettings: {} });
     localStorage.clear();
     vi.useRealTimers();
     vi.restoreAllMocks();
@@ -644,10 +674,7 @@ describe("tree, rewind, labels, and inspection", () => {
 describe("startNewSession", () => {
     beforeEach(() => {
         createSession.mockResolvedValue("s-new");
-        localStorage.setItem(
-            "lemma.request",
-            JSON.stringify({ webSearchMode: "off", params: {} }),
-        );
+        state().setSessionSettings("", { webSearchMode: "off", params: {} });
         state().setDraft("", "hello world");
     });
 
@@ -672,12 +699,18 @@ describe("startNewSession", () => {
             expect(lastTurn()?.state).toEqual({ case: "done" });
         });
 
-        expect(createSession).toHaveBeenCalledOnce();
+        expect(createSession).toHaveBeenCalledExactlyOnceWith({
+            webSearchMode: "off",
+            params: {},
+        });
         expect(openId()).toBe("s-new");
         expect(state().drafts).toEqual({});
         expect(lastTurn()?.reply?.text).toBe("welcome");
-        expect(localStorage.getItem("lemma.request")).toBeNull();
-        expect(localStorage.getItem("lemma.request.s-new")).not.toBeNull();
+        expect(state().sessionSettings[""]).toBeUndefined();
+        expect(state().sessionSettings["s-new"]).toEqual({
+            webSearchMode: "off",
+            params: {},
+        });
     });
 
     it("returns a first question that failed to the created session", async () => {
@@ -739,8 +772,8 @@ describe("startNewSession", () => {
         expect(rpc.releaseControl).toHaveBeenCalledExactlyOnceWith({
             sessionId: "s-new",
         });
-        expect(localStorage.getItem("lemma.request")).toBeNull();
-        expect(localStorage.getItem("lemma.request.s-new")).not.toBeNull();
+        expect(state().sessionSettings[""]).toBeUndefined();
+        expect(state().sessionSettings["s-new"]).toEqual(DEFAULT_NEW_SETTINGS);
     });
 
     it("leaves another open session and a newer home draft alone", async () => {
@@ -755,8 +788,8 @@ describe("startNewSession", () => {
         await expect(outcome).resolves.toMatchObject({ case: "abandoned" });
         expect(openId()).toBe("s1");
         expect(state().drafts).toEqual({ "": "a fresh idea" });
-        expect(localStorage.getItem("lemma.request")).not.toBeNull();
-        expect(localStorage.getItem("lemma.request.s-new")).not.toBeNull();
+        expect(state().sessionSettings[""]).toEqual(DEFAULT_NEW_SETTINGS);
+        expect(state().sessionSettings["s-new"]).toEqual(DEFAULT_NEW_SETTINGS);
     });
 
     it("keeps an unseen question that failed as the draft of its session", async () => {
@@ -807,10 +840,10 @@ describe("drafts", () => {
     });
 
     it("forgets a deleted session with its rewind, draft, and choices", async () => {
-        localStorage.setItem("lemma.request.s1", "{}");
         await openReady("s1", TREE);
         state().setDraft("", "home draft");
         state().setDraft("s1", "unsent");
+        state().setSessionSettings("s1", DEFAULT_NEW_SETTINGS);
         state().rewind("u1");
 
         forgetSession("s1");
@@ -822,7 +855,7 @@ describe("drafts", () => {
             drafts: { "": "home draft" },
         });
         expect(state().drafts).not.toHaveProperty("s1");
-        expect(localStorage.getItem("lemma.request.s1")).toBeNull();
+        expect(state().sessionSettings["s1"]).toBeUndefined();
     });
 });
 
@@ -963,7 +996,9 @@ describe("control", () => {
     });
 
     it("drops a session another client deleted without touching the engine", async () => {
-        localStorage.setItem("lemma.request.s1", "{}");
+        useActiveSessionStore.setState({
+            sessionSettings: { s1: DEFAULT_NEW_SETTINGS },
+        });
         nextSource();
         await openReady(
             "s1",
@@ -989,7 +1024,7 @@ describe("control", () => {
         });
         expect(followers.size).toBe(0);
         expect(rpc.watchSession.mock.lastCall?.[1].aborted).toBe(true);
-        expect(localStorage.getItem("lemma.request.s1")).toBeNull();
+        expect(state().sessionSettings["s1"]).toBeUndefined();
 
         await openReady("s2");
         expect(openId()).toBe("s2");

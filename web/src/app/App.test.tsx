@@ -43,6 +43,9 @@ const rpc = vi.hoisted(() => ({
     listMessages: vi.fn<(req: object) => Promise<ListMessagesReply>>(),
     getDraft: vi.fn<(req: object) => Promise<string>>(),
     setDraft: vi.fn<(req: object) => Promise<void>>(),
+    getSessionSettings:
+        vi.fn<(req: object) => Promise<{ params: Record<string, never> }>>(),
+    setSessionSettings: vi.fn<(req: object) => Promise<void>>(),
     listProviders:
         vi.fn<
             (
@@ -75,6 +78,8 @@ vi.mock("@/rpc/clients", async () => {
             listWorkspaces: rpc.listWorkspaces,
             getDraft: rpc.getDraft,
             setDraft: rpc.setDraft,
+            getSessionSettings: rpc.getSessionSettings,
+            setSessionSettings: rpc.setSessionSettings,
         },
         providerClient: {
             listProviders: rpc.listProviders,
@@ -172,6 +177,8 @@ beforeEach(() => {
     rpc.listMessages.mockResolvedValue(wireMessages());
     rpc.getDraft.mockResolvedValue("");
     rpc.setDraft.mockResolvedValue();
+    rpc.getSessionSettings.mockResolvedValue({ params: {} });
+    rpc.setSessionSettings.mockResolvedValue();
     rpc.listProviders.mockResolvedValue({
         providers: [],
         capabilityCatalog: [],
@@ -282,7 +289,10 @@ it("creates a session for the first message and opens it", async () => {
     await user.click(screen.getByRole("button", { name: "Send" }));
 
     await atPath("/sessions/c9");
-    expect(rpc.createSession).toHaveBeenCalledWith({ directories: [] });
+    expect(rpc.createSession).toHaveBeenCalledWith({
+        directories: [],
+        settings: { webSearchMode: "tool", params: {} },
+    });
     expect(rpc.sendInput.mock.lastCall?.[0]).toMatchObject({
         sessionId: "c9",
         content: "hello",
@@ -703,7 +713,6 @@ it("stays on the session opened while another one is being deleted", async () =>
 });
 
 it("goes home from a session another client deleted", async () => {
-    localStorage.setItem("lemma.request.c1", "{}");
     const { reportDeleted } = listOpenly();
     await start("/sessions/c1");
     await screen.findByRole("textbox", { name: "Set up a model to start" });
@@ -712,14 +721,12 @@ it("goes home from a session another client deleted", async () => {
     reportDeleted("c1");
 
     await atPath("/");
-    expect(localStorage.getItem("lemma.request.c1")).toBeNull();
     expect(screen.queryByRole("status", { name: "Loading…" })).toBeNull();
     expectNothingSent();
 });
 
 it("forgets sessions deleted while the settings are open", async () => {
     const user = userEvent.setup();
-    localStorage.setItem("lemma.request.c2", "{}");
     const { reportDeleted } = listOpenly();
     await start("/sessions/c1");
     await sessionRows();
@@ -728,12 +735,10 @@ it("forgets sessions deleted while the settings are open", async () => {
     const back = await screen.findByRole("link", { name: "Back to sessions" });
 
     reportDeleted("c2");
-    await waitFor(() => {
-        expect(localStorage.getItem("lemma.request.c2")).toBeNull();
-    });
     reportDeleted("c1");
     await user.click(back);
 
     await atPath("/");
+    expect(window.location.pathname).toBe("/");
     expectNothingSent();
 });

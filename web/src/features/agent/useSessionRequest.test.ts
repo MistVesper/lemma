@@ -1,14 +1,39 @@
-import { act, renderHook } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { ModelChoice } from "@/gen/surface/ModelChoice";
 import type { TurnTarget } from "@/gen/surface/TurnTarget";
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import type { Provider } from "@/gen/wire/Provider";
+import type { SessionSettings } from "@/gen/wire/SessionSettings";
 import { wireCapabilities, wireModel, wireProvider } from "@/testing/wire";
 
-import { SESSION_REQUEST_CODEC, sessionRequestKey } from "./session-request";
+import { EMPTY_SESSION_SETTINGS } from "./session-request";
+import { forgetSession, useActiveSessionStore } from "./store";
 import { useSessionRequest } from "./useSessionRequest";
+
+const rpc = vi.hoisted(() => ({
+    getDraft: vi.fn<(req: { sessionId?: string }) => Promise<string>>(),
+    setDraft:
+        vi.fn<(req: { sessionId?: string; text: string }) => Promise<void>>(),
+    getSessionSettings:
+        vi.fn<(req: { sessionId?: string }) => Promise<SessionSettings>>(),
+    setSessionSettings:
+        vi.fn<
+            (req: {
+                sessionId?: string;
+                settings: SessionSettings;
+            }) => Promise<void>
+        >(),
+}));
+
+vi.mock("@/rpc/clients", () => ({
+    agentClient: {
+        execute: vi.fn<() => Promise<unknown>>(),
+        watchSession: vi.fn<() => AsyncIterable<unknown>>(),
+    },
+    sessionClient: rpc,
+}));
 
 const M1: ModelChoice = {
     endpointId: "p1:openai-chat-completions",
@@ -59,13 +84,21 @@ const targetOf = (
     return target;
 };
 
-const storedRequest = () => localStorage.getItem(sessionRequestKey("s1"));
-
-afterEach(() => {
-    localStorage.clear();
+beforeEach(() => {
+    vi.resetAllMocks();
+    rpc.getDraft.mockResolvedValue("");
+    rpc.setDraft.mockResolvedValue();
+    rpc.getSessionSettings.mockResolvedValue(EMPTY_SESSION_SETTINGS);
+    rpc.setSessionSettings.mockResolvedValue();
 });
 
-it("targets a turn with the model defaults and pins them for the session", () => {
+afterEach(() => {
+    forgetSession("s1");
+    forgetSession("");
+    useActiveSessionStore.setState({ sessionSettings: {} });
+});
+
+it("targets a turn with the model defaults and pins them through the engine", async () => {
     const { result, rerender } = renderHook(
         ({ providers }) => useSessionRequest("s1", providers, M1),
         { initialProps: { providers: chat(0.7) } },
@@ -86,15 +119,21 @@ it("targets a turn with the model defaults and pins them for the session", () =>
     rerender({ providers: chat(1.2) });
 
     expect(targetOf(result.current.turnTarget)).toEqual(first);
+    await waitFor(() => {
+        expect(rpc.setSessionSettings).toHaveBeenCalled();
+    });
 });
 
-it("keeps the web search mode the session chose", () => {
-    localStorage.setItem(
-        sessionRequestKey("s1"),
-        SESSION_REQUEST_CODEC.serialize({ webSearchMode: "off", params: {} }),
-    );
+it("loads and keeps the web search mode stored in the engine", async () => {
+    rpc.getSessionSettings.mockResolvedValue({
+        webSearchMode: "off",
+        params: {},
+    });
     const { result } = renderHook(() => useSessionRequest("s1", chat(0.7), M1));
 
+    await waitFor(() => {
+        expect(result.current.webSearchMode).toBe("off");
+    });
     expect(targetOf(result.current.turnTarget)?.webSearchMode).toBe("off");
 });
 
@@ -169,7 +208,7 @@ it.each([
         builtinWebSearch: false,
         turnTarget: undefined,
     });
-    expect(storedRequest()).toBeNull();
+    expect(rpc.setSessionSettings).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -177,19 +216,18 @@ it.each([
     ["stored tool", "tool", "tool"],
 ] as const)(
     "resolves webSearchMode without a selected model when %s",
-    (_label, storedMode, expected) => {
-        localStorage.setItem(
-            sessionRequestKey("s1"),
-            SESSION_REQUEST_CODEC.serialize({
-                webSearchMode: storedMode,
-                params: {},
-            }),
-        );
+    async (_label, storedMode, expected) => {
+        rpc.getSessionSettings.mockResolvedValue({
+            webSearchMode: storedMode,
+            params: {},
+        });
         const { result } = renderHook(() =>
             useSessionRequest("s1", chat(0.7), null),
         );
 
+        await waitFor(() => {
+            expect(result.current.webSearchMode).toBe(expected);
+        });
         expect(result.current.builtinWebSearch).toBe(false);
-        expect(result.current.webSearchMode).toBe(expected);
     },
 );

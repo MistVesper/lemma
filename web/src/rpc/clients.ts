@@ -8,6 +8,7 @@ import type { DeleteSessionRequest } from "@/gen/wire/DeleteSessionRequest";
 import type { DeleteWorkspaceRequest } from "@/gen/wire/DeleteWorkspaceRequest";
 import type { FetchModelsRequest } from "@/gen/wire/FetchModelsRequest";
 import type { GetDraftRequest } from "@/gen/wire/GetDraftRequest";
+import type { GetSessionSettingsRequest } from "@/gen/wire/GetSessionSettingsRequest";
 import type { ListDirectoriesRequest } from "@/gen/wire/ListDirectoriesRequest";
 import type { NewModelsRequest } from "@/gen/wire/NewModelsRequest";
 import type { ReleaseControlRequest } from "@/gen/wire/ReleaseControlRequest";
@@ -16,6 +17,7 @@ import type { RenameSessionRequest } from "@/gen/wire/RenameSessionRequest";
 import type { ResetProviderRequest } from "@/gen/wire/ResetProviderRequest";
 import type { SetDraftRequest } from "@/gen/wire/SetDraftRequest";
 import type { SetSessionDirectoriesRequest } from "@/gen/wire/SetSessionDirectoriesRequest";
+import type { SetSessionSettingsRequest } from "@/gen/wire/SetSessionSettingsRequest";
 import type { SetWebProviderOrderRequest } from "@/gen/wire/SetWebProviderOrderRequest";
 import type { UpdateEnvironmentRequest } from "@/gen/wire/UpdateEnvironmentRequest";
 import type { UpdateProviderEndpointRequest } from "@/gen/wire/UpdateProviderEndpointRequest";
@@ -58,6 +60,10 @@ export const sessionClient = {
         call({ method: "releaseControl", params }),
     getDraft: (params: GetDraftRequest) => call({ method: "getDraft", params }),
     setDraft: (params: SetDraftRequest) => call({ method: "setDraft", params }),
+    getSessionSettings: (params: GetSessionSettingsRequest) =>
+        call({ method: "getSessionSettings", params }),
+    setSessionSettings: (params: SetSessionSettingsRequest) =>
+        call({ method: "setSessionSettings", params }),
 };
 
 export const providerClient = {

@@ -3,7 +3,6 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import {
     readStoredValue,
-    removeStoredValue,
     useStoredValue,
     writeStoredValue,
 } from "./useStoredValue";
@@ -91,13 +90,12 @@ it("falls back cleanly when localStorage throws", () => {
     act(() => {
         result.current[1](["in-memory"]);
         writeStoredValue("lemma.items", listCodec, ["lost"]);
-        removeStoredValue("lemma.items");
     });
     expect(result.current[0]).toEqual([]);
     expect(readStoredValue("lemma.items", listCodec)).toEqual([]);
 });
 
-it("reads, writes, and removes values outside React for mounted callers", () => {
+it("reads and writes values outside React for mounted callers", () => {
     const { result } = renderHook(() =>
         useStoredValue("lemma.items", listCodec),
     );
@@ -107,10 +105,4 @@ it("reads, writes, and removes values outside React for mounted callers", () => 
     });
     expect(result.current[0]).toEqual(["written"]);
     expect(readStoredValue("lemma.items", listCodec)).toEqual(["written"]);
-    act(() => {
-        removeStoredValue("lemma.items");
-    });
-
-    expect(result.current[0]).toEqual([]);
-    expect(localStorage.getItem("lemma.items")).toBeNull();
 });

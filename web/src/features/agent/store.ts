@@ -5,6 +5,7 @@ import type { TreeRow } from "@/gen/surface/TreeRow";
 import type { TurnTarget } from "@/gen/surface/TurnTarget";
 import type { Reply } from "@/gen/wire/Reply";
 import type { Request } from "@/gen/wire/Request";
+import type { SessionSettings } from "@/gen/wire/SessionSettings";
 import { i18n } from "@/i18n";
 import { agentClient, sessionClient } from "@/rpc/clients";
 import { RpcError } from "@/rpc/errors";
@@ -13,13 +14,14 @@ import { showFailureToast } from "@/store/failure-toast";
 import type { ActiveSessionState, FollowSession } from "./active-session-state";
 import {
     draftSession,
-    isControlledElsewhere,
+    runControlledSave,
     showDraftSaveFailure,
     withDraft,
 } from "./composer-drafts";
 import { createDraftSync } from "./draft-sync";
-import { firstTurnRequest } from "./first-turn-request";
-import { forgetSessionRequest, takeDraftRequest } from "./session-request";
+import { runNewSession } from "./new-session-flow";
+import { EMPTY_SESSION_SETTINGS, withSessionSettings } from "./session-request";
+import { createSessionRequestSync } from "./session-request-sync";
 import { EMPTY_VIEW, inspectedStepId, outputPatch } from "./session-view";
 import type { PaneSelection } from "./session-view";
 import { createSurfaceDriver } from "./surface-driver";
@@ -33,34 +35,46 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
 ) => {
     const draftSync = createDraftSync({
         read: (sessionKey) => sessionClient.getDraft(draftSession(sessionKey)),
-        save: async (sessionKey, text) => {
-            try {
-                await sessionClient.setDraft({
-                    ...draftSession(sessionKey),
-                    text,
-                });
-                return "saved";
-            } catch (error) {
-                if (isControlledElsewhere(error)) {
-                    return "refused";
-                }
-                throw error;
-            }
-        },
+        save: (sessionKey, text) =>
+            runControlledSave(() =>
+                sessionClient.setDraft({ ...draftSession(sessionKey), text }),
+            ),
         onSaveFailed: showDraftSaveFailure,
+    });
+    const requestSync = createSessionRequestSync({
+        read: (sessionKey) =>
+            sessionClient.getSessionSettings(draftSession(sessionKey)),
+        save: (sessionKey, settings) =>
+            runControlledSave(() =>
+                sessionClient.setSessionSettings({
+                    ...draftSession(sessionKey),
+                    settings,
+                }),
+            ),
+        onSaveFailed: (error) => showFailureToast(error, i18n.t),
     });
     globalThis.addEventListener("pagehide", draftSync.flush);
 
     let driver: SurfaceDriver | null = null;
     let unfollow: (() => void) | null = null;
 
-    /** Shows `text` in the composer of `sessionKey` without saving it. */
-    const showDraft = (sessionKey: string, text: string) =>
-        set(({ drafts }) => ({ drafts: withDraft(drafts, sessionKey, text) }));
-
-    const setDraft = (sessionKey: string, text: string) => {
-        showDraft(sessionKey, text);
-        draftSync.edit(sessionKey, text);
+    const showDraft = (key: string, text: string) =>
+        set(({ drafts }) => ({ drafts: withDraft(drafts, key, text) }));
+    const setDraft = (key: string, text: string) => {
+        showDraft(key, text);
+        draftSync.edit(key, text);
+    };
+    const showSettings = (key: string, settings: SessionSettings) =>
+        set(({ sessionSettings }) => ({
+            sessionSettings: withSessionSettings(
+                sessionSettings,
+                key,
+                settings,
+            ),
+        }));
+    const setSessionSettings = (key: string, settings: SessionSettings) => {
+        showSettings(key, settings);
+        requestSync.edit(key, settings);
     };
 
     const apply = (input: SurfaceInput) => driver?.apply(input);
@@ -83,7 +97,10 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
         request: Request,
     ): Promise<Reply> => {
         draftSync.flush();
-        await draftSync.settled(sessionId);
+        await Promise.all([
+            draftSync.settled(sessionId),
+            requestSync.settled(sessionId),
+        ]);
         return isOpen(sessionId)
             ? { case: "releaseControl" }
             : agentClient.execute(request);
@@ -159,33 +176,6 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
         }
     };
 
-    /**
-     * Runs the first turn of session `sessionId` without opening it. A question
-     * that fails becomes the draft of the session.
-     */
-    const askUnseen = async (
-        sessionId: string,
-        content: string,
-        target: TurnTarget,
-    ) => {
-        try {
-            await agentClient.execute(
-                firstTurnRequest(sessionId, content, target),
-            );
-        } catch (error) {
-            showFailureToast(error, i18n.t);
-            if ((get().drafts[sessionId] ?? "") === "") {
-                setDraft(sessionId, content);
-            }
-        }
-        await Promise.allSettled([
-            release(sessionId, {
-                method: "releaseControl",
-                params: { sessionId },
-            }),
-        ]);
-    };
-
     const showPane = (rightPane: PaneSelection | null) => {
         const stepId = inspectedStepId(rightPane);
         if (stepId === inspectedStepId(get().rightPane)) {
@@ -206,13 +196,15 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
         }
         draftSync.forget(sessionId);
         showDraft(sessionId, "");
-        forgetSessionRequest(sessionId);
+        requestSync.forget(sessionId);
+        showSettings(sessionId, EMPTY_SESSION_SETTINGS);
     };
 
     return {
         openSession: { case: "closed" },
         ...EMPTY_VIEW,
         drafts: {},
+        sessionSettings: {},
         setDraft,
         loadDraft: async (sessionKey) => {
             try {
@@ -225,34 +217,34 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
             }
         },
         flushDrafts: draftSync.flush,
-        startNewSession: async ({
-            createSession,
-            followSession,
-            target,
-            content,
-            signal,
-        }) => {
-            const { openSession: openBefore, drafts } = get();
-            const submitted = drafts[""] ?? "";
-            const adoptRequest = takeDraftRequest();
-            const sessionId = await createSession();
-            const { openSession, drafts: draftsNow } = get();
-            const homeChanged = (draftsNow[""] ?? "") !== submitted;
-            if (!homeChanged) {
-                setDraft("", "");
+        setSessionSettings,
+        loadSessionSettings: async (sessionKey) => {
+            try {
+                const loaded = await requestSync.load(sessionKey);
+                if (loaded !== null) {
+                    showSettings(sessionKey, loaded);
+                }
+            } catch (error) {
+                showFailureToast(error, i18n.t);
             }
-            adoptRequest(sessionId, homeChanged);
-            if (
-                signal.aborted ||
-                (openSession.case === "open" && openSession !== openBefore)
-            ) {
-                await askUnseen(sessionId, content, target);
-                return { case: "abandoned", sessionId };
-            }
-            show(sessionId, followSession);
-            send("submit", content, target);
-            return { case: "opened", sessionId };
         },
+        startNewSession: (input) =>
+            runNewSession(
+                {
+                    get,
+                    execute: agentClient.execute,
+                    release,
+                    setDraft,
+                    setSessionSettings,
+                    adoptSettings: (sessionId, settings) => {
+                        requestSync.adopt(sessionId, settings);
+                        showSettings(sessionId, settings);
+                    },
+                    show,
+                    send,
+                },
+                input,
+            ),
         open: (sessionId, followSession) => {
             if (!isOpen(sessionId)) {
                 show(sessionId, followSession);

@@ -18,8 +18,14 @@ GH_ORG = os.environ.get("RAVESYNC_GH_ORG", "MistVesper")
 RAVEMCP_URL = os.environ.get("RAVEMCP_URL", "https://mail.wanzhao.me/api/mcp")
 BOARD_NAME = os.environ.get("RAVESYNC_BOARD_NAME", "lemma product")
 PROJECT_TITLE_RE = re.compile(r"^Lemma Product (\d{4})$")
-NOTES_BOUNDARY = "<!-- gp-end -->"
-MARKER_RE = re.compile(r"^<!-- gp:([A-Za-z0-9_-]+) h:([0-9a-f]{16}) -->", re.M)
+NOTES_BOUNDARY = "*── 以下为个人笔记（同步时保留） ──*"
+LEGACY_NOTES_BOUNDARY = "<!-- gp-end -->"
+MARKER_RE = re.compile(
+    r"(?:^<!-- gp:([A-Za-z0-9_-]+) h:([0-9a-f]{16}) -->|#gp=([A-Za-z0-9_-]+)&h=([0-9a-f]{16})\))",
+    re.M,
+)
+FENCE_RE = re.compile(r"(^```[^\n]*\n[\s\S]*?^```[ \t]*$)", re.M)
+HTML_COMMENT_RE = re.compile(r"<!--[\s\S]*?-->")
 STATUS_ROLE = {
     "backlog": None,
     "todo": "NEEDS-ACTION",
@@ -281,6 +287,34 @@ def fetch_items(token: str, project_id: str) -> tuple[list[str], list[dict]]:
     return status_options or ["Backlog", "Todo", "In Progress", "Done"], items
 
 
+def strip_html_comments(text: str) -> str:
+    chunks = FENCE_RE.split(text)
+    cleaned: list[str] = []
+    for i, chunk in enumerate(chunks):
+        if i % 2 == 1:
+            cleaned.append(chunk)
+        else:
+            part = HTML_COMMENT_RE.sub("", chunk)
+            cleaned.append(re.sub(r"\n{3,}", "\n\n", part))
+    return "".join(cleaned).strip()
+
+
+def parse_marker(notes: str) -> tuple[str, str, bool] | None:
+    m = MARKER_RE.search(notes[:300])
+    if not m:
+        return None
+    if m.group(1):
+        return m.group(1), m.group(2), True
+    return m.group(3), m.group(4), False
+
+
+def extract_user_tail(old_notes: str) -> str:
+    for boundary in (NOTES_BOUNDARY, LEGACY_NOTES_BOUNDARY):
+        if boundary in old_notes:
+            return old_notes.split(boundary, 1)[1]
+    return f"\n\n{old_notes}" if old_notes.strip() else ""
+
+
 def build_card(item: dict, valid_columns: list[str], project_url: str) -> dict | None:
     content = item.get("content") or {}
     kind = content.get("__typename")
@@ -303,7 +337,8 @@ def build_card(item: dict, valid_columns: list[str], project_url: str) -> dict |
         key = "draft:" + item["id"]
         title = content.get("title") or "(untitled draft)"
         card_title = title
-        link_md = f"[Draft card in GitHub Project]({project_url})"
+        link_label = "Draft card in GitHub Project"
+        base_url = project_url.split("#", 1)[0]
         state = "DRAFT"
         milestone = None
     else:
@@ -312,7 +347,8 @@ def build_card(item: dict, valid_columns: list[str], project_url: str) -> dict |
         title = content.get("title") or "(untitled)"
         prefix = "PR #" if kind == "PullRequest" else "#"
         card_title = f"{prefix}{num} {title}"
-        link_md = f"[{prefix}{num} on GitHub]({content.get('url') or ''})"
+        link_label = f"{prefix}{num} on GitHub"
+        base_url = (content.get("url") or project_url).split("#", 1)[0]
         state = content.get("state", "")
         milestone = content.get("milestone")
 
@@ -324,22 +360,27 @@ def build_card(item: dict, valid_columns: list[str], project_url: str) -> dict |
             due = milestone["dueOn"][:10]
 
     labels = [l["name"] for l in (content.get("labels") or {}).get("nodes", [])]
-    parts = [link_md]
+    body_parts: list[str] = []
     if milestone and milestone.get("title"):
-        parts.append(f"Milestone: {milestone['title']}")
+        body_parts.append(f"Milestone: {milestone['title']}")
     if labels:
-        parts.append("Labels: " + ", ".join(labels))
-    clean_body = (content.get("body") or "").strip()
+        body_parts.append("Labels: " + ", ".join(labels))
+    clean_body = strip_html_comments(content.get("body") or "")
     if len(clean_body) > MAX_BODY_CHARS:
         clean_body = clean_body[:MAX_BODY_CHARS] + "\n\n… (truncated)"
     if clean_body:
-        parts.append(clean_body)
-    core_text = "\n\n".join(parts)
+        body_parts.append(clean_body)
 
     token = base64.urlsafe_b64encode(key.encode("utf-8")).decode("ascii").rstrip("=")
-    digest_src = json.dumps({"title": card_title, "core": core_text}, ensure_ascii=False, sort_keys=True)
+    digest_src = json.dumps(
+        {"v": 2, "title": card_title, "link_label": link_label, "link_url": base_url, "parts": body_parts},
+        ensure_ascii=False,
+        sort_keys=True,
+    )
     digest = hashlib.sha256(digest_src.encode("utf-8")).hexdigest()[:16]
-    upstream_notes = f"<!-- gp:{token} h:{digest} -->\n{core_text}\n\n{NOTES_BOUNDARY}"
+    link_md = f"[{link_label}]({base_url}#gp={token}&h={digest})"
+    core_text = "\n\n".join([link_md, *body_parts])
+    upstream_notes = f"{core_text}\n\n---\n\n{NOTES_BOUNDARY}"
 
     return {
         "token": token,
@@ -382,11 +423,11 @@ def main() -> int:
     columns_need_update = current_col_pairs != planned_cols
     col_id_by_name = {} if columns_need_update else {c["name"]: c["id"] for c in existing_cols}
 
-    by_token: dict[str, tuple[dict, str]] = {}
+    by_token: dict[str, tuple[dict, str, bool]] = {}
     for t in existing_tasks:
-        m = MARKER_RE.search((t.get("notes") or "")[:300])
-        if m and m.group(1) not in by_token:
-            by_token[m.group(1)] = (t, m.group(2))
+        parsed = parse_marker(t.get("notes") or "")
+        if parsed and parsed[0] not in by_token:
+            by_token[parsed[0]] = (t, parsed[1], parsed[2])
 
     creates: list[dict] = []
     updates: list[dict] = []
@@ -398,14 +439,14 @@ def main() -> int:
         if c["token"] not in by_token:
             creates.append(c)
             continue
-        row, old_hash = by_token[c["token"]]
+        row, old_hash, is_legacy = by_token[c["token"]]
         is_archived = bool(row.get("archived"))
         current_col_id = col_id_by_name.get(c["column"], "")
         move_needed = is_archived or (row.get("column") != current_col_id and row.get("column") != c["column"])
         due_val = row.get("due")
         existing_due = str(due_val)[:10] if due_val else None
         due_mismatch = existing_due != c["due"]
-        hash_changed = old_hash != c["hash"]
+        hash_changed = is_legacy or old_hash != c["hash"]
         title_changed = row.get("title") != c["title"]
 
         if not (move_needed or due_mismatch or hash_changed or title_changed):
@@ -424,18 +465,11 @@ def main() -> int:
             change["position"] = "bottom"
         if hash_changed:
             full = rave.call("get_task", {"task_id": row["id"]})
-            old_notes = full.get("notes") or ""
-            if NOTES_BOUNDARY in old_notes:
-                tail = old_notes.split(NOTES_BOUNDARY, 1)[1]
-            elif old_notes.strip():
-                tail = "\n\n" + old_notes
-            else:
-                tail = ""
-            change["notes"] = c["upstream_notes"] + tail
+            change["notes"] = c["upstream_notes"] + extract_user_tail(full.get("notes") or "")
         updates.append(change)
 
     archives: list[str] = []
-    for tok, (row, _) in by_token.items():
+    for tok, (row, _, _) in by_token.items():
         if tok not in needed_tokens and not row.get("archived"):
             archives.append(row["id"])
             updates.append({"task_id": row["id"], "archived": True})

@@ -201,6 +201,8 @@ class AgentViewModelTest {
         viewModel.selectModel(standard)
         assertEquals(standard, viewModel.selection)
         assertEquals(mini, api.defaultModel)
+        advanceUntilIdle()
+        assertEquals(standard, api.sessionSettings[null]?.model)
 
         open(viewModel, work)
         assertEquals(mini, viewModel.selection)
@@ -249,6 +251,42 @@ class AgentViewModelTest {
         assertEquals(standard, viewModel.selection)
         viewModel.closeSession(work.id)
         assertEquals(mini, viewModel.selection)
+
+        open(viewModel, trip)
+        assertEquals(mini, viewModel.selection)
+        viewModel.switchLeaf("a3")
+        advanceUntilIdle()
+        assertEquals(mini, viewModel.selection)
+    }
+
+    @Test
+    fun selectedModelsAreStoredPerSessionAndSurviveARelaunch() = runTest {
+        val first = viewModel()
+        first.selectModel(mini)
+        open(first, trip)
+        first.selectModel(mini)
+        first.selectModel(standard)
+        advanceUntilIdle()
+
+        val relaunched = viewModel()
+        assertEquals(trip.id, relaunched.openSession?.id)
+        assertEquals(standard, relaunched.selection)
+        relaunched.closeSession(trip.id)
+        advanceUntilIdle()
+        assertEquals(mini, relaunched.selection)
+        assertNull(api.defaultModel)
+    }
+
+    @Test
+    fun aFailedFirstTurnKeepsItsModelOnTheCreatedSession() = runTest {
+        val viewModel = viewModel()
+        viewModel.selectModel(mini)
+        api.onSendInput = { throw ServiceException(gone) }
+
+        send(viewModel, "Hello")
+
+        assertEquals(mini, api.createdSessionSettings.single()?.model)
+        assertNull(api.sessionSettings[null])
     }
 
     @Test

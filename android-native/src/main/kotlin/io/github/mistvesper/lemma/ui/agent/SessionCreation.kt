@@ -45,14 +45,12 @@ internal class SessionCreation(
         createSession: suspend (directories: List<String>, settings: SessionSettings?) -> Session,
     ) {
         val snapshot = inputs.requestSettings.snapshotNewSession()
-        val submittedModel = inputs.models.snapshotNewSession()
         val attempt =
             StageState.Creating(
                 ++attempts,
                 inputs.draft.text,
                 inputs.directories.ofNewSession,
                 snapshot,
-                submittedModel,
             )
         stage = attempt
         val initialSettings = pinnedSettings.takeUnless(::isEmptySessionSettings)
@@ -86,11 +84,12 @@ internal class SessionCreation(
                 attempt.submittedDraft,
                 isNewSessionActive = isNewSessionActive,
             )
-            inputs.requestSettings.clearNewSessionIfUnchanged(
-                attempt.submittedSettings,
-                isNewSessionActive = isNewSessionActive,
-            )
-            inputs.models.clearNewSessionIfUnchanged(attempt.submittedModel)
+            val settingsUnchanged =
+                inputs.requestSettings.clearNewSessionIfUnchanged(
+                    attempt.submittedSettings,
+                    isNewSessionActive = isNewSessionActive,
+                )
+            if (settingsUnchanged) inputs.models.clearCarried()
         }
         if (isWaiting) openCreated(created, submit) else askInBackground(created.id, submit)
     }

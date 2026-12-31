@@ -859,6 +859,11 @@ class UniffiLemmaApiTest {
         val api = api()
         val initial =
             io.github.mistvesper.lemma.core.SessionSettings(
+                model =
+                    io.github.mistvesper.lemma.core.ModelChoice(
+                        "openai:openai-chat-completions",
+                        "gpt-4o",
+                    ),
                 webSearchMode = WebSearchMode.TOOL,
                 params =
                     mapOf(
@@ -874,7 +879,7 @@ class UniffiLemmaApiTest {
             )
 
         assertEquals(
-            io.github.mistvesper.lemma.core.SessionSettings(null, emptyMap()),
+            io.github.mistvesper.lemma.core.SessionSettings(null, null, emptyMap()),
             api.getSessionSettings(null),
         )
         api.setSessionSettings(null, initial)

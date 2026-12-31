@@ -166,10 +166,12 @@ it("atomically creates a session, adopts request choices, notifies onSessionCrea
     await waitFor(() => {
         expect(rpc.sendInput).toHaveBeenCalled();
     });
-    expect(createSession).toHaveBeenCalledExactlyOnceWith({
+    const pinned: SessionSettings = {
+        model: { endpointId: "p1:openai-chat-completions", model: "m1" },
         webSearchMode: "tool",
         params: {},
-    });
+    };
+    expect(createSession).toHaveBeenCalledExactlyOnceWith(pinned);
     expect(onSessionCreated).toHaveBeenCalledWith("new");
     expect(rpc.sendInput.mock.lastCall?.[0]).toMatchObject({
         sessionId: "new",
@@ -181,10 +183,9 @@ it("atomically creates a session, adopts request choices, notifies onSessionCrea
     expect(
         useActiveSessionStore.getState().sessionSettings[""],
     ).toBeUndefined();
-    expect(useActiveSessionStore.getState().sessionSettings["new"]).toEqual({
-        webSearchMode: "tool",
-        params: {},
-    });
+    expect(useActiveSessionStore.getState().sessionSettings["new"]).toEqual(
+        pinned,
+    );
 
     createSession.mockRejectedValueOnce(new RpcError(ENGINE_DISCONNECTED));
     const failedComposer = screen.getByRole("textbox", {
@@ -347,7 +348,7 @@ it("reports a creation that failed after its stage was left", async () => {
     expect(rpc.sendInput).not.toHaveBeenCalled();
 });
 
-it("resolves newSessionModel over carriedModel over engine defaultModel and clears after creation", async () => {
+it("prefers the stored model over a carried one and the engine default, and clears both after creation", async () => {
     const user = userEvent.setup();
     const m1: ModelChoice = {
         endpointId: "p1:openai-chat-completions",
@@ -386,7 +387,9 @@ it("resolves newSessionModel over carriedModel over engine defaultModel and clea
     await user.click(screen.getByRole("button", { name: "M3" }));
     await user.click(await screen.findByRole("option", { name: /M1/u }));
     expect(screen.getByRole("button", { name: "M1" })).toBeDefined();
-    expect(useActiveSessionStore.getState().newSessionModel).toEqual(m1);
+    expect(rpc.setSessionSettings).toHaveBeenLastCalledWith({
+        settings: { model: m1, params: {} },
+    });
     expect(useActiveSessionStore.getState().carriedModel).toBeNull();
 
     act(() => {
@@ -402,9 +405,34 @@ it("resolves newSessionModel over carriedModel over engine defaultModel and clea
         expect(rpc.sendInput).toHaveBeenCalledOnce();
     });
     expect(rpc.sendInput.mock.lastCall?.[0]).toMatchObject({ model: "m1" });
-    expect(useActiveSessionStore.getState().newSessionModel).toBeNull();
+    expect(createSession.mock.lastCall?.[0]?.model).toEqual(m1);
+    await waitFor(() => {
+        expect(rpc.setSessionSettings).toHaveBeenLastCalledWith({
+            settings: EMPTY_SESSION_SETTINGS,
+        });
+    });
     expect(useActiveSessionStore.getState().carriedModel).toBeNull();
 
     rerender(stage({ providers: ready(threeModels), defaultModel: m2 }));
     expect(screen.getByRole("button", { name: "M2" })).toBeDefined();
+});
+
+it("restores the stored model of the session not created yet", async () => {
+    const chosen: ModelChoice = {
+        endpointId: "p1:openai-chat-completions",
+        model: "m2",
+    };
+    rpc.getSessionSettings.mockResolvedValue({ model: chosen, params: {} });
+    renderStage({
+        providers: ready([
+            wireProvider({
+                id: "p1",
+                models: [
+                    wireModel({ id: "m1", name: "M1" }),
+                    wireModel({ id: "m2", name: "M2" }),
+                ],
+            }),
+        ]),
+    });
+    expect(await screen.findByRole("button", { name: "M2" })).toBeDefined();
 });

@@ -151,7 +151,6 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
         });
         set({
             openSession: { case: "open", sessionId },
-            openSessionPicked: null,
             carriedModel: null,
             ...EMPTY_VIEW,
         });
@@ -199,7 +198,6 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
             driver = null;
             set({
                 openSession: { case: "deleted", sessionId },
-                openSessionPicked: null,
                 carriedModel: null,
                 ...EMPTY_VIEW,
             });
@@ -212,18 +210,12 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
 
     return {
         openSession: { case: "closed" },
-        openSessionPicked: null,
-        newSessionModel: null,
         carriedModel: null,
         ...EMPTY_VIEW,
         drafts: {},
         sessionSettings: {},
-        setOpenSessionPicked: (picked) => set({ openSessionPicked: picked }),
-        setNewSessionModel: (choice) =>
-            set({ newSessionModel: choice, carriedModel: null }),
         carryModel: (choice) => set({ carriedModel: choice }),
-        clearNewSessionModel: () =>
-            set({ newSessionModel: null, carriedModel: null }),
+        clearCarriedModel: () => set({ carriedModel: null }),
         setDraft,
         loadDraft: async (sessionKey) => {
             try {
@@ -255,8 +247,7 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
                     release,
                     setDraft,
                     setSessionSettings,
-                    clearNewSessionModel: () =>
-                        set({ newSessionModel: null, carriedModel: null }),
+                    clearCarriedModel: () => set({ carriedModel: null }),
                     adoptSettings: (sessionId, settings) => {
                         requestSync.adopt(sessionId, settings);
                         showSettings(sessionId, settings);
@@ -308,8 +299,6 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
             driver = null;
             set({
                 openSession: { case: "closed" },
-                openSessionPicked: null,
-                newSessionModel: null,
                 carriedModel: null,
                 ...EMPTY_VIEW,
             });

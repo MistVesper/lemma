@@ -161,7 +161,8 @@ class FakeLemmaApi : LemmaApi {
     /** Initial [SessionSettings] passed to each [createSession] call in order. */
     val createdSessionSettings = mutableListOf<SessionSettings?>()
     var onGetSessionSettings: suspend (sessionId: String?) -> SessionSettings = {
-        sessionSettings[it] ?: SessionSettings(webSearchMode = null, params = emptyMap())
+        sessionSettings[it]
+            ?: SessionSettings(model = null, webSearchMode = null, params = emptyMap())
     }
     var onSetSessionSettings: suspend (sessionId: String?, settings: SessionSettings) -> Unit =
         { _, _ ->
@@ -264,7 +265,7 @@ class FakeLemmaApi : LemmaApi {
     override suspend fun setSessionSettings(sessionId: String?, settings: SessionSettings) {
         sessionSettingsWrites += sessionId to settings
         onSetSessionSettings(sessionId, settings)
-        if (settings.webSearchMode == null && settings.params.isEmpty()) {
+        if (settings.model == null && settings.webSearchMode == null && settings.params.isEmpty()) {
             sessionSettings.remove(sessionId)
         } else {
             sessionSettings[sessionId] = settings

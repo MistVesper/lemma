@@ -43,6 +43,7 @@ class TurnRequestsTest {
         val modelKey = requestModelKey(choice)
         val initial =
             SessionSettings(
+                model = null,
                 webSearchMode = WebSearchMode.BUILTIN,
                 params = mapOf(modelKey to mapOf("temperature" to ParamState.Float(true, 0.3))),
             )
@@ -68,6 +69,7 @@ class TurnRequestsTest {
             ),
             prepared.target.params,
         )
+        assertEquals(choice, prepared.pinnedSettings.model)
         assertEquals(
             ParamState.Choice(on = true, value = "high"),
             prepared.pinnedSettings.params[modelKey]?.get("reasoning_effort"),
@@ -75,7 +77,7 @@ class TurnRequestsTest {
         assertFalse(isEmptySessionSettings(prepared.pinnedSettings))
         assertTrue(
             sessionSettingsEqual(
-                SessionSettings(null, mapOf("empty" to emptyMap())),
+                EMPTY_SESSION_SETTINGS.copy(params = mapOf("empty" to emptyMap())),
                 EMPTY_SESSION_SETTINGS,
             )
         )

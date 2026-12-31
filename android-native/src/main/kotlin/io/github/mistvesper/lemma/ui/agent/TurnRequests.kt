@@ -60,8 +60,7 @@ internal fun List<Provider>.prepareTurn(
 ): PreparedTurn? {
     val endpoint = endpointOf(choice) ?: return null
     val model = modelOf(choice) ?: return null
-    val modelKey = requestModelKey(choice)
-    val stored = settings.params[modelKey].orEmpty()
+    val stored = settings.params[requestModelKey(choice)].orEmpty()
     val controls = paramControls(endpoint.apiFormat, model.params, stored)
     val webSearchMode =
         webSearchModeFor(
@@ -76,7 +75,7 @@ internal fun List<Provider>.prepareTurn(
             webSearchMode = webSearchMode,
             params = turnParams(controls, webSearchMode),
         )
-    val pinned = pinModelRequest(settings, modelKey, controls, webSearchMode)
+    val pinned = pinModelRequest(settings, choice, controls, webSearchMode)
     return PreparedTurn(target, pinned)
 }
 

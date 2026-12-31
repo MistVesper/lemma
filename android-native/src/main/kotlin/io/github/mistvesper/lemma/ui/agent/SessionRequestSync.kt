@@ -84,19 +84,22 @@ internal class SessionRequestSync(
 
     /**
      * Clears the new-session (`null`) settings once a session adopted [snapshot], unless the user
-     * changed the new-session settings meanwhile.
+     * changed the new-session settings meanwhile; returns whether they were unchanged.
      */
-    fun clearNewSessionIfUnchanged(snapshot: SessionSettings, isNewSessionActive: Boolean) {
-        if (!sessionSettingsEqual(settingsOf(null), snapshot)) return
-        if (isEmptySessionSettings(settingsOf(null))) return
+    fun clearNewSessionIfUnchanged(
+        snapshot: SessionSettings,
+        isNewSessionActive: Boolean,
+    ): Boolean {
+        val stored = settingsOf(null)
+        if (!sessionSettingsEqual(stored, snapshot)) return false
+        if (isEmptySessionSettings(stored)) return true
         if (isNewSessionActive) {
             change(null, EMPTY_SESSION_SETTINGS)
         } else {
             val entry = entryOf(null)
-            if (entry.state == RequestSettingsState.Forgotten) return
-            val revision = entry.revise()
-            save(null, entry, EMPTY_SESSION_SETTINGS, revision)
+            save(null, entry, EMPTY_SESSION_SETTINGS, entry.revise())
         }
+        return true
     }
 
     /** Marks [sessionId] deleted so later changes and settled writes are ignored. */

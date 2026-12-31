@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 
+import type { ModelChoice } from "@/gen/wire/ModelChoice";
 import type { SessionSettings } from "@/gen/wire/SessionSettings";
 
 import {
@@ -9,9 +10,12 @@ import {
     requestModelKey,
     sessionSettingsEqual,
     withModelParamState,
+    withSessionModel,
     withSessionSettings,
     withWebSearchMode,
 } from "./session-request";
+
+const M1: ModelChoice = { endpointId: "p1", model: "m1" };
 
 it("builds stable model keys and detects empty settings", () => {
     expect(requestModelKey({ endpointId: "p1:chat", model: "m1" })).toBe(
@@ -22,6 +26,7 @@ it("builds stable model keys and detects empty settings", () => {
     expect(isEmptySessionSettings({ webSearchMode: "off", params: {} })).toBe(
         false,
     );
+    expect(isEmptySessionSettings({ model: M1, params: {} })).toBe(false);
 });
 
 it("pins a model's effective states next to other models without overriding chosen mode", () => {
@@ -31,11 +36,12 @@ it("pins a model's effective states next to other models without overriding chos
 
     const pinned = pinModelRequest(
         base,
-        "p1/m1",
+        M1,
         [{ name: "stream", state: { kind: "bool", on: true, value: true } }],
         "off",
     );
     expect(pinned).toEqual({
+        model: M1,
         webSearchMode: "off",
         params: {
             "p2/m2": { seed: { kind: "int", on: true, value: 1 } },
@@ -43,12 +49,8 @@ it("pins a model's effective states next to other models without overriding chos
         },
     });
     expect(
-        pinModelRequest(
-            { ...base, webSearchMode: "builtin" },
-            "p1/m1",
-            [],
-            "tool",
-        ).webSearchMode,
+        pinModelRequest({ ...base, webSearchMode: "builtin" }, M1, [], "tool")
+            .webSearchMode,
     ).toBe("builtin");
 });
 
@@ -75,4 +77,24 @@ it("updates parameter states, web search mode, map entries, and equality", () =>
     expect(withSessionSettings(stored, "s1", EMPTY_SESSION_SETTINGS)).toEqual(
         {},
     );
+});
+
+it("replaces the selected model and tells settings apart by it", () => {
+    const chosen = withSessionModel(
+        { webSearchMode: "off", params: {} },
+        { endpointId: "p2", model: "m2" },
+    );
+    const switched = withSessionModel(chosen, M1);
+    expect(switched).toEqual({ model: M1, webSearchMode: "off", params: {} });
+    expect(sessionSettingsEqual(switched, { ...switched })).toBe(true);
+    expect(sessionSettingsEqual(switched, chosen)).toBe(false);
+    expect(
+        sessionSettingsEqual(switched, {
+            ...switched,
+            model: { ...M1, endpointId: "p2" },
+        }),
+    ).toBe(false);
+    expect(
+        sessionSettingsEqual(switched, { webSearchMode: "off", params: {} }),
+    ).toBe(false);
 });

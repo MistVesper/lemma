@@ -17,6 +17,7 @@ import type { ModelChoice } from "@/gen/wire/ModelChoice";
 import type { Provider } from "@/gen/wire/Provider";
 import type { Session } from "@/gen/wire/Session";
 import type { SessionListFrame } from "@/gen/wire/SessionListFrame";
+import type { SessionSettings } from "@/gen/wire/SessionSettings";
 import type { SetDefaultModelRequest } from "@/gen/wire/SetDefaultModelRequest";
 import type { WebProvider } from "@/gen/wire/WebProvider";
 import type { Workspace } from "@/gen/wire/Workspace";
@@ -46,7 +47,7 @@ const rpc = vi.hoisted(() => ({
     getDraft: vi.fn<(req: object) => Promise<string>>(),
     setDraft: vi.fn<(req: object) => Promise<void>>(),
     getSessionSettings:
-        vi.fn<(req: object) => Promise<{ params: Record<string, never> }>>(),
+        vi.fn<(req: { sessionId?: string }) => Promise<SessionSettings>>(),
     setSessionSettings: vi.fn<(req: object) => Promise<void>>(),
     listProviders:
         vi.fn<
@@ -297,7 +298,11 @@ it("creates a session for the first message and opens it", async () => {
     await atPath("/sessions/c9");
     expect(rpc.createSession).toHaveBeenCalledWith({
         directories: [],
-        settings: { webSearchMode: "tool", params: {} },
+        settings: {
+            model: { endpointId: "p1:openai-chat-completions", model: "m1" },
+            webSearchMode: "tool",
+            params: {},
+        },
     });
     expect(rpc.sendInput.mock.lastCall?.[0]).toMatchObject({
         sessionId: "c9",
@@ -756,70 +761,98 @@ it("forgets sessions deleted while the settings are open", async () => {
     expectNothingSent();
 });
 
-it("carries the open session model on explicit New Session and falls back to the engine default after deletion", async () => {
-    const user = userEvent.setup();
-    const { reportDeleted } = listOpenly();
-    const m1: ModelChoice = {
-        endpointId: "p1:openai-chat-completions",
-        model: "m1",
-    };
-    const m2: ModelChoice = {
-        endpointId: "p1:openai-chat-completions",
-        model: "m2",
-    };
-    rpc.listProviders.mockResolvedValue({
-        capabilityCatalog: [],
-        paramCatalog: [],
-        defaultModel: m2,
-        providers: [
-            wireProvider({
-                id: "p1",
-                models: [
-                    wireModel({ id: "m1", name: "M1" }),
-                    wireModel({ id: "m2", name: "M2" }),
-                ],
-            }),
-        ],
-    });
-    rpc.listMessages.mockResolvedValue(
-        wireMessages({
-            messages: [
-                wireMessage({
-                    id: "u1",
-                    role: "user",
-                    blocks: [{ case: "text", value: "Hi" }],
-                }),
-                wireMessage({
-                    id: "a1",
-                    parentId: "u1",
-                    role: "assistant",
-                    endpointId: m1.endpointId,
-                    model: m1.model,
-                    blocks: [{ case: "text", value: "Hello" }],
+const NO_SETTINGS: SessionSettings = { params: {} };
+const STORED_MODEL: SessionSettings = {
+    model: { endpointId: "p1:openai-chat-completions", model: "m3" },
+    params: {},
+};
+
+/** Answers `settings` for session `c1` and empty settings for any other key. */
+const settingsOfC1 =
+    (settings: SessionSettings) =>
+    ({ sessionId }: { sessionId?: string }) =>
+        Promise.resolve(sessionId === "c1" ? settings : NO_SETTINGS);
+
+it.each([
+    ["latest reply", NO_SETTINGS, "M1"],
+    ["stored", STORED_MODEL, "M3"],
+])(
+    "carries the %s model of the open session on explicit New Session and falls back to the engine default after deletion",
+    async (_label, stored, carried) => {
+        const user = userEvent.setup();
+        const { reportDeleted } = listOpenly();
+        rpc.getSessionSettings.mockImplementation(settingsOfC1(stored));
+        const m1: ModelChoice = {
+            endpointId: "p1:openai-chat-completions",
+            model: "m1",
+        };
+        const m2: ModelChoice = {
+            endpointId: "p1:openai-chat-completions",
+            model: "m2",
+        };
+        rpc.listProviders.mockResolvedValue({
+            capabilityCatalog: [],
+            paramCatalog: [],
+            defaultModel: m2,
+            providers: [
+                wireProvider({
+                    id: "p1",
+                    models: [
+                        wireModel({ id: "m1", name: "M1" }),
+                        wireModel({ id: "m2", name: "M2" }),
+                        wireModel({ id: "m3", name: "M3" }),
+                    ],
                 }),
             ],
-            leafId: "a1",
-        }),
-    );
+        });
+        rpc.listMessages.mockResolvedValue(
+            wireMessages({
+                messages: [
+                    wireMessage({
+                        id: "u1",
+                        role: "user",
+                        blocks: [{ case: "text", value: "Hi" }],
+                    }),
+                    wireMessage({
+                        id: "a1",
+                        parentId: "u1",
+                        role: "assistant",
+                        endpointId: m1.endpointId,
+                        model: m1.model,
+                        blocks: [{ case: "text", value: "Hello" }],
+                    }),
+                ],
+                leafId: "a1",
+            }),
+        );
 
-    await start("/");
-    expect(await screen.findByRole("button", { name: "M2" })).toBeDefined();
+        await start("/");
+        expect(await screen.findByRole("button", { name: "M2" })).toBeDefined();
 
-    await user.click((await sessionRows()).getByText("Trip plans"));
-    await atPath("/sessions/c1");
-    expect(await screen.findByRole("button", { name: "M1" })).toBeDefined();
+        await user.click((await sessionRows()).getByText("Trip plans"));
+        await atPath("/sessions/c1");
+        expect(
+            await screen.findByRole("button", { name: carried }),
+        ).toBeDefined();
 
-    await user.click(
-        within(sidebar()).getAllByRole("button", { name: "New session" })[0]!,
-    );
-    await atPath("/");
-    expect(await screen.findByRole("button", { name: "M1" })).toBeDefined();
+        await user.click(
+            within(sidebar()).getAllByRole("button", {
+                name: "New session",
+            })[0]!,
+        );
+        await atPath("/");
+        expect(
+            await screen.findByRole("button", { name: carried }),
+        ).toBeDefined();
 
-    await user.click((await sessionRows()).getByText("Trip plans"));
-    await atPath("/sessions/c1");
-    expect(await screen.findByRole("button", { name: "M1" })).toBeDefined();
+        await user.click((await sessionRows()).getByText("Trip plans"));
+        await atPath("/sessions/c1");
+        expect(
+            await screen.findByRole("button", { name: carried }),
+        ).toBeDefined();
 
-    reportDeleted("c1");
-    await atPath("/");
-    expect(await screen.findByRole("button", { name: "M2" })).toBeDefined();
-});
+        reportDeleted("c1");
+        await atPath("/");
+        expect(await screen.findByRole("button", { name: "M2" })).toBeDefined();
+    },
+);

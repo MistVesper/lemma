@@ -750,6 +750,40 @@ it("retries a failed turn with the selected model and offers no retry without on
     });
 });
 
+it("stores the selected model for its session and keeps it over the model of the latest reply", async () => {
+    const user = userEvent.setup();
+    const providers = ready([
+        wireProvider({
+            id: "p1",
+            models: ["m1", "m2", "m3"].map((id) =>
+                wireModel({ id, name: id.toUpperCase() }),
+            ),
+        }),
+    ]);
+    rpc.getSessionSettings.mockResolvedValue({
+        model: { endpointId: "p1:openai-chat-completions", model: "m3" },
+        params: {},
+    });
+    await renderAnswered({ providers });
+
+    await user.click(await screen.findByRole("button", { name: "M3" }));
+    await user.click(await screen.findByRole("option", { name: /M2/u }));
+
+    expect(button("M2")).toBeDefined();
+    await waitFor(() => {
+        expect(rpc.setSessionSettings).toHaveBeenLastCalledWith({
+            sessionId: "c1",
+            settings: {
+                model: {
+                    endpointId: "p1:openai-chat-completions",
+                    model: "m2",
+                },
+                params: {},
+            },
+        });
+    });
+});
+
 it("shows a failure line under every failed reply and offers the actions of the last one", async () => {
     const user = userEvent.setup();
     const onOpenProvider = vi.fn<(providerId: string) => void>();

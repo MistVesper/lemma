@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -7,12 +7,12 @@ import type { Provider } from "@/gen/wire/Provider";
 import type { SessionSettings } from "@/gen/wire/SessionSettings";
 import { showFailureToast } from "@/store/failure-toast";
 import type { Loadable } from "@/store/loaded-hook";
-import { pickModel } from "@/surface/surface";
 import { Wordmark } from "@/ui/composites/Wordmark";
 
 import type { FollowSession } from "../active-session-state";
 import { offeredProviders } from "../offered-models";
 import { useActiveSessionStore } from "../store";
+import { useModelSelection } from "../useModelSelection";
 import { useSessionRequest } from "../useSessionRequest";
 import type { PreparedTurn } from "../useSessionRequest";
 import { AgentComposer } from "./AgentComposer";
@@ -54,18 +54,16 @@ export function NewSessionStage({
         failures: 0,
     });
     const attemptRef = useRef<AbortController | null>(null);
-    const newSessionModel = useActiveSessionStore(
-        (state) => state.newSessionModel,
-    );
     const carriedModel = useActiveSessionStore((state) => state.carriedModel);
-    const setNewSessionModel = useActiveSessionStore(
-        (state) => state.setNewSessionModel,
+    const clearCarriedModel = useActiveSessionStore(
+        (state) => state.clearCarriedModel,
     );
     const offered = offeredProviders(providers);
-    const preferred = newSessionModel ?? carriedModel ?? undefined;
-    const model = useMemo(
-        () => pickModel(offered, preferred, defaultModel),
-        [offered, preferred, defaultModel],
+    const { model, selectModel } = useModelSelection(
+        "",
+        offered,
+        carriedModel ?? undefined,
+        defaultModel,
     );
     const request = useSessionRequest("", offered, model);
     const { prepareTurn } = request;
@@ -137,7 +135,10 @@ export function NewSessionStage({
                     providers={providers}
                     onRetryProviders={onRetryProviders}
                     model={model}
-                    onSelectModel={setNewSessionModel}
+                    onSelectModel={(choice) => {
+                        selectModel(choice);
+                        clearCarriedModel();
+                    }}
                     request={request}
                     onOpenProviders={onOpenProviders}
                     onSubmit={handleSubmit}

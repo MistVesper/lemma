@@ -5,12 +5,14 @@ import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.engineDisconnectedFailure
 import io.github.mistvesper.lemma.core.Failure
 import io.github.mistvesper.lemma.core.FailureReason
+import io.github.mistvesper.lemma.core.ModelChoice
 import io.github.mistvesper.lemma.core.ParamState
 import io.github.mistvesper.lemma.core.SessionSettings
 import io.github.mistvesper.lemma.core.WebSearchMode
 import io.github.mistvesper.lemma.surface.ClientFailure
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -25,6 +27,7 @@ class SessionRequestSyncTest {
         val api = FakeLemmaApi()
         val stored =
             SessionSettings(
+                model = null,
                 webSearchMode = WebSearchMode.TOOL,
                 params = mapOf("ep/m" to mapOf("temperature" to ParamState.Float(true, 0.4))),
             )
@@ -86,21 +89,24 @@ class SessionRequestSyncTest {
                 onLoadFailed = {},
                 onSaveFailed = {},
             )
-        val snapshot = SessionSettings(webSearchMode = WebSearchMode.OFF, params = emptyMap())
+        val snapshot = EMPTY_SESSION_SETTINGS.copy(model = ModelChoice("ep", "m1"))
         sync.open(null)
         sync.change(null, snapshot)
         runCurrent()
 
-        val newer = SessionSettings(webSearchMode = WebSearchMode.TOOL, params = emptyMap())
+        val newer = withSessionModel(snapshot, ModelChoice("ep", "m2"))
         sync.change(null, newer)
         runCurrent()
-        sync.clearNewSessionIfUnchanged(snapshot, isNewSessionActive = true)
+        assertFalse(sync.clearNewSessionIfUnchanged(snapshot, isNewSessionActive = true))
         runCurrent()
         assertEquals(newer, sync.current)
 
-        sync.clearNewSessionIfUnchanged(newer, isNewSessionActive = true)
+        assertTrue(sync.clearNewSessionIfUnchanged(newer, isNewSessionActive = true))
         runCurrent()
         assertEquals(EMPTY_SESSION_SETTINGS, sync.current)
+        assertTrue(
+            sync.clearNewSessionIfUnchanged(EMPTY_SESSION_SETTINGS, isNewSessionActive = true)
+        )
         sync.awaitQueued("nonexistent")
     }
 }

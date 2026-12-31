@@ -8,9 +8,9 @@
 
 ### 前置依赖
 
-- [mise](https://mise.jdx.dev/) 安装 [mise.toml](../mise.toml) 中固定的工具，并通过 [mbx](https://mr-boxington.jdx.dev/) 包装 `cargo`。
+- [mise](https://mise.jdx.dev/) 安装 [mise.toml](../mise.toml) 中固定的工具，依据 [mise.lock](../mise.lock) 校验，并通过 [mbx](https://mr-boxington.jdx.dev/) 包装 `cargo`。
 - [rustup](https://rustup.rs/) 安装 [rust-toolchain.toml](../rust-toolchain.toml) 中固定的工具链、组件与 `wasm32-unknown-unknown` target；Android 所需的 Rust target 由 Android Gradle 构建按所选 ABI 自动安装。
-- 仅 Android 需要：Android SDK（通过 `ANDROID_HOME` 或 `local.properties` 中的 `sdk.dir` 指定），并在 `<sdk>/ndk/` 下装有 NDK。
+- 仅 Android 需要：Android SDK（通过 `ANDROID_HOME` 或 `local.properties` 中的 `sdk.dir` 指定），并在 `<sdk>/ndk/` 下装有 [gradle/libs.versions.toml](../gradle/libs.versions.toml) 中 `android-ndk` 固定的 NDK 版本。
 
 Gradle 通过 [gradle/gradle-daemon-jvm.properties](../gradle/gradle-daemon-jvm.properties) 统一 CLI、Android Studio 与 CI 使用 `mise` 管理的 Adoptium JDK，且 [gradle.properties](../gradle.properties) 已禁用 Gradle 自动下载 JDK。由于 Android Studio 等 GUI 进程启动时不经过 shell hook，需向其暴露 `mise` 安装的 JDK 以与 CLI 共用同一个 Gradle Daemon：在 Windows 上，将用户环境变量 `JAVA_HOME` 指向 `%LOCALAPPDATA%\mise\installs\java\temurin-25` 联接目录；在 macOS 与 Linux 上，设置全局 `JAVA_HOME` 或在 `~/.gradle/gradle.properties` 中配置 `org.gradle.java.installations.paths`。
 

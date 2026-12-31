@@ -1,5 +1,5 @@
 [tools]
-node = "26.15.0"
+node = "26.15.1"
 java = "temurin-25"
 just = "1.59.0"
 mr-boxington = "2.1.0"

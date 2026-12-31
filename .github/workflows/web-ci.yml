@@ -30,6 +30,7 @@ on:
       - "codecov.yml"
       - "justfile"
       - "mise.toml"
+      - "mise.lock"
       - ".github/workflows/web-ci.yml"
   pull_request:
     paths:
@@ -53,6 +54,7 @@ on:
       - "codecov.yml"
       - "justfile"
       - "mise.toml"
+      - "mise.lock"
       - ".github/workflows/web-ci.yml"
 
 concurrency:

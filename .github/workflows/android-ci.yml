@@ -48,6 +48,7 @@ on:
       - "codecov.yml"
       - "justfile"
       - "mise.toml"
+      - "mise.lock"
       - ".github/actions/setup-android/**"
       - ".github/workflows/android-ci.yml"
   pull_request:
@@ -81,6 +82,7 @@ on:
       - "codecov.yml"
       - "justfile"
       - "mise.toml"
+      - "mise.lock"
       - ".github/actions/setup-android/**"
       - ".github/workflows/android-ci.yml"
 

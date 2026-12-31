@@ -29,6 +29,7 @@ on:
       - ".oxfmtrc.json"
       - "justfile"
       - "mise.toml"
+      - "mise.lock"
       - ".github/workflows/e2e-ci.yml"
   pull_request:
     paths:
@@ -54,6 +55,7 @@ on:
       - ".oxfmtrc.json"
       - "justfile"
       - "mise.toml"
+      - "mise.lock"
       - ".github/workflows/e2e-ci.yml"
 
 concurrency:

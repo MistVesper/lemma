@@ -78,18 +78,17 @@ val lemmaHostLibPath =
             else -> "liblemma_uniffi.so"
         }
 val androidSdkDir =
-    System.getenv("ANDROID_HOME")
-        ?: rootProject
-            .file("local.properties")
-            .takeIf { it.isFile }
-            ?.let { localProps ->
-                val props = Properties()
-                localProps.inputStream().use { stream -> props.load(stream) }
-                props.getProperty("sdk.dir")
-            }
-val androidNdkDir = androidSdkDir?.let { sdk ->
-    file("${sdk}/ndk").listFiles()?.filter { it.isDirectory }?.maxByOrNull { it.name }
-}
+    rootProject
+        .file("local.properties")
+        .takeIf { it.isFile }
+        ?.let { localProps ->
+            val props = Properties()
+            localProps.inputStream().use { stream -> props.load(stream) }
+            props.getProperty("sdk.dir")
+        }
+        ?.takeIf(String::isNotBlank) ?: System.getenv("ANDROID_HOME")?.takeIf(String::isNotBlank)
+val androidNdkVersion = libs.versions.android.ndk.get()
+val androidNdkDir = androidSdkDir?.let { sdk -> File(sdk, "ndk/$androidNdkVersion") }
 
 val uniffiGeneratedDir = layout.buildDirectory.dir("generated/source/uniffi")
 val lemmaJniLibsDir = layout.projectDirectory.dir("src/main/jniLibs")
@@ -129,6 +128,7 @@ kotlin {
 
 android {
     namespace = "io.github.mistvesper.lemma"
+    ndkVersion = androidNdkVersion
     compileSdk {
         version =
             release(libs.versions.android.compileSdk.get().toInt()) {
@@ -352,7 +352,9 @@ val buildLemmaUniffiJniLibs =
     tasks.register<Exec>("buildLemmaUniffiJniLibs") {
         dependsOn(ensureAndroidRustTargets)
         workingDir = rootProject.projectDir
-        androidNdkDir?.let { environment("ANDROID_NDK_HOME", it.absolutePath) }
+        val expectedNdkVersion = androidNdkVersion
+        val ndkDir = androidNdkDir
+        ndkDir?.let { environment("ANDROID_NDK_HOME", it.absolutePath) }
         commandLine(
             mutableListOf("cargo", "ndk", "-o", lemmaJniLibsDir.asFile.absolutePath).apply {
                 lemmaAndroidAbis.forEach { abi ->
@@ -369,10 +371,20 @@ val buildLemmaUniffiJniLibs =
         )
         inputs.property("rustProfile", lemmaRustProfile)
         inputs.property("abis", lemmaAndroidAbis)
+        inputs.property("ndkVersion", expectedNdkVersion)
         registerLemmaRustInputs()
         outputs.dir(lemmaJniLibsDir)
         val outputDir = lemmaJniLibsDir.asFile
-        doFirst { outputDir.deleteRecursively() }
+        doFirst {
+            if (ndkDir == null || !ndkDir.isDirectory) {
+                throw GradleException(
+                    "Android NDK $expectedNdkVersion is required at " +
+                        "${ndkDir?.absolutePath ?: "<sdk>/ndk/$expectedNdkVersion"}. " +
+                        "Install NDK $expectedNdkVersion via Android SDK Manager."
+                )
+            }
+            outputDir.deleteRecursively()
+        }
     }
 
 tasks.configureEach {

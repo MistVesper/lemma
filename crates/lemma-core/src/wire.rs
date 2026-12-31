@@ -26,6 +26,7 @@ mod watch_request;
 mod web_provider;
 mod workspace;
 
+pub use crate::capability_key::CapabilityKey;
 pub use crate::model_choice::ModelChoice;
 pub use client_frame::ClientFrame;
 pub use content_block::{

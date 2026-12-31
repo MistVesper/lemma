@@ -5,7 +5,7 @@ pub(crate) fn capability_catalog() -> Vec<wire::CapabilityCatalogItem> {
         .iter()
         .map(|entry| wire::CapabilityCatalogItem {
             api_format: entry.api_format,
-            key: entry.key.to_owned(),
+            key: entry.key.as_str().to_owned(),
             surface: entry.surface,
             wire: entry.wire.to_owned(),
             vendors: owned(entry.vendors),

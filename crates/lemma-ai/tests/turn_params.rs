@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use lemma_ai::{BuiltinWebSearchWire, CacheControlWire, PromptCacheWire, resolve_turn_params};
 use lemma_core::{
-    ApiFormat, ModelCapabilities, PARAM_CATALOG, ParamDomain, ParamSpec, ParamValue, TurnParams,
+    ApiFormat, CapabilityKey, PARAM_CATALOG, ParamDomain, ParamSpec, ParamValue, TurnParams,
     WebSearchMode, offers_builtin_web_search,
 };
 
@@ -39,14 +39,10 @@ fn derive_handles_anthropic_thinking_tool_choice_downgrade_and_composite_caches(
             },
         },
     ];
-    let caps = ModelCapabilities {
-        tools: true,
-        deepseek_web_search: true,
-        ..Default::default()
-    };
+    let caps = vec![CapabilityKey::Tools, CapabilityKey::DeepseekWebSearch];
     let plan = resolve_turn_params(
         ApiFormat::AnthropicMessages,
-        caps,
+        &caps,
         &specs,
         &TurnParams::ModelDefaults,
         WebSearchMode::Builtin,
@@ -136,7 +132,7 @@ fn derive_handles_openai_and_gemini_precedence_and_explicit_clamping() {
 
     let plan = resolve_turn_params(
         ApiFormat::OpenAiChatCompletions,
-        ModelCapabilities::default(),
+        &[],
         &openai_specs,
         &TurnParams::Explicit(explicit),
         WebSearchMode::Tool,
@@ -180,12 +176,11 @@ fn derive_handles_openai_and_gemini_precedence_and_explicit_clamping() {
     ];
     let gemini_plan = resolve_turn_params(
         ApiFormat::GoogleGenerativeAi,
-        ModelCapabilities {
-            tools: true,
-            google_search: true,
-            url_context: true,
-            ..Default::default()
-        },
+        &[
+            CapabilityKey::Tools,
+            CapabilityKey::GoogleSearch,
+            CapabilityKey::UrlContext,
+        ],
         &gemini_specs,
         &TurnParams::ModelDefaults,
         WebSearchMode::Builtin,
@@ -252,7 +247,7 @@ fn thinking_is_replayed_unless_a_sent_parameter_turns_it_off() {
         let thinking_enabled = |params: HashMap<String, ParamValue>| {
             resolve_turn_params(
                 format,
-                ModelCapabilities::default(),
+                &[],
                 &specs,
                 &TurnParams::Explicit(params),
                 WebSearchMode::Off,
@@ -440,7 +435,7 @@ fn derive_covers_remaining_keys_builtin_fallbacks_and_domain_mismatches() {
 
     let defaults_plan = resolve_turn_params(
         ApiFormat::AnthropicMessages,
-        ModelCapabilities::default(),
+        &[],
         &specs,
         &TurnParams::ModelDefaults,
         WebSearchMode::Builtin,
@@ -478,7 +473,7 @@ fn derive_covers_remaining_keys_builtin_fallbacks_and_domain_mismatches() {
     explicit.insert("top_p".to_owned(), ParamValue::Bool(true));
     let explicit_plan = resolve_turn_params(
         ApiFormat::AnthropicMessages,
-        ModelCapabilities::default(),
+        &[],
         &specs,
         &TurnParams::Explicit(explicit),
         WebSearchMode::Builtin,
@@ -494,10 +489,7 @@ fn derive_covers_remaining_keys_builtin_fallbacks_and_domain_mismatches() {
 
     let oc_deepseek = resolve_turn_params(
         ApiFormat::OpenAiChatCompletions,
-        ModelCapabilities {
-            deepseek_web_search: true,
-            ..Default::default()
-        },
+        &[CapabilityKey::DeepseekWebSearch],
         &[],
         &TurnParams::ModelDefaults,
         WebSearchMode::Builtin,
@@ -508,10 +500,7 @@ fn derive_covers_remaining_keys_builtin_fallbacks_and_domain_mismatches() {
     );
     let oc_glm = resolve_turn_params(
         ApiFormat::OpenAiChatCompletions,
-        ModelCapabilities {
-            glm_web_search: true,
-            ..Default::default()
-        },
+        &[CapabilityKey::GlmWebSearch],
         &[],
         &TurnParams::ModelDefaults,
         WebSearchMode::Builtin,
@@ -522,7 +511,7 @@ fn derive_covers_remaining_keys_builtin_fallbacks_and_domain_mismatches() {
     );
     let oc_none = resolve_turn_params(
         ApiFormat::OpenAiChatCompletions,
-        ModelCapabilities::default(),
+        &[],
         &[],
         &TurnParams::ModelDefaults,
         WebSearchMode::Builtin,
@@ -530,7 +519,7 @@ fn derive_covers_remaining_keys_builtin_fallbacks_and_domain_mismatches() {
     assert_eq!(oc_none.wire.builtin_web_search, None);
     let an_none = resolve_turn_params(
         ApiFormat::AnthropicMessages,
-        ModelCapabilities::default(),
+        &[],
         &[],
         &TurnParams::ModelDefaults,
         WebSearchMode::Builtin,
@@ -593,7 +582,7 @@ fn derive_covers_remaining_keys_builtin_fallbacks_and_domain_mismatches() {
     ];
     let bad_oc = resolve_turn_params(
         ApiFormat::OpenAiChatCompletions,
-        ModelCapabilities::default(),
+        &[],
         &mismatched_specs,
         &TurnParams::ModelDefaults,
         WebSearchMode::Builtin,
@@ -611,7 +600,7 @@ fn derive_covers_remaining_keys_builtin_fallbacks_and_domain_mismatches() {
     );
     let bad_an = resolve_turn_params(
         ApiFormat::AnthropicMessages,
-        ModelCapabilities::default(),
+        &[],
         &mismatched_specs,
         &TurnParams::ModelDefaults,
         WebSearchMode::Builtin,
@@ -640,7 +629,7 @@ fn derive_covers_remaining_keys_builtin_fallbacks_and_domain_mismatches() {
     ];
     let enabled_plan = resolve_turn_params(
         ApiFormat::AnthropicMessages,
-        ModelCapabilities::default(),
+        &[],
         &enabled_thinking,
         &TurnParams::ModelDefaults,
         WebSearchMode::Off,
@@ -666,7 +655,7 @@ fn a_value_is_dropped_when_its_domain_allows_none() {
         }];
         resolve_turn_params(
             ApiFormat::OpenAiChatCompletions,
-            ModelCapabilities::default(),
+            &[],
             &specs,
             &TurnParams::Explicit([(key.to_owned(), value)].into()),
             WebSearchMode::Off,
@@ -720,23 +709,11 @@ fn a_turn_sends_the_builtin_search_exactly_where_the_model_offers_one() {
         }]
     };
     let switches = [
-        ModelCapabilities::default(),
-        ModelCapabilities {
-            deepseek_web_search: true,
-            ..ModelCapabilities::default()
-        },
-        ModelCapabilities {
-            glm_web_search: true,
-            ..ModelCapabilities::default()
-        },
-        ModelCapabilities {
-            google_search: true,
-            ..ModelCapabilities::default()
-        },
-        ModelCapabilities {
-            url_context: true,
-            ..ModelCapabilities::default()
-        },
+        Vec::new(),
+        vec![CapabilityKey::DeepseekWebSearch],
+        vec![CapabilityKey::GlmWebSearch],
+        vec![CapabilityKey::GoogleSearch],
+        vec![CapabilityKey::UrlContext],
     ];
     for format in [
         ApiFormat::OpenAiChatCompletions,
@@ -749,7 +726,7 @@ fn a_turn_sends_the_builtin_search_exactly_where_the_model_offers_one() {
             "web_search_context_size",
             "web_search_max_uses",
         ] {
-            for capabilities in switches {
+            for capabilities in &switches {
                 let specs = mounting(key);
                 let sent = resolve_turn_params(
                     format,

@@ -39,7 +39,7 @@ impl Turn {
             system_prompt: Some(system_prompt.to_owned()),
             messages,
             tools,
-            capabilities: self.plan.capabilities,
+            capabilities: self.plan.capabilities.clone(),
             wire: self.plan.wire.clone(),
         }
     }

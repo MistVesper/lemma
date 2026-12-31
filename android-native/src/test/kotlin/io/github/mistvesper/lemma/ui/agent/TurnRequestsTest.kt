@@ -4,6 +4,7 @@ import io.github.mistvesper.lemma.client.OPENAI_ENDPOINT
 import io.github.mistvesper.lemma.client.sampleModel
 import io.github.mistvesper.lemma.client.sampleProvider
 import io.github.mistvesper.lemma.client.withEndpoints
+import io.github.mistvesper.lemma.core.CapabilityKey
 import io.github.mistvesper.lemma.core.ModelChoice
 import io.github.mistvesper.lemma.core.ParamDomain
 import io.github.mistvesper.lemma.core.ParamSpec
@@ -25,7 +26,7 @@ class TurnRequestsTest {
         val model =
             sampleModel("gpt-5").let { base ->
                 base.copy(
-                    capabilities = base.capabilities.copy(deepseekWebSearch = true),
+                    capabilities = base.capabilities + CapabilityKey.DEEPSEEK_WEB_SEARCH,
                     params =
                         listOf(
                             ParamSpec(

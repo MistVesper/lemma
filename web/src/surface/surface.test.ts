@@ -4,12 +4,12 @@ import type { ListedSession } from "@/gen/surface/ListedSession";
 import type { SurfaceEffect } from "@/gen/surface/SurfaceEffect";
 import type { SurfaceOutput } from "@/gen/surface/SurfaceOutput";
 import type { TurnTarget } from "@/gen/surface/TurnTarget";
+import type { CapabilityKey } from "@/gen/wire/CapabilityKey";
 import type { ContentBlock } from "@/gen/wire/ContentBlock";
 import type { ParamSpec } from "@/gen/wire/ParamSpec";
 import type { Reply } from "@/gen/wire/Reply";
 import type { SessionEventKind } from "@/gen/wire/SessionEventKind";
 import {
-    wireCapabilities,
     wireEvent,
     wireFrame,
     wireMessage,
@@ -353,7 +353,7 @@ describe("stateless functions", () => {
     });
 
     it("resolves built-in web search by API format", () => {
-        const glm = wireCapabilities({ tools: true, glm_web_search: true });
+        const glm: CapabilityKey[] = ["tools", "glm_web_search"];
 
         expect(offersBuiltinWebSearch("openai-chat-completions", glm, [])).toBe(
             true,
@@ -364,7 +364,7 @@ describe("stateless functions", () => {
         expect(
             offersBuiltinWebSearch(
                 "openai-chat-completions",
-                wireCapabilities(),
+                [],
                 [contextSize],
             ),
         ).toBe(true);
@@ -375,12 +375,7 @@ describe("stateless functions", () => {
             webSearchModeFor("builtin", "google-generative-ai", glm, []),
         ).toBe("tool");
         expect(
-            webSearchModeFor(
-                undefined,
-                "openai-chat-completions",
-                wireCapabilities(),
-                [],
-            ),
+            webSearchModeFor(undefined, "openai-chat-completions", [], []),
         ).toBe("off");
     });
 

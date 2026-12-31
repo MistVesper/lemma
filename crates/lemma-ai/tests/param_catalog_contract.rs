@@ -8,8 +8,8 @@ use std::error::Error;
 
 use lemma_ai::{ModelRequest, resolve_turn_params};
 use lemma_core::{
-    ApiFormat, ModelCapabilities, PARAM_CATALOG, ParamCatalogEntry, ParamKey, ParamSpec,
-    ParamValue, TemplateDomain, ToolSpec, TurnParams, WebSearchMode,
+    ApiFormat, CapabilityKey, PARAM_CATALOG, ParamCatalogEntry, ParamKey, ParamSpec, ParamValue,
+    TemplateDomain, ToolSpec, TurnParams, WebSearchMode,
 };
 use serde_json::{Value, json};
 
@@ -86,10 +86,7 @@ async fn sent_request(
     }
     let plan = resolve_turn_params(
         entry.api_format,
-        ModelCapabilities {
-            tools: true,
-            ..Default::default()
-        },
+        &[CapabilityKey::Tools],
         &specs,
         &TurnParams::Explicit(params),
         WebSearchMode::Builtin,

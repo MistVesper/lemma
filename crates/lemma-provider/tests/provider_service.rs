@@ -10,7 +10,7 @@ use std::{env, fs, io};
 use futures::future;
 use lemma_ai::{BuiltinWebSearchWire, LlmClient, ModelRequest};
 use lemma_core::{
-    ApiFormat, Failure, FailureReason, Field, FieldRule, FieldViolation, ModelCapabilities,
+    ApiFormat, CapabilityKey, Failure, FailureReason, Field, FieldRule, FieldViolation,
     ModelChoice, ParamDomain, ParamSpec, ParamValue, TurnParams, WebSearchMode, format_endpoint_id,
     new_model_defaults, validate_and_normalize_params,
 };
@@ -491,10 +491,7 @@ async fn update_validates_the_base_url_and_models() -> Result<(), Box<dyn Error>
                     context_window: Some(128_000),
                     vendor: " openai ".to_owned(),
                     release_date: " 2026-05-01 ".to_owned(),
-                    capabilities: ModelCapabilities {
-                        tools: true,
-                        ..Default::default()
-                    },
+                    capabilities: vec![CapabilityKey::Tools],
                     params: vec![ParamSpec {
                         key: "stream".to_owned(),
                         domain: ParamDomain::Bool {
@@ -932,9 +929,24 @@ async fn bind_intersects_turn_params_and_handles_all_formats() -> Result<(), Box
     assert!(bound.plan.tool_calling);
     assert!(bound.plan.thinking_enabled);
     assert!(!bound.plan.local_web_search);
-    assert!(bound.plan.capabilities.developer_role);
-    assert!(bound.plan.capabilities.stream_include_usage);
-    assert!(bound.plan.capabilities.prompt_cache_key);
+    assert!(
+        bound
+            .plan
+            .capabilities
+            .contains(&CapabilityKey::DeveloperRole)
+    );
+    assert!(
+        bound
+            .plan
+            .capabilities
+            .contains(&CapabilityKey::StreamIncludeUsage)
+    );
+    assert!(
+        bound
+            .plan
+            .capabilities
+            .contains(&CapabilityKey::PromptCacheKey)
+    );
     assert_eq!(
         bound.plan.wire.reasoning_effort, None,
         "unsupported max effort stripped for gpt-5.4"
@@ -956,8 +968,18 @@ async fn bind_intersects_turn_params_and_handles_all_formats() -> Result<(), Box
         !resp_default.plan.local_web_fetch,
         "OpenAI Responses web_search bundles open_page"
     );
-    assert!(resp_default.plan.capabilities.encrypted_reasoning);
-    assert!(resp_default.plan.capabilities.prompt_cache_key);
+    assert!(
+        resp_default
+            .plan
+            .capabilities
+            .contains(&CapabilityKey::EncryptedReasoning)
+    );
+    assert!(
+        resp_default
+            .plan
+            .capabilities
+            .contains(&CapabilityKey::PromptCacheKey)
+    );
     let resp_wire = resp_default.plan.wire;
     assert_eq!(resp_wire.stream, Some(true));
     assert_eq!(resp_wire.store, Some(false));
@@ -1258,7 +1280,7 @@ async fn new_models_carry_the_published_window_and_default_the_rest() -> Result<
         "enabled models named after their id: {built:?}"
     );
     assert!(
-        built[0].capabilities.tools,
+        built[0].capabilities.contains(&CapabilityKey::Tools),
         "the defaults of the API format"
     );
     assert!(
@@ -1512,6 +1534,41 @@ async fn an_unparsable_file_fails_open_and_is_left_untouched() -> Result<(), Box
     Ok(())
 }
 
+#[tokio::test]
+async fn capabilities_are_stored_as_keys_in_catalog_order_and_foreign_ones_rejected()
+-> Result<(), Box<dyn Error>> {
+    let dir = TempDir::new()?;
+    let providers = service(&dir)?;
+    providers.create(new_provider("main")).await?;
+    let with = |capabilities| UpdateEndpointInput {
+        models: Some(vec![ProviderModel {
+            capabilities,
+            ..provider_model("m-1")
+        }]),
+        ..Default::default()
+    };
+
+    let unordered = vec![CapabilityKey::StreamIncludeUsage, CapabilityKey::Tools];
+    let updated = providers.update_endpoint(MAIN, with(unordered)).await?;
+    let stored = fs::read_to_string(dir.file())?;
+    let foreign = providers
+        .update_endpoint(MAIN, with(vec![CapabilityKey::GoogleSearch]))
+        .await;
+
+    assert_eq!(
+        updated.endpoints[0].models[0].capabilities,
+        vec![CapabilityKey::Tools, CapabilityKey::StreamIncludeUsage]
+    );
+    let compact: String = stored.split_whitespace().collect();
+    assert!(
+        compact.contains(r#""capabilities":["tools","stream_include_usage"]"#),
+        "{stored}"
+    );
+    assert!(matches!(foreign, Err(ProviderError::ModelParamsInvalid(_))));
+    assert_eq!(fs::read_to_string(dir.file())?, stored);
+    Ok(())
+}
+
 /// One model built by `new_models` from `published`, and the number of registry downloads.
 async fn new_model(
     api_format: ApiFormat,
@@ -1619,30 +1676,24 @@ async fn published_metadata_fills_a_model_of_an_unknown_endpoint() -> Result<(),
     assert_eq!(chat.release_date, "2026-10-15");
     assert_eq!(
         chat.capabilities,
-        ModelCapabilities {
-            image_input: true,
-            audio_input: true,
-            stream_include_usage: true,
-            always_replay_reasoning: true,
-            ..Default::default()
-        }
+        vec![
+            CapabilityKey::StreamIncludeUsage,
+            CapabilityKey::AlwaysReplayReasoning,
+            CapabilityKey::ImageInput,
+            CapabilityKey::AudioInput
+        ]
     );
     assert_eq!(
         messages.capabilities,
-        ModelCapabilities {
-            image_input: true,
-            always_replay_reasoning: true,
-            ..Default::default()
-        },
+        vec![
+            CapabilityKey::AlwaysReplayReasoning,
+            CapabilityKey::ImageInput
+        ],
         "the Messages API takes no audio"
     );
     assert_eq!(
         responses.capabilities,
-        ModelCapabilities {
-            image_input: true,
-            inline_instructions: true,
-            ..Default::default()
-        },
+        vec![CapabilityKey::InlineInstructions, CapabilityKey::ImageInput],
         "vendor-specific features stay off on an unknown endpoint"
     );
     let toggle = json!({ "kind": "enum", "values": ["enabled", "disabled"] });
@@ -1836,9 +1887,15 @@ async fn a_newer_model_on_a_vendor_endpoint_gets_the_features_of_its_api()
     )
     .await?;
 
-    assert!(responses.capabilities.encrypted_reasoning);
     assert!(
-        !instant.capabilities.encrypted_reasoning,
+        responses
+            .capabilities
+            .contains(&CapabilityKey::EncryptedReasoning)
+    );
+    assert!(
+        !instant
+            .capabilities
+            .contains(&CapabilityKey::EncryptedReasoning),
         "a model that does not reason has nothing to encrypt"
     );
     assert_eq!(
@@ -1847,13 +1904,16 @@ async fn a_newer_model_on_a_vendor_endpoint_gets_the_features_of_its_api()
             "kind": "enum", "values": ["low", "medium", "high"], "default_value": "medium"
         } })
     );
-    assert!(chat.capabilities.developer_role);
+    assert!(chat.capabilities.contains(&CapabilityKey::DeveloperRole));
     assert_eq!(
         domains(&chat, &web_params)?,
         json!({}),
         "only search models take web search options on Chat Completions"
     );
-    assert!(glm.capabilities.glm_web_search && !glm.capabilities.developer_role);
+    assert!(
+        glm.capabilities.contains(&CapabilityKey::GlmWebSearch)
+            && !glm.capabilities.contains(&CapabilityKey::DeveloperRole)
+    );
     Ok(())
 }
 
@@ -1887,9 +1947,15 @@ async fn presets_mount_the_protocol_behavior_each_vendor_requires() -> Result<()
                     "only the Messages API gets a default output limit: {}",
                     model.id
                 );
-                let caps = model.capabilities;
-                if caps.always_replay_reasoning || caps.thinking_block_binding {
-                    seen.push((api_format, model.id.clone(), caps.inline_instructions));
+                let caps = &model.capabilities;
+                if caps.contains(&CapabilityKey::AlwaysReplayReasoning)
+                    || caps.contains(&CapabilityKey::ThinkingBlockBinding)
+                {
+                    seen.push((
+                        api_format,
+                        model.id.clone(),
+                        caps.contains(&CapabilityKey::InlineInstructions),
+                    ));
                 }
             }
         }

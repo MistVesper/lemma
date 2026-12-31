@@ -1,5 +1,5 @@
 use bytes::Bytes;
-use lemma_core::ToolSpec;
+use lemma_core::{CapabilityKey, ToolSpec};
 use lemma_http::HttpTransport;
 use serde::Serialize;
 use serde_json::Value;
@@ -173,7 +173,9 @@ fn binds_thinking_blocks(req: &ModelRequest) -> bool {
         Some(kind) => kind != "disabled",
         None => req.wire.thinking_display.is_some(),
     };
-    req.capabilities.thinking_block_binding && thinks
+    req.capabilities
+        .contains(&CapabilityKey::ThinkingBlockBinding)
+        && thinks
 }
 
 fn build_body(req: &ModelRequest) -> Result<Bytes, ModelError> {

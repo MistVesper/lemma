@@ -13,13 +13,13 @@
                     "context_window": 1000000,
                     "vendor": "anthropic",
                     "release_date": "",
-                    "capabilities": {
-                        "tools": true,
-                        "image_input": true,
-                        "file_input": true,
-                        "thinking_block_binding": true,
-                        "inline_instructions": true
-                    },
+                    "capabilities": [
+                        "tools",
+                        "thinking_block_binding",
+                        "inline_instructions",
+                        "image_input",
+                        "file_input"
+                    ],
                     "params": [
                         {
                             "key": "stream",
@@ -128,13 +128,13 @@
                     "context_window": 1000000,
                     "vendor": "anthropic",
                     "release_date": "",
-                    "capabilities": {
-                        "tools": true,
-                        "image_input": true,
-                        "file_input": true,
-                        "thinking_block_binding": true,
-                        "inline_instructions": true
-                    },
+                    "capabilities": [
+                        "tools",
+                        "thinking_block_binding",
+                        "inline_instructions",
+                        "image_input",
+                        "file_input"
+                    ],
                     "params": [
                         {
                             "key": "stream",
@@ -244,13 +244,13 @@
                     "context_window": 1000000,
                     "vendor": "anthropic",
                     "release_date": "",
-                    "capabilities": {
-                        "tools": true,
-                        "image_input": true,
-                        "file_input": true,
-                        "thinking_block_binding": true,
-                        "inline_instructions": true
-                    },
+                    "capabilities": [
+                        "tools",
+                        "thinking_block_binding",
+                        "inline_instructions",
+                        "image_input",
+                        "file_input"
+                    ],
                     "params": [
                         {
                             "key": "stream",
@@ -359,13 +359,13 @@
                     "context_window": 1000000,
                     "vendor": "anthropic",
                     "release_date": "",
-                    "capabilities": {
-                        "tools": true,
-                        "image_input": true,
-                        "file_input": true,
-                        "thinking_block_binding": true,
-                        "inline_instructions": true
-                    },
+                    "capabilities": [
+                        "tools",
+                        "thinking_block_binding",
+                        "inline_instructions",
+                        "image_input",
+                        "file_input"
+                    ],
                     "params": [
                         {
                             "key": "stream",

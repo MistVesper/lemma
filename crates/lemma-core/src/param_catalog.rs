@@ -1,10 +1,9 @@
 use std::collections::HashSet;
 
 use crate::api_format::ApiFormat;
-use crate::model_param::{
-    ModelCapabilities, ParamDomain, ParamSpec, ParamValidationError, ParamViolation,
-};
-use crate::param_catalog_data::{PARAM_CATALOG, TemplateDomain};
+use crate::capability_key::CapabilityKey;
+use crate::model_param::{ParamDomain, ParamSpec, ParamValidationError, ParamViolation};
+use crate::param_catalog_data::{CAPABILITY_CATALOG, PARAM_CATALOG, TemplateDomain};
 use crate::param_key::ParamKey;
 
 /// Default output limit of an Anthropic Messages model whose own limit is unknown.
@@ -66,17 +65,47 @@ pub fn validate_and_normalize_params(
     Ok(indexed.into_iter().map(|(_, spec)| spec).collect())
 }
 
+/// Validates a model's declared capabilities for `api_format` and sorts them in
+/// [`CAPABILITY_CATALOG`] declaration order.
+///
+/// # Errors
+///
+/// [`ParamValidationError`] when `api_format` does not offer a capability or one is repeated.
+pub fn validate_and_normalize_capabilities(
+    api_format: ApiFormat,
+    capabilities: Vec<CapabilityKey>,
+) -> Result<Vec<CapabilityKey>, ParamValidationError> {
+    let unsupported = |key: CapabilityKey, reason| ParamValidationError {
+        key: key.as_str().to_owned(),
+        reason,
+        violation: ParamViolation::Unsupported,
+    };
+    let mut indexed: Vec<(usize, CapabilityKey)> = Vec::with_capacity(capabilities.len());
+    for key in capabilities {
+        let Some(position) = CAPABILITY_CATALOG
+            .iter()
+            .position(|entry| entry.api_format == api_format && entry.key == key)
+        else {
+            return Err(unsupported(
+                key,
+                "capability is not supported by this API format",
+            ));
+        };
+        if indexed.contains(&(position, key)) {
+            return Err(unsupported(key, "duplicate capability key"));
+        }
+        indexed.push((position, key));
+    }
+    indexed.sort_unstable();
+    Ok(indexed.into_iter().map(|(_, key)| key).collect())
+}
+
 /// Capabilities and parameter specs, in catalog order, of a model known only by its API
 /// format. The Anthropic format requires `max_tokens`, so it alone mounts an output limit.
 /// Many servers implement Chat Completions without `store`, so it is sent there only once a
 /// user sets it.
 #[must_use]
-pub fn new_model_defaults(api_format: ApiFormat) -> (ModelCapabilities, Vec<ParamSpec>) {
-    let mut capabilities = ModelCapabilities {
-        tools: true,
-        inline_instructions: api_format == ApiFormat::OpenAiResponses,
-        ..Default::default()
-    };
+pub fn new_model_defaults(api_format: ApiFormat) -> (Vec<CapabilityKey>, Vec<ParamSpec>) {
     let stream_on = ParamSpec {
         key: ParamKey::Stream.as_str().to_owned(),
         domain: ParamDomain::Bool {
@@ -87,27 +116,34 @@ pub fn new_model_defaults(api_format: ApiFormat) -> (ModelCapabilities, Vec<Para
         key: ParamKey::Store.as_str().to_owned(),
         domain: ParamDomain::Bool { default_value },
     };
-    let params = match api_format {
-        ApiFormat::OpenAiChatCompletions => {
-            capabilities.stream_include_usage = true;
-            vec![stream_on, store(None)]
-        }
-        ApiFormat::OpenAiResponses | ApiFormat::GoogleGenerativeAi => {
-            vec![stream_on, store(Some(false))]
-        }
-        ApiFormat::AnthropicMessages => vec![
-            stream_on,
-            ParamSpec {
-                key: ParamKey::MaxTokens.as_str().to_owned(),
-                domain: ParamDomain::IntRange {
-                    min: Some(1),
-                    max: None,
-                    default_value: Some(DEFAULT_MAX_TOKENS),
+    match api_format {
+        ApiFormat::OpenAiChatCompletions => (
+            vec![CapabilityKey::Tools, CapabilityKey::StreamIncludeUsage],
+            vec![stream_on, store(None)],
+        ),
+        ApiFormat::OpenAiResponses => (
+            vec![CapabilityKey::Tools, CapabilityKey::InlineInstructions],
+            vec![stream_on, store(Some(false))],
+        ),
+        ApiFormat::GoogleGenerativeAi => (
+            vec![CapabilityKey::Tools],
+            vec![stream_on, store(Some(false))],
+        ),
+        ApiFormat::AnthropicMessages => (
+            vec![CapabilityKey::Tools],
+            vec![
+                stream_on,
+                ParamSpec {
+                    key: ParamKey::MaxTokens.as_str().to_owned(),
+                    domain: ParamDomain::IntRange {
+                        min: Some(1),
+                        max: None,
+                        default_value: Some(DEFAULT_MAX_TOKENS),
+                    },
                 },
-            },
-        ],
-    };
-    (capabilities, params)
+            ],
+        ),
+    }
 }
 
 fn validate_domain(

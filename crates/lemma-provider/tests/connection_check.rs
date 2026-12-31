@@ -9,7 +9,7 @@ use std::{env, fs, future, io};
 
 use futures::{StreamExt, stream};
 use lemma_ai::{BoxEventStream, LlmClient, ModelAdapter, ModelError, ModelRequest, StreamEvent};
-use lemma_core::{ApiFormat, Failure, FailureReason, ModelCapabilities, StopReason};
+use lemma_core::{ApiFormat, Failure, FailureReason, StopReason};
 use lemma_provider::{CreateProviderInput, ProviderError, ProviderModel, ProviderService};
 use tokio::time::{self, Instant};
 use uuid::Uuid;
@@ -93,7 +93,7 @@ fn listed_model(id: &str) -> ProviderModel {
         context_window: Some(128_000),
         vendor: String::new(),
         release_date: String::new(),
-        capabilities: ModelCapabilities::default(),
+        capabilities: Vec::new(),
         params: Vec::new(),
     }
 }

@@ -1,8 +1,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::api_format::ApiFormat;
-use crate::model_param::{ModelCapabilities, ParamSpec};
-use crate::param_catalog_data::PARAM_CATALOG;
+use crate::capability_key::CapabilityKey;
+use crate::model_param::ParamSpec;
+use crate::param_catalog_data::{CAPABILITY_CATALOG, PARAM_CATALOG};
 use crate::web_search_mode::offers_builtin_web_search;
 
 /// A capability badge shown on a model row.
@@ -27,64 +28,47 @@ pub enum ModelCapabilityBadge {
     Web,
 }
 
-/// Whether capability `key` is enabled on `capabilities`; `false` for unknown keys.
+/// Whether `capabilities` holds capability `key`; `false` for unknown keys.
 #[must_use]
-pub fn capability_enabled(capabilities: ModelCapabilities, key: &str) -> bool {
-    match key {
-        "tools" => capabilities.tools,
-        "image_input" => capabilities.image_input,
-        "audio_input" => capabilities.audio_input,
-        "video_input" => capabilities.video_input,
-        "file_input" => capabilities.file_input,
-        "developer_role" => capabilities.developer_role,
-        "stream_include_usage" => capabilities.stream_include_usage,
-        "prompt_cache_key" => capabilities.prompt_cache_key,
-        "encrypted_reasoning" => capabilities.encrypted_reasoning,
-        "deepseek_web_search" => capabilities.deepseek_web_search,
-        "glm_web_search" => capabilities.glm_web_search,
-        "google_search" => capabilities.google_search,
-        "url_context" => capabilities.url_context,
-        "always_replay_reasoning" => capabilities.always_replay_reasoning,
-        "thinking_block_binding" => capabilities.thinking_block_binding,
-        "inline_instructions" => capabilities.inline_instructions,
-        _ => false,
-    }
+pub fn capability_enabled(capabilities: &[CapabilityKey], key: &str) -> bool {
+    CapabilityKey::parse(key).is_some_and(|key| capabilities.contains(&key))
 }
 
-/// Returns `capabilities` with capability `key` set to `enabled`; unknown keys leave it unchanged.
+/// Adds capability `key` to `capabilities` or removes it, keeping keys in
+/// [`CAPABILITY_CATALOG`] declaration order for `api_format`; keys `api_format` does not offer
+/// leave `capabilities` unchanged.
 #[must_use]
 pub fn with_capability(
-    mut capabilities: ModelCapabilities,
+    api_format: ApiFormat,
+    capabilities: Vec<CapabilityKey>,
     key: &str,
     enabled: bool,
-) -> ModelCapabilities {
-    match key {
-        "tools" => capabilities.tools = enabled,
-        "image_input" => capabilities.image_input = enabled,
-        "audio_input" => capabilities.audio_input = enabled,
-        "video_input" => capabilities.video_input = enabled,
-        "file_input" => capabilities.file_input = enabled,
-        "developer_role" => capabilities.developer_role = enabled,
-        "stream_include_usage" => capabilities.stream_include_usage = enabled,
-        "prompt_cache_key" => capabilities.prompt_cache_key = enabled,
-        "encrypted_reasoning" => capabilities.encrypted_reasoning = enabled,
-        "deepseek_web_search" => capabilities.deepseek_web_search = enabled,
-        "glm_web_search" => capabilities.glm_web_search = enabled,
-        "google_search" => capabilities.google_search = enabled,
-        "url_context" => capabilities.url_context = enabled,
-        "always_replay_reasoning" => capabilities.always_replay_reasoning = enabled,
-        "thinking_block_binding" => capabilities.thinking_block_binding = enabled,
-        "inline_instructions" => capabilities.inline_instructions = enabled,
-        _ => {}
-    }
-    capabilities
+) -> Vec<CapabilityKey> {
+    let offered = || {
+        CAPABILITY_CATALOG
+            .iter()
+            .filter(|entry| entry.api_format == api_format)
+            .map(|entry| entry.key)
+    };
+    let Some(changed) = offered().find(|offer| offer.as_str() == key) else {
+        return capabilities;
+    };
+    offered()
+        .filter(|offer| {
+            if *offer == changed {
+                enabled
+            } else {
+                capabilities.contains(offer)
+            }
+        })
+        .collect()
 }
 
 /// Capability badges a model displays under `api_format`, in canonical display order.
 #[must_use]
 pub fn model_capability_badges(
     api_format: ApiFormat,
-    capabilities: ModelCapabilities,
+    capabilities: &[CapabilityKey],
     specs: &[ParamSpec],
 ) -> Vec<ModelCapabilityBadge> {
     let reasoning = PARAM_CATALOG.iter().any(|entry| {
@@ -92,12 +76,22 @@ pub fn model_capability_badges(
             && entry.key.is_reasoning()
             && specs.iter().any(|spec| spec.key == entry.key.as_str())
     });
+    let mounts = |key| capabilities.contains(&key);
     let checks = [
-        (ModelCapabilityBadge::Image, capabilities.image_input),
-        (ModelCapabilityBadge::Audio, capabilities.audio_input),
-        (ModelCapabilityBadge::Video, capabilities.video_input),
-        (ModelCapabilityBadge::File, capabilities.file_input),
-        (ModelCapabilityBadge::Tools, capabilities.tools),
+        (
+            ModelCapabilityBadge::Image,
+            mounts(CapabilityKey::ImageInput),
+        ),
+        (
+            ModelCapabilityBadge::Audio,
+            mounts(CapabilityKey::AudioInput),
+        ),
+        (
+            ModelCapabilityBadge::Video,
+            mounts(CapabilityKey::VideoInput),
+        ),
+        (ModelCapabilityBadge::File, mounts(CapabilityKey::FileInput)),
+        (ModelCapabilityBadge::Tools, mounts(CapabilityKey::Tools)),
         (ModelCapabilityBadge::Reasoning, reasoning),
         (
             ModelCapabilityBadge::Web,
@@ -135,7 +129,8 @@ pub fn with_model_param(
 #[cfg(test)]
 mod tests {
     use crate::api_format::ApiFormat;
-    use crate::model_param::{ModelCapabilities, ParamDomain, ParamSpec};
+    use crate::capability_key::CapabilityKey;
+    use crate::model_param::{ParamDomain, ParamSpec};
     use crate::param_catalog_data::CAPABILITY_CATALOG;
 
     use super::{
@@ -153,34 +148,53 @@ mod tests {
     }
 
     #[test]
-    fn every_catalog_capability_round_trips_and_unknown_keys_are_ignored() {
-        let base = ModelCapabilities::default();
-        for entry in CAPABILITY_CATALOG {
-            assert!(!capability_enabled(base, entry.key), "{}", entry.key);
-            let enabled = with_capability(base, entry.key, true);
-            assert!(capability_enabled(enabled, entry.key), "{}", entry.key);
-            let disabled = with_capability(enabled, entry.key, false);
-            assert_eq!(disabled, base, "{}", entry.key);
+    fn toggling_capabilities_keeps_catalog_order_and_ignores_keys_the_format_lacks() {
+        for format in [
+            ApiFormat::OpenAiChatCompletions,
+            ApiFormat::OpenAiResponses,
+            ApiFormat::AnthropicMessages,
+            ApiFormat::GoogleGenerativeAi,
+        ] {
+            let offered: Vec<CapabilityKey> = CAPABILITY_CATALOG
+                .iter()
+                .filter(|entry| entry.api_format == format)
+                .map(|entry| entry.key)
+                .collect();
+            let mut mounted = Vec::new();
+            for key in offered.iter().rev() {
+                assert!(!capability_enabled(&mounted, key.as_str()), "{key:?}");
+                mounted = with_capability(format, mounted, key.as_str(), true);
+                assert!(capability_enabled(&mounted, key.as_str()), "{key:?}");
+            }
+            assert_eq!(mounted, offered, "{format:?}");
+            let repeated = with_capability(format, mounted, "tools", true);
+            assert_eq!(repeated, offered, "{format:?}");
+            let without_tools = with_capability(format, repeated, "tools", false);
+            assert_eq!(without_tools, offered[1..], "{format:?}");
         }
-        assert!(!capability_enabled(base, "nonexistent"));
-        assert_eq!(with_capability(base, "nonexistent", true), base);
+        let tools = vec![CapabilityKey::Tools];
+        let format = ApiFormat::AnthropicMessages;
+        assert!(!capability_enabled(&tools, "nonexistent"));
+        for key in ["nonexistent", "google_search"] {
+            let unchanged = with_capability(format, tools.clone(), key, true);
+            assert_eq!(unchanged, tools, "{key}");
+        }
     }
 
     #[test]
     fn capability_badges_follow_display_order_and_api_format_rules() {
-        let all = ModelCapabilities {
-            image_input: true,
-            audio_input: true,
-            video_input: true,
-            file_input: true,
-            tools: true,
-            deepseek_web_search: true,
-            ..Default::default()
-        };
+        let all = [
+            CapabilityKey::Tools,
+            CapabilityKey::ImageInput,
+            CapabilityKey::AudioInput,
+            CapabilityKey::FileInput,
+            CapabilityKey::VideoInput,
+            CapabilityKey::DeepseekWebSearch,
+        ];
         assert_eq!(
             model_capability_badges(
                 ApiFormat::OpenAiChatCompletions,
-                all,
+                &all,
                 &[bool_spec("reasoning_effort")],
             ),
             vec![
@@ -196,7 +210,7 @@ mod tests {
         assert_eq!(
             model_capability_badges(
                 ApiFormat::GoogleGenerativeAi,
-                ModelCapabilities::default(),
+                &[],
                 &[bool_spec("include_thoughts")],
             ),
             vec![ModelCapabilityBadge::Reasoning]
@@ -204,7 +218,7 @@ mod tests {
         assert_eq!(
             model_capability_badges(
                 ApiFormat::OpenAiChatCompletions,
-                ModelCapabilities::default(),
+                &[],
                 &[bool_spec("include_thoughts")],
             ),
             vec![]
@@ -212,7 +226,7 @@ mod tests {
         assert_eq!(
             model_capability_badges(
                 ApiFormat::AnthropicMessages,
-                ModelCapabilities::default(),
+                &[],
                 &[bool_spec("web_search_max_uses")],
             ),
             vec![ModelCapabilityBadge::Web]

@@ -15,8 +15,8 @@ use lemma_core::wire::{
     WatchSessionRequest, Workspace,
 };
 use lemma_core::{
-    ApiFormat, Failure, FailureReason, Field, FieldRule, FieldViolation, ModelCapabilities,
-    ParamValue, TurnParams, Usage, WebSearchMode,
+    ApiFormat, Failure, FailureReason, Field, FieldRule, FieldViolation, ParamValue, TurnParams,
+    Usage, WebSearchMode,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -180,7 +180,7 @@ fn a_model_leaves_out_an_unknown_context_window() -> Result<(), serde_json::Erro
             context_window,
             vendor: String::new(),
             release_date: String::new(),
-            capabilities: ModelCapabilities::default(),
+            capabilities: Vec::new(),
             params: Vec::new(),
         };
 

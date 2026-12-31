@@ -1,4 +1,4 @@
-use lemma_core::{ContentBlock, Message};
+use lemma_core::{CapabilityKey, ContentBlock, Message};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -47,17 +47,22 @@ struct OpenAiToolFunction<'msg> {
 /// Encodes the system prompt followed by the history. A context update precedes its user
 /// message, as an instruction when the model accepts those between turns.
 pub(crate) fn openai_messages(request: &ModelRequest) -> Vec<OpenAiMessage<'_>> {
-    let instruction_role = if request.capabilities.developer_role {
+    let instruction_role = if request.capabilities.contains(&CapabilityKey::DeveloperRole) {
         "developer"
     } else {
         "system"
     };
-    let context_role = if request.capabilities.inline_instructions {
+    let context_role = if request
+        .capabilities
+        .contains(&CapabilityKey::InlineInstructions)
+    {
         instruction_role
     } else {
         "user"
     };
-    let always_replay = request.capabilities.always_replay_reasoning;
+    let always_replay = request
+        .capabilities
+        .contains(&CapabilityKey::AlwaysReplayReasoning);
     let mut out = Vec::with_capacity(request.messages.len() + 2);
     if let Some(prompt) = &request.system_prompt {
         out.push(plain(instruction_role, prompt.clone()));

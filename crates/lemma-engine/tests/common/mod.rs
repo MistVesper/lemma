@@ -15,8 +15,8 @@ use lemma_core::wire::{
     Session, SessionListFrame, UpdateEnvironmentRequest, WatchFrame, WatchRequest,
 };
 use lemma_core::{
-    ApiFormat, ContentBlock, Failure, FailureReason, Field, FieldRule, FieldViolation,
-    ModelCapabilities, ParamDomain, ParamSpec, TextContent, TurnParams, WebSearchMode,
+    ApiFormat, CapabilityKey, ContentBlock, Failure, FailureReason, Field, FieldRule,
+    FieldViolation, ParamDomain, ParamSpec, TextContent, TurnParams, WebSearchMode,
 };
 use lemma_engine::agent::{
     Agent, AgentError, InputDelivery, SendInputRequest, SessionEvent, SessionListChange,
@@ -237,7 +237,7 @@ pub(crate) fn model(id: &str) -> Model {
         context_window: Some(128_000),
         vendor: String::new(),
         release_date: String::new(),
-        capabilities: ModelCapabilities::default(),
+        capabilities: Vec::new(),
         params: Vec::new(),
     }
 }
@@ -409,11 +409,11 @@ pub(crate) async fn setup(
                 context_window: Some(128_000),
                 vendor: String::new(),
                 release_date: String::new(),
-                capabilities: ModelCapabilities {
-                    tools: tool_calling,
-                    stream_include_usage: true,
-                    ..Default::default()
-                },
+                capabilities: tool_calling
+                    .then_some(CapabilityKey::Tools)
+                    .into_iter()
+                    .chain([CapabilityKey::StreamIncludeUsage])
+                    .collect(),
                 params: vec![ParamSpec {
                     key: "enable_thinking".to_owned(),
                     domain: ParamDomain::Bool {

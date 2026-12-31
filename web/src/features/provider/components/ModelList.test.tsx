@@ -11,11 +11,7 @@ import type { Model } from "@/gen/wire/Model";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
 import { fieldFailure } from "@/store/save-queue";
 import { rpcFailure } from "@/testing/engine";
-import {
-    wireCapabilities,
-    wireModel,
-    wireModelWithoutWindow,
-} from "@/testing/wire";
+import { wireModel, wireModelWithoutWindow } from "@/testing/wire";
 
 import { ModelList } from "./ModelList";
 
@@ -28,7 +24,7 @@ const engineModel = (id: string): Model =>
         name: id,
         enabled: true,
         contextWindow: 1_000_000,
-        capabilities: wireCapabilities({ tools: true }),
+        capabilities: ["tools"],
     });
 
 const rejectingSave = (invalid_fields: FieldViolation[], detail = "") =>
@@ -252,10 +248,7 @@ it("shows each model's name, id, capabilities, and context window", () => {
                 name: "Claude Opus 5",
                 vendor: "anthropic",
                 contextWindow: 200_000,
-                capabilities: wireCapabilities({
-                    tools: true,
-                    image_input: true,
-                }),
+                capabilities: ["tools", "image_input"],
             }),
         ],
     });

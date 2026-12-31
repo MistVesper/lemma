@@ -132,7 +132,7 @@ impl Client {
                 "contextWindow": 1000,
                 "vendor": "",
                 "releaseDate": "",
-                "capabilities": {},
+                "capabilities": [],
                 "params": [],
             }],
         });

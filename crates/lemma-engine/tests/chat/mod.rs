@@ -16,7 +16,7 @@ use lemma_core::wire::{
     ListMessagesRequest, Model, Reply, Request, SendInputReply, SendInputRequest, SessionEvent,
     SessionFrame, UpdateEnvironmentRequest, WatchFrame, WatchRequest, WatchSessionRequest,
 };
-use lemma_core::{ApiFormat, Failure, ModelCapabilities, TurnParams, WebSearchMode};
+use lemma_core::{ApiFormat, CapabilityKey, Failure, TurnParams, WebSearchMode};
 use lemma_engine::{Engine, Watch};
 use lemma_workspace::HostShell;
 use serde_json::{Value, json};
@@ -146,11 +146,7 @@ impl Chat {
 
 pub(crate) fn streaming_model(id: &str) -> Model {
     Model {
-        capabilities: ModelCapabilities {
-            tools: true,
-            stream_include_usage: true,
-            ..ModelCapabilities::default()
-        },
+        capabilities: vec![CapabilityKey::Tools, CapabilityKey::StreamIncludeUsage],
         params: vec![param("stream", flag(true))],
         ..model(id)
     }

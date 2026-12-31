@@ -4,6 +4,7 @@
 
 mod api_format;
 mod builtin_web_search;
+mod capability_key;
 mod content_block;
 mod endpoint_id;
 mod failure;
@@ -27,6 +28,7 @@ pub mod wire;
 
 pub use api_format::ApiFormat;
 pub use builtin_web_search::{BuiltinWebSearch, builtin_web_search};
+pub use capability_key::CapabilityKey;
 pub use content_block::{
     ContentBlock, TextContent, ThinkingContent, ToolCall, WebSearchContent, WebSearchSource,
 };
@@ -40,10 +42,12 @@ pub use model_features::{
     with_model_param,
 };
 pub use model_param::{
-    ModelCapabilities, ParamDomain, ParamSpec, ParamSurface, ParamValidationError, ParamValue,
-    ParamViolation, TurnParams, WebSearchMode,
+    ParamDomain, ParamSpec, ParamSurface, ParamValidationError, ParamValue, ParamViolation,
+    TurnParams, WebSearchMode,
 };
-pub use param_catalog::{new_model_defaults, validate_and_normalize_params};
+pub use param_catalog::{
+    new_model_defaults, validate_and_normalize_capabilities, validate_and_normalize_params,
+};
 pub use param_catalog_data::{
     CAPABILITY_CATALOG, CapabilityCatalogEntry, PARAM_CATALOG, ParamCatalogEntry, TemplateDomain,
 };

@@ -5,7 +5,6 @@ import { expect, it, vi } from "vitest";
 
 import type { Model } from "@/gen/wire/Model";
 import {
-    wireCapabilities,
     wireCapabilityItem,
     wireModelWithoutWindow,
     wireParamItem,
@@ -58,7 +57,7 @@ const chatModel = (patch: Partial<Model> = {}): Model => ({
     ...wireModelWithoutWindow({
         id: "gpt-x",
         name: "GPT X",
-        capabilities: wireCapabilities({ tools: true }),
+        capabilities: ["tools"],
     }),
     ...patch,
 });
@@ -206,11 +205,7 @@ it("switches capabilities and adds, configures, and removes web capabilities and
     ).toBeDefined();
     await save(user);
 
-    expect(saved()?.capabilities).toMatchObject({
-        tools: false,
-        image_input: true,
-        deepseek_web_search: false,
-    });
+    expect(saved()?.capabilities).toEqual(["image_input"]);
     expect(saved()?.params).toMatchObject([
         {
             key: "reasoning_effort",

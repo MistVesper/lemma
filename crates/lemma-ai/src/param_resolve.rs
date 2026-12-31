@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use lemma_core::{
-    ApiFormat, ModelCapabilities, ParamDomain, ParamKey, ParamSpec, ParamValue, TurnParams,
+    ApiFormat, CapabilityKey, ParamDomain, ParamKey, ParamSpec, ParamValue, TurnParams,
     WebSearchMode,
 };
 
@@ -149,7 +149,7 @@ pub struct ResolvedTurnPlan {
     /// Whether Lemma's local `web_fetch` tool may be offered.
     pub local_web_fetch: bool,
     /// Static model capabilities forwarded to [`crate::ModelRequest`].
-    pub capabilities: ModelCapabilities,
+    pub capabilities: Vec<CapabilityKey>,
     /// Wire parameters shared by every step of the turn.
     pub wire: ResolvedWireParams,
 }
@@ -158,7 +158,7 @@ pub struct ResolvedTurnPlan {
 #[must_use]
 pub fn resolve_turn_params(
     api_format: ApiFormat,
-    capabilities: ModelCapabilities,
+    capabilities: &[CapabilityKey],
     specs: &[ParamSpec],
     turn_params: &TurnParams,
     web_search_mode: WebSearchMode,

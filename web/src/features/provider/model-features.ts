@@ -1,7 +1,6 @@
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import type { CapabilityCatalogItem } from "@/gen/wire/CapabilityCatalogItem";
 import type { Model } from "@/gen/wire/Model";
-import type { ModelCapabilities } from "@/gen/wire/ModelCapabilities";
 import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
 import type { ParamSpec } from "@/gen/wire/ParamSpec";
 import { isModelFeatureKey } from "@/i18n/model-feature-keys";
@@ -12,8 +11,6 @@ import {
     withModelParam as setModelParam,
 } from "@/surface/surface";
 
-type CapabilityKey = ModelFeatureKey & keyof ModelCapabilities;
-
 export interface FeatureSummaryMeta {
     key: ModelFeatureKey;
     wire: string;
@@ -21,16 +18,11 @@ export interface FeatureSummaryMeta {
 }
 
 interface BasicCapabilityEntry extends FeatureSummaryMeta {
-    key: CapabilityKey;
     enabled: boolean;
 }
 
 export type ExtendedFeatureEntry =
-    | (FeatureSummaryMeta & {
-          entryKind: "webCapability";
-          key: CapabilityKey;
-          mounted: boolean;
-      })
+    | (FeatureSummaryMeta & { entryKind: "webCapability"; mounted: boolean })
     | (FeatureSummaryMeta & {
           entryKind: "param";
           catalog: ParamCatalogItem;
@@ -47,7 +39,7 @@ export function basicCapabilityEntries(
         ({ apiFormat: format, surface, key, wire, vendors }) =>
             format === apiFormat &&
             surface === "capability" &&
-            isCapabilityKey(model, key)
+            isModelFeatureKey(key)
                 ? [
                       {
                           key,
@@ -72,9 +64,7 @@ export function extendedFeatureEntries(
 ): ExtendedFeatureEntry[] {
     const webCaps: ExtendedFeatureEntry[] = capabilityCatalog.flatMap(
         ({ apiFormat: format, surface, key, wire, vendors }) =>
-            format === apiFormat &&
-            surface === "web" &&
-            isCapabilityKey(model, key)
+            format === apiFormat && surface === "web" && isModelFeatureKey(key)
                 ? [
                       {
                           entryKind: "webCapability",
@@ -106,15 +96,24 @@ export function extendedFeatureEntries(
     return [...webCaps, ...params];
 }
 
-/** Returns `model` with capability `key` set to `enabled`. */
+/**
+ * Returns `model` with capability `key` set to `enabled`, keeping
+ * `capabilities` in catalog order for `apiFormat`.
+ */
 export function withCapability(
     model: Model,
-    key: CapabilityKey,
+    apiFormat: ApiFormat,
+    key: string,
     enabled: boolean,
 ): Model {
     return {
         ...model,
-        capabilities: setCapability(model.capabilities, key, enabled),
+        capabilities: setCapability(
+            apiFormat,
+            model.capabilities,
+            key,
+            enabled,
+        ),
     };
 }
 
@@ -132,9 +131,4 @@ export function withModelParam(
         ...model,
         params: setModelParam(apiFormat, model.params, key, nextSpec),
     };
-}
-
-/** Whether the catalog `key` names a localized capability of `model`. */
-function isCapabilityKey(model: Model, key: string): key is CapabilityKey {
-    return isModelFeatureKey(key) && Object.hasOwn(model.capabilities, key);
 }

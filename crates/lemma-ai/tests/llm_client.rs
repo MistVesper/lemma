@@ -12,7 +12,7 @@ use lemma_ai::{
     ResolvedWireParams, StreamEvent,
 };
 use lemma_core::{
-    ApiFormat, ContentBlock, Failure, FailureReason, ModelCapabilities, StopReason, ThinkingReplay,
+    ApiFormat, CapabilityKey, ContentBlock, Failure, FailureReason, StopReason, ThinkingReplay,
     ToolCall, ToolCallReplay, ToolSpec, Usage, WebSearchContent, WebSearchSource,
 };
 use lemma_http::HttpTransport;
@@ -1291,10 +1291,7 @@ async fn openai_responses_replays_its_own_reasoning_items_and_omits_foreign_sign
             description: "Reads a file.".to_owned(),
             parameters: json!({ "type": "object" }),
         }],
-        capabilities: ModelCapabilities {
-            encrypted_reasoning: true,
-            ..Default::default()
-        },
+        capabilities: vec![CapabilityKey::EncryptedReasoning],
         wire: ResolvedWireParams {
             stream: Some(true),
             store: Some(false),
@@ -1574,10 +1571,7 @@ async fn openai_chat_serializes_all_mounted_wire_fields_and_streams_builtin_sear
         model: "bare-model".to_owned(),
         system_prompt: Some("System instruction".to_owned()),
         messages: vec![user("Hello")],
-        capabilities: ModelCapabilities {
-            stream_include_usage: true,
-            ..Default::default()
-        },
+        capabilities: vec![CapabilityKey::StreamIncludeUsage],
         ..Default::default()
     };
     let bare_events = collect(
@@ -1643,12 +1637,11 @@ async fn openai_chat_serializes_all_mounted_wire_fields_and_streams_builtin_sear
         system_prompt: Some("Dev prompt".to_owned()),
         messages: vec![user("Search")],
         tools: Vec::new(),
-        capabilities: ModelCapabilities {
-            developer_role: true,
-            stream_include_usage: true,
-            prompt_cache_key: true,
-            ..Default::default()
-        },
+        capabilities: vec![
+            CapabilityKey::DeveloperRole,
+            CapabilityKey::StreamIncludeUsage,
+            CapabilityKey::PromptCacheKey,
+        ],
         wire: ResolvedWireParams {
             reasoning_effort: Some("high".to_owned()),
             thinking: Some("enabled".to_owned()),
@@ -1892,11 +1885,10 @@ async fn openai_responses_serializes_all_mounted_wire_fields_web_search_and_non_
         system_prompt: Some("Follow instructions.".to_owned()),
         messages: vec![user("Search")],
         tools: Vec::new(),
-        capabilities: ModelCapabilities {
-            encrypted_reasoning: true,
-            prompt_cache_key: true,
-            ..Default::default()
-        },
+        capabilities: vec![
+            CapabilityKey::EncryptedReasoning,
+            CapabilityKey::PromptCacheKey,
+        ],
         wire: ResolvedWireParams {
             stream: Some(true),
             store: Some(false),

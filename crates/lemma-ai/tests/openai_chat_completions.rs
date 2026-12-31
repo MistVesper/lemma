@@ -10,7 +10,7 @@ use lemma_ai::{
     BuiltinWebSearchWire, ModelRequest, PromptCacheWire, ResolvedWireParams, StreamEvent,
 };
 use lemma_core::{
-    ApiFormat, ContentBlock, Failure, FailureReason, ModelCapabilities, StopReason, ThinkingReplay,
+    ApiFormat, CapabilityKey, ContentBlock, Failure, FailureReason, StopReason, ThinkingReplay,
     ToolCall, Usage, WebSearchContent, WebSearchSource,
 };
 use serde_json::json;
@@ -609,10 +609,7 @@ async fn openai_chat_sends_reasoning_on_every_reply_to_a_model_that_requires_it(
             assistant(vec![text("Anything else?")], StopReason::Stop),
             user("No"),
         ],
-        capabilities: ModelCapabilities {
-            always_replay_reasoning: true,
-            ..Default::default()
-        },
+        capabilities: vec![CapabilityKey::AlwaysReplayReasoning],
         ..ask_streaming()
     };
 

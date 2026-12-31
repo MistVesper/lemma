@@ -214,8 +214,8 @@ mod tests {
     use futures::{StreamExt, future};
     use lemma_ai::{ModelAdapter, resolve_turn_params};
     use lemma_core::{
-        ApiFormat, ContentBlock, Failure, FailureReason, Message as CoreMessage, ModelCapabilities,
-        StopReason, TextContent, TurnParams, WebSearchMode,
+        ApiFormat, ContentBlock, Failure, FailureReason, Message as CoreMessage, StopReason,
+        TextContent, TurnParams, WebSearchMode,
     };
     use lemma_session::{BranchTarget, MessageStatus};
     use lemma_workspace::{CancelToken, WorkspaceService};
@@ -255,7 +255,7 @@ mod tests {
         async fn send(&self, message_id: Uuid) -> Result<InputDisposition, AgentError> {
             let plan = resolve_turn_params(
                 ApiFormat::AnthropicMessages,
-                ModelCapabilities::default(),
+                &[],
                 &[],
                 &TurnParams::ModelDefaults,
                 WebSearchMode::Tool,

@@ -1,4 +1,4 @@
-//! Validates `presets/*.json` against `lemma_core` parameter schemas and bakes static Rust preset builders.
+//! Validates `presets/*.json` against `lemma_core` capability and parameter catalogs and bakes static Rust preset builders.
 
 use std::error::Error;
 use std::fmt::{self, Write as _};
@@ -6,7 +6,8 @@ use std::path::Path;
 use std::{env, fs};
 
 use lemma_core::{
-    ApiFormat, ModelCapabilities, ParamDomain, ParamSpec, validate_and_normalize_params,
+    ApiFormat, CapabilityKey, ParamDomain, ParamSpec, validate_and_normalize_capabilities,
+    validate_and_normalize_params,
 };
 use serde::Deserialize;
 
@@ -38,7 +39,7 @@ struct PresetModel {
     #[serde(default)]
     release_date: String,
     #[serde(default)]
-    capabilities: ModelCapabilities,
+    capabilities: Vec<CapabilityKey>,
     #[serde(default)]
     params: Vec<ParamSpec>,
 }
@@ -71,9 +72,15 @@ fn main() -> Result<(), Box<dyn Error>> {
             let fn_name = format!("{slug}_{}", format.api_format.as_str().replace('-', "_"));
             writeln!(out, "fn {fn_name}() -> Vec<ProviderModel> {{\n    vec![")?;
             for model in &format.models {
+                let invalid = |e| format!("{rel} model `{}`: {e}", model.id);
+                let capabilities = validate_and_normalize_capabilities(
+                    format.api_format,
+                    model.capabilities.clone(),
+                )
+                .map_err(invalid)?;
                 let params = validate_and_normalize_params(format.api_format, model.params.clone())
-                    .map_err(|e| format!("{rel} model `{}`: {e}", model.id))?;
-                emit_model(&mut out, model, &params)?;
+                    .map_err(invalid)?;
+                emit_model(&mut out, model, &capabilities, &params)?;
             }
             writeln!(out, "    ]\n}}\n")?;
             formats.push(format!(
@@ -100,18 +107,23 @@ fn main() -> Result<(), Box<dyn Error>> {
 fn emit_model(
     out: &mut String,
     model: &PresetModel,
+    capabilities: &[CapabilityKey],
     params: &[ParamSpec],
 ) -> Result<(), fmt::Error> {
+    let capabilities: Vec<String> = capabilities
+        .iter()
+        .map(|key| format!("CapabilityKey::{key:?}"))
+        .collect();
     writeln!(
         out,
-        "        ProviderModel {{ id: {:?}.to_owned(), name: {:?}.to_owned(), enabled: {}, context_window: Some({}), vendor: {:?}.to_owned(), release_date: {:?}.to_owned(), capabilities: {:?}, params: vec![",
+        "        ProviderModel {{ id: {:?}.to_owned(), name: {:?}.to_owned(), enabled: {}, context_window: Some({}), vendor: {:?}.to_owned(), release_date: {:?}.to_owned(), capabilities: vec![{}], params: vec![",
         model.id,
         model.name,
         model.enabled,
         model.context_window,
         model.vendor,
         model.release_date,
-        model.capabilities,
+        capabilities.join(", "),
     )?;
     for p in params {
         let dom = match &p.domain {

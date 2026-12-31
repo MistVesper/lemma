@@ -13,7 +13,7 @@ use futures::{StreamExt, stream};
 use lemma_ai::{BoxEventStream, ModelError, ModelRequest, StreamEvent};
 use lemma_core::wire::{EnvVar, UpdateEnvironmentRequest};
 use lemma_core::{
-    ApiFormat, ContentBlock, Message, ModelCapabilities, ParamDomain, ParamSpec, StopReason,
+    ApiFormat, CapabilityKey, ContentBlock, Message, ParamDomain, ParamSpec, StopReason,
     TextContent, ToolCall, TurnParams, WebSearchMode,
 };
 use lemma_engine::agent::{
@@ -97,10 +97,7 @@ fn provider_model(id: &str) -> ProviderModel {
         context_window: Some(128_000),
         vendor: String::new(),
         release_date: String::new(),
-        capabilities: ModelCapabilities {
-            tools: true,
-            ..Default::default()
-        },
+        capabilities: vec![CapabilityKey::Tools],
         params: Vec::new(),
     }
 }
@@ -139,11 +136,11 @@ impl Setup {
                 api_key: "sk-test".to_owned(),
                 api_path: String::new(),
                 models: vec![ProviderModel {
-                    capabilities: ModelCapabilities {
-                        tools: tool_calling,
-                        stream_include_usage: true,
-                        ..Default::default()
-                    },
+                    capabilities: tool_calling
+                        .then_some(CapabilityKey::Tools)
+                        .into_iter()
+                        .chain([CapabilityKey::StreamIncludeUsage])
+                        .collect(),
                     params: vec![ParamSpec {
                         key: "enable_thinking".to_owned(),
                         domain: ParamDomain::Bool {

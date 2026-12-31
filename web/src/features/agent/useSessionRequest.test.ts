@@ -6,7 +6,7 @@ import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import type { ModelChoice } from "@/gen/wire/ModelChoice";
 import type { Provider } from "@/gen/wire/Provider";
 import type { SessionSettings } from "@/gen/wire/SessionSettings";
-import { wireCapabilities, wireModel, wireProvider } from "@/testing/wire";
+import { wireModel, wireProvider } from "@/testing/wire";
 
 import { EMPTY_SESSION_SETTINGS } from "./session-request";
 import { forgetSession, useActiveSessionStore } from "./store";
@@ -50,10 +50,7 @@ const chat = (
         models: [
             wireModel({
                 id: "m1",
-                capabilities: wireCapabilities({
-                    tools: true,
-                    deepseek_web_search: true,
-                }),
+                capabilities: ["tools", "deepseek_web_search"],
                 params: [
                     {
                         key: "stream",

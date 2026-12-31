@@ -1,7 +1,7 @@
 //! Built-in web search offers and the web search mode of a turn, per API format.
 
 use lemma_core::{
-    ApiFormat, ModelCapabilities, ParamDomain, ParamSpec, WebSearchMode, offers_builtin_web_search,
+    ApiFormat, CapabilityKey, ParamDomain, ParamSpec, WebSearchMode, offers_builtin_web_search,
     web_search_mode_for,
 };
 
@@ -12,29 +12,14 @@ const FORMATS: [ApiFormat; 4] = [
     ApiFormat::GoogleGenerativeAi,
 ];
 
-const NONE: ModelCapabilities = ModelCapabilities {
-    tools: false,
-    image_input: false,
-    audio_input: false,
-    video_input: false,
-    file_input: false,
-    developer_role: false,
-    stream_include_usage: false,
-    prompt_cache_key: false,
-    encrypted_reasoning: false,
-    deepseek_web_search: false,
-    glm_web_search: false,
-    google_search: false,
-    url_context: false,
-    always_replay_reasoning: false,
-    thinking_block_binding: false,
-    inline_instructions: false,
-};
+const TOOLS: &[CapabilityKey] = &[CapabilityKey::Tools];
 
-const TOOLS: ModelCapabilities = ModelCapabilities {
-    tools: true,
-    ..NONE
-};
+type OfferCase<'case> = (
+    &'case str,
+    &'case [CapabilityKey],
+    Vec<ParamSpec>,
+    &'case [ApiFormat],
+);
 
 fn mounting(key: &str) -> Vec<ParamSpec> {
     vec![ParamSpec {
@@ -51,48 +36,42 @@ fn each_format_offers_only_the_searches_its_api_accepts() {
         AnthropicMessages, GoogleGenerativeAi, OpenAiChatCompletions, OpenAiResponses,
     };
 
-    let deepseek = ModelCapabilities {
-        deepseek_web_search: true,
-        ..NONE
-    };
-    let glm = ModelCapabilities {
-        glm_web_search: true,
-        ..NONE
-    };
-    let google = ModelCapabilities {
-        google_search: true,
-        ..NONE
-    };
-    let url_context = ModelCapabilities {
-        url_context: true,
-        ..NONE
-    };
-    let cases: [(&str, ModelCapabilities, Vec<ParamSpec>, &[ApiFormat]); 8] = [
+    let cases: [OfferCase<'_>; 8] = [
         ("nothing mounted", TOOLS, Vec::new(), &[]),
         ("another parameter", TOOLS, mounting("temperature"), &[]),
         (
             "context size",
-            NONE,
+            &[],
             mounting("web_search_context_size"),
             &[OpenAiChatCompletions, OpenAiResponses],
         ),
         (
             "max uses",
-            NONE,
+            &[],
             mounting("web_search_max_uses"),
             &[AnthropicMessages],
         ),
         (
             "deepseek",
-            deepseek,
+            &[CapabilityKey::DeepseekWebSearch],
             Vec::new(),
             &[OpenAiChatCompletions, AnthropicMessages],
         ),
-        ("glm", glm, Vec::new(), &[OpenAiChatCompletions]),
-        ("google search", google, Vec::new(), &[GoogleGenerativeAi]),
+        (
+            "glm",
+            &[CapabilityKey::GlmWebSearch],
+            Vec::new(),
+            &[OpenAiChatCompletions],
+        ),
+        (
+            "google search",
+            &[CapabilityKey::GoogleSearch],
+            Vec::new(),
+            &[GoogleGenerativeAi],
+        ),
         (
             "url context",
-            url_context,
+            &[CapabilityKey::UrlContext],
             Vec::new(),
             &[GoogleGenerativeAi],
         ),
@@ -115,13 +94,11 @@ fn a_supported_choice_is_kept_and_anything_else_falls_back_by_tool_calling() {
         (ApiFormat::OpenAiResponses, "web_search_context_size"),
         (ApiFormat::AnthropicMessages, "web_search_max_uses"),
     ];
-    let offering = mounts.map(|(format, key)| (format, NONE, mounting(key)));
+    let none: &[CapabilityKey] = &[];
+    let offering = mounts.map(|(format, key)| (format, none, mounting(key)));
     let gemini = (
         ApiFormat::GoogleGenerativeAi,
-        ModelCapabilities {
-            google_search: true,
-            ..NONE
-        },
+        [CapabilityKey::GoogleSearch].as_slice(),
         Vec::new(),
     );
     for (format, capabilities, specs) in offering.into_iter().chain([gemini]) {
@@ -131,7 +108,7 @@ fn a_supported_choice_is_kept_and_anything_else_falls_back_by_tool_calling() {
     }
 
     for format in FORMATS {
-        for (capabilities, fallback) in [(TOOLS, Tool), (NONE, Off)] {
+        for (capabilities, fallback) in [(TOOLS, Tool), (none, Off)] {
             let resolved = [Some(Off), Some(Builtin), Some(Tool), None]
                 .map(|chosen| web_search_mode_for(chosen, format, capabilities, &[]));
             assert_eq!(
@@ -145,10 +122,7 @@ fn a_supported_choice_is_kept_and_anything_else_falls_back_by_tool_calling() {
 
 #[test]
 fn a_search_of_another_format_does_not_keep_the_builtin_choice() {
-    let glm = ModelCapabilities {
-        glm_web_search: true,
-        ..TOOLS
-    };
+    let glm = &[CapabilityKey::Tools, CapabilityKey::GlmWebSearch];
 
     let modes =
         FORMATS.map(|format| web_search_mode_for(Some(WebSearchMode::Builtin), format, glm, &[]));

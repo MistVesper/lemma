@@ -23,7 +23,6 @@ import type { WebProvider } from "@/gen/wire/WebProvider";
 import type { Workspace } from "@/gen/wire/Workspace";
 import { frameSource, listing } from "@/testing/engine";
 import {
-    wireCapabilities,
     wireEvent,
     wireFrame,
     wireMessage,
@@ -275,7 +274,7 @@ it("creates a session for the first message and opens it", async () => {
                         id: "m1",
                         name: "m1",
                         enabled: true,
-                        capabilities: wireCapabilities({ tools: true }),
+                        capabilities: ["tools"],
                     }),
                 ],
             }),
@@ -352,7 +351,7 @@ it("navigates settings with active counts and returns to the active session", as
                         id: "m1",
                         name: "m1",
                         enabled: true,
-                        capabilities: wireCapabilities({ tools: true }),
+                        capabilities: ["tools"],
                     }),
                 ],
             }),
@@ -366,7 +365,7 @@ it("navigates settings with active counts and returns to the active session", as
                         id: "m2",
                         name: "m2",
                         enabled: true,
-                        capabilities: wireCapabilities({ tools: true }),
+                        capabilities: ["tools"],
                     }),
                 ],
             }),

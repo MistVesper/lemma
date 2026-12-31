@@ -22,7 +22,7 @@ use lemma_core::wire::{
     UpdateProviderEndpointRequest, WatchRequest, WatchSessionRequest,
 };
 use lemma_core::{
-    ApiFormat, Failure, FailureReason, Field, FieldRule, ModelCapabilities, ParamDomain, ParamSpec,
+    ApiFormat, CapabilityKey, Failure, FailureReason, Field, FieldRule, ParamDomain, ParamSpec,
     ParamValue, TurnParams, WebSearchMode,
 };
 use lemma_session::{MessageStatus as StoredStatus, SessionLogWriter};
@@ -541,7 +541,7 @@ async fn a_model_without_tools_sees_neither_tools_nor_earlier_tool_calls()
     let chat = Chat::open().await?;
     chat.run("tools").await;
     let plain = Model {
-        capabilities: ModelCapabilities::default(),
+        capabilities: Vec::new(),
         ..streaming_model("plain")
     };
     replace_models(&chat, vec![plain]).await;
@@ -751,13 +751,12 @@ async fn branches_labels_and_the_leaf_shape_the_message_tree() -> Result<(), Box
 async fn explicit_parameters_reach_the_provider_in_its_request() -> Result<(), Box<dyn Error>> {
     let chat = Chat::open().await?;
     let search = Model {
-        capabilities: ModelCapabilities {
-            tools: true,
-            developer_role: true,
-            stream_include_usage: true,
-            prompt_cache_key: true,
-            ..ModelCapabilities::default()
-        },
+        capabilities: vec![
+            CapabilityKey::Tools,
+            CapabilityKey::DeveloperRole,
+            CapabilityKey::StreamIncludeUsage,
+            CapabilityKey::PromptCacheKey,
+        ],
         params: vec![
             param("stream", flag(true)),
             param("reasoning_effort", choice(&["high"], None)),
@@ -840,7 +839,7 @@ async fn run_with_defaults(
     api_format: ApiFormat,
     base_url: String,
     model: &str,
-    capabilities: ModelCapabilities,
+    capabilities: Vec<CapabilityKey>,
     params: Vec<ParamSpec>,
 ) -> Vec<String> {
     let provider = call!(
@@ -887,10 +886,7 @@ async fn run_with_defaults(
 async fn model_defaults_reach_the_provider_in_every_other_api_format() -> Result<(), Box<dyn Error>>
 {
     let chat = Chat::open().await?;
-    let tools = ModelCapabilities {
-        tools: true,
-        ..ModelCapabilities::default()
-    };
+    let tools = vec![CapabilityKey::Tools];
     let only = |key: &str, value: &str| param(key, choice(&[value], Some(value)));
     let from_one = |key: &str, default_value: i64| {
         let (min, max, default_value) = (Some(1), None, Some(default_value));
@@ -907,10 +903,7 @@ async fn model_defaults_reach_the_provider_in_every_other_api_format() -> Result
         ApiFormat::OpenAiResponses,
         format!("{}/v1", chat.vendor),
         "gpt-5.4",
-        ModelCapabilities {
-            encrypted_reasoning: true,
-            ..tools
-        },
+        vec![CapabilityKey::Tools, CapabilityKey::EncryptedReasoning],
         vec![
             param("stream", flag(true)),
             param("store", flag(false)),
@@ -932,7 +925,7 @@ async fn model_defaults_reach_the_provider_in_every_other_api_format() -> Result
         ApiFormat::AnthropicMessages,
         chat.vendor.clone(),
         "claude-opus-5-5",
-        tools,
+        tools.clone(),
         vec![
             param("stream", flag(true)),
             from_one("max_tokens", 16_000),
@@ -957,11 +950,11 @@ async fn model_defaults_reach_the_provider_in_every_other_api_format() -> Result
         ApiFormat::GoogleGenerativeAi,
         chat.vendor.clone(),
         "gemini-4-carbon",
-        ModelCapabilities {
-            google_search: true,
-            url_context: true,
-            ..tools
-        },
+        vec![
+            CapabilityKey::Tools,
+            CapabilityKey::GoogleSearch,
+            CapabilityKey::UrlContext,
+        ],
         vec![
             param("stream", flag(false)),
             only("thinking_level", "HIGH"),

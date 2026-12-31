@@ -63,7 +63,7 @@ mod tests {
     use chrono::{DateTime, Utc};
     use lemma_ai::{ModelAdapter, resolve_turn_params};
     use lemma_core::{
-        ApiFormat, ContentBlock, ModelCapabilities, StopReason, TextContent, ThinkingContent,
+        ApiFormat, CapabilityKey, ContentBlock, StopReason, TextContent, ThinkingContent,
         ThinkingReplay, TurnParams, WebSearchMode,
     };
     use lemma_session::{BranchTarget, Session as SessionMeta};
@@ -177,13 +177,10 @@ mod tests {
     }
 
     fn turn(number: u128) -> Arc<Turn> {
-        let capabilities = ModelCapabilities {
-            tools: true,
-            ..ModelCapabilities::default()
-        };
+        let capabilities = vec![CapabilityKey::Tools];
         let plan = resolve_turn_params(
             ApiFormat::AnthropicMessages,
-            capabilities,
+            &capabilities,
             &[],
             &TurnParams::ModelDefaults,
             WebSearchMode::Tool,

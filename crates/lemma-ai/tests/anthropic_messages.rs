@@ -9,7 +9,7 @@ use lemma_ai::{
     BuiltinWebSearchWire, CacheControlWire, ModelRequest, ResolvedWireParams, StreamEvent,
 };
 use lemma_core::{
-    ApiFormat, ContentBlock, Failure, FailureReason, Message, ModelCapabilities, StopReason,
+    ApiFormat, CapabilityKey, ContentBlock, Failure, FailureReason, Message, StopReason,
     ThinkingReplay, ToolSpec, Usage, WebSearchContent, WebSearchSource,
 };
 use serde_json::json;
@@ -766,10 +766,7 @@ async fn thinking_blocks_are_bound_only_while_the_request_thinks() -> Result<(),
     ] {
         let transport = ScriptedTransport::streaming("data: {\"type\":\"message_stop\"}\n\n");
         let request = ModelRequest {
-            capabilities: ModelCapabilities {
-                thinking_block_binding: true,
-                ..Default::default()
-            },
+            capabilities: vec![CapabilityKey::ThinkingBlockBinding],
             wire: ResolvedWireParams {
                 stream: Some(true),
                 thinking,
@@ -837,10 +834,7 @@ async fn unsigned_thinking_is_replayed_to_a_model_that_requires_reasoning()
                 ),
                 assistant(vec![text("Anything else?")], StopReason::Stop),
             ],
-            capabilities: ModelCapabilities {
-                always_replay_reasoning: true,
-                ..Default::default()
-            },
+            capabilities: vec![CapabilityKey::AlwaysReplayReasoning],
             wire: ResolvedWireParams {
                 stream: Some(true),
                 thinking: Some(thinking_kind.to_owned()),

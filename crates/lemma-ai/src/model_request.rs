@@ -1,4 +1,4 @@
-use lemma_core::{Message, ModelCapabilities, ToolSpec};
+use lemma_core::{CapabilityKey, Message, ToolSpec};
 
 use crate::param_resolve::ResolvedWireParams;
 
@@ -7,7 +7,8 @@ use crate::param_resolve::ResolvedWireParams;
 pub struct ModelRequest {
     /// Model identifier expected by the upstream vendor.
     pub model: String,
-    /// Active session identifier, sent when `capabilities.prompt_cache_key` is enabled.
+    /// Active session identifier, sent when `capabilities` holds
+    /// [`CapabilityKey::PromptCacheKey`].
     pub session_id: Option<String>,
     /// Zero-based step index within the active user turn.
     pub step: u32,
@@ -18,7 +19,7 @@ pub struct ModelRequest {
     /// Tool definitions advertised to the model; empty disables function tool calls.
     pub tools: Vec<ToolSpec>,
     /// Static capabilities mounted on the target model.
-    pub capabilities: ModelCapabilities,
+    pub capabilities: Vec<CapabilityKey>,
     /// Validated and derived wire parameters for this step.
     pub wire: ResolvedWireParams,
 }

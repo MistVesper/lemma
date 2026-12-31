@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performTextReplacement
 import io.github.mistvesper.lemma.client.sampleModel
 import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.CapabilityCatalogItem
+import io.github.mistvesper.lemma.core.CapabilityKey
 import io.github.mistvesper.lemma.core.Model
 import io.github.mistvesper.lemma.core.ParamCatalogItem
 import io.github.mistvesper.lemma.core.ParamDomain
@@ -148,8 +149,15 @@ class ModelEditScreenTest {
 
         val result = requireNotNull(saved)
         assertEquals("gpt-5", result.name)
-        assertTrue(result.capabilities.imageInput)
-        assertTrue(result.capabilities.deepseekWebSearch)
+        assertEquals(
+            listOf(
+                CapabilityKey.TOOLS,
+                CapabilityKey.STREAM_INCLUDE_USAGE,
+                CapabilityKey.IMAGE_INPUT,
+                CapabilityKey.DEEPSEEK_WEB_SEARCH,
+            ),
+            result.capabilities,
+        )
         assertTrue(result.params.any { it.key == "reasoning_effort" })
         assertFalse(result.params.any { it.key == "stream" })
     }

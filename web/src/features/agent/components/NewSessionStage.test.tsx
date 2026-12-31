@@ -17,7 +17,6 @@ import type { SessionSettings } from "@/gen/wire/SessionSettings";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
 import { loadFailed, LOADING, ready } from "@/store/loaded-hook";
 import {
-    wireCapabilities,
     wireEvent,
     wireFrame,
     wireMessages,
@@ -98,7 +97,7 @@ const defaultProviders = [
                 id: "m1",
                 name: "m1",
                 enabled: true,
-                capabilities: wireCapabilities({ tools: true }),
+                capabilities: ["tools"],
             }),
         ],
     }),

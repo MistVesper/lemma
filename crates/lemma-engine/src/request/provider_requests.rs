@@ -190,7 +190,7 @@ mod tests {
     use bytes::Bytes;
     use lemma_ai::LlmClient;
     use lemma_core::wire::{NewModelsRequest, Reply, Request};
-    use lemma_core::{ApiFormat, Failure, FailureReason};
+    use lemma_core::{ApiFormat, CapabilityKey, Failure, FailureReason};
     use lemma_http::{BoxResponse, ByteStream, FakeTransport, HttpTransport, TransportError};
     use lemma_provider::ProviderService;
     use lemma_session::SessionService;
@@ -284,7 +284,11 @@ mod tests {
             [("claude-a", true, Some(123_456)), ("claude-b", true, None)],
             "one enabled model per id in request order"
         );
-        assert!(models[0].capabilities.tools, "{:?}", models[0]);
+        assert!(
+            models[0].capabilities.contains(&CapabilityKey::Tools),
+            "{:?}",
+            models[0]
+        );
         assert!(
             models[0].params.iter().any(|spec| spec.key == "max_tokens"),
             "{:?}",

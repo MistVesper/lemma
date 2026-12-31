@@ -34,7 +34,6 @@ import {
     turnStarted,
 } from "@/testing/run-events";
 import {
-    wireCapabilities,
     wireMessage,
     wireMessages,
     wireModel,
@@ -106,7 +105,7 @@ const PROVIDERS = [
         models: [
             wireModel({
                 id: "m1",
-                capabilities: wireCapabilities({ tools: true }),
+                capabilities: ["tools"],
                 params: [
                     {
                         key: "temperature",

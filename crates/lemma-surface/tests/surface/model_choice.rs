@@ -1,5 +1,5 @@
+use lemma_core::parse_endpoint_id;
 use lemma_core::wire::{Message, Model, Provider, ProviderEndpoint};
-use lemma_core::{ModelCapabilities, parse_endpoint_id};
 use lemma_surface::{ModelChoice, pick_model};
 
 use crate::host::Host;
@@ -13,7 +13,7 @@ fn model(id: &str, enabled: bool) -> Model {
         context_window: Some(1),
         vendor: String::new(),
         release_date: String::new(),
-        capabilities: ModelCapabilities::default(),
+        capabilities: Vec::new(),
         params: Vec::new(),
     }
 }

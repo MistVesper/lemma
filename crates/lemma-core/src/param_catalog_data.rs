@@ -5,6 +5,7 @@ mod openai_chat_completions;
 mod openai_responses;
 
 use crate::api_format::ApiFormat;
+use crate::capability_key::CapabilityKey;
 use crate::model_param::{ParamDomain, ParamSpec, ParamSurface};
 use crate::param_key::ParamKey;
 
@@ -82,13 +83,13 @@ impl TemplateDomain {
     }
 }
 
-/// Static capability catalog metadata for one `(ApiFormat, ModelCapabilities field)`.
+/// Static capability catalog metadata for one `(ApiFormat, CapabilityKey)`.
 #[derive(Debug, Clone, Copy)]
 pub struct CapabilityCatalogEntry {
     /// Owning API format.
     pub api_format: ApiFormat,
-    /// Capability `snake_case` field name on [`crate::ModelCapabilities`].
-    pub key: &'static str,
+    /// Strongly typed capability key.
+    pub key: CapabilityKey,
     /// Client UI surface (`Capability` or `Web`).
     pub surface: ParamSurface,
     /// Wire field path displayed in tooltips.

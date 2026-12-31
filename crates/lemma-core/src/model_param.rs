@@ -3,52 +3,6 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-/// Static boolean capabilities mounted on a model.
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "independent static boolean capability flags mounted on a model"
-)]
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
-pub struct ModelCapabilities {
-    /// Function tool calling.
-    pub tools: bool,
-    /// Image attachments in user messages.
-    pub image_input: bool,
-    /// Audio attachments in user messages.
-    pub audio_input: bool,
-    /// Video attachments in user messages.
-    pub video_input: bool,
-    /// Document/file attachments in user messages.
-    pub file_input: bool,
-    /// Sends system prompt under `"developer"` role (OpenAI Chat).
-    pub developer_role: bool,
-    /// Requests `stream_options.include_usage` when streaming (OpenAI Chat).
-    pub stream_include_usage: bool,
-    /// Sends session ID as `prompt_cache_key` (OpenAI Chat / Responses).
-    pub prompt_cache_key: bool,
-    /// Requests `reasoning.encrypted_content` for multi-turn replay (OpenAI Responses).
-    pub encrypted_reasoning: bool,
-    /// Mounts DeepSeek server-side web search and URL reading tools.
-    pub deepseek_web_search: bool,
-    /// Mounts GLM server-side web search tool.
-    pub glm_web_search: bool,
-    /// Mounts Gemini Google Search grounding tool.
-    pub google_search: bool,
-    /// Mounts Gemini URL context grounding tool.
-    pub url_context: bool,
-    /// Replays reasoning on every assistant message, as an empty string or block when the
-    /// message has none (OpenAI Chat / Anthropic endpoints of DeepSeek and Kimi).
-    pub always_replay_reasoning: bool,
-    /// Lets the provider drop thinking blocks whose conversation prefix changed instead of
-    /// rejecting the request (Anthropic).
-    pub thinking_block_binding: bool,
-    /// Accepts instructions as messages between conversation turns.
-    pub inline_instructions: bool,
-}
-
 /// Algebraic value domain declared for a mounted model parameter.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]

@@ -2,7 +2,6 @@ import type { CapabilityCatalogItem } from "@/gen/wire/CapabilityCatalogItem";
 import type { ListMessagesReply } from "@/gen/wire/ListMessagesReply";
 import type { Message } from "@/gen/wire/Message";
 import type { Model } from "@/gen/wire/Model";
-import type { ModelCapabilities } from "@/gen/wire/ModelCapabilities";
 import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
 import type { Provider } from "@/gen/wire/Provider";
 import type { ProviderEndpoint } from "@/gen/wire/ProviderEndpoint";
@@ -13,29 +12,6 @@ import type { SessionListFrame } from "@/gen/wire/SessionListFrame";
 import type { WebProvider } from "@/gen/wire/WebProvider";
 
 type Init<T, Required extends keyof T> = Partial<T> & Pick<T, Required>;
-
-/** `enabled` capabilities among otherwise absent ones. */
-export const wireCapabilities = (
-    enabled: Partial<ModelCapabilities> = {},
-): ModelCapabilities => ({
-    tools: false,
-    image_input: false,
-    audio_input: false,
-    video_input: false,
-    file_input: false,
-    developer_role: false,
-    stream_include_usage: false,
-    prompt_cache_key: false,
-    encrypted_reasoning: false,
-    deepseek_web_search: false,
-    glm_web_search: false,
-    google_search: false,
-    url_context: false,
-    always_replay_reasoning: false,
-    thinking_block_binding: false,
-    inline_instructions: false,
-    ...enabled,
-});
 
 /** An enabled model without capabilities, named after its id. */
 export const wireModel = ({
@@ -48,7 +24,7 @@ export const wireModel = ({
     contextWindow: 128_000,
     vendor: "",
     releaseDate: "",
-    capabilities: wireCapabilities(),
+    capabilities: [],
     params: [],
     ...init,
 });

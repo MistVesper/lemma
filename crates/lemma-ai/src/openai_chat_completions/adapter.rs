@@ -1,5 +1,5 @@
 use bytes::Bytes;
-use lemma_core::ToolSpec;
+use lemma_core::{CapabilityKey, ToolSpec};
 use lemma_http::HttpTransport;
 use serde::Serialize;
 use serde_json::Value;
@@ -170,13 +170,16 @@ fn build_body(req: &ModelRequest) -> Result<Bytes, ModelError> {
     let tool_choice = (!tools.is_empty())
         .then_some(opts.tool_choice.as_deref())
         .flatten();
-    let stream_options = (req.capabilities.stream_include_usage && opts.stream == Some(true))
-        .then_some(StreamOptions {
-            include_usage: true,
-        });
+    let stream_options = (req
+        .capabilities
+        .contains(&CapabilityKey::StreamIncludeUsage)
+        && opts.stream == Some(true))
+    .then_some(StreamOptions {
+        include_usage: true,
+    });
     let prompt_cache_key = req
         .capabilities
-        .prompt_cache_key
+        .contains(&CapabilityKey::PromptCacheKey)
         .then(|| req.session_id.as_deref().filter(|s| !s.is_empty()))
         .flatten();
     let web_search_options = match &opts.builtin_web_search {

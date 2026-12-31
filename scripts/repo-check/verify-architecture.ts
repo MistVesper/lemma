@@ -18,6 +18,11 @@ import {
 } from "./client-boundaries.ts";
 import { SKILL_MD, checkPathRuleCoverage } from "./path-rules.ts";
 import { reportProblems } from "./report-problems.ts";
+import {
+    SURFACE_FUNCTION_FILE,
+    UNIFFI_SURFACE_FILE,
+    checkSurfaceExportParity,
+} from "./surface-export-parity.ts";
 
 const tracked = git([
     "ls-files",
@@ -77,9 +82,22 @@ const webFeatureSources = loadEntries(
 );
 checkWebFeatureBoundaries(webFeatureSources, problems);
 
+const surfaceFunctionText = readText(SURFACE_FUNCTION_FILE);
+const uniffiSurfaceText = readText(UNIFFI_SURFACE_FILE);
+if (surfaceFunctionText === null) {
+    problems.push(`${SURFACE_FUNCTION_FILE}: missing file`);
+}
+if (uniffiSurfaceText === null) {
+    problems.push(`${UNIFFI_SURFACE_FILE}: missing file`);
+}
+if (surfaceFunctionText !== null && uniffiSurfaceText !== null) {
+    checkSurfaceExportParity(surfaceFunctionText, uniffiSurfaceText, problems);
+}
+
 const totalChecked =
     crateManifests.length +
     npmManifests.length +
     kotlinSources.length +
-    webFeatureSources.length;
+    webFeatureSources.length +
+    2;
 reportProblems(problems, `${totalChecked} architecture inputs`);

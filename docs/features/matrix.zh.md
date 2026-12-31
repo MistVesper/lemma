@@ -10,13 +10,12 @@
 | --- | --- | --- | --- | --- |
 | 网页端 | 41 | 0 | 1 | 4 / 41 |
 | 桌面端 | 42 | 0 | 0 | 2 / 42 |
-| Android | 39 | 3 | 0 | 4 / 39 |
+| Android | 42 | 0 | 0 | 4 / 42 |
 
 ## 未完成的跨客户端差异
 
 | Issue | 受影响的客户端 | 受阻的功能 | 单平台文案数 |
 | --- | --- | --- | --- |
-| [#232](https://github.com/MistVesper/lemma/issues/232) | Android | `turn.params`、`turn.web-search-mode`、`model.features` | 163 |
 
 ## 轮
 
@@ -30,8 +29,8 @@
 | `turn.inspect` | 查看步骤详情 | `surface.Inspect` | 支持 | 支持 | 支持 | — |
 | `turn.usage` | 显示每条回复与整个会话的词元用量 | — | 支持 | 支持 | 支持 | — |
 | `turn.duration` | 显示回复耗时 | — | 支持 | 支持 | 支持 | — |
-| `turn.params` | 按轮设置请求参数 | — | 支持 | 支持 | 未完成 [#232](https://github.com/MistVesper/lemma/issues/232) | — |
-| `turn.web-search-mode` | 选择每一轮的网页搜索方式 | — | 支持 | 支持 | 未完成 [#232](https://github.com/MistVesper/lemma/issues/232) | — |
+| `turn.params` | 按轮设置请求参数 | `wire.GetSessionSettings`、`wire.SetSessionSettings` | 支持 | 支持 | 支持 | — |
+| `turn.web-search-mode` | 选择每一轮的网页搜索方式 | — | 支持 | 支持 | 支持 | — |
 
 ## 会话树
 
@@ -66,7 +65,7 @@
 | `provider.reset` | 重置预置服务商 | `wire.ResetProvider` | 支持 | 支持 | 支持 | — |
 | `provider.check` | 测试模型连通性 | `wire.CheckProvider` | 支持 | 支持 | 支持 | — |
 | `model.fetch` | 添加服务商提供的模型 | `wire.FetchModels`、`wire.NewModels` | 支持 | 支持 | 支持 | — |
-| `model.features` | 编辑模型特性与参数 | — | 支持 | 支持 | 未完成 [#232](https://github.com/MistVesper/lemma/issues/232) | — |
+| `model.features` | 编辑模型特性与参数 | — | 支持 | 支持 | 支持 | — |
 | `model.remove-confirm` | 移除模型前二次确认 | — | 支持 | 支持 | 支持 | — |
 
 ## 网页搜索与抓取、执行环境与外观

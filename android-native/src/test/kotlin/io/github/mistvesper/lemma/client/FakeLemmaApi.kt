@@ -153,6 +153,9 @@ class FakeLemmaApi : LemmaApi {
 
     /** Every [setSessionSettings] call in order, kept apart from [calls]. */
     val sessionSettingsWrites = mutableListOf<Pair<String?, SessionSettings>>()
+
+    /** Initial [SessionSettings] passed to each [createSession] call in order. */
+    val createdSessionSettings = mutableListOf<SessionSettings?>()
     var onGetSessionSettings: suspend (sessionId: String?) -> SessionSettings = {
         sessionSettings[it] ?: SessionSettings(webSearchMode = null, params = emptyMap())
     }
@@ -167,9 +170,8 @@ class FakeLemmaApi : LemmaApi {
         directories: List<String>,
         settings: SessionSettings?,
     ): Session {
-        calls +=
-            if (settings == null) Call("createSession", directories)
-            else Call("createSession", directories, settings)
+        calls += Call("createSession", directories)
+        createdSessionSettings += settings
         return onCreateSession(directories, settings).also { created ->
             if (
                 settings != null && (settings.webSearchMode != null || settings.params.isNotEmpty())

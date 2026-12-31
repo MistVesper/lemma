@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,7 +32,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.core.Model
+import io.github.mistvesper.lemma.core.ParamControl
+import io.github.mistvesper.lemma.core.ParamState
 import io.github.mistvesper.lemma.core.Provider
+import io.github.mistvesper.lemma.i18n.modelFeatureLabel
 import io.github.mistvesper.lemma.surface.ModelChoice
 import io.github.mistvesper.lemma.theme.LemmaMonoFontFamily
 import io.github.mistvesper.lemma.theme.LemmaTheme
@@ -50,6 +55,8 @@ import io.github.mistvesper.lemma.ui.components.shortLabel
 internal fun ModelPickerSheet(
     providers: List<Provider>,
     selection: ModelChoice?,
+    pillParams: List<ParamControl>,
+    onParamChange: (String, ParamState) -> Unit,
     onSelect: (ModelChoice) -> Unit,
     onManageProviders: () -> Unit,
     onDismiss: () -> Unit,
@@ -59,6 +66,13 @@ internal fun ModelPickerSheet(
         onDismiss = onDismiss,
         title = stringResource(R.string.session_select_model),
     ) {
+        if (pillParams.isNotEmpty()) {
+            PillParamRows(params = pillParams, onChange = onParamChange)
+            HorizontalDivider(
+                color = LemmaTheme.colors.border,
+                modifier = Modifier.padding(vertical = 10.dp),
+            )
+        }
         if (offers.isEmpty()) {
             Text(
                 text = stringResource(R.string.session_no_enabled_models),
@@ -97,6 +111,42 @@ internal fun ModelPickerSheet(
             modifier = Modifier.fillMaxWidth(),
             variant = LemmaButtonVariant.Secondary,
         )
+    }
+}
+
+/** Quick pill parameter rows shown above the model list in [ModelPickerSheet]. */
+@Composable
+private fun PillParamRows(
+    params: List<ParamControl>,
+    onChange: (String, ParamState) -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        params.forEach { param ->
+            val label = modelFeatureLabel(param.name)?.let { stringResource(it) } ?: param.name
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = label,
+                    style = LemmaTheme.typography.small,
+                    color = LemmaTheme.colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                ParamChoiceSelect(
+                    param = param,
+                    label = label,
+                    onChange = { next -> onChange(param.name, next) },
+                    modifier = Modifier.width(156.dp),
+                )
+            }
+        }
     }
 }
 

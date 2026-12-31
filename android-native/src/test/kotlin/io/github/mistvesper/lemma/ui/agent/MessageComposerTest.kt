@@ -12,10 +12,12 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import io.github.mistvesper.lemma.core.WebSearchMode
 import io.github.mistvesper.lemma.surface.ComposerControl
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import kotlin.test.Test
@@ -40,6 +42,9 @@ class MessageComposerTest {
     private val focusRequester = FocusRequester()
 
     private val taps = mutableListOf<String>()
+    private val chosenModes = mutableListOf<WebSearchMode>()
+    private var webSearchMode = WebSearchMode.TOOL
+    private var builtinWebSearch = false
 
     private fun showRunningComposer(model: String = MODEL) {
         showComposer(model = model, turnRunning = true)
@@ -65,6 +70,10 @@ class MessageComposerTest {
                     onStop = null,
                     modelLabel = model,
                     modelProtocolBadge = BADGE,
+                    webSearchMode = webSearchMode,
+                    builtinWebSearch = builtinWebSearch,
+                    onWebSearchModeChange = { chosenModes += it },
+                    onOpenRequestParams = { taps += "params" },
                     onOpenModelPicker = { taps += "model" },
                     onSetUpProvider = null,
                     focusRequester = focusRequester,
@@ -166,5 +175,23 @@ class MessageComposerTest {
         }
 
         assertEquals(emptyList(), taps)
+    }
+
+    @Test
+    fun plusMenuShowsWebSearchModesUnavailableCaptionAndRequestParamsShortcut() {
+        webSearchMode = WebSearchMode.TOOL
+        builtinWebSearch = false
+        showComposer()
+
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Web search & fetch").assertIsDisplayed()
+        compose.onNodeWithText("Model built-in").assertIsNotEnabled()
+        compose.onNodeWithText("This model doesn't support built-in search").assertIsDisplayed()
+        compose.onNodeWithText("Off").performClick()
+        assertEquals(listOf(WebSearchMode.OFF), chosenModes)
+
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Request parameters").performClick()
+        assertEquals(listOf("params"), taps)
     }
 }

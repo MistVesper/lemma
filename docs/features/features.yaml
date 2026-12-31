@@ -60,14 +60,15 @@ turn.duration:
 turn.params:
   title: Set request parameters per turn
   zh: 按轮设置请求参数
+  uses: [wire.GetSessionSettings, wire.SetSessionSettings]
   web: yes
-  android: { gap: 232 }
+  android: yes
 
 turn.web-search-mode:
   title: Choose the web search of a turn
   zh: 选择每一轮的网页搜索方式
   web: yes
-  android: { gap: 232 }
+  android: yes
 
 # Conversation tree
 
@@ -211,7 +212,7 @@ model.features:
   title: Edit model capabilities and parameters
   zh: 编辑模型特性与参数
   web: yes
-  android: { gap: 232 }
+  android: yes
 
 model.remove-confirm:
   title: Confirm before removing a model

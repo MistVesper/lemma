@@ -1003,6 +1003,8 @@ class SessionStageTest {
                 ModelPickerSheet(
                     providers = listOf(sampleProvider("bare")),
                     selection = null,
+                    pillParams = emptyList(),
+                    onParamChange = { _, _ -> },
                     onSelect = {},
                     onManageProviders = { providerRequests++ },
                     onDismiss = {},

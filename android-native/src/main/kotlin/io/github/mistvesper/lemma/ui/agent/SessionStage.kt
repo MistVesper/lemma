@@ -31,7 +31,6 @@ import io.github.mistvesper.lemma.i18n.failureNotice
 import io.github.mistvesper.lemma.surface.ComposerControl
 import io.github.mistvesper.lemma.surface.ModelChoice
 import io.github.mistvesper.lemma.surface.SurfacePhase
-import io.github.mistvesper.lemma.surface.TreeRowKind
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.LemmaSnackbarHost
 import io.github.mistvesper.lemma.ui.components.LoadFailure
@@ -68,6 +67,15 @@ internal fun SessionStage(
     val providersState = viewModel.providersState
     val offersModel = providersState.offersModel
     val selection = viewModel.selection
+    val requestSettings = viewModel.requestSettings
+    val baseModelLabel = if (offersModel == true) providers.nameOf(selection) else null
+    val pillLevel = requestSettings.pillLevel
+    val modelLabel =
+        if (baseModelLabel != null && pillLevel != null) {
+            stringResource(R.string.session_model_level, baseModelLabel, pillLevel)
+        } else {
+            baseModelLabel
+        }
     SideEffect(Unit) { viewModel.loadProviders() }
     FailureSnackbar(viewModel.error, snackbar, viewModel::dismissError)
 
@@ -131,8 +139,12 @@ internal fun SessionStage(
             onSend = { viewModel.send(createSession) },
             onSteer = viewModel::steer,
             onStop = viewModel::stop.takeIf { viewModel.stopsInComposer },
-            modelLabel = if (offersModel == true) providers.nameOf(selection) else null,
+            modelLabel = modelLabel,
             modelProtocolBadge = providers.protocolBadgeOf(selection),
+            webSearchMode = requestSettings.webSearchMode,
+            builtinWebSearch = requestSettings.builtinWebSearch,
+            onWebSearchModeChange = requestSettings::setWebSearchMode,
+            onOpenRequestParams = { sheet = SessionSheet.RequestParams },
             onOpenModelPicker = openModelPicker,
             onSetUpProvider = onManageProviders.takeIf { offersModel == false },
             focusRequester = composerFocus,
@@ -174,55 +186,29 @@ internal fun SessionStage(
         }
     }
 
-    when (val activeSheet = sheet) {
-        SessionSheet.ModelPicker ->
-            ModelPickerSheet(
-                providers = providers,
-                selection = selection,
-                onSelect = { choice ->
-                    viewModel.selectModel(choice)
-                    closeSheet()
-                },
-                onManageProviders = {
-                    closeSheet()
-                    onManageProviders()
-                },
-                onDismiss = closeSheet,
-            )
-        is SessionSheet.Step ->
-            session?.let { InspectedStep(it, activeSheet.stepId, onDismiss = closeSheet) }
-        is SessionSheet.Code ->
-            session?.let { OpenedCode(it.turns, activeSheet, onDismiss = closeSheet) }
-        SessionSheet.Tree ->
-            session?.let {
-                OpenedTree(
-                    session = it,
-                    navigable = viewModel.canEditSession,
-                    labelable = viewModel.takesLabels,
-                    onSelect = { row ->
-                        closeSheet()
-                        if (row.kind == TreeRowKind.QUESTION) {
-                            viewModel.rewind(row.id)
-                            composerFocus.requestFocus()
-                        } else {
-                            viewModel.switchLeaf(row.id)
-                        }
-                    },
-                    onSaveLabel = viewModel::labelMessage,
-                    onDismiss = closeSheet,
-                )
-            }
-        SessionSheet.Usage ->
-            status?.let { UsageSheet(it, viewModel.contextWindow, onDismiss = closeSheet) }
-        SessionSheet.Directories ->
-            DirectorySheet(
-                directories = directories,
-                enabled = viewModel.canEditSession,
-                snackbar = snackbar,
-                onDismiss = closeSheet,
-            )
-        SessionSheet.None -> Unit
-    }
+    ActiveSessionSheet(
+        activeSheet = sheet,
+        session = session,
+        providers = providers,
+        selection = selection,
+        pillControls = requestSettings.pillControls,
+        paneControls = requestSettings.paneControls,
+        directories = directories,
+        contextWindow = viewModel.contextWindow,
+        canEditSession = viewModel.canEditSession,
+        takesLabels = viewModel.takesLabels,
+        snackbar = snackbar,
+        onParamChange = requestSettings::setParamState,
+        onSelectModel = viewModel::selectModel,
+        onRewind = { questionId ->
+            viewModel.rewind(questionId)
+            composerFocus.requestFocus()
+        },
+        onSwitchLeaf = viewModel::switchLeaf,
+        onSaveLabel = viewModel::labelMessage,
+        onManageProviders = onManageProviders,
+        onDismiss = closeSheet,
+    )
 }
 
 /** Opens the endpoint [endpointId], or the provider list when it is absent or deleted. */
@@ -256,7 +242,7 @@ private val AgentViewModel.takesText: Boolean
         return phase == null || phase == SurfacePhase.Ready
     }
 
-private val AgentViewModel.takesLabels: Boolean
+internal val AgentViewModel.takesLabels: Boolean
     get() = openSession?.status?.phase == SurfacePhase.Ready && control == ComposerControl.ACTIVE
 
 /**

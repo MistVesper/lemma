@@ -10,13 +10,12 @@ Generated from [features.yaml](features.yaml), the client journey tags, and `i18
 | --- | --- | --- | --- | --- |
 | Web | 41 | 0 | 1 | 4 / 41 |
 | Desktop | 42 | 0 | 0 | 2 / 42 |
-| Android | 39 | 3 | 0 | 4 / 39 |
+| Android | 42 | 0 | 0 | 4 / 42 |
 
 ## Open cross-client gaps
 
 | Issue | Affected clients | Blocked features | Single-platform strings |
 | --- | --- | --- | --- |
-| [#232](https://github.com/MistVesper/lemma/issues/232) | Android | `turn.params`, `turn.web-search-mode`, `model.features` | 163 |
 
 ## Turns
 
@@ -30,8 +29,8 @@ Generated from [features.yaml](features.yaml), the client journey tags, and `i18
 | `turn.inspect` | Open the details of a step | `surface.Inspect` | Yes | Yes | Yes | — |
 | `turn.usage` | Show token usage per reply and session | — | Yes | Yes | Yes | — |
 | `turn.duration` | Show how long a reply took | — | Yes | Yes | Yes | — |
-| `turn.params` | Set request parameters per turn | — | Yes | Yes | Gap [#232](https://github.com/MistVesper/lemma/issues/232) | — |
-| `turn.web-search-mode` | Choose the web search of a turn | — | Yes | Yes | Gap [#232](https://github.com/MistVesper/lemma/issues/232) | — |
+| `turn.params` | Set request parameters per turn | `wire.GetSessionSettings`, `wire.SetSessionSettings` | Yes | Yes | Yes | — |
+| `turn.web-search-mode` | Choose the web search of a turn | — | Yes | Yes | Yes | — |
 
 ## Conversation tree
 
@@ -66,7 +65,7 @@ Generated from [features.yaml](features.yaml), the client journey tags, and `i18
 | `provider.reset` | Restore a predefined provider | `wire.ResetProvider` | Yes | Yes | Yes | — |
 | `provider.check` | Test the connection of a model | `wire.CheckProvider` | Yes | Yes | Yes | — |
 | `model.fetch` | Add models a provider reports | `wire.FetchModels`, `wire.NewModels` | Yes | Yes | Yes | — |
-| `model.features` | Edit model capabilities and parameters | — | Yes | Yes | Gap [#232](https://github.com/MistVesper/lemma/issues/232) | — |
+| `model.features` | Edit model capabilities and parameters | — | Yes | Yes | Yes | — |
 | `model.remove-confirm` | Confirm before removing a model | — | Yes | Yes | Yes | — |
 
 ## Web, environment & appearance

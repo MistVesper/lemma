@@ -23,6 +23,7 @@ internal class ComposerDraft(
     api: LemmaApi,
     scope: CoroutineScope,
     private val openSession: () -> OpenSession?,
+    private val awaitSavedSettings: suspend (String) -> Unit,
     private val onFailure: (FailureNotice) -> Unit,
 ) : SessionHost {
     private val drafts =
@@ -99,6 +100,7 @@ internal class ComposerDraft(
 
     override suspend fun awaitSavedDraft(sessionId: String) {
         drafts.awaitQueued(sessionId)
+        awaitSavedSettings(sessionId)
     }
 
     override fun notify(failure: ClientFailure) {

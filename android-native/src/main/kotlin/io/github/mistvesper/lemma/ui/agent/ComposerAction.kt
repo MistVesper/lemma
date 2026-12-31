@@ -48,7 +48,7 @@ internal fun ComposerAction(
             ),
         elevation = null,
         border = highContrastFocusBorder(interactionSource),
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
         interactionSource = interactionSource,
     ) {
         Text(

@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.R
+import io.github.mistvesper.lemma.core.WebSearchMode
 import io.github.mistvesper.lemma.surface.ComposerControl
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.LemmaInput
@@ -61,6 +62,10 @@ internal fun MessageComposer(
     onStop: (() -> Unit)?,
     modelLabel: String?,
     modelProtocolBadge: String?,
+    webSearchMode: WebSearchMode,
+    builtinWebSearch: Boolean,
+    onWebSearchModeChange: (WebSearchMode) -> Unit,
+    onOpenRequestParams: () -> Unit,
     onOpenModelPicker: () -> Unit,
     onSetUpProvider: (() -> Unit)?,
     focusRequester: FocusRequester,
@@ -91,20 +96,22 @@ internal fun MessageComposer(
         focusRequester = focusRequester,
         overlay = composerLock(enabled, control, onTakeControl),
         header = header,
-        modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp),
+        modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 12.dp),
         enabled = enabled,
     ) {
-        Box(modifier = Modifier.weight(1f)) {
-            modelLabel?.let {
-                ModelButton(label = it, badge = modelProtocolBadge, onClick = onOpenModelPicker)
-            }
-            onSetUpProvider?.let {
-                ProviderSetupButton(
-                    label = stringResource(R.string.session_open_provider_settings),
-                    onClick = it,
-                )
-            }
-        }
+        ComposerFooterControls(
+            hasModel = hasModel,
+            controlsEnabled = enabled && isActive,
+            modelLabel = modelLabel,
+            modelProtocolBadge = modelProtocolBadge,
+            webSearchMode = webSearchMode,
+            builtinWebSearch = builtinWebSearch,
+            onWebSearchModeChange = onWebSearchModeChange,
+            onOpenRequestParams = onOpenRequestParams,
+            onOpenModelPicker = onOpenModelPicker,
+            onSetUpProvider = onSetUpProvider,
+            modifier = Modifier.weight(1f),
+        )
         if (turnRunning && canSend) {
             ComposerAction(
                 text = stringResource(R.string.agent_steer),
@@ -113,6 +120,46 @@ internal fun MessageComposer(
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onSteer()
                 },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ComposerFooterControls(
+    hasModel: Boolean,
+    controlsEnabled: Boolean,
+    modelLabel: String?,
+    modelProtocolBadge: String?,
+    webSearchMode: WebSearchMode,
+    builtinWebSearch: Boolean,
+    onWebSearchModeChange: (WebSearchMode) -> Unit,
+    onOpenRequestParams: () -> Unit,
+    onOpenModelPicker: () -> Unit,
+    onSetUpProvider: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(0.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (hasModel) {
+            ComposerPlusMenu(
+                webSearchMode = webSearchMode,
+                builtinWebSearch = builtinWebSearch,
+                enabled = controlsEnabled,
+                onWebSearchModeChange = onWebSearchModeChange,
+                onOpenRequestParams = onOpenRequestParams,
+            )
+        }
+        modelLabel?.let {
+            ModelButton(label = it, badge = modelProtocolBadge, onClick = onOpenModelPicker)
+        }
+        onSetUpProvider?.let {
+            ProviderSetupButton(
+                label = stringResource(R.string.session_open_provider_settings),
+                onClick = it,
             )
         }
     }
@@ -161,8 +208,8 @@ private fun ModelButton(label: String, badge: String?, onClick: () -> Unit) {
                     onClickLabel = stringResource(R.string.session_select_model),
                     onClick = onClick,
                 )
-                .padding(horizontal = 8.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -182,7 +229,7 @@ private fun ModelButton(label: String, badge: String?, onClick: () -> Unit) {
                 modifier =
                     Modifier.clip(LemmaTheme.shapes.sm)
                         .background(LemmaTheme.colors.surface)
-                        .padding(horizontal = 6.dp),
+                        .padding(horizontal = 4.dp),
             )
         }
     }

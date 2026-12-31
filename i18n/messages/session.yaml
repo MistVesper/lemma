@@ -25,8 +25,7 @@ session:
     en: "Code"
     zh: "代码"
   composerMenu:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "More options"
     zh: "更多选项"
   createWorkspace:
@@ -124,8 +123,7 @@ session:
     en: "Manage providers"
     zh: "管理服务商"
   modelLevel:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     params: { model: string, level: string }
     en: "{model} · {level}"
     zh: "{model} · {level}"
@@ -147,8 +145,7 @@ session:
     en: "Set up a model to start"
     zh: "配置模型后即可开始"
   noRequestParams:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "No request parameters for this model"
     zh: "当前模型没有请求参数"
   noSessions:
@@ -175,8 +172,7 @@ session:
     en: "Jump to question"
     zh: "跳转到提问"
   paramHelp:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     params: { name: string }
     en: "About {name}"
     zh: "{name} 说明"
@@ -194,8 +190,7 @@ session:
     en: "Remove {name}"
     zh: "移除 {name}"
   removeStop:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     params: { value: string }
     en: "Remove {value}"
     zh: "移除 {value}"
@@ -204,8 +199,7 @@ session:
     en: "Rename"
     zh: "重命名"
   requestParams:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "Request parameters"
     zh: "请求参数"
   retryWithModel:
@@ -263,13 +257,11 @@ session:
     en: "Show sessions"
     zh: "显示会话列表"
   stopPlaceholder:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "Press Enter to add"
     zh: "按 Enter 添加"
   stopsFull:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     plural: count
     params: { count: number }
     en:
@@ -391,27 +383,22 @@ session:
     en: "{input} in · {output} out"
     zh: "输入 {input} · 输出 {output}"
   webSearch:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "Web search & fetch"
     zh: "网页搜索与抓取"
   webSearchBuiltin:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "Model built-in"
     zh: "模型内置"
   webSearchBuiltinUnavailable:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "This model doesn't support built-in search"
     zh: "当前模型不支持内置搜索"
   webSearchOff:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "Off"
     zh: "关闭"
   webSearchTool:
-    platforms: [web]
-    gap: 232
+    platforms: [web, android]
     en: "Configured backends"
     zh: "已配置的后端"

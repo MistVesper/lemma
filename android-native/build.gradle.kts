@@ -13,6 +13,7 @@ plugins {
 }
 
 val designTokensDir = layout.buildDirectory.dir("generated/source/tokens")
+val i18nGeneratedDir = layout.buildDirectory.dir("generated/source/i18n")
 
 val generateDesignTokens =
     tasks.register<Exec>("generateDesignTokens") {
@@ -38,6 +39,9 @@ val generateStrings =
         outputs.file("src/main/res/values/strings.xml")
         outputs.file("src/main/res/values-zh/strings.xml")
         outputs.dir(rootProject.file("web/src/i18n/locales"))
+        outputs.dir(i18nGeneratedDir)
+        val outputDir = i18nGeneratedDir.get().asFile
+        doFirst { outputDir.deleteRecursively() }
     }
 
 val androidAbiToRustTarget =
@@ -146,6 +150,7 @@ android {
     sourceSets {
         named("main") {
             kotlin.directories.add(designTokensDir.get().asFile.path)
+            kotlin.directories.add(i18nGeneratedDir.get().asFile.path)
             kotlin.directories.add(uniffiGeneratedDir.get().asFile.path)
         }
     }
@@ -235,6 +240,7 @@ kover {
                     "io.github.mistvesper.lemma.theme.LemmaTypography",
                     "io.github.mistvesper.lemma.theme.LemmaShapes",
                     "io.github.mistvesper.lemma.theme.LemmaTokensKt",
+                    "io.github.mistvesper.lemma.i18n.ModelFeatureResourcesKt",
                 )
                 // Serialization plugin generates synthetic constructor code unreachable in tests.
                 annotatedBy("kotlinx.serialization.Serializable")

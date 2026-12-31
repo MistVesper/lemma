@@ -15,7 +15,9 @@ use lemma_core::wire::{
     Request, Session, SessionControl, SessionSettings, SetDraftRequest, SetMessageLabelRequest,
     SetSessionDirectoriesRequest, SetSessionLeafRequest, SetSessionSettingsRequest,
 };
-use lemma_core::{Failure, FailureReason, Field, FieldRule, ParamState, WebSearchMode};
+use lemma_core::{
+    Failure, FailureReason, Field, FieldRule, ModelChoice, ParamState, WebSearchMode,
+};
 use lemma_engine::Engine;
 
 const UNKNOWN: &str = "00000000-0000-4000-8000-000000000000";
@@ -400,6 +402,10 @@ async fn session_settings_are_adopted_persisted_and_cleaned_up_on_delete()
 -> Result<(), Box<dyn Error>> {
     let (dir, engine) = open_engine().await?;
     let initial = SessionSettings {
+        model: Some(ModelChoice {
+            endpoint_id: "openai:openai-responses".to_owned(),
+            model: "gpt-5".to_owned(),
+        }),
         web_search_mode: Some(WebSearchMode::Builtin),
         params: HashMap::from([(
             "openai:openai-responses/gpt-5".to_owned(),
@@ -429,6 +435,10 @@ async fn session_settings_are_adopted_persisted_and_cleaned_up_on_delete()
     assert_eq!(read, initial);
 
     let draft_settings = SessionSettings {
+        model: Some(ModelChoice {
+            endpoint_id: "glm:anthropic-messages".to_owned(),
+            model: "glm-5".to_owned(),
+        }),
         web_search_mode: Some(WebSearchMode::Off),
         params: HashMap::new(),
     };

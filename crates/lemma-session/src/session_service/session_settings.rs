@@ -8,7 +8,7 @@ use crate::session_error::SessionError;
 
 use super::sessions::SessionService;
 
-/// Content of `session_settings.json`: per-session request settings.
+/// Content of `session_settings.json`: per-session model choice and request settings.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub(super) struct StoredSessionSettings {
     #[serde(default)]
@@ -18,8 +18,8 @@ pub(super) struct StoredSessionSettings {
 }
 
 impl SessionService {
-    /// Reads the stored request settings of `session_id`, or of the session not created yet
-    /// when `session_id` is `None`; empty settings when none are stored.
+    /// Reads the stored model choice and request settings of `session_id`, or of the session not
+    /// created yet when `session_id` is `None`; empty settings when none are stored.
     pub async fn session_settings(&self, session_id: Option<Uuid>) -> SessionSettings {
         self.session_settings
             .read(|stored| match session_id {
@@ -30,8 +30,9 @@ impl SessionService {
     }
 
     /// Stores `settings` for `session_id`, or for the session not created yet when `session_id`
-    /// is `None`, pruning empty per-model maps and removing empty session entries. Unchanged
-    /// settings are not written again.
+    /// is `None`, dropping a model choice with a blank endpoint or model id, pruning empty
+    /// per-model maps, and removing empty session entries. Unchanged settings are not written
+    /// again.
     ///
     /// # Errors
     ///
@@ -83,10 +84,13 @@ impl SessionService {
 }
 
 fn normalize(mut settings: SessionSettings) -> SessionSettings {
+    settings.model = settings
+        .model
+        .filter(|choice| !choice.endpoint_id.trim().is_empty() && !choice.model.trim().is_empty());
     settings.params.retain(|_, states| !states.is_empty());
     settings
 }
 
 fn is_empty(settings: &SessionSettings) -> bool {
-    settings.web_search_mode.is_none() && settings.params.is_empty()
+    settings.model.is_none() && settings.web_search_mode.is_none() && settings.params.is_empty()
 }

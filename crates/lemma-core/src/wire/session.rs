@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::model_choice::ModelChoice;
 use crate::model_param::WebSearchMode;
 use crate::param_state::ParamState;
 use crate::wire::message::Message;
@@ -85,12 +86,16 @@ pub struct ListMessagesReply {
     pub draft: String,
 }
 
-/// Persisted per-session request choices: web search mode and per-model parameter states.
+/// Persisted per-session choices: the model, web search mode, and per-model parameter states.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct SessionSettings {
+    /// Selected model for this session; absent falls back to the latest reply model or engine
+    /// default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<ModelChoice>,
     /// Chosen web search mode; absent selects the model default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub web_search_mode: Option<WebSearchMode>,

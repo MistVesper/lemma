@@ -5,7 +5,10 @@ use std::process;
 
 use ts_rs::{Config, TS};
 
-use crate::{ListedSession, ModelChoice, SurfaceInput, SurfaceOutput, TreeRow};
+use crate::{
+    ListedSession, ModelChoice, SurfaceFunction, SurfaceFunctionResult, SurfaceInput,
+    SurfaceOutput, TreeRow,
+};
 
 #[test]
 fn the_types_of_the_surface_export_as_typescript() -> Result<(), Box<dyn Error>> {
@@ -19,6 +22,8 @@ fn the_types_of_the_surface_export_as_typescript() -> Result<(), Box<dyn Error>>
     TreeRow::export_all(&config)?;
     ModelChoice::export_all(&config)?;
     ListedSession::export_all(&config)?;
+    SurfaceFunction::export_all(&config)?;
+    SurfaceFunctionResult::export_all(&config)?;
 
     let exported = |name: &str| fs::read_to_string(out_dir.join(format!("{name}.ts")));
     let input = exported("SurfaceInput")?;
@@ -31,6 +36,8 @@ fn the_types_of_the_surface_export_as_typescript() -> Result<(), Box<dyn Error>>
     let row = exported("TreeRow")?;
     let choice = exported("ModelChoice")?;
     let listed = exported("ListedSession")?;
+    let function = exported("SurfaceFunction")?;
+    let function_result = exported("SurfaceFunctionResult")?;
     fs::remove_dir_all(&out_dir)?;
     for (declaration, expected) in [
         (&input, r#"{ "case": "inspect", "value": string | null }"#),
@@ -49,6 +56,27 @@ fn the_types_of_the_surface_export_as_typescript() -> Result<(), Box<dyn Error>>
         (&row, "rails: Array<TreeRail>"),
         (&choice, "endpointId: string"),
         (&listed, "marker?: SessionMarker"),
+        (&function, r#""method": "pickModel""#),
+        (&function, "lastUsed: ModelChoice | null"),
+        (&function, "apiFormat: ApiFormat"),
+        (&function, "webSearchMode: WebSearchMode"),
+        (&function, "nextSpec: ParamSpec | null"),
+        (
+            &function_result,
+            r#"{ "case": "pickModel", "value": ModelChoice | null }"#,
+        ),
+        (
+            &function_result,
+            r#"{ "case": "paramControls", "value": Array<ParamControl> }"#,
+        ),
+        (
+            &function_result,
+            r#"{ "case": "turnParams", "value": TurnParams }"#,
+        ),
+        (
+            &function_result,
+            r#"{ "case": "withModelParam", "value": Array<ParamSpec> }"#,
+        ),
     ] {
         assert!(
             declaration.contains(expected),

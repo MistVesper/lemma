@@ -1,14 +1,12 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use lemma_core::wire::{Provider, SessionListFrame};
-use lemma_core::{ApiFormat, CapabilityKey, ParamControl, ParamSpec, ParamState, WebSearchMode};
+use lemma_core::wire::SessionListFrame;
 use serde::{Deserialize, Serialize};
 
-use crate::model_choice::{self, ModelChoice};
-use crate::reconnect_delay;
 use crate::session_list::SessionList;
 use crate::session_surface::SessionSurface;
+use crate::surface_function::SurfaceFunction;
 use crate::surface_input::SurfaceInput;
 
 thread_local! {
@@ -157,15 +155,16 @@ pub extern "C" fn select_list(id: u32) -> usize {
     })
 }
 
-/// Answers the result of the [`Function`] in the input.
+/// Answers the result of the [`SurfaceFunction`] in the input.
 // SAFETY: no other item linked into the module exports this name.
 #[unsafe(no_mangle)]
 pub extern "C" fn evaluate() -> usize {
     INSTANCE.with_borrow_mut(|instance| {
-        let Ok(function) = serde_json::from_slice(&instance.input) else {
+        let Ok(function) = serde_json::from_slice::<SurfaceFunction>(&instance.input) else {
             return 0;
         };
-        instance.evaluate(function)
+        let result = function.evaluate();
+        instance.answer(&result)
     })
 }
 
@@ -177,147 +176,11 @@ struct TimedInput {
     now_ms: i64,
 }
 
-/// A stateless function with its arguments.
-#[derive(Deserialize)]
-#[serde(
-    tag = "method",
-    content = "params",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
-enum Function {
-    PickModel {
-        providers: Vec<Provider>,
-        last_used: Option<ModelChoice>,
-        stored: Option<ModelChoice>,
-    },
-    ReconnectDelayMs {
-        attempt: i32,
-    },
-    OffersBuiltinWebSearch {
-        api_format: ApiFormat,
-        capabilities: Vec<CapabilityKey>,
-        specs: Vec<ParamSpec>,
-    },
-    WebSearchModeFor {
-        chosen: Option<WebSearchMode>,
-        api_format: ApiFormat,
-        capabilities: Vec<CapabilityKey>,
-        specs: Vec<ParamSpec>,
-    },
-    ParamControls {
-        api_format: ApiFormat,
-        specs: Vec<ParamSpec>,
-        stored: HashMap<String, ParamState>,
-    },
-    TurnParams {
-        controls: Vec<ParamControl>,
-        web_search_mode: WebSearchMode,
-    },
-    CapabilityEnabled {
-        capabilities: Vec<CapabilityKey>,
-        key: String,
-    },
-    WithCapability {
-        api_format: ApiFormat,
-        capabilities: Vec<CapabilityKey>,
-        key: String,
-        enabled: bool,
-    },
-    ModelCapabilityBadges {
-        api_format: ApiFormat,
-        capabilities: Vec<CapabilityKey>,
-        specs: Vec<ParamSpec>,
-    },
-    WithModelParam {
-        api_format: ApiFormat,
-        params: Vec<ParamSpec>,
-        key: String,
-        next_spec: Option<ParamSpec>,
-    },
-}
-
 impl Instance {
     fn take_id(&mut self) -> u32 {
         let id = self.next_id;
         self.next_id += 1;
         id
-    }
-
-    fn evaluate(&mut self, function: Function) -> usize {
-        match function {
-            Function::PickModel {
-                providers,
-                last_used,
-                stored,
-            } => {
-                let choice =
-                    model_choice::pick_model(&providers, last_used.as_ref(), stored.as_ref());
-                self.answer(&choice)
-            }
-            Function::ReconnectDelayMs { attempt } => {
-                self.answer(&reconnect_delay::reconnect_delay_ms(attempt))
-            }
-            Function::OffersBuiltinWebSearch {
-                api_format,
-                capabilities,
-                specs,
-            } => {
-                let offers =
-                    lemma_core::offers_builtin_web_search(api_format, &capabilities, &specs);
-                self.answer(&offers)
-            }
-            Function::WebSearchModeFor {
-                chosen,
-                api_format,
-                capabilities,
-                specs,
-            } => {
-                let mode =
-                    lemma_core::web_search_mode_for(chosen, api_format, &capabilities, &specs);
-                self.answer(&mode)
-            }
-            Function::ParamControls {
-                api_format,
-                specs,
-                stored,
-            } => self.answer(&lemma_core::param_controls(api_format, &specs, &stored)),
-            Function::TurnParams {
-                controls,
-                web_search_mode,
-            } => self.answer(&lemma_core::turn_params(&controls, web_search_mode)),
-            Function::CapabilityEnabled { capabilities, key } => {
-                self.answer(&lemma_core::capability_enabled(&capabilities, &key))
-            }
-            Function::WithCapability {
-                api_format,
-                capabilities,
-                key,
-                enabled,
-            } => self.answer(&lemma_core::with_capability(
-                api_format,
-                capabilities,
-                &key,
-                enabled,
-            )),
-            Function::ModelCapabilityBadges {
-                api_format,
-                capabilities,
-                specs,
-            } => self.answer(&lemma_core::model_capability_badges(
-                api_format,
-                &capabilities,
-                &specs,
-            )),
-            Function::WithModelParam {
-                api_format,
-                params,
-                key,
-                next_spec,
-            } => self.answer(&lemma_core::with_model_param(
-                api_format, params, &key, next_spec,
-            )),
-        }
     }
 
     /// Replaces the output with the JSON of `value` and returns its length.

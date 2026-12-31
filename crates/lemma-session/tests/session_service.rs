@@ -1096,6 +1096,7 @@ async fn session_settings_persist_prune_skip_unchanged_and_clean_up() -> Result<
     );
 
     let initial = SessionSettings {
+        model: None,
         web_search_mode: Some(WebSearchMode::Builtin),
         params: HashMap::from([
             (
@@ -1132,6 +1133,56 @@ async fn session_settings_persist_prune_skip_unchanged_and_clean_up() -> Result<
     assert_eq!(
         reopened.session_settings(Some(created.id)).await,
         SessionSettings::default()
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_model_choice_alone_is_stored_until_cleared_or_blank() -> Result<(), Box<dyn Error>> {
+    use lemma_core::ModelChoice;
+    use lemma_core::wire::SessionSettings;
+
+    let with_model = |endpoint_id: &str, model: &str| SessionSettings {
+        model: Some(ModelChoice {
+            endpoint_id: endpoint_id.to_owned(),
+            model: model.to_owned(),
+        }),
+        ..SessionSettings::default()
+    };
+    let data = TempDir::new()?;
+    let settings_file = data.0.join("session_settings.json");
+    let sessions = SessionService::open(&data.0).await?;
+    let chosen = with_model("openai:openai-responses", "gpt-5");
+    let created = sessions.create(Vec::new(), Some(chosen.clone())).await?;
+    let draft = with_model("glm:anthropic-messages", "glm-5");
+    sessions.set_session_settings(None, draft.clone()).await?;
+
+    let reopened = SessionService::open(&data.0).await?;
+    assert_eq!(reopened.session_settings(Some(created.id)).await, chosen);
+    assert_eq!(reopened.session_settings(None).await, draft);
+
+    for blank in [
+        with_model("  ", "gpt-5"),
+        with_model("openai:openai-responses", ""),
+    ] {
+        for session_id in [Some(created.id), None] {
+            reopened
+                .set_session_settings(session_id, chosen.clone())
+                .await?;
+            reopened
+                .set_session_settings(session_id, blank.clone())
+                .await?;
+            assert_eq!(
+                reopened.session_settings(session_id).await,
+                SessionSettings::default()
+            );
+        }
+    }
+    let stored: serde_json::Value = serde_json::from_slice(&fs::read(&settings_file)?)?;
+    assert_eq!(
+        stored,
+        serde_json::json!({ "new_session": { "params": {} }, "sessions": {} }),
+        "cleared entries are pruned"
     );
     Ok(())
 }

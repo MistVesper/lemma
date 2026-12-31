@@ -5,7 +5,7 @@ mod common;
 use std::error::Error;
 
 use lemma_ai::{ModelRequest, ResolvedWireParams};
-use lemma_core::{ApiFormat, ContentBlock, Message, ModelCapabilities, StopReason};
+use lemma_core::{ApiFormat, CapabilityKey, ContentBlock, Message, StopReason};
 use serde_json::{Value, json};
 
 use crate::common::{
@@ -40,10 +40,10 @@ async fn sent(
     let request = ModelRequest {
         model: "m".to_owned(),
         messages,
-        capabilities: ModelCapabilities {
-            inline_instructions,
-            ..Default::default()
-        },
+        capabilities: inline_instructions
+            .then_some(CapabilityKey::InlineInstructions)
+            .into_iter()
+            .collect(),
         wire: ResolvedWireParams {
             stream: Some(true),
             ..Default::default()

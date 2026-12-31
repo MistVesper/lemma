@@ -123,7 +123,7 @@ function ModelEditForm({
     );
     const mount = (entry: ExtendedFeatureEntry) => {
         if (entry.entryKind === "webCapability") {
-            setDraft((cur) => withCapability(cur, entry.key, true));
+            setDraft((cur) => withCapability(cur, apiFormat, entry.key, true));
         } else {
             setDraft((cur) =>
                 withModelParam(
@@ -163,7 +163,12 @@ function ModelEditForm({
                                     checked={entry.enabled}
                                     onCheckedChange={(on) =>
                                         setDraft((cur) =>
-                                            withCapability(cur, entry.key, on),
+                                            withCapability(
+                                                cur,
+                                                apiFormat,
+                                                entry.key,
+                                                on,
+                                            ),
                                         )
                                     }
                                     aria-label={t(
@@ -194,6 +199,7 @@ function ModelEditForm({
                                                 setDraft((cur) =>
                                                     withCapability(
                                                         cur,
+                                                        apiFormat,
                                                         entry.key,
                                                         false,
                                                     ),

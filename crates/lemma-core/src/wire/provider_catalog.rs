@@ -30,7 +30,7 @@ pub struct ListProvidersReply {
 pub struct CapabilityCatalogItem {
     /// API format offering the capability.
     pub api_format: ApiFormat,
-    /// Field name on [`ModelCapabilities`](crate::ModelCapabilities).
+    /// Canonical string of the [`CapabilityKey`](crate::CapabilityKey).
     pub key: String,
     /// Where clients show the capability.
     pub surface: ParamSurface,

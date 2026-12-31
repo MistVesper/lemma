@@ -112,7 +112,7 @@ export function useSessionRequest(
             webSearchMode,
             params: turnParams(params, webSearchMode),
         },
-        settings: pinModelRequest(stored, modelKey, params, webSearchMode),
+        settings: pinModelRequest(stored, choice, params, webSearchMode),
         submittedSettings: stored,
     });
     return {

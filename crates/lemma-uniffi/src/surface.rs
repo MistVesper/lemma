@@ -3,7 +3,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use lemma_core::wire::{Provider, SessionListFrame};
 use lemma_core::{
-    ApiFormat, ModelCapabilities, ModelCapabilityBadge, ModelChoice, ParamControl, ParamSpec,
+    ApiFormat, CapabilityKey, ModelCapabilityBadge, ModelChoice, ParamControl, ParamSpec,
     ParamState, TurnParams, WebSearchMode,
 };
 use lemma_surface::{ListedSession, SurfaceInput, SurfaceOutput, TreeRow};
@@ -117,7 +117,7 @@ pub fn reconnect_delay_ms(attempt: i32) -> i64 {
 #[uniffi::export]
 pub fn offers_builtin_web_search(
     api_format: ApiFormat,
-    capabilities: ModelCapabilities,
+    capabilities: &[CapabilityKey],
     specs: &[ParamSpec],
 ) -> bool {
     lemma_core::offers_builtin_web_search(api_format, capabilities, specs)
@@ -130,7 +130,7 @@ pub fn offers_builtin_web_search(
 pub fn web_search_mode_for(
     chosen: Option<WebSearchMode>,
     api_format: ApiFormat,
-    capabilities: ModelCapabilities,
+    capabilities: &[CapabilityKey],
     specs: &[ParamSpec],
 ) -> WebSearchMode {
     lemma_core::web_search_mode_for(chosen, api_format, capabilities, specs)
@@ -157,22 +157,24 @@ pub fn turn_params(controls: &[ParamControl], web_search_mode: WebSearchMode) ->
     lemma_core::turn_params(controls, web_search_mode)
 }
 
-/// Whether capability `key` is enabled on `capabilities`; `false` for unknown keys.
+/// Whether `capabilities` holds capability `key`; `false` for unknown keys.
 #[must_use]
 #[uniffi::export]
-pub fn capability_enabled(capabilities: ModelCapabilities, key: &str) -> bool {
+pub fn capability_enabled(capabilities: &[CapabilityKey], key: &str) -> bool {
     lemma_core::capability_enabled(capabilities, key)
 }
 
-/// Returns `capabilities` with capability `key` set to `enabled`; unknown keys leave it unchanged.
+/// Adds capability `key` to `capabilities` or removes it, keeping entries in catalog order; keys
+/// `api_format` does not offer leave them unchanged.
 #[must_use]
 #[uniffi::export]
 pub fn with_capability(
-    capabilities: ModelCapabilities,
+    api_format: ApiFormat,
+    capabilities: Vec<CapabilityKey>,
     key: &str,
     enabled: bool,
-) -> ModelCapabilities {
-    lemma_core::with_capability(capabilities, key, enabled)
+) -> Vec<CapabilityKey> {
+    lemma_core::with_capability(api_format, capabilities, key, enabled)
 }
 
 /// Capability badges a model displays under `api_format`, in canonical display order.
@@ -180,7 +182,7 @@ pub fn with_capability(
 #[uniffi::export]
 pub fn model_capability_badges(
     api_format: ApiFormat,
-    capabilities: ModelCapabilities,
+    capabilities: &[CapabilityKey],
     specs: &[ParamSpec],
 ) -> Vec<ModelCapabilityBadge> {
     lemma_core::model_capability_badges(api_format, capabilities, specs)

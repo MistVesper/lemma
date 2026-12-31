@@ -8,7 +8,7 @@ use lemma_ai::{
     Endpoint, LlmClient, ModelAdapter, ModelError, ModelRequest, ResolvedWireParams, StreamEvent,
 };
 use lemma_core::{
-    ApiFormat, ContentBlock, Failure, FailureReason, Message, ModelCapabilities, StopReason,
+    ApiFormat, CapabilityKey, ContentBlock, Failure, FailureReason, Message, StopReason,
     TextContent, ThinkingContent, ThinkingReplay, ToolCall, ToolSpec, Usage,
 };
 use lemma_http::{BoxResponse, ByteStream, FakeTransport, HttpTransport, TransportError};
@@ -281,11 +281,10 @@ pub(crate) fn history() -> ModelRequest {
             description: "Reads a file.".to_owned(),
             parameters: json!({ "type": "object" }),
         }],
-        capabilities: ModelCapabilities {
-            stream_include_usage: true,
-            encrypted_reasoning: true,
-            ..Default::default()
-        },
+        capabilities: vec![
+            CapabilityKey::StreamIncludeUsage,
+            CapabilityKey::EncryptedReasoning,
+        ],
         wire: ResolvedWireParams {
             stream: Some(true),
             ..Default::default()
@@ -298,11 +297,10 @@ pub(crate) fn ask() -> ModelRequest {
     ModelRequest {
         model: "m".to_owned(),
         messages: vec![user("Hi")],
-        capabilities: ModelCapabilities {
-            stream_include_usage: true,
-            encrypted_reasoning: true,
-            ..Default::default()
-        },
+        capabilities: vec![
+            CapabilityKey::StreamIncludeUsage,
+            CapabilityKey::EncryptedReasoning,
+        ],
         wire: ResolvedWireParams {
             stream: Some(true),
             ..Default::default()

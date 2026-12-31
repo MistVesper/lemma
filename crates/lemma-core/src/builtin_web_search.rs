@@ -1,5 +1,6 @@
 use crate::api_format::ApiFormat;
-use crate::model_param::{ModelCapabilities, ParamSpec};
+use crate::capability_key::CapabilityKey;
+use crate::model_param::ParamSpec;
 use crate::param_key::ParamKey;
 
 /// A web search that the vendor of a model runs on its own servers.
@@ -22,25 +23,28 @@ pub enum BuiltinWebSearch {
 #[must_use]
 pub fn builtin_web_search(
     api_format: ApiFormat,
-    capabilities: ModelCapabilities,
+    capabilities: &[CapabilityKey],
     specs: &[ParamSpec],
 ) -> Option<BuiltinWebSearch> {
     let mounts = |key: ParamKey| specs.iter().any(|spec| spec.key == key.as_str());
     let deepseek = capabilities
-        .deepseek_web_search
+        .contains(&CapabilityKey::DeepseekWebSearch)
         .then_some(BuiltinWebSearch::DeepSeek);
     match api_format {
         ApiFormat::OpenAiChatCompletions => mounts(ParamKey::WebSearchContextSize)
             .then_some(BuiltinWebSearch::OpenAi)
             .or(deepseek)
-            .or(capabilities.glm_web_search.then_some(BuiltinWebSearch::Glm)),
+            .or(capabilities
+                .contains(&CapabilityKey::GlmWebSearch)
+                .then_some(BuiltinWebSearch::Glm)),
         ApiFormat::OpenAiResponses => {
             mounts(ParamKey::WebSearchContextSize).then_some(BuiltinWebSearch::OpenAi)
         }
         ApiFormat::AnthropicMessages => mounts(ParamKey::WebSearchMaxUses)
             .then_some(BuiltinWebSearch::Anthropic)
             .or(deepseek),
-        ApiFormat::GoogleGenerativeAi => (capabilities.google_search || capabilities.url_context)
-            .then_some(BuiltinWebSearch::Gemini),
+        ApiFormat::GoogleGenerativeAi => (capabilities.contains(&CapabilityKey::GoogleSearch)
+            || capabilities.contains(&CapabilityKey::UrlContext))
+        .then_some(BuiltinWebSearch::Gemini),
     }
 }

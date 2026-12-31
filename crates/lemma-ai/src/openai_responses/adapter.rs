@@ -1,5 +1,5 @@
 use bytes::Bytes;
-use lemma_core::ToolSpec;
+use lemma_core::{CapabilityKey, ToolSpec};
 use lemma_http::HttpTransport;
 use serde::Serialize;
 use serde_json::Value;
@@ -150,7 +150,10 @@ struct ResponsesBody<'req> {
 fn build_body(req: &ModelRequest) -> Result<Bytes, ModelError> {
     let opts = &req.wire;
     let mut include = Vec::new();
-    if req.capabilities.encrypted_reasoning {
+    if req
+        .capabilities
+        .contains(&CapabilityKey::EncryptedReasoning)
+    {
         include.push("reasoning.encrypted_content");
     }
     if matches!(
@@ -165,7 +168,7 @@ fn build_body(req: &ModelRequest) -> Result<Bytes, ModelError> {
         .flatten();
     let prompt_cache_key = req
         .capabilities
-        .prompt_cache_key
+        .contains(&CapabilityKey::PromptCacheKey)
         .then(|| req.session_id.as_deref().filter(|s| !s.is_empty()))
         .flatten();
     let reasoning = ReasoningOptions {

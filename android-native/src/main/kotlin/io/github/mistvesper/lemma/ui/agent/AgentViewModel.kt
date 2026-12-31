@@ -42,7 +42,13 @@ internal class AgentViewModel(
     private val surfaceLane = defaultDispatcher.limitedParallelism(1)
     private val stageState = mutableStateOf<StageState>(StageState.NewSession)
     private val models =
-        ModelSelection(api, viewModelScope, { openSession != null }, { openSession?.lastModel }) {
+        ModelSelection(
+            api,
+            viewModelScope,
+            isOpenSession = { openSession != null },
+            storedModel = { storedModel },
+            lastModel = { openSession?.lastModel },
+        ) {
             error = failureNotice(it)
         }
     val requestSettings =
@@ -166,7 +172,11 @@ internal class AgentViewModel(
     /** Saves every draft still waiting for its quiet period, such as when the app stops. */
     fun flushDrafts() = draft.flush()
 
-    fun selectModel(choice: ModelChoice) = models.pick(choice)
+    /** Stores [choice] for the open session, or for the one not created yet. */
+    fun selectModel(choice: ModelChoice) {
+        requestSettings.setModel(choice)
+        models.clearCarried()
+    }
 
     /**
      * Sends the input to the open session, or to the one [createSession] returns for the
@@ -289,9 +299,11 @@ internal class AgentViewModel(
         draft.flush()
         val left = openSession
         stage = StageState.NewSession
-        models.resetOpenPick()
         left?.let { closings[it.id] = it.close() }
     }
+
+    private val storedModel: ModelChoice?
+        get() = requestSettings.currentModel
 
     private fun submitInput(): Pair<SubmitInput, SessionSettings>? =
         providers.submitInputOf(input, selection, requestSettings.current)

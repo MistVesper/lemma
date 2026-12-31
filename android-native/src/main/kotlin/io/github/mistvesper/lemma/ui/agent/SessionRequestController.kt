@@ -33,6 +33,10 @@ internal class SessionRequestController(
     val current: SessionSettings
         get() = sync.current
 
+    /** The model stored for the active session; null when none was selected. */
+    val currentModel: ModelChoice?
+        get() = current.model
+
     private val resolved: ResolvedTurnControls
         get() = providers().turnControlsOf(selection(), current)
 
@@ -63,6 +67,11 @@ internal class SessionRequestController(
         sync.awaitQueued(sessionId)
     }
 
+    /** Stores [choice] as the model of the active session, leaving the engine default as it is. */
+    fun setModel(choice: ModelChoice) {
+        sync.change(openSessionId(), withSessionModel(current, choice))
+    }
+
     fun setWebSearchMode(mode: WebSearchMode) {
         sync.change(openSessionId(), withWebSearchMode(current, mode))
     }
@@ -88,8 +97,12 @@ internal class SessionRequestController(
     /** Snapshot of the new-session settings before creation. */
     fun snapshotNewSession(): SessionSettings = sync.settingsOf(null)
 
-    /** Clears new-session settings after creation unless changed since [snapshot]. */
-    fun clearNewSessionIfUnchanged(snapshot: SessionSettings, isNewSessionActive: Boolean) {
-        sync.clearNewSessionIfUnchanged(snapshot, isNewSessionActive)
-    }
+    /**
+     * Clears new-session settings after creation unless changed since [snapshot]; returns whether
+     * they were unchanged.
+     */
+    fun clearNewSessionIfUnchanged(
+        snapshot: SessionSettings,
+        isNewSessionActive: Boolean,
+    ): Boolean = sync.clearNewSessionIfUnchanged(snapshot, isNewSessionActive)
 }

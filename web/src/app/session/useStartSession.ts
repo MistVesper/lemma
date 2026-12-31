@@ -2,9 +2,9 @@ import { useCallback } from "react";
 import { useNavigate, useParams } from "react-router";
 
 import { useActiveSessionStore } from "@/features/agent/store";
-import { resolveOpenSessionModel } from "@/features/agent/useModelSelection";
 import { useProviderStore } from "@/features/provider/store";
 import { readyValue } from "@/store/loaded-hook";
+import { pickModel } from "@/surface/surface";
 import { useSidebar } from "@/ui/hooks/useSidebar";
 
 import { paths } from "../route-paths";
@@ -25,10 +25,10 @@ export function useStartSession(): () => void {
                 session.openSession.sessionId === activeId
             ) {
                 const catalog = readyValue(useProviderStore.getState().data);
-                const current = resolveOpenSessionModel(
+                const current = pickModel(
                     catalog?.list ?? [],
-                    session.status.lastModel,
-                    session.openSessionPicked,
+                    session.sessionSettings[activeId]?.model ??
+                        session.status.lastModel,
                     catalog?.defaultModel,
                 );
                 session.carryModel(current);

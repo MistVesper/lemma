@@ -13,14 +13,14 @@
                     "context_window": 1048576,
                     "vendor": "openai",
                     "release_date": "",
-                    "capabilities": {
-                        "tools": true,
-                        "encrypted_reasoning": true,
-                        "prompt_cache_key": true,
-                        "image_input": true,
-                        "file_input": true,
-                        "inline_instructions": true
-                    },
+                    "capabilities": [
+                        "tools",
+                        "encrypted_reasoning",
+                        "prompt_cache_key",
+                        "inline_instructions",
+                        "image_input",
+                        "file_input"
+                    ],
                     "params": [
                         {
                             "key": "stream",
@@ -158,14 +158,14 @@
                     "context_window": 400000,
                     "vendor": "openai",
                     "release_date": "",
-                    "capabilities": {
-                        "tools": true,
-                        "encrypted_reasoning": true,
-                        "prompt_cache_key": true,
-                        "image_input": true,
-                        "file_input": true,
-                        "inline_instructions": true
-                    },
+                    "capabilities": [
+                        "tools",
+                        "encrypted_reasoning",
+                        "prompt_cache_key",
+                        "inline_instructions",
+                        "image_input",
+                        "file_input"
+                    ],
                     "params": [
                         {
                             "key": "stream",
@@ -309,15 +309,15 @@
                     "context_window": 1048576,
                     "vendor": "openai",
                     "release_date": "",
-                    "capabilities": {
-                        "tools": true,
-                        "developer_role": true,
-                        "stream_include_usage": true,
-                        "prompt_cache_key": true,
-                        "image_input": true,
-                        "file_input": true,
-                        "inline_instructions": true
-                    },
+                    "capabilities": [
+                        "tools",
+                        "developer_role",
+                        "stream_include_usage",
+                        "prompt_cache_key",
+                        "inline_instructions",
+                        "image_input",
+                        "file_input"
+                    ],
                     "params": [
                         {
                             "key": "reasoning_effort",
@@ -402,15 +402,15 @@
                     "context_window": 400000,
                     "vendor": "openai",
                     "release_date": "",
-                    "capabilities": {
-                        "tools": true,
-                        "developer_role": true,
-                        "stream_include_usage": true,
-                        "prompt_cache_key": true,
-                        "image_input": true,
-                        "file_input": true,
-                        "inline_instructions": true
-                    },
+                    "capabilities": [
+                        "tools",
+                        "developer_role",
+                        "stream_include_usage",
+                        "prompt_cache_key",
+                        "inline_instructions",
+                        "image_input",
+                        "file_input"
+                    ],
                     "params": [
                         {
                             "key": "reasoning_effort",
@@ -495,12 +495,12 @@
                     "context_window": 128000,
                     "vendor": "openai",
                     "release_date": "",
-                    "capabilities": {
-                        "stream_include_usage": true,
-                        "developer_role": true,
-                        "prompt_cache_key": true,
-                        "inline_instructions": true
-                    },
+                    "capabilities": [
+                        "developer_role",
+                        "stream_include_usage",
+                        "prompt_cache_key",
+                        "inline_instructions"
+                    ],
                     "params": [
                         {
                             "key": "web_search_context_size",

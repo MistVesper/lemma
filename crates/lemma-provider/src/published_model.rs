@@ -1,6 +1,6 @@
 use lemma_core::{
-    ApiFormat, CAPABILITY_CATALOG, ModelCapabilities, PARAM_CATALOG, ParamCatalogEntry,
-    ParamDomain, ParamKey, ParamSpec, TemplateDomain,
+    ApiFormat, CAPABILITY_CATALOG, CapabilityKey, PARAM_CATALOG, ParamCatalogEntry, ParamDomain,
+    ParamKey, ParamSpec, TemplateDomain,
 };
 
 use crate::model_registry::{RegistryBudget, RegistryModel};
@@ -39,46 +39,53 @@ pub(crate) fn build(
         .collect();
     ProviderModel {
         release_date: published.release_date.clone().unwrap_or_default(),
-        capabilities: capabilities(defaults.capabilities, api_format, published, vendor_models),
+        capabilities: capabilities(&defaults.capabilities, api_format, published, vendor_models),
         params,
         ..defaults
     }
 }
 
+/// The capabilities `api_format` offers that the model mounts, in catalog order.
 fn capabilities(
-    defaults: ModelCapabilities,
+    defaults: &[CapabilityKey],
     api_format: ApiFormat,
     published: &RegistryModel,
     vendor_models: &[ProviderModel],
-) -> ModelCapabilities {
-    let offered = |key: &str| {
-        CAPABILITY_CATALOG
-            .iter()
-            .any(|entry| entry.api_format == api_format && entry.key == key)
-    };
-    let vendor_wide = |mounts: fn(&ModelCapabilities) -> bool| {
+) -> Vec<CapabilityKey> {
+    let vendor_wide = |key: CapabilityKey| {
         !vendor_models.is_empty()
             && vendor_models
                 .iter()
-                .all(|model| mounts(&model.capabilities))
+                .all(|model| model.capabilities.contains(&key))
     };
-    let replays_reasoning = published.reasoning_field.as_deref() == Some("reasoning_content");
-    ModelCapabilities {
-        tools: published.tool_call.unwrap_or(defaults.tools),
-        image_input: published.image_input && offered("image_input"),
-        audio_input: published.audio_input && offered("audio_input"),
-        video_input: published.video_input && offered("video_input"),
-        file_input: published.file_input && offered("file_input"),
-        always_replay_reasoning: replays_reasoning && offered("always_replay_reasoning"),
-        encrypted_reasoning: published.reasoning.is_some()
-            && vendor_wide(|c| c.encrypted_reasoning),
-        developer_role: vendor_wide(|c| c.developer_role),
-        deepseek_web_search: vendor_wide(|c| c.deepseek_web_search),
-        glm_web_search: vendor_wide(|c| c.glm_web_search),
-        google_search: vendor_wide(|c| c.google_search),
-        url_context: vendor_wide(|c| c.url_context),
-        ..defaults
-    }
+    let mounts = |key: CapabilityKey| match key {
+        CapabilityKey::Tools => published
+            .tool_call
+            .unwrap_or_else(|| defaults.contains(&key)),
+        CapabilityKey::ImageInput => published.image_input,
+        CapabilityKey::AudioInput => published.audio_input,
+        CapabilityKey::VideoInput => published.video_input,
+        CapabilityKey::FileInput => published.file_input,
+        CapabilityKey::AlwaysReplayReasoning => {
+            published.reasoning_field.as_deref() == Some("reasoning_content")
+        }
+        CapabilityKey::EncryptedReasoning => published.reasoning.is_some() && vendor_wide(key),
+        CapabilityKey::DeveloperRole
+        | CapabilityKey::DeepseekWebSearch
+        | CapabilityKey::GlmWebSearch
+        | CapabilityKey::GoogleSearch
+        | CapabilityKey::UrlContext => vendor_wide(key),
+        CapabilityKey::StreamIncludeUsage
+        | CapabilityKey::PromptCacheKey
+        | CapabilityKey::ThinkingBlockBinding
+        | CapabilityKey::InlineInstructions => defaults.contains(&key),
+    };
+    CAPABILITY_CATALOG
+        .iter()
+        .filter(|entry| entry.api_format == api_format)
+        .map(|entry| entry.key)
+        .filter(|&key| mounts(key))
+        .collect()
 }
 
 /// The domain models.dev metadata gives the parameter of `entry`, if any.

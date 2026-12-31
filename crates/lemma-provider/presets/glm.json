@@ -13,11 +13,11 @@
                     "context_window": 200000,
                     "vendor": "glm",
                     "release_date": "",
-                    "capabilities": {
-                        "tools": true,
-                        "stream_include_usage": true,
-                        "glm_web_search": true
-                    },
+                    "capabilities": [
+                        "tools",
+                        "stream_include_usage",
+                        "glm_web_search"
+                    ],
                     "params": [
                         {
                             "key": "thinking",

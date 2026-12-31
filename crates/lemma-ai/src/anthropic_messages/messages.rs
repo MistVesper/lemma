@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 use std::iter;
 
-use lemma_core::{ContentBlock, Message, ThinkingContent, ThinkingReplay};
+use lemma_core::{CapabilityKey, ContentBlock, Message, ThinkingContent, ThinkingReplay};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -53,7 +53,9 @@ enum AnthropicBlock<'msg> {
 /// `tool_use` only right before its results, so an update waits for the next assistant message
 /// or the end. Any other model gets it ahead of the text of its user message.
 pub(super) fn encode(request: &ModelRequest) -> Vec<AnthropicMessage<'_>> {
-    let replays_unsigned = request.capabilities.always_replay_reasoning
+    let replays_unsigned = request
+        .capabilities
+        .contains(&CapabilityKey::AlwaysReplayReasoning)
         && request.wire.thinking.as_deref() != Some("disabled");
     let mut ids = ToolUseIds::default();
     let mut messages = Vec::with_capacity(request.messages.len() + 1);
@@ -63,10 +65,15 @@ pub(super) fn encode(request: &ModelRequest) -> Vec<AnthropicMessage<'_>> {
             Message::User {
                 content,
                 context_update: Some(context),
-            } if !request.capabilities.inline_instructions => messages.push(AnthropicMessage {
-                role: "user",
-                content: text_blocks(iter::once(context.as_str()).chain(texts(content))),
-            }),
+            } if !request
+                .capabilities
+                .contains(&CapabilityKey::InlineInstructions) =>
+            {
+                messages.push(AnthropicMessage {
+                    role: "user",
+                    content: text_blocks(iter::once(context.as_str()).chain(texts(content))),
+                });
+            }
             Message::User {
                 content,
                 context_update,

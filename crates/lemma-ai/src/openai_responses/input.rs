@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use lemma_core::{ContentBlock, Message, ThinkingReplay, ToolCallReplay};
+use lemma_core::{CapabilityKey, ContentBlock, Message, ThinkingReplay, ToolCallReplay};
 use serde::Serialize;
 
 use crate::model_request::ModelRequest;
@@ -62,7 +62,10 @@ pub(super) struct OutputText<'msg> {
 /// update precedes its user message, as a developer message when the model accepts those between
 /// turns.
 pub(super) fn encode(request: &ModelRequest) -> Vec<InputItem<'_>> {
-    let context_role = if request.capabilities.inline_instructions {
+    let context_role = if request
+        .capabilities
+        .contains(&CapabilityKey::InlineInstructions)
+    {
         "developer"
     } else {
         "user"

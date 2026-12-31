@@ -1,15 +1,19 @@
 import { act, renderHook } from "@testing-library/react";
-import { useState } from "react";
-import { expect, it } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 
 import type { ModelChoice } from "@/gen/wire/ModelChoice";
+import type { Provider } from "@/gen/wire/Provider";
 import { wireModel, wireProvider } from "@/testing/wire";
 
-import {
-    resolveOpenSessionModel,
-    useModelSelection,
-} from "./useModelSelection";
-import type { PickedModel } from "./useModelSelection";
+import { useActiveSessionStore } from "./store";
+import { useModelSelection } from "./useModelSelection";
+
+vi.mock("@/rpc/clients", () => ({
+    agentClient: {},
+    sessionClient: {
+        setSessionSettings: vi.fn<() => Promise<void>>().mockResolvedValue(),
+    },
+}));
 
 const M1: ModelChoice = {
     endpointId: "p1:openai-chat-completions",
@@ -23,6 +27,10 @@ const M3: ModelChoice = {
     endpointId: "p2:openai-chat-completions",
     model: "m3",
 };
+const GONE: ModelChoice = {
+    endpointId: "p9:openai-chat-completions",
+    model: "gone",
+};
 
 const PROVIDERS = [
     wireProvider({ id: "p0", models: [wireModel({ enabled: false })] }),
@@ -33,55 +41,44 @@ const PROVIDERS = [
     }),
 ];
 
-it("prefers the latest reply model, then the engine default, then the first offered one", () => {
-    expect(
-        resolveOpenSessionModel(PROVIDERS, undefined, null, undefined),
-    ).toEqual(M1);
-    expect(resolveOpenSessionModel(PROVIDERS, undefined, null, M2)).toEqual(M2);
-    expect(resolveOpenSessionModel(PROVIDERS, M3, null, M2)).toEqual(M3);
-    expect(
-        resolveOpenSessionModel(
-            PROVIDERS,
-            { endpointId: "p9:openai-chat-completions", model: "gone" },
-            null,
-            M2,
-        ),
-    ).toEqual(M2);
-    expect(
-        resolveOpenSessionModel(PROVIDERS, undefined, null, {
-            endpointId: "p9:openai-chat-completions",
-            model: "gone",
-        }),
-    ).toEqual(M1);
+const modelOf = (
+    providers: Provider[],
+    fallback: ModelChoice | undefined,
+    defaultModel: ModelChoice | undefined,
+) =>
+    renderHook(() => useModelSelection("s1", providers, fallback, defaultModel))
+        .result.current.model;
+
+beforeEach(() => {
+    useActiveSessionStore.setState({ sessionSettings: {} });
 });
 
-it("offers no model without providers", () => {
-    expect(resolveOpenSessionModel([], M1, null, M2)).toBeNull();
+it("prefers the fallback, then the engine default, then the first offered model", () => {
+    expect(modelOf(PROVIDERS, undefined, undefined)).toEqual(M1);
+    expect(modelOf(PROVIDERS, undefined, M2)).toEqual(M2);
+    expect(modelOf(PROVIDERS, M3, M2)).toEqual(M3);
+    expect(modelOf(PROVIDERS, GONE, M2)).toEqual(M2);
+    expect(modelOf(PROVIDERS, undefined, GONE)).toEqual(M1);
+    expect(modelOf([], M1, M2)).toBeNull();
 });
 
-it("keeps a picked model over an equal latest reply model until another one replies without writing localStorage", () => {
+it("stores a selected model for its session alone and keeps it over any fallback", () => {
     const { result, rerender } = renderHook(
-        ({ lastModel }) => {
-            const [picked, setPicked] = useState<PickedModel | null>(null);
-            return useModelSelection(
-                PROVIDERS,
-                lastModel,
-                M3,
-                picked,
-                setPicked,
-            );
-        },
-        { initialProps: { lastModel: M1 } },
+        ({ sessionKey, fallback }) =>
+            useModelSelection(sessionKey, PROVIDERS, fallback, M3),
+        { initialProps: { sessionKey: "s1", fallback: M1 } },
     );
 
     act(() => {
         result.current.selectModel(M2);
     });
     expect(result.current.model).toEqual(M2);
-    expect(localStorage.getItem("lemma.model")).toBeNull();
+    expect(useActiveSessionStore.getState().sessionSettings).toEqual({
+        s1: { model: M2, params: {} },
+    });
 
-    rerender({ lastModel: { ...M1 } });
+    rerender({ sessionKey: "s1", fallback: M3 });
     expect(result.current.model).toEqual(M2);
-    rerender({ lastModel: M3 });
-    expect(result.current.model).toEqual(M3);
+    rerender({ sessionKey: "s2", fallback: M1 });
+    expect(result.current.model).toEqual(M1);
 });

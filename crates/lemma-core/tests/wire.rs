@@ -9,13 +9,14 @@ use lemma_core::wire::{
     ListDirectoriesRequest, ListProvidersReply, Message, MessageRole, MessageStatus, Model,
     ModelChoice, Provider, ProviderEndpoint, Reply, Request, SendInputRequest, ServerFrame,
     Session, SessionControl, SessionEvent, SessionEventKind, SessionEvents, SessionFrame,
-    SessionListFrame, SessionReset, SetDefaultModelRequest, SetSessionDirectoriesRequest,
-    ShellOption, TakeControlRequest, ToolResult, TurnOutcome, UpdateEnvironmentRequest,
-    UpdateProviderEndpointRequest, WatchFrame, WatchRequest, WatchSessionRequest, Workspace,
+    SessionListFrame, SessionReset, SessionSettings, SetDefaultModelRequest,
+    SetSessionDirectoriesRequest, ShellOption, TakeControlRequest, ToolResult, TurnOutcome,
+    UpdateEnvironmentRequest, UpdateProviderEndpointRequest, WatchFrame, WatchRequest,
+    WatchSessionRequest, Workspace,
 };
 use lemma_core::{
-    ApiFormat, Failure, FailureReason, Field, FieldRule, FieldViolation, ModelCapabilities,
-    ParamValue, TurnParams, Usage, WebSearchMode,
+    ApiFormat, Failure, FailureReason, Field, FieldRule, FieldViolation, ParamValue, TurnParams,
+    Usage, WebSearchMode,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -179,7 +180,7 @@ fn a_model_leaves_out_an_unknown_context_window() -> Result<(), serde_json::Erro
             context_window,
             vendor: String::new(),
             release_date: String::new(),
-            capabilities: ModelCapabilities::default(),
+            capabilities: Vec::new(),
             params: Vec::new(),
         };
 
@@ -651,5 +652,23 @@ fn the_default_model_is_optional_on_provider_lists_and_updates() -> Result<(), s
     assert_line(
         &Reply::SetDefaultModel,
         &json!({ "case": "setDefaultModel" }),
+    )
+}
+
+#[test]
+fn the_model_of_session_settings_is_optional() -> Result<(), serde_json::Error> {
+    assert_line(&SessionSettings::default(), &json!({ "params": {} }))?;
+    assert_line(
+        &SessionSettings {
+            model: Some(ModelChoice {
+                endpoint_id: "deepseek:anthropic-messages".to_owned(),
+                model: "deepseek-flash".to_owned(),
+            }),
+            ..SessionSettings::default()
+        },
+        &json!({
+            "model": { "endpointId": "deepseek:anthropic-messages", "model": "deepseek-flash" },
+            "params": {}
+        }),
     )
 }

@@ -22,6 +22,7 @@ import io.github.mistvesper.lemma.client.fieldFailure
 import io.github.mistvesper.lemma.client.sampleModel
 import io.github.mistvesper.lemma.client.violation
 import io.github.mistvesper.lemma.core.ApiFormat
+import io.github.mistvesper.lemma.core.CapabilityKey
 import io.github.mistvesper.lemma.core.Field
 import io.github.mistvesper.lemma.core.FieldRule
 import io.github.mistvesper.lemma.core.Model
@@ -155,7 +156,7 @@ class ModelListTest {
             sampleModel("gpt-5").let { base ->
                 base.copy(
                     contextWindow = 131_072L,
-                    capabilities = base.capabilities.copy(imageInput = true, tools = true),
+                    capabilities = base.capabilities + CapabilityKey.IMAGE_INPUT,
                     params =
                         base.params +
                             ParamSpec(

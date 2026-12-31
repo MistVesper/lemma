@@ -13,13 +13,13 @@
                     "context_window": 1000000,
                     "vendor": "deepseek",
                     "release_date": "",
-                    "capabilities": {
-                        "tools": true,
-                        "stream_include_usage": true,
-                        "deepseek_web_search": true,
-                        "always_replay_reasoning": true,
-                        "inline_instructions": true
-                    },
+                    "capabilities": [
+                        "tools",
+                        "stream_include_usage",
+                        "always_replay_reasoning",
+                        "inline_instructions",
+                        "deepseek_web_search"
+                    ],
                     "params": [
                         {
                             "key": "reasoning_effort",
@@ -91,12 +91,12 @@
                     "context_window": 1000000,
                     "vendor": "deepseek",
                     "release_date": "",
-                    "capabilities": {
-                        "tools": true,
-                        "stream_include_usage": true,
-                        "deepseek_web_search": true,
-                        "always_replay_reasoning": true
-                    },
+                    "capabilities": [
+                        "tools",
+                        "stream_include_usage",
+                        "always_replay_reasoning",
+                        "deepseek_web_search"
+                    ],
                     "params": [
                         {
                             "key": "reasoning_effort",
@@ -174,12 +174,12 @@
                     "context_window": 1000000,
                     "vendor": "deepseek",
                     "release_date": "",
-                    "capabilities": {
-                        "tools": true,
-                        "deepseek_web_search": true,
-                        "always_replay_reasoning": true,
-                        "inline_instructions": true
-                    },
+                    "capabilities": [
+                        "tools",
+                        "always_replay_reasoning",
+                        "inline_instructions",
+                        "deepseek_web_search"
+                    ],
                     "params": [
                         {
                             "key": "stream",
@@ -263,11 +263,11 @@
                     "context_window": 1000000,
                     "vendor": "deepseek",
                     "release_date": "",
-                    "capabilities": {
-                        "tools": true,
-                        "deepseek_web_search": true,
-                        "always_replay_reasoning": true
-                    },
+                    "capabilities": [
+                        "tools",
+                        "always_replay_reasoning",
+                        "deepseek_web_search"
+                    ],
                     "params": [
                         {
                             "key": "stream",

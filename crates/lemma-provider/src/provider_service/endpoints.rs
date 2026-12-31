@@ -19,7 +19,7 @@ impl ProviderService {
     /// # Errors
     ///
     /// [`ProviderError::Invalid`] listing every rule the input broke,
-    /// [`ProviderError::ModelParamsInvalid`] for a parameter no client can produce,
+    /// [`ProviderError::ModelParamsInvalid`] for a capability or parameter no client can produce,
     /// [`ProviderError::NotFound`] when no such endpoint exists,
     /// [`ProviderError::KeyRequired`] when enabling a built-in endpoint
     /// without a key, and [`ProviderError::Store`] when `providers.json` or

@@ -3,8 +3,9 @@ use std::mem;
 
 use lemma_ai::{ResolvedTurnPlan, resolve_turn_params};
 use lemma_core::{
-    ApiFormat, Field, FieldRule, FieldViolation, ModelCapabilities, ParamSpec, ParamViolation,
-    TurnParams, WebSearchMode, new_model_defaults, validate_and_normalize_params,
+    ApiFormat, CapabilityKey, Field, FieldRule, FieldViolation, ParamSpec, ParamViolation,
+    TurnParams, WebSearchMode, new_model_defaults, validate_and_normalize_capabilities,
+    validate_and_normalize_params,
 };
 use serde::{Deserialize, Serialize};
 
@@ -28,9 +29,9 @@ pub struct ProviderModel {
     /// Release date (`YYYY-MM-DD`), when declared.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub release_date: String,
-    /// Static boolean capabilities mounted on this model.
+    /// Capabilities mounted on this model, ordered by catalog index.
     #[serde(default)]
-    pub capabilities: ModelCapabilities,
+    pub capabilities: Vec<CapabilityKey>,
     /// Request parameters mounted on this model, ordered by catalog index.
     #[serde(default)]
     pub params: Vec<ParamSpec>,
@@ -61,7 +62,7 @@ impl ProviderModel {
     ) -> ResolvedTurnPlan {
         resolve_turn_params(
             api_format,
-            self.capabilities,
+            &self.capabilities,
             &self.params,
             turn_params,
             web_search_mode,
@@ -71,8 +72,8 @@ impl ProviderModel {
 
 /// The normalized models of a provider input and the rules their rows broke.
 pub(crate) struct ValidatedModels {
-    /// Every input model in order with trimmed fields; parameters are in catalog
-    /// order, and empty on a row whose parameters are out of range.
+    /// Every input model in order with trimmed fields; capabilities and
+    /// parameters are in catalog order, and a row whose parameters are out of range has none.
     pub(crate) models: Vec<ProviderModel>,
     /// One violation per blank or repeated model ID, per context window of 0, and per
     /// out-of-range parameter.
@@ -80,7 +81,7 @@ pub(crate) struct ValidatedModels {
 }
 
 /// Normalizes every model row of a provider input and collects the violations of
-/// all rows; a parameter no client can produce fails the whole input.
+/// all rows; a capability or parameter no client can produce fails the whole input.
 pub(crate) fn validate_models(
     models: Vec<ProviderModel>,
     api_format: ApiFormat,
@@ -113,6 +114,8 @@ pub(crate) fn validate_models(
                 FieldRule::OutOfRange,
             ));
         }
+        model.capabilities =
+            validate_and_normalize_capabilities(api_format, mem::take(&mut model.capabilities))?;
         match validate_and_normalize_params(api_format, mem::take(&mut model.params)) {
             Ok(params) => model.params = params,
             Err(error) => match error.violation {

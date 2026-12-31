@@ -157,10 +157,11 @@ sections:
         forbid_zh: ["模型能力", "模型功能"]
         anchors:
           - crates/lemma-provider/src/provider_model.rs
+          - crates/lemma-core/src/capability_key.rs
           - crates/lemma-core/src/model_param.rs
         def:
-          en: A format-specific wire parameter (`ParamSpec`) or static boolean switch (`ModelCapabilities`) declared on a model and resolved with per-turn request options.
-          zh: 在模型上按 API 格式声明并与每轮请求参数共同解析的线上参数规格（`ParamSpec`）或静态布尔开关（`ModelCapabilities`）。
+          en: A format-specific wire parameter (`ParamSpec`) or static capability switch (`CapabilityKey`) declared on a model and resolved with per-turn request options.
+          zh: 在模型上按 API 格式声明并与每轮请求参数共同解析的线上参数规格（`ParamSpec`）或静态开关（`CapabilityKey`）。
       - en: parameter catalog
         zh: 参数目录
         anchors:

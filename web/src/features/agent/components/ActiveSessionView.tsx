@@ -91,19 +91,12 @@ export function ActiveSessionView({
         togglePane,
         closePane,
     } = useActiveSessionStore(useShallow(selectActions));
-    const openSessionPicked = useActiveSessionStore(
-        (state) => state.openSessionPicked,
-    );
-    const setOpenSessionPicked = useActiveSessionStore(
-        (state) => state.setOpenSessionPicked,
-    );
     const offered = offeredProviders(providers);
     const { model, selectModel } = useModelSelection(
+        sessionId,
         offered,
         lastModel,
         defaultModel,
-        openSessionPicked,
-        setOpenSessionPicked,
     );
     const request = useSessionRequest(sessionId, offered, model);
     const { turnTarget } = request;

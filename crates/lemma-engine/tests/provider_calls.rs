@@ -21,8 +21,7 @@ use lemma_core::wire::{
     UpdateWebProviderRequest, WebFunction, WebProvider, WebProviderKind,
 };
 use lemma_core::{
-    ApiFormat, FailureReason, Field, FieldRule, ModelCapabilities, ParamDomain, ParamSpec,
-    ParamSurface,
+    ApiFormat, CapabilityKey, FailureReason, Field, FieldRule, ParamDomain, ParamSpec, ParamSurface,
 };
 use serde_json::json;
 
@@ -66,11 +65,7 @@ fn provider(base_url: &str) -> CreateProviderRequest {
             Model {
                 name: "Model 1".to_owned(),
                 vendor: "openai".to_owned(),
-                capabilities: ModelCapabilities {
-                    tools: true,
-                    developer_role: true,
-                    ..ModelCapabilities::default()
-                },
+                capabilities: vec![CapabilityKey::Tools, CapabilityKey::DeveloperRole],
                 params: vec![param("stream", flag(true))],
                 ..model("m1")
             },
@@ -632,10 +627,7 @@ async fn every_api_format_keeps_its_models() -> Result<(), Box<dyn Error>> {
                 id: api_format.as_str().to_owned(),
                 api_format,
                 models: vec![Model {
-                    capabilities: ModelCapabilities {
-                        tools: true,
-                        ..ModelCapabilities::default()
-                    },
+                    capabilities: vec![CapabilityKey::Tools],
                     ..model("m")
                 }],
                 ..provider("https://api.example.com")
@@ -645,7 +637,12 @@ async fn every_api_format_keeps_its_models() -> Result<(), Box<dyn Error>> {
             panic!("{created:?}");
         };
         assert_eq!(endpoint.api_format, api_format);
-        assert!(endpoint.models[0].capabilities.tools, "{endpoint:?}");
+        assert!(
+            endpoint.models[0]
+                .capabilities
+                .contains(&CapabilityKey::Tools),
+            "{endpoint:?}"
+        );
     }
     engine.close().await;
     Ok(())

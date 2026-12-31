@@ -134,7 +134,7 @@ impl ProviderService {
     /// # Errors
     ///
     /// [`ProviderError::Invalid`] listing every rule the input broke,
-    /// [`ProviderError::ModelParamsInvalid`] for a parameter no client can produce,
+    /// [`ProviderError::ModelParamsInvalid`] for a capability or parameter no client can produce,
     /// [`ProviderError::IdentifierTaken`] when a built-in or custom provider has the id, and
     /// [`ProviderError::Store`] when `providers.json` or `auth.db` cannot be written.
     pub async fn create(&self, input: CreateProviderInput) -> Result<ProviderView, ProviderError> {

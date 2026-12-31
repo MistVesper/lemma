@@ -1,8 +1,8 @@
 //! Parameter catalog validation, normalization, and new-model defaults.
 
 use lemma_core::{
-    ApiFormat, ModelCapabilities, PARAM_CATALOG, ParamDomain, ParamSpec, ParamViolation,
-    new_model_defaults, validate_and_normalize_params,
+    ApiFormat, CapabilityKey, PARAM_CATALOG, ParamDomain, ParamSpec, ParamViolation,
+    new_model_defaults, validate_and_normalize_capabilities, validate_and_normalize_params,
 };
 use serde_json::json;
 
@@ -224,30 +224,21 @@ fn new_models_start_from_the_defaults_their_format_requires() -> Result<(), serd
     let max_tokens = json!({ "key": "max_tokens", "domain": {
         "kind": "int_range", "min": 1, "default_value": 32_768
     } });
-    let tools = ModelCapabilities {
-        tools: true,
-        ..Default::default()
-    };
+    let tools = vec![CapabilityKey::Tools];
     for (format, capabilities, params) in [
         (
             ApiFormat::OpenAiChatCompletions,
-            ModelCapabilities {
-                stream_include_usage: true,
-                ..tools
-            },
+            vec![CapabilityKey::Tools, CapabilityKey::StreamIncludeUsage],
             json!([stream, unset_store]),
         ),
         (
             ApiFormat::OpenAiResponses,
-            ModelCapabilities {
-                inline_instructions: true,
-                ..tools
-            },
+            vec![CapabilityKey::Tools, CapabilityKey::InlineInstructions],
             json!([stream, store]),
         ),
         (
             ApiFormat::AnthropicMessages,
-            tools,
+            tools.clone(),
             json!([stream, max_tokens]),
         ),
         (ApiFormat::GoogleGenerativeAi, tools, json!([stream, store])),
@@ -260,6 +251,32 @@ fn new_models_start_from_the_defaults_their_format_requires() -> Result<(), serd
             Ok(default_params),
             "{format:?} defaults are valid and in catalog order"
         );
+        assert_eq!(
+            validate_and_normalize_capabilities(format, capabilities.clone()),
+            Ok(capabilities),
+            "{format:?} default capabilities are valid and in catalog order"
+        );
     }
     Ok(())
+}
+
+#[test]
+fn capabilities_are_sorted_in_catalog_order_and_repeated_or_foreign_ones_rejected() {
+    use CapabilityKey::{GoogleSearch, ImageInput, InlineInstructions, Tools};
+
+    let format = ApiFormat::AnthropicMessages;
+    assert_eq!(
+        validate_and_normalize_capabilities(format, vec![ImageInput, InlineInstructions, Tools]),
+        Ok(vec![Tools, InlineInstructions, ImageInput])
+    );
+    for (capabilities, key) in [
+        (vec![Tools, ImageInput, Tools], "tools"),
+        (vec![Tools, GoogleSearch], "google_search"),
+    ] {
+        let error = validate_and_normalize_capabilities(format, capabilities).err();
+        assert_eq!(
+            error.map(|error| (error.key, error.violation)),
+            Some((key.to_owned(), ParamViolation::Unsupported))
+        );
+    }
 }

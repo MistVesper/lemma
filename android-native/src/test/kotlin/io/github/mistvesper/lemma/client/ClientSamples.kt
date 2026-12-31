@@ -2,6 +2,7 @@ package io.github.mistvesper.lemma.client
 
 import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.BlockDelta
+import io.github.mistvesper.lemma.core.CapabilityKey
 import io.github.mistvesper.lemma.core.ContentBlock
 import io.github.mistvesper.lemma.core.EndedRun
 import io.github.mistvesper.lemma.core.EnvVar
@@ -12,7 +13,6 @@ import io.github.mistvesper.lemma.core.Message
 import io.github.mistvesper.lemma.core.MessageRole
 import io.github.mistvesper.lemma.core.MessageStatus
 import io.github.mistvesper.lemma.core.Model
-import io.github.mistvesper.lemma.core.ModelCapabilities
 import io.github.mistvesper.lemma.core.ParamDomain
 import io.github.mistvesper.lemma.core.ParamSpec
 import io.github.mistvesper.lemma.core.Provider
@@ -51,24 +51,7 @@ fun sampleModel(id: String, tools: Boolean = true): Model =
         vendor = "",
         releaseDate = "",
         capabilities =
-            ModelCapabilities(
-                tools = tools,
-                imageInput = false,
-                audioInput = false,
-                videoInput = false,
-                fileInput = false,
-                developerRole = false,
-                streamIncludeUsage = true,
-                promptCacheKey = false,
-                encryptedReasoning = false,
-                deepseekWebSearch = false,
-                glmWebSearch = false,
-                googleSearch = false,
-                urlContext = false,
-                alwaysReplayReasoning = false,
-                thinkingBlockBinding = false,
-                inlineInstructions = false,
-            ),
+            listOfNotNull(CapabilityKey.TOOLS.takeIf { tools }, CapabilityKey.STREAM_INCLUDE_USAGE),
         params = listOf(ParamSpec("stream", ParamDomain.Bool(defaultValue = true))),
     )
 

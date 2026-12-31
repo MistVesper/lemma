@@ -1,4 +1,4 @@
-use lemma_core::{ApiFormat, ModelCapabilities, ParamDomain, ParamSpec};
+use lemma_core::{ApiFormat, CapabilityKey, ParamDomain, ParamSpec};
 
 use crate::model_registry::same_host;
 use crate::provider_model::ProviderModel;

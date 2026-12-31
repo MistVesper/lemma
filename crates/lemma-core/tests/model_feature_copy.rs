@@ -36,7 +36,7 @@ fn every_catalog_key_has_web_copy_and_every_copy_entry_has_a_catalog_key()
     let catalog: BTreeSet<&str> = PARAM_CATALOG
         .iter()
         .map(|entry| entry.key.as_str())
-        .chain(CAPABILITY_CATALOG.iter().map(|entry| entry.key))
+        .chain(CAPABILITY_CATALOG.iter().map(|entry| entry.key.as_str()))
         .collect();
     let copied: BTreeSet<&str> = source.model_feature.keys().map(String::as_str).collect();
     let missing: Vec<&&str> = catalog.difference(&copied).collect();

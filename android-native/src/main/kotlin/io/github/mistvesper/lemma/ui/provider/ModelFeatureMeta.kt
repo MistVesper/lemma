@@ -143,9 +143,13 @@ internal fun extendedFeatureEntries(
     return webCaps + params
 }
 
-/** Returns [model] with capability [key] set to [enabled] via core helpers. */
-internal fun modelWithCapability(model: Model, key: String, enabled: Boolean): Model =
-    model.copy(capabilities = withCapability(model.capabilities, key, enabled))
+/** Returns [model] with capability [key] set to [enabled], in catalog order for [apiFormat]. */
+internal fun modelWithCapability(
+    model: Model,
+    apiFormat: ApiFormat,
+    key: String,
+    enabled: Boolean,
+): Model = model.copy(capabilities = withCapability(apiFormat, model.capabilities, key, enabled))
 
 /** Returns [model] with parameter [key] updated to [nextSpec] (or removed when null). */
 internal fun modelWithParam(

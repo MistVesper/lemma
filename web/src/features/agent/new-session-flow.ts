@@ -12,7 +12,6 @@ import {
     isEmptySessionSettings,
     sessionSettingsEqual,
 } from "./session-request";
-import { isSameModel } from "./useModelSelection";
 
 interface NewSessionPorts {
     get: () => ActiveSessionState;
@@ -20,7 +19,7 @@ interface NewSessionPorts {
     release: (sessionId: string, request: Request) => Promise<Reply>;
     setDraft: (sessionKey: string, text: string) => void;
     setSessionSettings: (sessionKey: string, settings: SessionSettings) => void;
-    clearNewSessionModel: () => void;
+    clearCarriedModel: () => void;
     adoptSettings: (sessionId: string, settings: SessionSettings) => void;
     show: (sessionId: string, followSession: FollowSession) => void;
     send: (
@@ -48,11 +47,7 @@ export async function runNewSession(
         content,
         signal,
     } = input;
-    const {
-        openSession: openBefore,
-        drafts,
-        newSessionModel: submittedModel,
-    } = ports.get();
+    const { openSession: openBefore, drafts } = ports.get();
     const submitted = drafts[""] ?? "";
     const sessionId = await createSession(
         isEmptySessionSettings(settings) ? undefined : settings,
@@ -62,7 +57,6 @@ export async function runNewSession(
         openSession,
         drafts: draftsNow,
         sessionSettings: settingsMapNow,
-        newSessionModel: modelNow,
     } = ports.get();
     const homeChanged = (draftsNow[""] ?? "") !== submitted;
     if (!homeChanged) {
@@ -74,9 +68,7 @@ export async function runNewSession(
         sessionSettingsEqual(homeSettingsNow, submittedSettings)
     ) {
         ports.setSessionSettings("", EMPTY_SESSION_SETTINGS);
-    }
-    if (!homeChanged && isSameModel(modelNow, submittedModel)) {
-        ports.clearNewSessionModel();
+        ports.clearCarriedModel();
     }
     if (
         signal.aborted ||

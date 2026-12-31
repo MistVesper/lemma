@@ -19,7 +19,7 @@ pub enum ProviderError {
     /// The endpoint is the only one of its custom provider, which no client offers to remove.
     #[error("last provider endpoint")]
     LastEndpoint,
-    /// A model parameter outside the format's parameter catalog schema, which no client can
+    /// A model capability or parameter outside the format's catalogs, which no client can
     /// produce.
     #[error("{0}")]
     ModelParamsInvalid(#[from] ParamValidationError),

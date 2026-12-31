@@ -6,7 +6,7 @@ import type { SurfaceInput } from "@/gen/surface/SurfaceInput";
 import type { SurfaceOutput } from "@/gen/surface/SurfaceOutput";
 import type { TreeRow } from "@/gen/surface/TreeRow";
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
-import type { ModelCapabilities } from "@/gen/wire/ModelCapabilities";
+import type { CapabilityKey } from "@/gen/wire/CapabilityKey";
 import type { ModelChoice } from "@/gen/wire/ModelChoice";
 import type { ParamSpec } from "@/gen/wire/ParamSpec";
 import type { ParamState } from "@/gen/wire/ParamState";
@@ -40,7 +40,7 @@ interface FunctionResults {
     paramControls: ParamControl[];
     turnParams: TurnParams;
     capabilityEnabled: boolean;
-    withCapability: ModelCapabilities;
+    withCapability: CapabilityKey[];
     modelCapabilityBadges: ModelCapabilityBadge[];
     withModelParam: ParamSpec[];
 }
@@ -144,7 +144,7 @@ export function reconnectDelayMs(attempt: number): number {
 /** Whether a model mounts the web search its vendor offers under `apiFormat`. */
 export function offersBuiltinWebSearch(
     apiFormat: ApiFormat,
-    capabilities: ModelCapabilities,
+    capabilities: readonly CapabilityKey[],
     specs: readonly ParamSpec[],
 ): boolean {
     return evaluate("offersBuiltinWebSearch", {
@@ -161,7 +161,7 @@ export function offersBuiltinWebSearch(
 export function webSearchModeFor(
     chosen: WebSearchMode | undefined,
     apiFormat: ApiFormat,
-    capabilities: ModelCapabilities,
+    capabilities: readonly CapabilityKey[],
     specs: readonly ParamSpec[],
 ): WebSearchMode {
     return evaluate("webSearchModeFor", {
@@ -195,30 +195,36 @@ export function turnParams(
     return evaluate("turnParams", { controls, webSearchMode });
 }
 
-/**
- * Whether capability `key` is enabled on `capabilities`; `false` for unknown
- * keys.
- */
+/** Whether `capabilities` holds capability `key`; `false` for unknown keys. */
 export function capabilityEnabled(
-    capabilities: ModelCapabilities,
+    capabilities: readonly CapabilityKey[],
     key: string,
 ): boolean {
     return evaluate("capabilityEnabled", { capabilities, key });
 }
 
-/** Returns `capabilities` with capability `key` set to `enabled`. */
+/**
+ * Adds capability `key` to `capabilities` or removes it, keeping entries in
+ * catalog order; keys `apiFormat` does not offer leave them unchanged.
+ */
 export function withCapability(
-    capabilities: ModelCapabilities,
+    apiFormat: ApiFormat,
+    capabilities: readonly CapabilityKey[],
     key: string,
     enabled: boolean,
-): ModelCapabilities {
-    return evaluate("withCapability", { capabilities, key, enabled });
+): CapabilityKey[] {
+    return evaluate("withCapability", {
+        apiFormat,
+        capabilities,
+        key,
+        enabled,
+    });
 }
 
 /** Capability badges a model displays under `apiFormat`, in display order. */
 export function modelCapabilityBadges(
     apiFormat: ApiFormat,
-    capabilities: ModelCapabilities,
+    capabilities: readonly CapabilityKey[],
     specs: readonly ParamSpec[],
 ): ModelCapabilityBadge[] {
     return evaluate("modelCapabilityBadges", {

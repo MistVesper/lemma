@@ -9,22 +9,30 @@ import io.github.mistvesper.lemma.core.SessionSettings
 import io.github.mistvesper.lemma.core.WebSearchMode
 import kotlinx.coroutines.sync.Mutex
 
-/** Empty per-session request settings with no chosen web search mode or parameter states. */
-internal val EMPTY_SESSION_SETTINGS = SessionSettings(webSearchMode = null, params = emptyMap())
+/** Empty per-session settings with no chosen model, web search mode, or parameter states. */
+internal val EMPTY_SESSION_SETTINGS =
+    SessionSettings(model = null, webSearchMode = null, params = emptyMap())
 
 /** Key of one model's parameter map inside [SessionSettings.params]. */
 internal fun requestModelKey(choice: ModelChoice): String = "${choice.endpointId}/${choice.model}"
 
-/** Whether [settings] carries neither a chosen web search mode nor any non-empty model params. */
+/** Whether [settings] carries no chosen model, web search mode, or non-empty model params. */
 internal fun isEmptySessionSettings(settings: SessionSettings): Boolean =
-    settings.webSearchMode == null && settings.params.values.all { it.isEmpty() }
+    settings.model == null &&
+        settings.webSearchMode == null &&
+        settings.params.values.all { it.isEmpty() }
 
 /**
  * Normalized structural equality of [left] and [right], ignoring empty per-model parameter maps.
  */
 internal fun sessionSettingsEqual(left: SessionSettings, right: SessionSettings): Boolean =
-    left.webSearchMode == right.webSearchMode &&
+    left.model == right.model &&
+        left.webSearchMode == right.webSearchMode &&
         normalizedParams(left.params) == normalizedParams(right.params)
+
+/** Returns [settings] with [choice] as the selected model. */
+internal fun withSessionModel(settings: SessionSettings, choice: ModelChoice): SessionSettings =
+    settings.copy(model = choice)
 
 /** Returns [settings] with one parameter [name] set to [state] under [modelKey]. */
 internal fun withModelParamState(
@@ -44,19 +52,22 @@ internal fun withWebSearchMode(
 ): SessionSettings = settings.copy(webSearchMode = webSearchMode)
 
 /**
- * Returns [settings] with [controls] pinned under [modelKey] and [webSearchMode] pinned when the
- * session has not chosen one yet, so later edits to model defaults leave existing sessions intact.
+ * Returns [settings] with the model [choice] of a turn and its [controls] pinned, and
+ * [webSearchMode] pinned when the session has not chosen one yet, so later edits to the defaults
+ * leave existing sessions intact.
  */
 internal fun pinModelRequest(
     settings: SessionSettings,
-    modelKey: String,
+    choice: ModelChoice,
     controls: List<ParamControl>,
     webSearchMode: WebSearchMode,
 ): SessionSettings {
     val pinnedModel = controls.associate { it.name to it.paramState() }
     val nextParams =
-        if (pinnedModel.isEmpty()) settings.params else settings.params + (modelKey to pinnedModel)
+        if (pinnedModel.isEmpty()) settings.params
+        else settings.params + (requestModelKey(choice) to pinnedModel)
     return SessionSettings(
+        model = choice,
         webSearchMode = settings.webSearchMode ?: webSearchMode,
         params = nextParams,
     )

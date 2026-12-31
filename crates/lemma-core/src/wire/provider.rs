@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::api_format::ApiFormat;
-use crate::model_param::{ModelCapabilities, ParamSpec};
+use crate::capability_key::CapabilityKey;
+use crate::model_param::ParamSpec;
 
 /// A built-in or custom model provider.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -64,8 +65,8 @@ pub struct Model {
     pub vendor: String,
     /// Release date (`YYYY-MM-DD`); empty when undeclared.
     pub release_date: String,
-    /// Capabilities mounted on the model.
-    pub capabilities: ModelCapabilities,
+    /// Capabilities mounted on the model, in catalog order without duplicates.
+    pub capabilities: Vec<CapabilityKey>,
     /// Request parameters mounted on the model, in catalog order.
     pub params: Vec<ParamSpec>,
 }

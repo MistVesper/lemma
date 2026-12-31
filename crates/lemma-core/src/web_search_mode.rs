@@ -1,12 +1,13 @@
 use crate::api_format::ApiFormat;
 use crate::builtin_web_search::builtin_web_search;
-use crate::model_param::{ModelCapabilities, ParamSpec, WebSearchMode};
+use crate::capability_key::CapabilityKey;
+use crate::model_param::{ParamSpec, WebSearchMode};
 
 /// Whether a model mounts the built-in web search its vendor offers under `api_format`.
 #[must_use]
 pub fn offers_builtin_web_search(
     api_format: ApiFormat,
-    capabilities: ModelCapabilities,
+    capabilities: &[CapabilityKey],
     specs: &[ParamSpec],
 ) -> bool {
     builtin_web_search(api_format, capabilities, specs).is_some()
@@ -18,7 +19,7 @@ pub fn offers_builtin_web_search(
 pub fn web_search_mode_for(
     chosen: Option<WebSearchMode>,
     api_format: ApiFormat,
-    capabilities: ModelCapabilities,
+    capabilities: &[CapabilityKey],
     specs: &[ParamSpec],
 ) -> WebSearchMode {
     match chosen {
@@ -28,7 +29,9 @@ pub fn web_search_mode_for(
         {
             WebSearchMode::Builtin
         }
-        Some(WebSearchMode::Builtin) | None if capabilities.tools => WebSearchMode::Tool,
+        Some(WebSearchMode::Builtin) | None if capabilities.contains(&CapabilityKey::Tools) => {
+            WebSearchMode::Tool
+        }
         Some(WebSearchMode::Builtin) | None => WebSearchMode::Off,
     }
 }

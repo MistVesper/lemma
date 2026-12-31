@@ -2,9 +2,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use lemma_core::wire::{Provider, SessionListFrame};
-use lemma_core::{
-    ApiFormat, ModelCapabilities, ParamControl, ParamSpec, ParamState, WebSearchMode,
-};
+use lemma_core::{ApiFormat, CapabilityKey, ParamControl, ParamSpec, ParamState, WebSearchMode};
 use serde::{Deserialize, Serialize};
 
 use crate::model_choice::{self, ModelChoice};
@@ -198,13 +196,13 @@ enum Function {
     },
     OffersBuiltinWebSearch {
         api_format: ApiFormat,
-        capabilities: ModelCapabilities,
+        capabilities: Vec<CapabilityKey>,
         specs: Vec<ParamSpec>,
     },
     WebSearchModeFor {
         chosen: Option<WebSearchMode>,
         api_format: ApiFormat,
-        capabilities: ModelCapabilities,
+        capabilities: Vec<CapabilityKey>,
         specs: Vec<ParamSpec>,
     },
     ParamControls {
@@ -217,17 +215,18 @@ enum Function {
         web_search_mode: WebSearchMode,
     },
     CapabilityEnabled {
-        capabilities: ModelCapabilities,
+        capabilities: Vec<CapabilityKey>,
         key: String,
     },
     WithCapability {
-        capabilities: ModelCapabilities,
+        api_format: ApiFormat,
+        capabilities: Vec<CapabilityKey>,
         key: String,
         enabled: bool,
     },
     ModelCapabilityBadges {
         api_format: ApiFormat,
-        capabilities: ModelCapabilities,
+        capabilities: Vec<CapabilityKey>,
         specs: Vec<ParamSpec>,
     },
     WithModelParam {
@@ -265,7 +264,7 @@ impl Instance {
                 specs,
             } => {
                 let offers =
-                    lemma_core::offers_builtin_web_search(api_format, capabilities, &specs);
+                    lemma_core::offers_builtin_web_search(api_format, &capabilities, &specs);
                 self.answer(&offers)
             }
             Function::WebSearchModeFor {
@@ -275,7 +274,7 @@ impl Instance {
                 specs,
             } => {
                 let mode =
-                    lemma_core::web_search_mode_for(chosen, api_format, capabilities, &specs);
+                    lemma_core::web_search_mode_for(chosen, api_format, &capabilities, &specs);
                 self.answer(&mode)
             }
             Function::ParamControls {
@@ -288,20 +287,26 @@ impl Instance {
                 web_search_mode,
             } => self.answer(&lemma_core::turn_params(&controls, web_search_mode)),
             Function::CapabilityEnabled { capabilities, key } => {
-                self.answer(&lemma_core::capability_enabled(capabilities, &key))
+                self.answer(&lemma_core::capability_enabled(&capabilities, &key))
             }
             Function::WithCapability {
+                api_format,
                 capabilities,
                 key,
                 enabled,
-            } => self.answer(&lemma_core::with_capability(capabilities, &key, enabled)),
+            } => self.answer(&lemma_core::with_capability(
+                api_format,
+                capabilities,
+                &key,
+                enabled,
+            )),
             Function::ModelCapabilityBadges {
                 api_format,
                 capabilities,
                 specs,
             } => self.answer(&lemma_core::model_capability_badges(
                 api_format,
-                capabilities,
+                &capabilities,
                 &specs,
             )),
             Function::WithModelParam {

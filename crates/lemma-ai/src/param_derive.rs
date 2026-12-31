@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use lemma_core::{
-    ApiFormat, BuiltinWebSearch, ModelCapabilities, ParamDomain, ParamKey, ParamSpec, ParamValue,
+    ApiFormat, BuiltinWebSearch, CapabilityKey, ParamDomain, ParamKey, ParamSpec, ParamValue,
     WebSearchMode,
 };
 
@@ -12,7 +12,7 @@ use crate::param_value;
 
 pub(crate) fn derive_turn_plan(
     api_format: ApiFormat,
-    capabilities: ModelCapabilities,
+    capabilities: &[CapabilityKey],
     specs: &[ParamSpec],
     decoded: &BTreeMap<ParamKey, ParamValue>,
     web_search_mode: WebSearchMode,
@@ -136,11 +136,11 @@ pub(crate) fn derive_turn_plan(
     let thinking_enabled = !disables_thinking(&wire);
 
     ResolvedTurnPlan {
-        tool_calling: capabilities.tools,
+        tool_calling: capabilities.contains(&CapabilityKey::Tools),
         thinking_enabled,
         local_web_search: allow_local_search && !builtin_search,
         local_web_fetch: allow_local_fetch && !builtin_fetch,
-        capabilities,
+        capabilities: capabilities.to_vec(),
         wire,
     }
 }
@@ -148,7 +148,7 @@ pub(crate) fn derive_turn_plan(
 /// The built-in web search a model mounts, configured with the defaults of `specs`.
 fn mounted_builtin_web_search(
     api_format: ApiFormat,
-    capabilities: ModelCapabilities,
+    capabilities: &[CapabilityKey],
     specs: &[ParamSpec],
 ) -> Option<BuiltinWebSearchWire> {
     let search = lemma_core::builtin_web_search(api_format, capabilities, specs)?;
@@ -162,15 +162,15 @@ fn mounted_builtin_web_search(
         BuiltinWebSearch::DeepSeek => BuiltinWebSearchWire::DeepSeek,
         BuiltinWebSearch::Glm => BuiltinWebSearchWire::Glm,
         BuiltinWebSearch::Gemini => BuiltinWebSearchWire::Gemini {
-            google_search: capabilities.google_search,
-            url_context: capabilities.url_context,
+            google_search: capabilities.contains(&CapabilityKey::GoogleSearch),
+            url_context: capabilities.contains(&CapabilityKey::UrlContext),
         },
     })
 }
 
 fn derive_builtin_web_search(
     api_format: ApiFormat,
-    capabilities: ModelCapabilities,
+    capabilities: &[CapabilityKey],
     specs: &[ParamSpec],
     mode: WebSearchMode,
     explicit_ctx: Option<String>,

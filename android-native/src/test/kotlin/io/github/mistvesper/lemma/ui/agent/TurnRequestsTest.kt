@@ -4,6 +4,7 @@ import io.github.mistvesper.lemma.client.OPENAI_ENDPOINT
 import io.github.mistvesper.lemma.client.sampleModel
 import io.github.mistvesper.lemma.client.sampleProvider
 import io.github.mistvesper.lemma.client.withEndpoints
+import io.github.mistvesper.lemma.core.CapabilityKey
 import io.github.mistvesper.lemma.core.ModelChoice
 import io.github.mistvesper.lemma.core.ParamDomain
 import io.github.mistvesper.lemma.core.ParamSpec
@@ -25,7 +26,7 @@ class TurnRequestsTest {
         val model =
             sampleModel("gpt-5").let { base ->
                 base.copy(
-                    capabilities = base.capabilities.copy(deepseekWebSearch = true),
+                    capabilities = base.capabilities + CapabilityKey.DEEPSEEK_WEB_SEARCH,
                     params =
                         listOf(
                             ParamSpec(
@@ -43,6 +44,7 @@ class TurnRequestsTest {
         val modelKey = requestModelKey(choice)
         val initial =
             SessionSettings(
+                model = null,
                 webSearchMode = WebSearchMode.BUILTIN,
                 params = mapOf(modelKey to mapOf("temperature" to ParamState.Float(true, 0.3))),
             )
@@ -68,6 +70,7 @@ class TurnRequestsTest {
             ),
             prepared.target.params,
         )
+        assertEquals(choice, prepared.pinnedSettings.model)
         assertEquals(
             ParamState.Choice(on = true, value = "high"),
             prepared.pinnedSettings.params[modelKey]?.get("reasoning_effort"),
@@ -75,7 +78,7 @@ class TurnRequestsTest {
         assertFalse(isEmptySessionSettings(prepared.pinnedSettings))
         assertTrue(
             sessionSettingsEqual(
-                SessionSettings(null, mapOf("empty" to emptyMap())),
+                EMPTY_SESSION_SETTINGS.copy(params = mapOf("empty" to emptyMap())),
                 EMPTY_SESSION_SETTINGS,
             )
         )

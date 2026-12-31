@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import type { ParamSpec } from "@/gen/wire/ParamSpec";
-import { wireCapabilities, wireModel } from "@/testing/wire";
+import { wireModel } from "@/testing/wire";
 
 import { formatContextWindow, modelCapabilities } from "./model-capabilities";
 
@@ -9,14 +9,14 @@ const param = (key: string): ParamSpec => ({ key, domain: { kind: "bool" } });
 
 it("lists mounted capabilities once each, in display order", () => {
     const model = wireModel({
-        capabilities: wireCapabilities({
-            image_input: true,
-            audio_input: true,
-            video_input: true,
-            file_input: true,
-            tools: true,
-            deepseek_web_search: true,
-        }),
+        capabilities: [
+            "tools",
+            "image_input",
+            "audio_input",
+            "file_input",
+            "video_input",
+            "deepseek_web_search",
+        ],
         params: [param("reasoning_effort"), param("web_search_context_size")],
     });
 
@@ -54,9 +54,7 @@ it.each([
     ["google-generative-ai", "google_search"],
     ["google-generative-ai", "url_context"],
 ] as const)("shows the web search of %s for %s", (apiFormat, flag) => {
-    const model = wireModel({
-        capabilities: wireCapabilities({ [flag]: true }),
-    });
+    const model = wireModel({ capabilities: [flag] });
 
     expect(modelCapabilities(model, apiFormat)).toEqual(["web"]);
     expect(modelCapabilities(model, "openai-responses")).toEqual([]);

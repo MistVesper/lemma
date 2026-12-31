@@ -235,8 +235,8 @@ mod tests {
     use chrono::TimeDelta;
     use lemma_ai::{ModelAdapter, resolve_turn_params};
     use lemma_core::{
-        ApiFormat, ContentBlock, Message as CoreMessage, ModelCapabilities, StopReason,
-        TextContent, TurnParams, WebSearchMode,
+        ApiFormat, CapabilityKey, ContentBlock, Message as CoreMessage, StopReason, TextContent,
+        TurnParams, WebSearchMode,
     };
     use lemma_session::{MessageStatus, Session as SessionMeta};
     use serde_json::json;
@@ -352,13 +352,10 @@ mod tests {
     }
 
     fn turn(number: u128) -> Arc<Turn> {
-        let capabilities = ModelCapabilities {
-            tools: true,
-            ..ModelCapabilities::default()
-        };
+        let capabilities = vec![CapabilityKey::Tools];
         let plan = resolve_turn_params(
             ApiFormat::AnthropicMessages,
-            capabilities,
+            &capabilities,
             &[],
             &TurnParams::ModelDefaults,
             WebSearchMode::Tool,

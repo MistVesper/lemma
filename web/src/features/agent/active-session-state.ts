@@ -5,7 +5,6 @@ import type { SessionSettings } from "@/gen/wire/SessionSettings";
 import type { FollowedSessionEvent } from "@/store/followed-session-event";
 
 import type { SessionView } from "./session-view";
-import type { PickedModel } from "./useModelSelection";
 
 /**
  * Subscribes to what the session list reports of `sessionId` and returns an
@@ -48,20 +47,14 @@ type NewSessionOutcome =
  */
 export interface ActiveSessionState extends SessionView {
     openSession: OpenSessionSlot;
-    /** Session-local model pick for the currently open session. */
-    openSessionPicked: PickedModel | null;
-    /** Explicit model pick for the New Session draft stage. */
-    newSessionModel: ModelChoice | null;
     /** Model carried from an open session on explicit New Session navigation. */
     carriedModel: ModelChoice | null;
     /** Composer text by session id, `""` for the session not created yet. */
     drafts: Record<string, string>;
     /** Request settings by session id, `""` for the session not created yet. */
     sessionSettings: Record<string, SessionSettings>;
-    setOpenSessionPicked: (picked: PickedModel | null) => void;
-    setNewSessionModel: (choice: ModelChoice) => void;
     carryModel: (choice: ModelChoice | null) => void;
-    clearNewSessionModel: () => void;
+    clearCarriedModel: () => void;
     setDraft: (sessionKey: string, text: string) => void;
     loadDraft: (sessionKey: string) => Promise<void>;
     flushDrafts: () => void;

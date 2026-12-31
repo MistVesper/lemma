@@ -6,7 +6,7 @@ use std::error::Error;
 
 use chrono::DateTime;
 use lemma_ai::LlmClient;
-use lemma_core::{ApiFormat, Message as CoreMessage, ModelCapabilities, StopReason};
+use lemma_core::{ApiFormat, Message as CoreMessage, StopReason};
 use lemma_http::HttpTransport;
 use lemma_provider::{CreateProviderInput, ProviderModel, ProviderService};
 use lemma_session::{Message, MessageStatus, SessionService};
@@ -38,7 +38,7 @@ async fn deleting_a_provider_keeps_the_messages_and_sessions_that_used_it()
                 context_window: Some(128_000),
                 vendor: String::new(),
                 release_date: String::new(),
-                capabilities: ModelCapabilities::default(),
+                capabilities: Vec::new(),
                 params: Vec::new(),
             }],
         })

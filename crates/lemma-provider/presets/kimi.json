@@ -13,14 +13,14 @@
                     "context_window": 262144,
                     "vendor": "kimi",
                     "release_date": "",
-                    "capabilities": {
-                        "tools": true,
-                        "stream_include_usage": true,
-                        "image_input": true,
-                        "video_input": true,
-                        "always_replay_reasoning": true,
-                        "prompt_cache_key": true
-                    },
+                    "capabilities": [
+                        "tools",
+                        "stream_include_usage",
+                        "prompt_cache_key",
+                        "always_replay_reasoning",
+                        "image_input",
+                        "video_input"
+                    ],
                     "params": [
                         {
                             "key": "thinking",

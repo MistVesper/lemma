@@ -4,7 +4,7 @@ import type { ParamState } from "@/gen/wire/ParamState";
 import type { SessionSettings } from "@/gen/wire/SessionSettings";
 import type { WebSearchMode } from "@/gen/wire/WebSearchMode";
 
-/** Empty per-session request settings with no chosen mode or parameters. */
+/** Empty per-session settings with no chosen model, mode, or parameters. */
 export const EMPTY_SESSION_SETTINGS: SessionSettings = { params: {} };
 
 /** Key of one model's parameters within a session's request settings. */
@@ -13,11 +13,12 @@ export function requestModelKey({ endpointId, model }: ModelChoice): string {
 }
 
 /**
- * Whether `settings` carries neither a chosen web search mode nor any parameter
- * states.
+ * Whether `settings` carries neither a chosen model, a chosen web search mode,
+ * nor any parameter states.
  */
 export function isEmptySessionSettings(settings: SessionSettings): boolean {
     return (
+        settings.model === undefined &&
         settings.webSearchMode === undefined &&
         Object.values(settings.params).every(
             (states) => Object.keys(states).length === 0,
@@ -26,13 +27,13 @@ export function isEmptySessionSettings(settings: SessionSettings): boolean {
 }
 
 /**
- * `settings` with one model's parameter states pinned, and the web search mode
- * of its turn when the session has not chosen one, so later changes to the
- * model's defaults leave the session as it was.
+ * `settings` with the model `choice` of a turn and its parameter states pinned,
+ * and the web search mode of that turn when the session has not chosen one, so
+ * later changes to the defaults leave the session as it was.
  */
 export function pinModelRequest(
     settings: SessionSettings,
-    modelKey: string,
+    choice: ModelChoice,
     params: readonly Pick<ParamControl, "name" | "state">[],
     webSearchMode: WebSearchMode,
 ): SessionSettings {
@@ -41,12 +42,21 @@ export function pinModelRequest(
     );
     const nextParams = { ...settings.params };
     if (Object.keys(pinnedModel).length > 0) {
-        nextParams[modelKey] = pinnedModel;
+        nextParams[requestModelKey(choice)] = pinnedModel;
     }
     return {
+        model: choice,
         webSearchMode: settings.webSearchMode ?? webSearchMode,
         params: nextParams,
     };
+}
+
+/** `settings` with its selected model set to `model`. */
+export function withSessionModel(
+    settings: SessionSettings,
+    model: ModelChoice,
+): SessionSettings {
+    return { ...settings, model };
 }
 
 /** `settings` with one parameter state updated for `modelKey`. */
@@ -91,7 +101,11 @@ export function sessionSettingsEqual(
     left: SessionSettings,
     right: SessionSettings,
 ): boolean {
-    if (left.webSearchMode !== right.webSearchMode) {
+    if (
+        left.webSearchMode !== right.webSearchMode ||
+        left.model?.endpointId !== right.model?.endpointId ||
+        left.model?.model !== right.model?.model
+    ) {
         return false;
     }
     return canonicalParams(left.params) === canonicalParams(right.params);

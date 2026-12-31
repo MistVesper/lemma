@@ -8,6 +8,7 @@ import io.github.mistvesper.lemma.core.AbortSessionRequest
 import io.github.mistvesper.lemma.core.AddProviderEndpointRequest
 import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.BranchTarget
+import io.github.mistvesper.lemma.core.CapabilityKey
 import io.github.mistvesper.lemma.core.ContentBlock
 import io.github.mistvesper.lemma.core.CreateProviderRequest
 import io.github.mistvesper.lemma.core.EnvVar
@@ -269,7 +270,7 @@ class UniffiLemmaApiTest {
         )
         assertNotEquals(chat.baseUrl, messages.baseUrl)
         assertEquals(listOf("deepseek-flash", "deepseek-v4-pro"), chat.models.map { it.id })
-        assertTrue(chat.models.all { it.capabilities.tools })
+        assertTrue(chat.models.all { CapabilityKey.TOOLS in it.capabilities })
         assertEquals("", chat.apiKey)
         assertFalse(chat.enabled)
 
@@ -859,6 +860,11 @@ class UniffiLemmaApiTest {
         val api = api()
         val initial =
             io.github.mistvesper.lemma.core.SessionSettings(
+                model =
+                    io.github.mistvesper.lemma.core.ModelChoice(
+                        "openai:openai-chat-completions",
+                        "gpt-4o",
+                    ),
                 webSearchMode = WebSearchMode.TOOL,
                 params =
                     mapOf(
@@ -874,7 +880,7 @@ class UniffiLemmaApiTest {
             )
 
         assertEquals(
-            io.github.mistvesper.lemma.core.SessionSettings(null, emptyMap()),
+            io.github.mistvesper.lemma.core.SessionSettings(null, null, emptyMap()),
             api.getSessionSettings(null),
         )
         api.setSessionSettings(null, initial)

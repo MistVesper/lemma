@@ -15,23 +15,19 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /**
- * The providers and the model the next turn runs on, where [lastModel] is that of the latest reply
- * of the open session; [onFailure] receives why loaded providers could not be read again.
+ * The providers and the model the next turn runs on, where [storedModel] is the one stored for the
+ * active session and [lastModel] that of the latest reply of the open session; [onFailure] receives
+ * why loaded providers could not be read again.
  */
 internal class ModelSelection(
     private val api: LemmaApi,
     private val scope: CoroutineScope,
     private val isOpenSession: () -> Boolean,
+    private val storedModel: () -> ModelChoice?,
     private val lastModel: () -> ModelChoice?,
     private val onFailure: (ClientFailure) -> Unit,
 ) {
     private var loading = false
-
-    /** The model picked for the open session, until another one opens. */
-    private var openSessionPicked by mutableStateOf<ModelChoice?>(null)
-
-    /** The model explicitly picked on the New Session draft stage. */
-    private var newSessionPicked by mutableStateOf<ModelChoice?>(null)
 
     /** The model carried from an open session on explicit New Session navigation. */
     private var carriedModel by mutableStateOf<ModelChoice?>(null)
@@ -48,14 +44,12 @@ internal class ModelSelection(
         get() = (providersState as? ProvidersState.Ready)?.defaultModel
 
     /**
-     * The model of the next turn: session pick or latest reply on an open session, else draft pick
-     * or carried model on New Session, else the engine default model, else the first one offered;
+     * The model of the next turn: the stored one, else that of the latest reply on an open session
+     * or the carried one on New Session, else the engine default model, else the first one offered;
      * null when no endpoint offers any.
      */
     val current: ModelChoice? by derivedStateOf {
-        val preferred =
-            if (isOpenSession()) openSessionPicked ?: lastModel()
-            else newSessionPicked ?: carriedModel
+        val preferred = storedModel() ?: if (isOpenSession()) lastModel() else carriedModel
         pickModel(providers, preferred, defaultModel)
     }
 
@@ -83,39 +77,13 @@ internal class ModelSelection(
         load()
     }
 
-    /** Selects [choice] for the open session or the New Session draft without altering defaults. */
-    fun pick(choice: ModelChoice) {
-        if (isOpenSession()) {
-            openSessionPicked = choice
-        } else {
-            newSessionPicked = choice
-            carriedModel = null
-        }
-    }
-
     /** Carries [choice] from a left open session into New Session without overriding a draft. */
     fun carry(choice: ModelChoice) {
         carriedModel = choice
     }
 
-    /** Clears any carried model when opening a session or closing a deleted session. */
+    /** Clears the carried model once another one is selected or its New Session is left. */
     fun clearCarried() {
         carriedModel = null
-    }
-
-    /** Forgets the model picked for the open session that is left. */
-    fun resetOpenPick() {
-        openSessionPicked = null
-    }
-
-    /** Captures the New Session draft pick at creation submit time. */
-    fun snapshotNewSession(): ModelChoice? = newSessionPicked
-
-    /** Clears the New Session draft and carried models unless a new pick occurred in flight. */
-    fun clearNewSessionIfUnchanged(submitted: ModelChoice?) {
-        if (newSessionPicked == submitted) {
-            newSessionPicked = null
-            carriedModel = null
-        }
     }
 }

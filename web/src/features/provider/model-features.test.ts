@@ -1,12 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ParamSpec } from "@/gen/wire/ParamSpec";
-import {
-    wireCapabilities,
-    wireCapabilityItem,
-    wireModel,
-    wireParamItem,
-} from "@/testing/wire";
+import { wireCapabilityItem, wireModel, wireParamItem } from "@/testing/wire";
 
 import {
     basicCapabilityEntries,
@@ -63,7 +58,7 @@ describe("model-features", () => {
     it("projects basic capabilities, web capabilities, and parameter entries for the API format", () => {
         const model = wireModel({
             id: "m1",
-            capabilities: wireCapabilities({ tools: true }),
+            capabilities: ["tools"],
             params: [
                 {
                     key: "stream",
@@ -101,10 +96,20 @@ describe("model-features", () => {
 
     it("toggles capabilities and mounts, reorders, and unmounts parameters cleanly", () => {
         const bare = wireModel({ id: "m1" });
-        const withTools = withCapability(bare, "tools", true);
-        expect(withTools.capabilities.tools).toBe(true);
-        const toggledOff = withCapability(withTools, "tools", false);
-        expect(toggledOff.capabilities.tools).toBe(false);
+        const withTools = withCapability(
+            bare,
+            "openai-chat-completions",
+            "tools",
+            true,
+        );
+        expect(withTools.capabilities).toEqual(["tools"]);
+        const toggledOff = withCapability(
+            withTools,
+            "openai-chat-completions",
+            "tools",
+            false,
+        );
+        expect(toggledOff.capabilities).toEqual([]);
 
         const streamSpec = paramCatalog[1]?.template;
         const effortSpec = paramCatalog[0]?.template;
@@ -161,19 +166,19 @@ describe("model-features", () => {
         ]);
     });
 
-    it("ignores catalog capabilities the model does not have", () => {
+    it("ignores catalog capabilities without a localized name", () => {
         const syntheticCap = [
             wireCapabilityItem({
                 apiFormat: "openai-chat-completions",
-                key: "temperature",
+                key: "unlocalized",
                 surface: "capability",
-                wire: "temperature",
+                wire: "unlocalized",
             }),
             wireCapabilityItem({
                 apiFormat: "openai-chat-completions",
-                key: "temperature",
+                key: "unlocalized",
                 surface: "web",
-                wire: "temperature",
+                wire: "unlocalized",
             }),
         ];
         const bare = wireModel({ id: "m1" });

@@ -12,12 +12,7 @@ import type { UpdateProviderEndpointRequest } from "@/gen/wire/UpdateProviderEnd
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
 import { mapReady } from "@/store/loaded-hook";
 import { rpcFailure } from "@/testing/engine";
-import {
-    wireCapabilities,
-    wireEndpoint,
-    wireModel,
-    wireProvider,
-} from "@/testing/wire";
+import { wireEndpoint, wireModel, wireProvider } from "@/testing/wire";
 import { Toaster } from "@/ui/primitives/sonner";
 import { TooltipProvider } from "@/ui/primitives/tooltip";
 
@@ -75,10 +70,7 @@ const chatModel = (id: string, enabled = true): Model =>
         id,
         name: id,
         enabled,
-        capabilities: wireCapabilities({
-            tools: true,
-            stream_include_usage: true,
-        }),
+        capabilities: ["tools", "stream_include_usage"],
         params: [
             { key: "stream", domain: { kind: "bool", default_value: true } },
         ],
@@ -125,13 +117,13 @@ const predefinedProvider = ({
                 id: "deepseek-flash",
                 name: "deepseek-flash",
                 enabled: true,
-                capabilities: wireCapabilities({ tools: true }),
+                capabilities: ["tools"],
             }),
             wireModel({
                 id: "deepseek-v4-pro",
                 name: "deepseek-v4-pro",
                 enabled: true,
-                capabilities: wireCapabilities({ tools: false }),
+                capabilities: [],
             }),
         ],
     });

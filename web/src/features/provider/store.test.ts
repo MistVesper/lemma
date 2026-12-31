@@ -11,7 +11,6 @@ import type { SetDefaultModelRequest } from "@/gen/wire/SetDefaultModelRequest";
 import type { UpdateProviderEndpointRequest } from "@/gen/wire/UpdateProviderEndpointRequest";
 import { readyValue } from "@/store/loaded-hook";
 import {
-    wireCapabilities,
     wireCapabilityItem,
     wireModel,
     wireParamItem,
@@ -66,7 +65,7 @@ const opusModel = wireModel({
     contextWindow: 1_000_000,
     vendor: "anthropic",
     releaseDate: "2026-09-22",
-    capabilities: wireCapabilities({ tools: true, image_input: true }),
+    capabilities: ["tools", "image_input"],
     params: [
         {
             key: "max_tokens",
@@ -106,7 +105,7 @@ const customProvider = (
                 id: "m1",
                 name: "m1",
                 enabled: true,
-                capabilities: wireCapabilities({ tools: true }),
+                capabilities: ["tools"],
             }),
         ],
         ...patch,

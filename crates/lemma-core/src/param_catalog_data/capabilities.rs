@@ -2,12 +2,13 @@ use crate::api_format::ApiFormat::{
     self, AnthropicMessages as AN, GoogleGenerativeAi as GE, OpenAiChatCompletions as OC,
     OpenAiResponses as OR,
 };
+use crate::capability_key::CapabilityKey::{self, self as K};
 use crate::model_param::ParamSurface::{self, Capability as SC, Web as SW};
 use crate::param_catalog_data::CapabilityCatalogEntry;
 
 const fn cap(
     api_format: ApiFormat,
-    key: &'static str,
+    key: CapabilityKey,
     surface: ParamSurface,
     wire: &'static str,
     vendors: &'static [&'static str],
@@ -22,146 +23,146 @@ const fn cap(
 }
 
 pub(super) const ENTRIES: &[CapabilityCatalogEntry] = &[
-    cap(OC, "tools", SC, "tools[].function", &[]),
+    cap(OC, K::Tools, SC, "tools[].function", &[]),
     cap(
         OC,
-        "developer_role",
+        K::DeveloperRole,
         SC,
         "messages[0].role: \"developer\"",
         &["openai"],
     ),
     cap(
         OC,
-        "stream_include_usage",
+        K::StreamIncludeUsage,
         SC,
         "stream_options.include_usage",
         &[],
     ),
     cap(
         OC,
-        "prompt_cache_key",
+        K::PromptCacheKey,
         SC,
         "prompt_cache_key",
         &["openai", "kimi"],
     ),
     cap(
         OC,
-        "always_replay_reasoning",
+        K::AlwaysReplayReasoning,
         SC,
         "messages[].reasoning_content: \"\"",
         &["deepseek", "kimi"],
     ),
     cap(
         OC,
-        "inline_instructions",
+        K::InlineInstructions,
         SC,
         "messages[].role: \"developer\" | \"system\"",
         &[],
     ),
-    cap(OC, "image_input", SC, "messages[].content[].image_url", &[]),
+    cap(OC, K::ImageInput, SC, "messages[].content[].image_url", &[]),
     cap(
         OC,
-        "audio_input",
+        K::AudioInput,
         SC,
         "messages[].content[].input_audio",
         &["openai", "qwen"],
     ),
     cap(
         OC,
-        "file_input",
+        K::FileInput,
         SC,
         "messages[].content[].file",
         &["openai"],
     ),
     cap(
         OC,
-        "video_input",
+        K::VideoInput,
         SC,
         "messages[].content[].video_url",
         &["kimi", "qwen", "glm"],
     ),
     cap(
         OC,
-        "deepseek_web_search",
+        K::DeepseekWebSearch,
         SW,
         "tools[].type: \"deepseek_web_search\"",
         &["deepseek"],
     ),
     cap(
         OC,
-        "glm_web_search",
+        K::GlmWebSearch,
         SW,
         "tools[].type: \"web_search\"",
         &["glm"],
     ),
-    cap(OR, "tools", SC, "tools[].type: \"function\"", &[]),
+    cap(OR, K::Tools, SC, "tools[].type: \"function\"", &[]),
     cap(
         OR,
-        "encrypted_reasoning",
+        K::EncryptedReasoning,
         SC,
         "include[]: \"reasoning.encrypted_content\"",
         &[],
     ),
-    cap(OR, "prompt_cache_key", SC, "prompt_cache_key", &[]),
+    cap(OR, K::PromptCacheKey, SC, "prompt_cache_key", &[]),
     cap(
         OR,
-        "inline_instructions",
+        K::InlineInstructions,
         SC,
         "input[].role: \"developer\"",
         &[],
     ),
-    cap(OR, "image_input", SC, "input[].content[].input_image", &[]),
-    cap(OR, "file_input", SC, "input[].content[].input_file", &[]),
-    cap(AN, "tools", SC, "tools[]", &[]),
+    cap(OR, K::ImageInput, SC, "input[].content[].input_image", &[]),
+    cap(OR, K::FileInput, SC, "input[].content[].input_file", &[]),
+    cap(AN, K::Tools, SC, "tools[]", &[]),
     cap(
         AN,
-        "always_replay_reasoning",
+        K::AlwaysReplayReasoning,
         SC,
         "messages[].content[].type: \"thinking\"",
         &["deepseek"],
     ),
     cap(
         AN,
-        "thinking_block_binding",
+        K::ThinkingBlockBinding,
         SC,
         "thinking.block_binding.prefix_mismatch_behavior: \"drop_block\"",
         &["anthropic"],
     ),
     cap(
         AN,
-        "inline_instructions",
+        K::InlineInstructions,
         SC,
         "messages[].role: \"system\"",
         &[],
     ),
     cap(
         AN,
-        "image_input",
+        K::ImageInput,
         SC,
         "messages[].content[].type: \"image\"",
         &[],
     ),
     cap(
         AN,
-        "file_input",
+        K::FileInput,
         SC,
         "messages[].content[].type: \"document\"",
         &[],
     ),
     cap(
         AN,
-        "deepseek_web_search",
+        K::DeepseekWebSearch,
         SW,
         "tools[].type: \"deepseek_web_search\"",
         &["deepseek"],
     ),
-    cap(GE, "tools", SC, "tools[].functionDeclarations", &[]),
-    cap(GE, "image_input", SC, "contents[].parts[].inlineData", &[]),
-    cap(GE, "audio_input", SC, "contents[].parts[].inlineData", &[]),
-    cap(GE, "file_input", SC, "contents[].parts[].inlineData", &[]),
-    cap(GE, "video_input", SC, "contents[].parts[].inlineData", &[]),
-    cap(GE, "google_search", SW, "tools[].googleSearch", &[]),
-    cap(GE, "url_context", SW, "tools[].urlContext", &[]),
+    cap(GE, K::Tools, SC, "tools[].functionDeclarations", &[]),
+    cap(GE, K::ImageInput, SC, "contents[].parts[].inlineData", &[]),
+    cap(GE, K::AudioInput, SC, "contents[].parts[].inlineData", &[]),
+    cap(GE, K::FileInput, SC, "contents[].parts[].inlineData", &[]),
+    cap(GE, K::VideoInput, SC, "contents[].parts[].inlineData", &[]),
+    cap(GE, K::GoogleSearch, SW, "tools[].googleSearch", &[]),
+    cap(GE, K::UrlContext, SW, "tools[].urlContext", &[]),
 ];
 
 #[cfg(test)]
@@ -170,8 +171,8 @@ mod tests {
 
     #[test]
     fn capability_constructor_populates_fields() {
-        let item = cap(OC, "tools", SC, "tools[]", &["openai"]);
-        assert_eq!(item.key, "tools");
+        let item = cap(OC, K::Tools, SC, "tools[]", &["openai"]);
+        assert_eq!(item.key, K::Tools);
         assert_eq!(item.wire, "tools[]");
         assert_eq!(item.vendors, &["openai"]);
     }

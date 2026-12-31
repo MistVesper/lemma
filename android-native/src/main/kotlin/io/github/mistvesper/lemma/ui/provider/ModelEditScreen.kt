@@ -116,7 +116,9 @@ internal fun ModelEditScreen(
             if (capabilities.isNotEmpty()) {
                 BasicFeaturesSection(
                     capabilities = capabilities,
-                    onToggle = { key, enabled -> draft = modelWithCapability(draft, key, enabled) },
+                    onToggle = { key, enabled ->
+                        draft = modelWithCapability(draft, apiFormat, key, enabled)
+                    },
                 )
             }
             if (extended.isNotEmpty()) {
@@ -127,7 +129,7 @@ internal fun ModelEditScreen(
                         draft =
                             when (entry) {
                                 is ExtendedFeatureEntry.WebCapability ->
-                                    modelWithCapability(draft, entry.meta.key, true)
+                                    modelWithCapability(draft, apiFormat, entry.meta.key, true)
                                 is ExtendedFeatureEntry.Param ->
                                     modelWithParam(
                                         draft,
@@ -144,7 +146,7 @@ internal fun ModelEditScreen(
                         draft =
                             when (entry) {
                                 is ExtendedFeatureEntry.WebCapability ->
-                                    modelWithCapability(draft, entry.meta.key, false)
+                                    modelWithCapability(draft, apiFormat, entry.meta.key, false)
                                 is ExtendedFeatureEntry.Param ->
                                     modelWithParam(draft, apiFormat, entry.meta.key, null)
                             }

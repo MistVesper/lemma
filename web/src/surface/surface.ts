@@ -2,6 +2,8 @@ import initSurface from "@/gen/surface.wasm?init";
 import type { ListedSession } from "@/gen/surface/ListedSession";
 import type { ModelCapabilityBadge } from "@/gen/surface/ModelCapabilityBadge";
 import type { ParamControl } from "@/gen/surface/ParamControl";
+import type { SurfaceFunction } from "@/gen/surface/SurfaceFunction";
+import type { SurfaceFunctionResult } from "@/gen/surface/SurfaceFunctionResult";
 import type { SurfaceInput } from "@/gen/surface/SurfaceInput";
 import type { SurfaceOutput } from "@/gen/surface/SurfaceOutput";
 import type { TreeRow } from "@/gen/surface/TreeRow";
@@ -31,21 +33,18 @@ interface SurfaceExports {
     evaluate: () => number;
 }
 
-/** The result of each stateless function. */
-interface FunctionResults {
-    pickModel: ModelChoice | null;
-    reconnectDelayMs: number;
-    offersBuiltinWebSearch: boolean;
-    webSearchModeFor: WebSearchMode;
-    paramControls: ParamControl[];
-    turnParams: TurnParams;
-    capabilityEnabled: boolean;
-    withCapability: CapabilityKey[];
-    modelCapabilityBadges: ModelCapabilityBadge[];
-    withModelParam: ParamSpec[];
-}
+type ReadonlyInput<T> = T extends readonly (infer Item)[]
+    ? readonly ReadonlyInput<Item>[]
+    : T extends object
+      ? { readonly [Key in keyof T]: ReadonlyInput<T[Key]> }
+      : T;
 
-interface Answers extends FunctionResults {
+type ResultOf<M extends SurfaceFunction["method"]> = Extract<
+    SurfaceFunctionResult,
+    { case: M }
+>["value"];
+
+interface Answers {
     apply: SurfaceOutput;
     tree: TreeRow[];
     apply_list: ListedSession[];
@@ -57,12 +56,13 @@ const decoder = new TextDecoder();
 let loading: Promise<void> | null = null;
 let loaded: SurfaceExports | null = null;
 
-/**
- * Loads `surface.wasm` once. Everything else exported here throws until the
- * returned promise has resolved.
- */
+/** Loads `surface.wasm` once; other exports throw until it resolves. */
 export function loadSurface(): Promise<void> {
-    loading ??= instantiate();
+    loading ??= (async () => {
+        const instance = await initSurface();
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- gen-wire.ts builds the module from the wasm.rs that SurfaceExports mirrors
+        loaded = instance.exports as unknown as SurfaceExports;
+    })();
     return loading;
 }
 
@@ -74,18 +74,12 @@ export class SessionSurfaceHandle {
         this.#id = write(sessionId).create();
     }
 
-    /**
-     * Applies `input` at `nowMs`, milliseconds since the Unix epoch, and
-     * returns what changed and what the client does next.
-     */
+    /** Applies `input` at `nowMs` (Unix ms) and returns the updated output. */
     apply(input: SurfaceInput, nowMs: number): SurfaceOutput {
         return read("apply", write({ input, nowMs }).apply(this.#id));
     }
 
-    /**
-     * The rows of the session tree, without messages the engine has not
-     * settled.
-     */
+    /** Session tree rows, omitting messages the engine has not settled. */
     tree(): TreeRow[] {
         return read("tree", surfaceExports().tree(this.#id));
     }
@@ -98,15 +92,9 @@ export class SessionSurfaceHandle {
 
 /** The session list, held by `surface.wasm` until `destroy`. */
 export interface SessionListHandle {
-    /**
-     * Applies a frame of the `WatchSessions` watch and returns the whole list,
-     * most recently updated first.
-     */
+    /** Applies a `WatchSessions` frame and returns rows ordered by update. */
     apply: (frame: SessionListFrame) => ListedSession[];
-    /**
-     * Makes `openSessionId` the open session, or none for `null`, and returns
-     * the whole list without the mark its ended run left.
-     */
+    /** Selects `openSessionId` (or none), clearing its ended-run mark. */
     select: (openSessionId: string | null) => ListedSession[];
     /** Frees the list; `apply` and `select` throw afterwards. */
     destroy: () => void;
@@ -133,7 +121,11 @@ export function pickModel(
     lastUsed: ModelChoice | undefined,
     stored: ModelChoice | undefined,
 ): ModelChoice | null {
-    return evaluate("pickModel", { providers, lastUsed, stored });
+    return evaluate("pickModel", {
+        providers,
+        lastUsed: lastUsed ?? null,
+        stored: stored ?? null,
+    });
 }
 
 /** The wait before a watch reconnects after `attempt` failures in a row. */
@@ -165,7 +157,7 @@ export function webSearchModeFor(
     specs: readonly ParamSpec[],
 ): WebSearchMode {
     return evaluate("webSearchModeFor", {
-        chosen,
+        chosen: chosen ?? null,
         apiFormat,
         capabilities,
         specs,
@@ -252,12 +244,6 @@ export function withModelParam(
     });
 }
 
-async function instantiate(): Promise<void> {
-    const instance = await initSurface();
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- gen-wire.ts builds the module from the wasm.rs that SurfaceExports mirrors
-    loaded = instance.exports as unknown as SurfaceExports;
-}
-
 function surfaceExports(): SurfaceExports {
     if (loaded === null) {
         throw new Error("surface.wasm is not loaded");
@@ -265,11 +251,22 @@ function surfaceExports(): SurfaceExports {
     return loaded;
 }
 
-function evaluate<Method extends keyof FunctionResults>(
+function evaluate<Method extends SurfaceFunction["method"]>(
     method: Method,
-    params: object,
-): FunctionResults[Method] {
-    return read(method, write({ method, params }).evaluate());
+    params: ReadonlyInput<
+        Extract<SurfaceFunction, { method: Method }>["params"]
+    >,
+): ResultOf<Method> {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- wasm.rs answers evaluate with a SurfaceFunctionResult
+    const result = readJson(
+        method,
+        write({ method, params }).evaluate(),
+    ) as SurfaceFunctionResult;
+    if (result.case !== method) {
+        throw new Error(`surface.wasm answered ${method} with ${result.case}`);
+    }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- result.case matches method
+    return result.value as ResultOf<Method>;
 }
 
 /** Writes `value` as the input of the export called next. */
@@ -287,11 +284,15 @@ function read<Name extends keyof Answers>(
     name: Name,
     length: number,
 ): Answers[Name] {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- wasm.rs answers each name with the type Answers declares
+    return readJson(name, length) as Answers[Name];
+}
+
+function readJson(label: string, length: number): unknown {
     if (length === 0) {
-        throw new Error(`surface.wasm rejected the input of ${name}`);
+        throw new Error(`surface.wasm rejected the input of ${label}`);
     }
     const { memory, output } = surfaceExports();
     const bytes = new Uint8Array(memory.buffer, output(), length);
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- wasm.rs answers each name with the type Answers declares
-    return JSON.parse(decoder.decode(bytes)) as Answers[Name];
+    return JSON.parse(decoder.decode(bytes));
 }

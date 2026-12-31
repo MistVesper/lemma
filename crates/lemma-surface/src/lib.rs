@@ -35,6 +35,7 @@ mod step_view;
 mod streamed_output;
 mod streaming_step;
 mod surface_effect;
+mod surface_function;
 mod surface_input;
 mod surface_output;
 mod surface_status;
@@ -70,6 +71,7 @@ pub use step_detail::{CodeDetail, DetailPatch, StepDetail, WebDetail};
 pub use step_summary::{StepSummary, ThinkingSummary, ToolAction};
 pub use step_view::{StepLabel, StepState, StepView};
 pub use surface_effect::{CallEffect, RetryEffect, SurfaceEffect, WatchEffect};
+pub use surface_function::{SurfaceFunction, SurfaceFunctionResult};
 pub use surface_input::{
     CallReply, EffectFailure, LabelInput, RegenerateInput, RewindInput, SubmitInput, SurfaceInput,
     TurnTarget, WatchBatch,

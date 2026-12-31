@@ -8,7 +8,10 @@ use std::fs;
 use std::path::PathBuf;
 
 use lemma_core::{ModelCapabilityBadge, ParamControl, ParamState};
-use lemma_surface::{ListedSession, ModelChoice, SurfaceInput, SurfaceOutput, TreeRow};
+use lemma_surface::{
+    ListedSession, ModelChoice, SurfaceFunction, SurfaceFunctionResult, SurfaceInput,
+    SurfaceOutput, TreeRow,
+};
 use ts_rs::{Config, TS};
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -28,5 +31,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     ParamControl::export_all(&config)?;
     ParamState::export_all(&config)?;
     ModelCapabilityBadge::export_all(&config)?;
+    SurfaceFunction::export_all(&config)?;
+    SurfaceFunctionResult::export_all(&config)?;
     Ok(())
 }

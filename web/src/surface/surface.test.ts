@@ -21,15 +21,19 @@ import {
 } from "@/testing/wire";
 
 import {
+    capabilityEnabled,
     createSessionList,
     SessionSurfaceHandle,
     loadSurface,
+    modelCapabilityBadges,
     offersBuiltinWebSearch,
     paramControls,
     pickModel,
     reconnectDelayMs,
     turnParams,
     webSearchModeFor,
+    withCapability,
+    withModelParam,
 } from "./surface";
 
 const NOW = 1_700_000_000_000;
@@ -414,5 +418,37 @@ describe("stateless functions", () => {
                 web_search_context_size: { case: "str", value: "medium" },
             },
         });
+    });
+
+    it("checks and updates model capabilities, badges, and parameter specs", () => {
+        expect(capabilityEnabled(["tools"], "tools")).toBe(true);
+        expect(capabilityEnabled(["tools"], "unknown")).toBe(false);
+
+        const toggled = withCapability(
+            "openai-chat-completions",
+            [],
+            "tools",
+            true,
+        );
+        expect(toggled).toEqual(["tools"]);
+        expect(
+            modelCapabilityBadges("openai-chat-completions", toggled, []),
+        ).toEqual(["tools"]);
+
+        const updated = withModelParam(
+            "openai-chat-completions",
+            [],
+            "temperature",
+            temperature,
+        );
+        expect(updated).toEqual([temperature]);
+        expect(
+            withModelParam(
+                "openai-chat-completions",
+                updated,
+                "temperature",
+                undefined,
+            ),
+        ).toEqual([]);
     });
 });

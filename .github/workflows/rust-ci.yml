@@ -32,6 +32,7 @@ on:
       - "i18n/messages/modelFeature.yaml"
       - "justfile"
       - "mise.toml"
+      - "mise.lock"
       - ".github/workflows/rust-ci.yml"
   pull_request:
     paths:
@@ -48,6 +49,7 @@ on:
       - "i18n/messages/modelFeature.yaml"
       - "justfile"
       - "mise.toml"
+      - "mise.lock"
       - ".github/workflows/rust-ci.yml"
 
 concurrency:

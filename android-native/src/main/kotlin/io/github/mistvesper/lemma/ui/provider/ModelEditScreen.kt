@@ -7,13 +7,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
@@ -25,31 +25,47 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.CapabilityCatalogItem
 import io.github.mistvesper.lemma.core.Model
 import io.github.mistvesper.lemma.core.ParamCatalogItem
+import io.github.mistvesper.lemma.theme.LemmaMonoFontFamily
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.LemmaButton
 import io.github.mistvesper.lemma.ui.components.LemmaButtonVariant
+import io.github.mistvesper.lemma.ui.components.LemmaIconButton
 import io.github.mistvesper.lemma.ui.components.LemmaSwitch
-import io.github.mistvesper.lemma.ui.components.LemmaTopBar
-import io.github.mistvesper.lemma.ui.components.label
-import io.github.mistvesper.lemma.ui.components.settingsCard
+import io.github.mistvesper.lemma.ui.components.ModelBrandIcon
+import io.github.mistvesper.lemma.ui.components.brandFallback
+import io.github.mistvesper.lemma.ui.components.modelBrand
+
+/** The sheet over the model editor. */
+private sealed interface ModelEditorSheet {
+    data object Closed : ModelEditorSheet
+
+    data object Library : ModelEditorSheet
+
+    /** The details of the parameter [key], which stays mounted while they show. */
+    data class Detail(val key: String) : ModelEditorSheet
+}
 
 /**
- * Full-screen editor for one [model] under [apiFormat]: identity fields, basic capability switches,
- * and optional web capability flags and request parameters.
+ * Full-screen editor for one [model] of the endpoint at [baseUrl] under [apiFormat]: its metadata
+ * and capabilities in one tab, and the parameters its requests carry in the other. Leaving through
+ * [onCancel] drops the changes.
  */
 @Composable
 internal fun ModelEditScreen(
     model: Model,
     apiFormat: ApiFormat,
+    baseUrl: String,
     capabilityCatalog: List<CapabilityCatalogItem>,
     paramCatalog: List<ParamCatalogItem>,
     onSave: (Model) -> Unit,
@@ -57,23 +73,19 @@ internal fun ModelEditScreen(
     modifier: Modifier = Modifier,
 ) {
     var draft by remember(model.id) { mutableStateOf(model) }
+    var tab by remember(model.id) { mutableStateOf(ModelEditorTab.Model) }
+    var sheet by remember(model.id) { mutableStateOf<ModelEditorSheet>(ModelEditorSheet.Closed) }
+    val name = draft.name.trim().ifEmpty { draft.id }
+    val brand = modelBrand(draft.vendor, draft.id, baseUrl)
     val capabilities =
         remember(draft, apiFormat, capabilityCatalog) {
-            basicCapabilityEntries(draft, apiFormat, capabilityCatalog)
+            capabilityEntries(draft, apiFormat, capabilityCatalog)
         }
-    val extended =
+    val parameters =
         remember(draft, apiFormat, capabilityCatalog, paramCatalog) {
-            extendedFeatureEntries(draft, apiFormat, capabilityCatalog, paramCatalog)
+            parameterEntries(draft, apiFormat, capabilityCatalog, paramCatalog)
         }
-    val unmounted =
-        remember(extended) {
-            extended.filter { entry ->
-                when (entry) {
-                    is ExtendedFeatureEntry.WebCapability -> !entry.mounted
-                    is ExtendedFeatureEntry.Param -> entry.spec == null
-                }
-            }
-        }
+    val mounted = remember(parameters) { parameters.filter { it.mounted } }
 
     Column(
         modifier =
@@ -83,156 +95,166 @@ internal fun ModelEditScreen(
                 .safeDrawingPadding()
                 .imePadding()
     ) {
-        LemmaTopBar(
-            title = stringResource(R.string.provider_edit_model),
-            subtitle = apiFormat.label(),
-            onBack = onCancel,
-            actions = {
-                LemmaButton(
-                    text = stringResource(R.string.common_cancel),
-                    onClick = onCancel,
-                    variant = LemmaButtonVariant.Secondary,
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                LemmaButton(
-                    text = stringResource(R.string.common_save),
-                    onClick = {
-                        val trimmed = draft.name.trim()
-                        onSave(draft.copy(name = trimmed.ifEmpty { draft.id }))
-                    },
-                    variant = LemmaButtonVariant.Primary,
-                )
-            },
+        ModelEditorTopBar(name = name, id = draft.id, onBack = onCancel) {
+            ModelBrandIcon(
+                brand = brand,
+                fallback = brandFallback(draft.id, draft.name),
+                size = 24.dp,
+            )
+        }
+        ModelEditorTabs(
+            selected = tab,
+            parameterCount = mounted.size,
+            onSelect = { tab = it },
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
         )
-        Column(
-            modifier =
-                Modifier.weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+        when (tab) {
+            ModelEditorTab.Model ->
+                Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    ModelBasicFields(
+                        model = draft,
+                        baseUrl = baseUrl,
+                        onChange = { draft = it },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    )
+                    CapabilityRows(
+                        capabilities = capabilities,
+                        onToggle = { key, enabled ->
+                            draft = modelWithCapability(draft, apiFormat, key, enabled)
+                        },
+                    )
+                }
+            ModelEditorTab.Parameters ->
+                ParameterRows(
+                    parameters = mounted,
+                    onOpen = { sheet = ModelEditorSheet.Detail(it) },
+                    modifier = Modifier.weight(1f),
+                )
+        }
+        HorizontalDivider(color = LemmaTheme.colors.border)
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            ModelBasicFields(model = draft, onChange = { draft = it })
-            if (capabilities.isNotEmpty()) {
-                BasicFeaturesSection(
-                    capabilities = capabilities,
-                    onToggle = { key, enabled ->
-                        draft = modelWithCapability(draft, apiFormat, key, enabled)
-                    },
+            if (tab == ModelEditorTab.Parameters) {
+                LemmaButton(
+                    text = stringResource(R.string.provider_add_param),
+                    onClick = { sheet = ModelEditorSheet.Library },
+                    modifier = Modifier.weight(1f),
+                    variant = LemmaButtonVariant.Secondary,
+                    icon = R.drawable.icon_plus,
                 )
             }
-            if (extended.isNotEmpty()) {
-                ExtendedFeaturesSection(
-                    extended = extended,
-                    unmounted = unmounted,
-                    onMount = { entry ->
-                        draft =
-                            when (entry) {
-                                is ExtendedFeatureEntry.WebCapability ->
-                                    modelWithCapability(draft, apiFormat, entry.meta.key, true)
-                                is ExtendedFeatureEntry.Param ->
-                                    modelWithParam(
-                                        draft,
-                                        apiFormat,
-                                        entry.meta.key,
-                                        entry.catalog.template,
-                                    )
-                            }
-                    },
-                    onChangeParam = { key, next ->
-                        draft = modelWithParam(draft, apiFormat, key, next)
-                    },
-                    onUnmount = { entry ->
-                        draft =
-                            when (entry) {
-                                is ExtendedFeatureEntry.WebCapability ->
-                                    modelWithCapability(draft, apiFormat, entry.meta.key, false)
-                                is ExtendedFeatureEntry.Param ->
-                                    modelWithParam(draft, apiFormat, entry.meta.key, null)
-                            }
-                    },
-                )
-            }
-            Spacer(modifier = Modifier.height(16.dp))
+            LemmaButton(
+                text = stringResource(R.string.common_save),
+                onClick = { onSave(draft.copy(name = name)) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+    when (val open = sheet) {
+        ModelEditorSheet.Closed -> Unit
+        ModelEditorSheet.Library ->
+            ParamLibrarySheet(
+                parameters = parameters,
+                brand = brand,
+                onAdd = { draft = modelWithMounted(draft, apiFormat, it, mounted = true) },
+                onOpen = { sheet = ModelEditorSheet.Detail(it) },
+                onDismiss = { sheet = ModelEditorSheet.Closed },
+            )
+        is ModelEditorSheet.Detail ->
+            mounted
+                .find { it.meta.key == open.key }
+                ?.let { entry ->
+                    ParamDetailSheet(
+                        entry = entry,
+                        onChange = { spec ->
+                            draft = modelWithParam(draft, apiFormat, spec.key, spec)
+                        },
+                        onRemove = {
+                            sheet = ModelEditorSheet.Closed
+                            draft = modelWithMounted(draft, apiFormat, entry, mounted = false)
+                        },
+                        onDismiss = { sheet = ModelEditorSheet.Closed },
+                    )
+                }
+    }
+}
+
+@Composable
+private fun ModelEditorTopBar(
+    name: String,
+    id: String,
+    onBack: () -> Unit,
+    icon: @Composable () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 4.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LemmaIconButton(
+            icon = R.drawable.icon_arrow_left,
+            contentDescription = stringResource(R.string.common_back),
+            onClick = onBack,
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        icon()
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = name,
+                style = LemmaTheme.typography.title,
+                color = LemmaTheme.colors.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                text = id,
+                style = LemmaTheme.typography.caption.copy(fontFamily = LemmaMonoFontFamily),
+                color = LemmaTheme.colors.textSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
 
 @Composable
-private fun BasicFeaturesSection(
-    capabilities: List<BasicCapabilityEntry>,
+private fun CapabilityRows(
+    capabilities: List<CapabilityEntry>,
     onToggle: (String, Boolean) -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp)) {
         Text(
-            text = stringResource(R.string.provider_basic_features),
-            style = LemmaTheme.typography.title.copy(fontWeight = FontWeight.SemiBold),
-            color = LemmaTheme.colors.text,
+            text = stringResource(R.string.provider_capabilities),
+            style = LemmaTheme.typography.body.copy(fontWeight = FontWeight.SemiBold),
+            color = LemmaTheme.colors.textSecondary,
+            modifier =
+                Modifier.padding(horizontal = 16.dp, vertical = 4.dp).semantics { heading() },
         )
-        Column(modifier = Modifier.fillMaxWidth().settingsCard()) {
-            capabilities.forEachIndexed { index, entry ->
-                if (index > 0) {
-                    HorizontalDivider(
-                        color = LemmaTheme.colors.border,
-                        modifier = Modifier.padding(start = 16.dp),
-                    )
-                }
-                val switchLabel = featureLabelText(entry.meta.key)
-                Row(
-                    modifier =
-                        Modifier.fillMaxWidth()
-                            .heightIn(min = 56.dp)
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+        capabilities.forEach { entry ->
+            Row(
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .heightIn(min = 68.dp)
+                        .toggleable(
+                            value = entry.enabled,
+                            role = Role.Switch,
+                            onValueChange = { onToggle(entry.meta.key, it) },
+                        )
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    FeatureSummary(meta = entry.meta, modifier = Modifier.weight(1f))
-                    LemmaSwitch(
-                        checked = entry.enabled,
-                        onCheckedChange = { onToggle(entry.meta.key, it) },
-                        modifier = Modifier.semantics { contentDescription = switchLabel },
-                    )
+                    FeatureHeading(meta = entry.meta)
+                    WirePath(path = entry.meta.wire)
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ExtendedFeaturesSection(
-    extended: List<ExtendedFeatureEntry>,
-    unmounted: List<ExtendedFeatureEntry>,
-    onMount: (ExtendedFeatureEntry) -> Unit,
-    onChangeParam: (String, io.github.mistvesper.lemma.core.ParamSpec) -> Unit,
-    onUnmount: (ExtendedFeatureEntry) -> Unit,
-) {
-    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            text = stringResource(R.string.provider_extended_features),
-            style = LemmaTheme.typography.title.copy(fontWeight = FontWeight.SemiBold),
-            color = LemmaTheme.colors.text,
-        )
-        FeaturePool(entries = unmounted, onMount = onMount)
-        extended.forEach { entry ->
-            when (entry) {
-                is ExtendedFeatureEntry.WebCapability ->
-                    if (entry.mounted) {
-                        ModelFeatureCard(
-                            meta = entry.meta,
-                            param = null,
-                            onChangeParam = null,
-                            onUnmount = { onUnmount(entry) },
-                        )
-                    }
-                is ExtendedFeatureEntry.Param ->
-                    entry.spec?.let { spec ->
-                        ModelFeatureCard(
-                            meta = entry.meta,
-                            param = spec to entry.catalog,
-                            onChangeParam = { next -> onChangeParam(entry.meta.key, next) },
-                            onUnmount = { onUnmount(entry) },
-                        )
-                    }
+                LemmaSwitch(checked = entry.enabled, onCheckedChange = null)
             }
         }
     }

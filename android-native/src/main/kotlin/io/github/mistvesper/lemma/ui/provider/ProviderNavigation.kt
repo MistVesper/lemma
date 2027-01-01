@@ -139,6 +139,7 @@ private fun ModelEditDestination(
                 ModelEditScreen(
                     model = target.model,
                     apiFormat = target.endpoint.apiFormat,
+                    baseUrl = target.endpoint.baseUrl,
                     capabilityCatalog = state.capabilityCatalog,
                     paramCatalog = state.paramCatalog,
                     onSave = { updated ->

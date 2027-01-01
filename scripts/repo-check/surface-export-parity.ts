@@ -1,3 +1,8 @@
+import {
+    findMatchingBracket,
+    stripRustCommentsAndStrings,
+} from "./rust-source.ts";
+
 export const SURFACE_FUNCTION_FILE =
     "crates/lemma-surface/src/surface_function.rs";
 export const UNIFFI_SURFACE_FILE = "crates/lemma-uniffi/src/surface.rs";
@@ -203,97 +208,4 @@ function extractUniffiExportedFunctions(code: string): string[] {
         index += 1;
     }
     return exported;
-}
-
-function findMatchingBracket(code: string, openIndex: number): number {
-    let depth = 0;
-    for (let i = openIndex; i < code.length; i += 1) {
-        const ch = code[i];
-        if (ch === "[") {
-            depth += 1;
-        } else if (ch === "]") {
-            depth -= 1;
-            if (depth === 0) {
-                return i;
-            }
-        }
-    }
-    return -1;
-}
-
-function stripRustCommentsAndStrings(source: string): string {
-    let out = "";
-    let i = 0;
-    while (i < source.length) {
-        const ch = source[i] ?? "";
-        const next = source[i + 1] ?? "";
-        if (ch === "/" && next === "/") {
-            i += 2;
-            while (i < source.length && source[i] !== "\n") {
-                i += 1;
-            }
-            continue;
-        }
-        if (ch === "/" && next === "*") {
-            let depth = 1;
-            i += 2;
-            while (i < source.length && depth > 0) {
-                if (source[i] === "/" && source[i + 1] === "*") {
-                    depth += 1;
-                    i += 2;
-                } else if (source[i] === "*" && source[i + 1] === "/") {
-                    depth -= 1;
-                    i += 2;
-                } else {
-                    i += 1;
-                }
-            }
-            out += " ";
-            continue;
-        }
-        if (ch === "r" && (next === '"' || next === "#")) {
-            const rawEnd = skipRawString(source, i);
-            if (rawEnd !== -1) {
-                out += '""';
-                i = rawEnd;
-                continue;
-            }
-        }
-        if (ch === '"') {
-            i += 1;
-            while (i < source.length && source[i] !== '"') {
-                i += source[i] === "\\" ? 2 : 1;
-            }
-            i += 1;
-            out += '""';
-            continue;
-        }
-        if (ch === "'") {
-            const charMatch = /^'(?:\\.|[^'\\])'/u.exec(source.slice(i));
-            if (charMatch !== null) {
-                out += "''";
-                i += charMatch[0].length;
-                continue;
-            }
-        }
-        out += ch;
-        i += 1;
-    }
-    return out;
-}
-
-function skipRawString(source: string, start: number): number {
-    let hashes = 0;
-    let i = start + 1;
-    while (source[i] === "#") {
-        hashes += 1;
-        i += 1;
-    }
-    if (source[i] !== '"') {
-        return -1;
-    }
-    i += 1;
-    const closing = `"${"#".repeat(hashes)}`;
-    const end = source.indexOf(closing, i);
-    return end === -1 ? source.length : end + closing.length;
 }

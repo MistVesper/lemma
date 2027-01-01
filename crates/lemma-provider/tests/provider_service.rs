@@ -22,7 +22,7 @@ use lemma_provider::{
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::common::FakeNetwork;
+use crate::common::{FakeNetwork, seed_catalog};
 
 /// A registry whose only provider serves `models` on `api_url`.
 fn registry(api_url: &str, models: &[(&str, RegistryModel)]) -> ModelRegistry {
@@ -1254,7 +1254,8 @@ async fn a_context_window_may_be_unknown_but_not_zero() -> Result<(), Box<dyn Er
 async fn new_models_carry_the_published_window_and_default_the_rest() -> Result<(), Box<dyn Error>>
 {
     let dir = TempDir::new()?;
-    let network = FakeNetwork::publishing(&deepseek_registry());
+    seed_catalog(&dir.0, &deepseek_registry())?;
+    let network = FakeNetwork::offline();
     let providers = service_over(&dir, &network)?;
 
     let built = providers
@@ -1288,94 +1289,7 @@ async fn new_models_carry_the_published_window_and_default_the_rest() -> Result<
         "the Anthropic defaults mount max_tokens: {:?}",
         built[0].params
     );
-    assert_eq!(network.sent().len(), 1, "one registry fetch");
-    Ok(())
-}
-
-#[tokio::test]
-async fn the_registry_is_fetched_once_per_ttl_and_a_failure_is_retried()
--> Result<(), Box<dyn Error>> {
-    let dir = TempDir::new()?;
-    let network = FakeNetwork::publishing(&deepseek_registry());
-    let providers = service_over(&dir, &network)?;
-    let ids = ["deepseek-chat".to_owned()];
-
-    let first = providers
-        .new_models(
-            ApiFormat::OpenAiChatCompletions,
-            "https://api.deepseek.com",
-            &ids,
-        )
-        .await;
-    let cached = providers
-        .new_models(
-            ApiFormat::OpenAiChatCompletions,
-            "https://api.deepseek.com",
-            &ids,
-        )
-        .await;
-    assert_eq!(first[0].context_window, Some(128_000), "published window");
-    assert_eq!(cached[0].context_window, Some(128_000), "cached window");
-    assert_eq!(
-        network.sent().len(),
-        1,
-        "the cached registry serves the second call"
-    );
-
-    let offline_network = FakeNetwork::offline();
-    let offline = service_over(&dir, &offline_network)?;
-    let built = offline
-        .new_models(
-            ApiFormat::OpenAiChatCompletions,
-            "https://api.deepseek.com",
-            &ids,
-        )
-        .await;
-    let retried = offline
-        .new_models(
-            ApiFormat::OpenAiChatCompletions,
-            "https://api.deepseek.com",
-            &ids,
-        )
-        .await;
-
-    assert_eq!(built[0].context_window, None, "unknown window");
-    assert_eq!(retried[0].context_window, None, "unknown window");
-    assert_eq!(
-        offline_network.sent().len(),
-        2,
-        "a failed fetch is not cached"
-    );
-    Ok(())
-}
-
-#[tokio::test]
-async fn concurrent_new_models_calls_share_one_registry_fetch() -> Result<(), Box<dyn Error>> {
-    let dir = TempDir::new()?;
-    let network = FakeNetwork::publishing(&deepseek_registry());
-    let providers = service_over(&dir, &network)?;
-    let ids = ["deepseek-chat".to_owned()];
-
-    let (first, second) = tokio::join!(
-        providers.new_models(
-            ApiFormat::OpenAiChatCompletions,
-            "https://api.deepseek.com",
-            &ids
-        ),
-        providers.new_models(
-            ApiFormat::OpenAiChatCompletions,
-            "https://api.deepseek.com",
-            &ids
-        ),
-    );
-
-    assert_eq!(
-        network.sent().len(),
-        1,
-        "concurrent callers wait on one fetch"
-    );
-    assert_eq!(first[0].context_window, Some(128_000), "published window");
-    assert_eq!(second[0].context_window, Some(128_000), "published window");
+    assert_eq!(network.sent(), [], "the local catalog answers");
     Ok(())
 }
 
@@ -1569,16 +1483,16 @@ async fn capabilities_are_stored_as_keys_in_catalog_order_and_foreign_ones_rejec
     Ok(())
 }
 
-/// One model built by `new_models` from `published`, and the number of registry downloads.
+/// One model built by `new_models` from `published`.
 async fn new_model(
     api_format: ApiFormat,
     base_url: &str,
     id: &str,
     published: RegistryModel,
-) -> Result<(ProviderModel, usize), Box<dyn Error>> {
+) -> Result<ProviderModel, Box<dyn Error>> {
     let dir = TempDir::new()?;
-    let network = FakeNetwork::publishing(&registry(base_url, &[(id, published)]));
-    let providers = service_over(&dir, &network)?;
+    seed_catalog(&dir.0, &registry(base_url, &[(id, published)]))?;
+    let providers = service(&dir)?;
     let built = providers
         .new_models(api_format, base_url, &[id.to_owned()])
         .await;
@@ -1588,7 +1502,7 @@ async fn new_model(
         Ok(model.params.clone()),
         "{id}: the parameters can be saved as they are"
     );
-    Ok((model, network.sent().len()))
+    Ok(model)
 }
 
 fn reasoning(toggle: bool, efforts: &[&str], budget: Option<RegistryBudget>) -> RegistryModel {
@@ -1614,7 +1528,7 @@ fn domains(model: &ProviderModel, keys: &[&str]) -> Result<Value, serde_json::Er
 }
 
 #[tokio::test]
-async fn a_model_a_vendor_preset_lists_is_copied_without_a_registry_download()
+async fn a_model_a_vendor_preset_lists_is_copied_over_the_published_metadata()
 -> Result<(), Box<dyn Error>> {
     let dir = TempDir::new()?;
     let presets = service(&dir)?;
@@ -1623,14 +1537,14 @@ async fn a_model_a_vendor_preset_lists_is_copied_without_a_registry_download()
         .and_then(|view| find_endpoint(view, ApiFormat::AnthropicMessages))
         .ok_or("deepseek messages endpoint missing")?;
 
-    let (copied, fetches) = new_model(
+    let copied = new_model(
         ApiFormat::AnthropicMessages,
         "https://API.deepseek.com/other",
         "deepseek-flash",
         RegistryModel::default(),
     )
     .await?;
-    let (other_host, _) = new_model(
+    let other_host = new_model(
         ApiFormat::AnthropicMessages,
         "https://proxy.example.com",
         "deepseek-flash",
@@ -1640,7 +1554,6 @@ async fn a_model_a_vendor_preset_lists_is_copied_without_a_registry_download()
 
     assert_eq!(copied, messages.models[0]);
     assert_eq!(copied.name, "DeepSeek Flash");
-    assert_eq!(fetches, 0);
     assert_eq!(
         other_host.name, "deepseek-flash",
         "a proxy is not the vendor"
@@ -1661,16 +1574,15 @@ async fn published_metadata_fills_a_model_of_an_unknown_endpoint() -> Result<(),
     };
     let url = "https://models.example.com/v1";
 
-    let (chat, _) = new_model(
+    let chat = new_model(
         ApiFormat::OpenAiChatCompletions,
         url,
         "m",
         published.clone(),
     )
     .await?;
-    let (messages, _) =
-        new_model(ApiFormat::AnthropicMessages, url, "m", published.clone()).await?;
-    let (responses, _) = new_model(ApiFormat::OpenAiResponses, url, "m", published).await?;
+    let messages = new_model(ApiFormat::AnthropicMessages, url, "m", published.clone()).await?;
+    let responses = new_model(ApiFormat::OpenAiResponses, url, "m", published).await?;
 
     assert_eq!(chat.context_window, Some(200_000));
     assert_eq!(chat.release_date, "2026-10-15");
@@ -1736,7 +1648,7 @@ async fn a_published_output_limit_that_fills_the_window_leaves_room_for_the_prom
             ..RegistryModel::default()
         };
         let url = "https://models.example.com/v1";
-        let (model, _) = new_model(ApiFormat::AnthropicMessages, url, "m", published).await?;
+        let model = new_model(ApiFormat::AnthropicMessages, url, "m", published).await?;
 
         assert_eq!(
             domains(&model, &["max_tokens"])?,
@@ -1765,28 +1677,28 @@ async fn published_reasoning_budgets_and_levels_follow_the_format() -> Result<()
     ];
     let budget = |min, max| Some(RegistryBudget { min, max });
 
-    let (claude, _) = new_model(
+    let claude = new_model(
         ApiFormat::AnthropicMessages,
         "https://claude.example.com",
         "claude",
         reasoning(true, &[], budget(Some(1), Some(32_000))),
     )
     .await?;
-    let (levels, _) = new_model(
+    let levels = new_model(
         ApiFormat::GoogleGenerativeAi,
         "https://gemini.example.com",
         "gemini-4",
         reasoning(false, &["low", "high"], None),
     )
     .await?;
-    let (budgeted, _) = new_model(
+    let budgeted = new_model(
         ApiFormat::GoogleGenerativeAi,
         "https://gemini.example.com",
         "gemini-2.5",
         reasoning(false, &[], budget(Some(128), Some(32_768))),
     )
     .await?;
-    let (plain, _) = new_model(
+    let plain = new_model(
         ApiFormat::GoogleGenerativeAi,
         "https://gemini.example.com",
         "gemma",
@@ -1840,9 +1752,8 @@ async fn published_limits_no_request_can_satisfy_are_left_out() -> Result<(), Bo
     let url = "https://models.example.com";
     let keys = ["thinking_budget_tokens", "thinking_budget", "max_tokens"];
 
-    let (messages, _) =
-        new_model(ApiFormat::AnthropicMessages, url, "m", published.clone()).await?;
-    let (gemini, _) = new_model(ApiFormat::GoogleGenerativeAi, url, "m", published).await?;
+    let messages = new_model(ApiFormat::AnthropicMessages, url, "m", published.clone()).await?;
+    let gemini = new_model(ApiFormat::GoogleGenerativeAi, url, "m", published).await?;
 
     assert_eq!(
         domains(&messages, &keys)?,
@@ -1858,28 +1769,28 @@ async fn a_newer_model_on_a_vendor_endpoint_gets_the_features_of_its_api()
     let web_params = ["web_search_context_size", "web_search_max_uses"];
     let reasons = reasoning(false, &["low"], None);
 
-    let (responses, _) = new_model(
+    let responses = new_model(
         ApiFormat::OpenAiResponses,
         "https://api.openai.com/v1",
         "gpt-next",
         reasons.clone(),
     )
     .await?;
-    let (instant, _) = new_model(
+    let instant = new_model(
         ApiFormat::OpenAiResponses,
         "https://api.openai.com/v1",
         "gpt-instant",
         RegistryModel::default(),
     )
     .await?;
-    let (chat, _) = new_model(
+    let chat = new_model(
         ApiFormat::OpenAiChatCompletions,
         "https://api.openai.com/v1",
         "gpt-next",
         reasons.clone(),
     )
     .await?;
-    let (glm, _) = new_model(
+    let glm = new_model(
         ApiFormat::OpenAiChatCompletions,
         "https://open.bigmodel.cn/api/paas/v4",
         "glm-next",

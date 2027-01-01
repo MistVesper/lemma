@@ -4,6 +4,8 @@
 
 mod auth_store;
 mod catalog_file;
+mod catalog_refresh;
+mod model_catalog;
 mod model_registry;
 mod models_dev;
 mod preset;

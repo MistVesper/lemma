@@ -18,7 +18,7 @@ use lemma_core::wire::{
 use lemma_core::{
     Failure, FailureReason, Field, FieldRule, ModelChoice, ParamState, WebSearchMode,
 };
-use lemma_engine::Engine;
+use lemma_engine::{CatalogRefresh, Engine};
 
 const UNKNOWN: &str = "00000000-0000-4000-8000-000000000000";
 
@@ -189,7 +189,7 @@ async fn a_listed_session_carries_its_draft_which_a_restart_keeps() -> Result<()
     assert_eq!(before[0].control, SessionControl::Yours);
     engine.close().await;
 
-    let reopened = Engine::open(&dir.0).await?;
+    let reopened = Engine::open(&dir.0, CatalogRefresh::Disabled).await?;
 
     let after = list_sessions(&reopened).await;
     assert_eq!(
@@ -332,7 +332,7 @@ async fn the_directories_of_a_session_are_replaced_and_a_restart_keeps_them()
     assert_eq!(list_sessions(&engine).await, [changed]);
     engine.close().await;
 
-    let reopened = Engine::open(&data.0).await?;
+    let reopened = Engine::open(&data.0, CatalogRefresh::Disabled).await?;
     assert_eq!(list_sessions(&reopened).await[0].directories, [path]);
     let unbound = call!(
         reopened,
@@ -354,7 +354,7 @@ async fn directories_of_the_host_are_listed_without_the_data_directory()
     let data = host.join("data");
     fs::create_dir(host.join("project"))?;
     fs::create_dir_all(data.join("kept"))?;
-    let engine = Engine::open(&data).await?;
+    let engine = Engine::open(&data, CatalogRefresh::Disabled).await?;
     let list = |path: &Path| ListDirectoriesRequest {
         path: Some(path.display().to_string()),
     };
@@ -470,7 +470,7 @@ async fn session_settings_are_adopted_persisted_and_cleaned_up_on_delete()
     );
     engine.close().await;
 
-    let reopened = Engine::open(&dir.0).await?;
+    let reopened = Engine::open(&dir.0, CatalogRefresh::Disabled).await?;
     assert_eq!(
         call!(
             reopened,

@@ -3,12 +3,13 @@ use std::time::Duration;
 use bytes::Bytes;
 use futures::{StreamExt, stream};
 use lemma_core::Failure;
-use reqwest::{Client, ClientBuilder, RequestBuilder, Response, header};
+use reqwest::{Client, ClientBuilder, RequestBuilder, Response, StatusCode, header};
 use serde_json::Value;
 use tokio::time;
 
 use crate::byte_stream::ByteStream;
 use crate::failure;
+use crate::http_transport::Revalidated;
 use crate::transport_error::TransportError;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
@@ -53,6 +54,7 @@ impl ReqwestTransport {
             self.client
                 .post(&url)
                 .header(header::CONTENT_TYPE, "application/json")
+                .header(header::ACCEPT_ENCODING, "identity")
                 .body(body),
             headers,
         );
@@ -96,26 +98,32 @@ impl ReqwestTransport {
         max_bytes: usize,
     ) -> Result<Bytes, TransportError> {
         let req = with_headers(self.client.get(&url).timeout(self.get_timeout), headers);
-        let resp = send(req).await?;
-        if let Some(len) = resp.content_length()
-            && len > u64::try_from(max_bytes).unwrap_or(u64::MAX)
-        {
-            return Err(TransportError::Classified(failure::upstream_failure(
-                format!("response size {len} exceeds {max_bytes}-byte limit"),
-            )));
+        read_bounded(send(req).await?, max_bytes).await
+    }
+
+    pub(crate) async fn get_revalidated(
+        &self,
+        url: String,
+        headers: Vec<(String, String)>,
+        max_bytes: usize,
+        etag: Option<String>,
+    ) -> Result<Revalidated, TransportError> {
+        let mut req = with_headers(self.client.get(&url).timeout(self.get_timeout), headers);
+        if let Some(etag) = etag {
+            req = req.header(header::IF_NONE_MATCH, etag);
         }
-        let mut stream = resp.bytes_stream();
-        let mut out = Vec::new();
-        while let Some(chunk) = stream.next().await {
-            let chunk = chunk.map_err(|cause| read_failure(&cause))?;
-            if out.len().saturating_add(chunk.len()) > max_bytes {
-                return Err(TransportError::Classified(failure::upstream_failure(
-                    format!("response exceeds {max_bytes}-byte limit"),
-                )));
-            }
-            out.extend_from_slice(&chunk);
+        let resp = req.send().await.map_err(send_failure)?;
+        if resp.status() == StatusCode::NOT_MODIFIED {
+            return Ok(Revalidated::NotModified);
         }
-        Ok(Bytes::from(out))
+        let resp = require_success(resp).await?;
+        let etag = resp
+            .headers()
+            .get(header::ETAG)
+            .and_then(|value| value.to_str().ok())
+            .map(ToOwned::to_owned);
+        let body = read_bounded(resp, max_bytes).await?;
+        Ok(Revalidated::Modified { body, etag })
     }
 }
 
@@ -126,13 +134,39 @@ fn build_client(builder: ClientBuilder) -> Result<Client, TransportError> {
 }
 
 async fn send(req: RequestBuilder) -> Result<Response, TransportError> {
-    let resp = req.send().await.map_err(send_failure)?;
+    require_success(req.send().await.map_err(send_failure)?).await
+}
+
+async fn require_success(resp: Response) -> Result<Response, TransportError> {
     if !resp.status().is_success() {
         let status = resp.status().as_u16();
         let body = error_body(resp).await?;
         return Err(TransportError::Status { status, body });
     }
     Ok(resp)
+}
+
+/// Reads the decoded body of `resp`, which fails once it exceeds `max_bytes`.
+async fn read_bounded(resp: Response, max_bytes: usize) -> Result<Bytes, TransportError> {
+    if let Some(len) = resp.content_length()
+        && len > u64::try_from(max_bytes).unwrap_or(u64::MAX)
+    {
+        return Err(TransportError::Classified(failure::upstream_failure(
+            format!("response size {len} exceeds {max_bytes}-byte limit"),
+        )));
+    }
+    let mut stream = resp.bytes_stream();
+    let mut out = Vec::new();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|cause| read_failure(&cause))?;
+        if out.len().saturating_add(chunk.len()) > max_bytes {
+            return Err(TransportError::Classified(failure::upstream_failure(
+                format!("response exceeds {max_bytes}-byte limit"),
+            )));
+        }
+        out.extend_from_slice(&chunk);
+    }
+    Ok(Bytes::from(out))
 }
 
 /// The request never produced a response: a timeout is the provider's, every other cause is the

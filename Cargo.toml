@@ -39,6 +39,7 @@ bytes = "1.12.1"
 chrono = { version = "0.4.45", default-features = false, features = ["now", "serde"] }
 dotenvy = "0.15.7"
 dunce = "1.0.5"
+flate2 = "1.2.0"
 futures = "0.3.34"
 jni = "0.22.4"
 lemma-ai = { path = "crates/lemma-ai" }
@@ -57,7 +58,7 @@ napi = { version = "3.15.0", features = ["async"] }
 napi-build = "2.6.0"
 napi-derive = "3.6.13"
 rand = "0.10.2"
-reqwest = { version = "0.13.4", features = ["stream"] }
+reqwest = { version = "0.13.4", features = ["gzip", "stream"] }
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 rust-embed = { version = "8.12.0", features = ["mime-guess"] }
 rustls-platform-verifier = "0.7.0"

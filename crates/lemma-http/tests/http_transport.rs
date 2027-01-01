@@ -2,15 +2,18 @@
 
 use std::convert::Infallible;
 use std::error::Error;
+use std::io::Write;
 
 use axum::Router;
 use axum::body::Body;
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::routing::{get, post};
 use bytes::Bytes;
+use flate2::Compression;
+use flate2::write::GzEncoder;
 use futures::{StreamExt, stream};
 use lemma_core::{Failure, FailureReason};
-use lemma_http::{HttpTransport, TransportError};
+use lemma_http::{HttpTransport, Revalidated, TransportError, collect_bytes};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -365,5 +368,133 @@ async fn truncated_post_stream_and_oversized_chunked_get_bytes_fail() -> Result<
             .is_some_and(|e| e.detail.contains("exceeds 5-byte limit")),
         "chunked body past max_bytes rejected"
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_gzip_body_is_decoded_and_limited_by_its_decoded_size() -> Result<(), Box<dyn Error>> {
+    let text = "registry ".repeat(1000);
+    let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+    encoder.write_all(text.as_bytes())?;
+    let encoded = Bytes::from(encoder.finish()?);
+    let limit = encoded.len();
+    assert!(limit < text.len(), "the fixture compresses");
+    let router = Router::new().route(
+        "/registry",
+        get(move |headers: HeaderMap| async move {
+            let accepts_gzip = headers
+                .get(header::ACCEPT_ENCODING)
+                .and_then(|value| value.to_str().ok())
+                .is_some_and(|value| value.contains("gzip"));
+            if accepts_gzip {
+                Ok(([(header::CONTENT_ENCODING, "gzip")], encoded))
+            } else {
+                Err(StatusCode::NOT_ACCEPTABLE)
+            }
+        }),
+    );
+    let url = format!("{}/registry", serve(router).await?);
+    let transport = HttpTransport::new()?;
+
+    let body = transport
+        .get_bytes(url.clone(), Vec::new(), text.len())
+        .await?;
+    let over_limit = transport.get_bytes(url, Vec::new(), limit).await;
+
+    assert_eq!(body, text.as_bytes(), "decoded body");
+    let Err(error) = over_limit else {
+        return Err("a body whose decoded size exceeds the limit was accepted".into());
+    };
+    let detail = classified(error)?.detail;
+    assert!(
+        detail.contains(&format!("exceeds {limit}-byte limit")),
+        "{detail}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_post_stream_asks_for_an_uncompressed_body() -> Result<(), Box<dyn Error>> {
+    let router = Router::new().route(
+        "/stream",
+        post(|headers: HeaderMap| async move {
+            let accepted = headers.get_all(header::ACCEPT_ENCODING).iter();
+            accepted
+                .map(|value| String::from_utf8_lossy(value.as_bytes()))
+                .collect::<Vec<_>>()
+                .join(", ")
+        }),
+    );
+    let base = serve(router).await?;
+
+    let stream = HttpTransport::new()?
+        .post_stream(
+            format!("{base}/stream"),
+            Vec::new(),
+            Bytes::from_static(b"{}"),
+        )
+        .await?;
+    let accepted = collect_bytes(stream)
+        .await
+        .map_err(|failure| failure.detail)?;
+
+    assert_eq!(accepted, b"identity", "the only Accept-Encoding value");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_revalidated_get_returns_the_body_only_when_its_entity_tag_changed()
+-> Result<(), Box<dyn Error>> {
+    const CURRENT: &str = "W/\"2\"";
+    let router = Router::new()
+        .route(
+            "/tagged",
+            get(|headers: HeaderMap| async move {
+                let known = headers.get(header::IF_NONE_MATCH);
+                if known.is_some_and(|etag| etag == CURRENT) {
+                    Err(StatusCode::NOT_MODIFIED)
+                } else {
+                    Ok(([(header::ETAG, CURRENT)], "body"))
+                }
+            }),
+        )
+        .route(
+            "/untagged",
+            get(|headers: HeaderMap| async move {
+                headers.contains_key(header::IF_NONE_MATCH).to_string()
+            }),
+        );
+    let base = serve(router).await?;
+    let transport = HttpTransport::new()?;
+    let fetch = |path: &str, max_bytes: usize, etag: Option<&str>| {
+        let (url, etag) = (format!("{base}/{path}"), etag.map(str::to_owned));
+        transport.get_revalidated(url, Vec::new(), max_bytes, etag)
+    };
+    let modified = |body: &'static str, etag: Option<&str>| Revalidated::Modified {
+        body: Bytes::from_static(body.as_bytes()),
+        etag: etag.map(str::to_owned),
+    };
+
+    let current = modified("body", Some(CURRENT));
+    assert_eq!(fetch("tagged", 4, None).await?, current);
+    assert_eq!(fetch("tagged", 4, Some("W/\"1\"")).await?, current);
+    assert_eq!(
+        fetch("tagged", 4, Some(CURRENT)).await?,
+        Revalidated::NotModified
+    );
+    assert_eq!(
+        fetch("untagged", 5, None).await?,
+        modified("false", None),
+        "without an entity tag the request is unconditional"
+    );
+    let Err(error) = fetch("tagged", 3, None).await else {
+        return Err("an oversized body was accepted".into());
+    };
+    let detail = classified(error)?.detail;
+    assert!(detail.contains("exceeds 3-byte limit"), "{detail}");
+    let Err(error) = fetch("missing", 4, Some(CURRENT)).await else {
+        return Err("a missing document was accepted".into());
+    };
+    assert_eq!(error.to_string(), "upstream 404: ");
     Ok(())
 }

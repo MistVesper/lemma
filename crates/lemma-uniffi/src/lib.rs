@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use lemma_core::Failure;
 use lemma_core::wire::{Reply, Request, SessionFrame, SessionListFrame, WatchSessionRequest};
 use lemma_engine::logging::{Console, install};
-use lemma_engine::{Engine, Watch};
+use lemma_engine::{CatalogRefresh, Engine, Watch};
 use thiserror::Error;
 
 pub use surface::{
@@ -57,7 +57,7 @@ impl LemmaEngine {
     #[uniffi::constructor]
     pub async fn open(data_dir: String) -> Result<Self, EngineError> {
         install_console();
-        Engine::open(Path::new(&data_dir))
+        Engine::open(Path::new(&data_dir), CatalogRefresh::Background)
             .await
             .map(|engine| Self {
                 engine: Mutex::new(Some(engine)),

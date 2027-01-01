@@ -10,10 +10,26 @@ use crate::fake_transport::FakeTransport;
 use crate::reqwest_transport::ReqwestTransport;
 use crate::transport_error::TransportError;
 
+/// The answer to a conditional GET.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Revalidated {
+    /// The document still has the entity tag the request named.
+    NotModified,
+    /// The current document.
+    Modified {
+        /// The decoded response body.
+        body: Bytes,
+        /// Entity tag that revalidates `body`, when the server sent one.
+        etag: Option<String>,
+    },
+}
+
 /// HTTP layer of every outgoing request; clones share one underlying client.
 ///
 /// Connecting is limited to 15 seconds and a GET to 20 seconds in total. A POST stream fails after
-/// 15 minutes without response headers or without another body chunk.
+/// 15 minutes without response headers or without another body chunk. A GET accepts gzip, and its
+/// size limit applies to the decoded body; a POST asks for an uncompressed stream, so that no
+/// gateway holds events back to compress them.
 #[derive(Debug, Clone)]
 pub struct HttpTransport(Backend);
 
@@ -97,6 +113,27 @@ impl HttpTransport {
             Backend::Reqwest(client) => client.get_bytes(url, headers, max_bytes).await,
             #[cfg(feature = "test-util")]
             Backend::Fake(fake) => fake.get_bytes(url, headers, max_bytes).await,
+        }
+    }
+
+    /// Sends a GET that returns the document only when it no longer has the entity tag `etag`;
+    /// without `etag` the GET is unconditional. Limits are those of [`Self::get_bytes`].
+    ///
+    /// # Errors
+    ///
+    /// [`TransportError`] when the request fails or times out, the status is
+    /// neither 304 nor 2xx, or the response exceeds `max_bytes`.
+    pub async fn get_revalidated(
+        &self,
+        url: String,
+        headers: Vec<(String, String)>,
+        max_bytes: usize,
+        etag: Option<String>,
+    ) -> Result<Revalidated, TransportError> {
+        match &self.0 {
+            Backend::Reqwest(client) => client.get_revalidated(url, headers, max_bytes, etag).await,
+            #[cfg(feature = "test-util")]
+            Backend::Fake(fake) => fake.get_revalidated(url, headers, max_bytes, etag).await,
         }
     }
 }

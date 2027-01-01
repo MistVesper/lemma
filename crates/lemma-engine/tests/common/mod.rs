@@ -22,7 +22,7 @@ use lemma_engine::agent::{
     Agent, AgentError, InputDelivery, SendInputRequest, SessionEvent, SessionListChange,
     WatchFrame as AgentFrame,
 };
-use lemma_engine::{Engine, Watch};
+use lemma_engine::{CatalogRefresh, Engine, Watch};
 use lemma_http::HttpTransport;
 use lemma_provider::{CreateProviderInput, ModelRegistry, ProviderModel, ProviderService};
 use lemma_session::{
@@ -58,7 +58,7 @@ impl Drop for DataDir {
 /// An engine over a temporary data directory that outlives it.
 pub(crate) async fn open_engine() -> Result<(DataDir, Engine), Box<dyn Error>> {
     let dir = DataDir::new();
-    let engine = Engine::open(&dir.0).await?;
+    let engine = Engine::open(&dir.0, CatalogRefresh::Disabled).await?;
     Ok((dir, engine))
 }
 

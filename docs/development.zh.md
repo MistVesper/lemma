@@ -44,7 +44,7 @@ npm ci
 
 | 变量 | 读取方 | 含义 |
 | --- | --- | --- |
-| `LEMMA_DATA_DIR` | `lemma-daemon` | `lemma.lock`、`sessions/`、`providers.json`、`auth.db`、`environment.json`、`drafts.json`、`workspaces/`、`scratch/` 与 `logs/` 所在的数据目录（默认 `./data`） |
+| `LEMMA_DATA_DIR` | `lemma-daemon` | `lemma.lock`、`sessions/`、`providers.json`、`auth.db`、`environment.json`、`drafts.json`、`cache/`、`workspaces/`、`scratch/` 与 `logs/` 所在的数据目录（默认 `./data`） |
 | `LEMMA_PORT` | `lemma-daemon` | `lemma-daemon` 在 `127.0.0.1` 上监听的 TCP 端口（默认 `1025`） |
 | `RUST_LOG` | `lemma-daemon`、`lemma-napi`、`lemma-uniffi` | 终端与 `logs/` 日志输出的 `tracing` 过滤指令（默认 `info`） |
 | `LEMMA_ENGINE_PROFILE` | `desktop/` | 未打包桌面端加载 `lemma-napi` 所用的 Cargo profile（默认 `debug`） |
@@ -80,6 +80,8 @@ pull request 与 `main` push 运行时每个 job 只使用一个 Ubuntu runner�
 
 每个 job 只安装其 `install_args` 列出的 mise 工具：所有工作流都设置 `MISE_AUTO_INSTALL: false`，任何命令都不会按需安装 `mise.toml` 中的其余工具；需要其他工具的 job 须将其加入 `install_args`。
 
+[Models snapshot 工作流](../.github/workflows/models-snapshot.yml)每周运行 `just models-snapshot`，快照有变化时以 `chore/models-snapshot` 分支创建或更新同一个 pull request。
+
 [Repo CI](../.github/workflows/repo-ci.yml) 在合并前执行 `just actions-lint-check`，对 `.github/` 运行按 [.github/arbitre.yaml](../.github/arbitre.yaml) 配置的 `arbitre --strict-exit`（配合 `shellcheck` 检查 `run:` 脚本）；当 `.github/` 或 `mise.toml` 变更时，`just check-plan` 会选中该 recipe。
 
 ### GitHub 项目看板
@@ -100,4 +102,4 @@ pull request 与 `main` push 运行时每个 job 只使用一个 Ubuntu runner�
 由生成器或构建读取的仓库自有数据按内容选用 YAML 或 JSON；第三方工具配置使用该工具读取的格式。
 
 - **YAML：** 需要注释或双语文字的手写文本，如 [i18n/](../i18n/README.zh.md) 中的界面文案、[glossary.yaml](glossary/glossary.yaml) 与[翻译配对记录](pairing/README.zh.md)（`foo.pairing.yaml`）。
-- **JSON：** 遵循基于 JSON 的标准或由 Rust 构建解析的结构化数据，如 [design/tokens.json](../design/tokens.json)（W3C Design Tokens 格式）与 [crates/lemma-provider/presets/](../crates/lemma-provider/presets/) 中的预置服务商预设（由 `crates/lemma-provider/build.rs` 通过 `serde_json` 固化）。
+- **JSON：** 遵循基于 JSON 的标准或由 Rust 构建解析的结构化数据，如 [design/tokens.json](../design/tokens.json)（W3C Design Tokens 格式）与 [crates/lemma-provider/presets/](../crates/lemma-provider/presets/) 中的预置服务商预设（由 `crates/lemma-provider/build.rs` 通过 `serde_json` 固化）。`just models-snapshot` 将 models.dev 注册表下载到 `crates/lemma-provider/models-dev/snapshot.json`，由同一构建脚本压缩后写入二进制文件；提升 `CatalogFile` 的 schema 版本后须运行该命令。

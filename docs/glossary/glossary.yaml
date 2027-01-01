@@ -175,12 +175,13 @@ sections:
       - en: model registry
         zh: 模型注册表
         anchors:
+          - crates/lemma-provider/src/model_catalog.rs
           - crates/lemma-provider/src/model_registry.rs
           - crates/lemma-provider/src/models_dev.rs
           - crates/lemma-provider/src/published_model.rs
         def:
-          en: "`ModelRegistry` in `lemma-provider`: the model metadata published by the models.dev v2 API. `NewModels` copies an exactly matching preset model, builds any other listed model from this metadata, and gives the rest the defaults of the API format."
-          zh: "`lemma-provider` 中的 `ModelRegistry`：models.dev v2 API 发布的模型元数据。`NewModels` 对与预置精确匹配的模型直接复制预置，对注册表收录的其他模型按该元数据构建，其余模型采用 API 格式的默认值。"
+          en: "`ModelRegistry` in `lemma-provider`: the model metadata published by the models.dev v2 API, read from a bundled snapshot or the newer `cache/model_registry.json` and refreshed in the background. `NewModels` copies an exactly matching preset model, builds any other listed model from this metadata, and gives the rest the defaults of the API format."
+          zh: "`lemma-provider` 中的 `ModelRegistry`：models.dev v2 API 发布的模型元数据，读取自内置快照或更新的 `cache/model_registry.json`，并在后台刷新。`NewModels` 对与预置精确匹配的模型直接复制预置，对注册表收录的其他模型按该元数据构建，其余模型采用 API 格式的默认值。"
       - en: adapter
         zh: 适配器
         anchors:
@@ -240,8 +241,8 @@ sections:
         anchors:
           - crates/lemma-engine/src/engine.rs
         def:
-          en: "`Engine` in `lemma-engine`: answers `wire` requests and event stream subscriptions over one exclusively locked data directory (`lemma.lock`, `sessions/`, `providers.json`, `auth.db`, `environment.json`, `drafts.json`, `workspaces/`, `scratch/`, `logs/`)."
-          zh: "`lemma-engine` 中的 `Engine`：基于单个独占加锁数据目录（`lemma.lock`、`sessions/`、`providers.json`、`auth.db`、`environment.json`、`drafts.json`、`workspaces/`、`scratch/`、`logs/`）应答 `wire` 请求与事件流订阅。"
+          en: "`Engine` in `lemma-engine`: answers `wire` requests and event stream subscriptions over one exclusively locked data directory (`lemma.lock`, `sessions/`, `providers.json`, `auth.db`, `environment.json`, `drafts.json`, `cache/`, `workspaces/`, `scratch/`, `logs/`)."
+          zh: "`lemma-engine` 中的 `Engine`：基于单个独占加锁数据目录（`lemma.lock`、`sessions/`、`providers.json`、`auth.db`、`environment.json`、`drafts.json`、`cache/`、`workspaces/`、`scratch/`、`logs/`）应答 `wire` 请求与事件流订阅。"
       - en: session surface
         zh: 会话视图状态
         anchors:

@@ -1,8 +1,8 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use lemma_engine::ClientConnection;
 use lemma_engine::logging::{Console, install};
+use lemma_engine::{CatalogRefresh, ClientConnection};
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi::{Error, Result, Status};
 use napi_derive::napi;
@@ -31,7 +31,7 @@ pub struct Engine {
 #[napi]
 pub async fn start(data_dir: String) -> Result<Engine> {
     install(Console::Stderr);
-    lemma_engine::Engine::open(Path::new(&data_dir))
+    lemma_engine::Engine::open(Path::new(&data_dir), CatalogRefresh::Background)
         .await
         .map(|engine| Engine {
             engine,

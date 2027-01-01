@@ -1,15 +1,21 @@
-//! Validates `presets/*.json` against `lemma_core` capability and parameter catalogs and bakes static Rust preset builders.
+//! Validates `presets/*.json` against `lemma_core` capability and parameter catalogs and bakes static Rust preset builders, and compresses the bundled models.dev snapshot.
 
 use std::error::Error;
 use std::fmt::{self, Write as _};
+use std::fs::File;
 use std::path::Path;
 use std::{env, fs};
 
+use flate2::Compression;
+use flate2::write::GzEncoder;
 use lemma_core::{
     ApiFormat, CapabilityKey, ParamDomain, ParamSpec, validate_and_normalize_capabilities,
     validate_and_normalize_params,
 };
 use serde::Deserialize;
+use serde_json::Value;
+
+const SNAPSHOT_FILE: &str = "models-dev/snapshot.json";
 
 const PRESET_FILES: &[&str] = &["openai", "anthropic", "google", "deepseek", "glm", "kimi"];
 
@@ -101,6 +107,20 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let out_dir = env::var("OUT_DIR")?;
     fs::write(Path::new(&out_dir).join("presets_baked.rs"), out)?;
+    compress_snapshot(&Path::new(&out_dir).join("models_dev_snapshot.json.gz"))
+}
+
+fn compress_snapshot(target: &Path) -> Result<(), Box<dyn Error>> {
+    println!("cargo:rerun-if-changed={SNAPSHOT_FILE}");
+    let snapshot: Value = serde_json::from_slice(&fs::read(SNAPSHOT_FILE)?)
+        .map_err(|e| format!("{SNAPSHOT_FILE}: {e}"))?;
+    let providers = snapshot["registry"]["providers"].as_array();
+    if providers.is_none_or(Vec::is_empty) {
+        return Err(format!("{SNAPSHOT_FILE}: no provider").into());
+    }
+    let mut encoder = GzEncoder::new(File::create(target)?, Compression::best());
+    serde_json::to_writer(&mut encoder, &snapshot)?;
+    encoder.finish()?;
     Ok(())
 }
 

@@ -7,7 +7,7 @@ use std::error::Error;
 use common::{SilentVendor, assert_internal, call, open_engine};
 use lemma_core::ApiFormat;
 use lemma_core::wire::{GetDraftRequest, NewModelsRequest, Reply, Request, SetDraftRequest};
-use lemma_engine::Engine;
+use lemma_engine::{CatalogRefresh, Engine};
 use tokio::task;
 
 const SHUT_DOWN: &str = "the engine has shut down";
@@ -41,7 +41,7 @@ async fn calls_are_rejected_from_shutdown_on() -> Result<(), Box<dyn Error>> {
         assert_internal(&engine.call(request).await, SHUT_DOWN);
     }
 
-    let reopened = Engine::open(&dir.0).await?;
+    let reopened = Engine::open(&dir.0, CatalogRefresh::Disabled).await?;
     let draft = call!(reopened, GetDraft(GetDraftRequest { session_id: None }));
     assert_eq!(draft, "", "no rejected call was carried out");
     reopened.close().await;
@@ -58,7 +58,7 @@ async fn a_write_whose_caller_left_is_finished_before_the_engine_closes()
 
     engine.close().await;
 
-    let reopened = Engine::open(&dir.0).await?;
+    let reopened = Engine::open(&dir.0, CatalogRefresh::Disabled).await?;
     let draft = call!(reopened, GetDraft(GetDraftRequest { session_id: None }));
     assert_eq!(draft, "kept");
     reopened.close().await;

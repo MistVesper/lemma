@@ -1,6 +1,7 @@
 //! Runtime engine: agent turn execution, wire request handling and its JSON line connections, and data-directory assembly.
 
 pub mod agent;
+mod catalog_refresh;
 mod client_connection;
 mod engine;
 mod engine_open_error;
@@ -11,6 +12,7 @@ mod projection;
 mod request;
 mod watch;
 
+pub use catalog_refresh::CatalogRefresh;
 pub use client_connection::ClientConnection;
 pub use engine::Engine;
 pub use engine_open_error::EngineOpenError;

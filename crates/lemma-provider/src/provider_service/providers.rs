@@ -2,7 +2,6 @@ use std::collections::BTreeMap;
 use std::fmt::{self, Debug};
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Instant;
 
 use lemma_ai::LlmClient;
 use lemma_core::{ModelChoice, format_endpoint_id, parse_endpoint_id};
@@ -11,7 +10,7 @@ use lemma_http::HttpTransport;
 use tokio::sync::Mutex;
 
 use crate::auth_store::{self, AuthStore};
-use crate::model_registry::ModelRegistry;
+use crate::model_catalog::ModelCatalog;
 use crate::provider_error::ProviderError;
 use crate::provider_file::ProviderFile;
 use crate::stored_provider::{StoredEndpoint, StoredProvider};
@@ -29,8 +28,7 @@ pub struct ProviderService {
     /// Locked by every read and update of `settings`, so that both files change as one.
     pub(super) credentials: Arc<Mutex<AuthStore>>,
     pub(super) client: LlmClient,
-    pub(super) registry_transport: HttpTransport,
-    pub(super) model_registry: Mutex<Option<(Instant, Arc<ModelRegistry>)>>,
+    pub(super) model_catalog: ModelCatalog,
 }
 
 impl Debug for ProviderService {
@@ -43,8 +41,10 @@ impl ProviderService {
     /// Opens `providers.json` and `auth.db` in `data_dir`. A missing file is created by the first
     /// update that needs it; until then built-in providers have their preset settings and no API
     /// keys.
-    /// Model calls go through `client`, and downloads of the model registry through
-    /// `registry_transport`.
+    /// Model calls go through `client`. Downloads of the model registry go through
+    /// `registry_transport` and start only with [`Self::start_catalog_refresh`]; until then new
+    /// models get the metadata bundled with this build or cached in
+    /// `cache/model_registry.json`, whichever is newer.
     ///
     /// # Errors
     ///
@@ -59,9 +59,22 @@ impl ProviderService {
             settings: JsonFile::open(data_dir.join("providers.json"))?,
             credentials: Arc::new(Mutex::new(AuthStore::open(data_dir.join("auth.db"))?)),
             client,
-            registry_transport,
-            model_registry: Mutex::new(None),
+            model_catalog: ModelCatalog::new(data_dir, registry_transport),
         })
+    }
+
+    /// Starts refreshing the model catalog from models.dev in the background, now, two hours
+    /// after each success, and ten minutes after each failure, until [`Self::close`] or the
+    /// service is dropped. Starting again, or after [`Self::close`], does nothing.
+    pub async fn start_catalog_refresh(&self) {
+        self.model_catalog.start_refresh().await;
+    }
+
+    /// Ends the background refresh of the model catalog: cancels a download in progress and waits
+    /// for a cache write that has started. Every other method keeps working, and closing again is
+    /// harmless.
+    pub async fn close(&self) {
+        self.model_catalog.close().await;
     }
 
     /// Lists built-in providers in catalog order, followed by custom providers in creation order.

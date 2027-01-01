@@ -17,6 +17,7 @@ use tokio::sync::{OwnedRwLockReadGuard, RwLock};
 use tokio::{task, time};
 
 use crate::agent::{Agent, ConnectionId};
+use crate::catalog_refresh::CatalogRefresh;
 use crate::engine_open_error::EngineOpenError;
 use crate::logging;
 use crate::request::{self, RequestHandler};
@@ -26,7 +27,7 @@ const SHUTDOWN_WAIT: Duration = Duration::from_secs(3);
 
 /// Handle to the engine over one exclusively locked data directory (`lemma.lock`,
 /// `providers.json`, `auth.db`, `environment.json`, `drafts.json`, `sessions/*.jsonl`,
-/// `workspaces/`, `scratch/`, and `logs/`). Clones share one engine.
+/// `cache/`, `workspaces/`, `scratch/`, and `logs/`). Clones share one engine.
 #[derive(Clone)]
 pub struct Engine {
     inner: Arc<EngineInner>,
@@ -35,6 +36,7 @@ pub struct Engine {
 struct EngineInner {
     handler: RequestHandler,
     agent: Arc<Agent>,
+    providers: Arc<ProviderService>,
     /// Read by every local call while it runs, and written only by [`Engine::close`].
     local_calls: Arc<RwLock<()>>,
     data_dir_lock: DataDirLock,
@@ -44,14 +46,28 @@ impl Engine {
     /// Opens the engine over `data_dir`: acquires an exclusive non-blocking OS lock
     /// on `<data_dir>/lemma.lock`, attaches the log file under `<data_dir>/logs`,
     /// opens `providers.json`, `auth.db`, `environment.json`, and `drafts.json`, and lists the sessions of `sessions/*.jsonl`.
+    /// With [`CatalogRefresh::Background`] it then starts refreshing the model catalog, without
+    /// waiting for it; a `cache/model_registry.json` that cannot be used is ignored in favor of
+    /// the bundled snapshot and never fails the startup.
     ///
     /// # Errors
     ///
     /// [`EngineOpenError`] naming the startup step that failed.
-    pub async fn open(data_dir: &Path) -> Result<Self, EngineOpenError> {
+    pub async fn open(
+        data_dir: &Path,
+        catalog_refresh: CatalogRefresh,
+    ) -> Result<Self, EngineOpenError> {
+        let transport = HttpTransport::new().map_err(EngineOpenError::HttpClient)?;
+        Self::open_over(data_dir, transport, catalog_refresh).await
+    }
+
+    async fn open_over(
+        data_dir: &Path,
+        transport: HttpTransport,
+        catalog_refresh: CatalogRefresh,
+    ) -> Result<Self, EngineOpenError> {
         let data_dir_lock = DataDirLock::acquire(data_dir).map_err(EngineOpenError::DataDirLock)?;
         logging::attach_file(data_dir);
-        let transport = HttpTransport::new().map_err(EngineOpenError::HttpClient)?;
         let client = LlmClient::new(transport.clone());
         let providers = ProviderService::open(data_dir, client, transport.clone())
             .map(Arc::new)
@@ -73,15 +89,20 @@ impl Engine {
             transport,
         ));
         let handler = RequestHandler::new(
-            providers,
+            Arc::clone(&providers),
             environment,
             Arc::clone(&agent),
             ConnectionId::ENGINE,
         );
+        match catalog_refresh {
+            CatalogRefresh::Background => providers.start_catalog_refresh().await,
+            CatalogRefresh::Disabled => {}
+        }
         Ok(Self {
             inner: Arc::new(EngineInner {
                 handler,
                 agent,
+                providers,
                 local_calls: Arc::default(),
                 data_dir_lock,
             }),
@@ -91,10 +112,10 @@ impl Engine {
     /// Answers `request` with the [`Reply`] variant of the same name.
     ///
     /// A call that only touches local files finishes once started, even when the returned
-    /// future is dropped. A call that reaches the network ([`Request::FetchModels`],
-    /// [`Request::NewModels`], and [`Request::CheckProvider`]) stops with the future or with
-    /// the engine. Direct calls share one connection, apart from every
-    /// [`ClientConnection`](crate::ClientConnection), and control sessions as that one.
+    /// future is dropped. A call that reaches the network ([`Request::FetchModels`] and
+    /// [`Request::CheckProvider`]) stops with the future or with the engine. Direct calls share
+    /// one connection, apart from every [`ClientConnection`](crate::ClientConnection), and control
+    /// sessions as that one.
     ///
     /// # Errors
     ///
@@ -265,18 +286,17 @@ impl EngineInner {
         (!self.agent.shutdown_token().is_cancelled()).then_some(running)
     }
 
-    /// Waits for local calls before runs, because a call may still start one.
+    /// Cancels the catalog refresh, then waits for local calls before runs, because a call may
+    /// still start one.
     async fn drain(&self) {
+        self.providers.close().await;
         let _idle = self.local_calls.write().await;
         self.agent.wait_all_idle().await;
     }
 }
 
 fn reaches_network(request: &Request) -> bool {
-    matches!(
-        request,
-        Request::FetchModels(_) | Request::NewModels(_) | Request::CheckProvider(_)
-    )
+    matches!(request, Request::FetchModels(_) | Request::CheckProvider(_))
 }
 
 fn shut_down() -> Failure {
@@ -288,6 +308,8 @@ fn shut_down() -> Failure {
 
 #[cfg(test)]
 mod tests {
+    mod refresh_shutdown;
+
     use std::error::Error;
     use std::fmt::{Debug, Write};
     use std::sync::{Arc, Mutex, PoisonError};
@@ -301,7 +323,7 @@ mod tests {
     use tracing_subscriber::layer::{Context, SubscriberExt};
     use uuid::Uuid;
 
-    use super::{Engine, EngineOpenError, SHUTDOWN_WAIT};
+    use super::{CatalogRefresh, Engine, EngineOpenError, SHUTDOWN_WAIT};
 
     #[derive(Debug, Clone)]
     struct CapturedEvents(Arc<Mutex<Vec<String>>>);
@@ -333,7 +355,7 @@ mod tests {
         let subscriber = tracing_subscriber::registry().with(CapturedEvents(Arc::clone(&events)));
         let _guard = set_default(subscriber);
         let dir = env::temp_dir().join(format!("lemma-stuck-call-{}", Uuid::new_v4()));
-        let engine = Engine::open(&dir).await?;
+        let engine = Engine::open(&dir, CatalogRefresh::Disabled).await?;
         let stuck = engine.inner.admit_local_call();
         assert!(stuck.is_some(), "an open engine admits calls");
 
@@ -342,14 +364,14 @@ mod tests {
 
         assert_eq!(started.elapsed(), SHUTDOWN_WAIT);
         drop(engine);
-        let refused = Engine::open(&dir).await;
+        let refused = Engine::open(&dir, CatalogRefresh::Disabled).await;
         assert!(
             matches!(refused, Err(EngineOpenError::DataDirLock(_))),
             "{refused:?}"
         );
         drop(stuck);
         time::sleep(Duration::from_millis(1)).await;
-        let reopened = Engine::open(&dir).await?;
+        let reopened = Engine::open(&dir, CatalogRefresh::Disabled).await?;
         reopened.close().await;
         let _ = fs::remove_dir_all(&dir);
         let events = events.lock().unwrap_or_else(PoisonError::into_inner);

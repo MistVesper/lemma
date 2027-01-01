@@ -55,6 +55,11 @@ rust-cov-strict *args="--summary-only":
 rust-cov-pkg crate *args="--summary-only":
     cargo cov-pkg {{ crate }} {{ args }}
 
+# Download the models.dev registry into the snapshot lemma-provider bundles, leaving it as is when the registry is unchanged
+[group('rust')]
+models-snapshot:
+    cargo run --package lemma-provider --example models_snapshot
+
 # Run oxlint
 [group('web')]
 [working-directory('web')]

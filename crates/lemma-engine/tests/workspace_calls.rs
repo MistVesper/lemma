@@ -12,7 +12,7 @@ use lemma_core::wire::{
     SetSessionDirectoriesRequest, UpdateEnvironmentRequest,
 };
 use lemma_core::{Failure, FailureReason, Field, FieldRule};
-use lemma_engine::Engine;
+use lemma_engine::{CatalogRefresh, Engine};
 
 fn create_workspace(name: &str) -> CreateWorkspaceRequest {
     CreateWorkspaceRequest {
@@ -124,7 +124,7 @@ async fn the_environment_is_stored_and_a_restart_keeps_it() -> Result<(), Box<dy
     assert_eq!(call!(engine, GetEnvironment), updated);
     engine.close().await;
 
-    let reopened = Engine::open(&data.0).await?;
+    let reopened = Engine::open(&data.0, CatalogRefresh::Disabled).await?;
     assert_eq!(call!(reopened, GetEnvironment), updated);
     reopened.close().await;
     Ok(())

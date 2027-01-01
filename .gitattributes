@@ -19,3 +19,6 @@
 *.jar binary
 *.aab binary
 *.apk binary
+
+# Generated models.dev snapshot
+crates/lemma-provider/models-dev/snapshot.json linguist-generated -diff

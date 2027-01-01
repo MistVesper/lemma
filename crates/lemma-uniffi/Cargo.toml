@@ -6,14 +6,6 @@ edition.workspace = true
 [lib]
 crate-type = ["cdylib"]
 
-[[bin]]
-name = "uniffi-bindgen"
-path = "src/bin/uniffi-bindgen.rs"
-required-features = ["bindgen"]
-
-[features]
-bindgen = ["uniffi/cli"]
-
 [dependencies]
 jni.workspace = true
 lemma-core = { workspace = true, features = ["uniffi"] }

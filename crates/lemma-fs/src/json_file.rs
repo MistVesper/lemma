@@ -76,7 +76,7 @@ impl<T: Clone + Default + Serialize + DeserializeOwned> JsonFile<T> {
         let value = Arc::clone(&self.value);
         task::spawn_blocking(move || {
             let _updating = updating;
-            write(&path, &next)?;
+            write_json(&path, &next)?;
             *value.write().unwrap_or_else(PoisonError::into_inner) = next;
             Ok::<_, io::Error>(())
         })
@@ -87,12 +87,13 @@ impl<T: Clone + Default + Serialize + DeserializeOwned> JsonFile<T> {
 }
 
 /// Atomically replaces `path` with `value` as JSON, through a synced
-/// `<path>.tmp` that only the owner can access on Unix.
+/// `<path>.tmp` that only the owner can access on Unix. The directory of `path`
+/// must exist. Blocks the thread until the content is on disk.
 ///
 /// # Errors
 ///
 /// [`io::Error`] naming `path`; an existing file keeps its content.
-fn write<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
+pub fn write_json<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
     replace(path, value).map_err(|e| with_path("write", path, &e))
 }
 
@@ -132,7 +133,7 @@ mod tests {
 
     use uuid::Uuid;
 
-    use super::{JsonFile, write};
+    use super::{JsonFile, write_json};
 
     struct TempDir(PathBuf);
 
@@ -171,7 +172,7 @@ mod tests {
         let dir = TempDir::new()?;
         fs::write(dir.file(), "a longer previous content")?;
 
-        write(&dir.file(), &7)?;
+        write_json(&dir.file(), &7)?;
 
         assert_eq!(fs::read_to_string(dir.file())?, "7");
         assert!(!dir.staged().exists(), "the staged file is renamed");
@@ -191,7 +192,7 @@ mod tests {
         fs::write(dir.file(), "1")?;
         fs::create_dir(dir.staged())?;
 
-        let Err(error) = write(&dir.file(), &2) else {
+        let Err(error) = write_json(&dir.file(), &2) else {
             return Err("the write succeeded".into());
         };
 
@@ -206,7 +207,7 @@ mod tests {
         fs::create_dir(dir.file())?;
         fs::write(dir.file().join("kept"), "kept")?;
 
-        let Err(error) = write(&dir.file(), &2) else {
+        let Err(error) = write_json(&dir.file(), &2) else {
             return Err("the write succeeded".into());
         };
 

@@ -1,8 +1,8 @@
 [tools]
 node = "26.15.1"
 java = "temurin-25"
-just = "1.59.0"
-mr-boxington = "2.1.0"
+just = "1.60.0"
+mr-boxington = "v2.6.1"
 "aqua:taiki-e/cargo-llvm-cov" = "0.9.4"
 cargo-nextest = "0.9.152"
 "github:bbqsrc/cargo-ndk" = "4.1.2"

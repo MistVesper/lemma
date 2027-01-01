@@ -12,11 +12,6 @@ const badgeVariants = cva(
             tone: {
                 neutral: "bg-fill text-text-secondary",
                 warning: "bg-warning/10 text-warning",
-                openai: "bg-vendor-openai/10 text-vendor-openai",
-                deepseek: "bg-vendor-deepseek/10 text-vendor-deepseek",
-                glm: "bg-vendor-glm/10 text-vendor-glm",
-                kimi: "bg-vendor-kimi/10 text-vendor-kimi",
-                qwen: "bg-vendor-qwen/10 text-vendor-qwen",
             },
             mono: { true: "font-mono font-normal", false: "font-medium" },
         },

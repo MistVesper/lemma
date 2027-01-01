@@ -1,0 +1,72 @@
+name: Models snapshot
+
+on:
+  schedule:
+    - cron: "0 0 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: models-snapshot
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  MISE_AUTO_INSTALL: false
+
+jobs:
+  update:
+    name: Update models.dev snapshot
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        run: rustup toolchain install
+
+      - name: Setup mise
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5
+        with:
+          install_args: just mr-boxington
+
+      - name: Rust cache
+        uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718 # v1
+        with:
+          cache-key-suffix: models-snapshot
+
+      - name: Download snapshot
+        run: just models-snapshot
+
+      - name: Create or update pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SNAPSHOT: crates/lemma-provider/models-dev/snapshot.json
+          BRANCH: chore/models-snapshot
+          TITLE: "chore(provider): update models.dev snapshot"
+        run: |
+          if git diff --quiet -- "$SNAPSHOT"; then
+            echo "The snapshot is unchanged."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          gh auth setup-git
+          git switch --create "$BRANCH"
+          git add "$SNAPSHOT"
+          git commit --message "$TITLE"
+          git push --force origin "$BRANCH"
+          open=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq length)
+          if [ "$open" -eq 0 ]; then
+            gh pr create --head "$BRANCH" --base main --title "$TITLE" \
+              --body "Model metadata bundled with \`lemma-provider\`, downloaded from models.dev by \`just models-snapshot\`."
+          fi

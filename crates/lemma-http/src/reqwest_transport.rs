@@ -53,6 +53,7 @@ impl ReqwestTransport {
             self.client
                 .post(&url)
                 .header(header::CONTENT_TYPE, "application/json")
+                .header(header::ACCEPT_ENCODING, "identity")
                 .body(body),
             headers,
         );

@@ -1,4 +1,7 @@
 import claude from "@lobehub/icons-static-svg/icons/claude-color.svg";
+import kimiColor from "@lobehub/icons-static-svg/icons/kimi-color.svg";
+import kimiColorSource from "@lobehub/icons-static-svg/icons/kimi-color.svg?raw";
+import kimi from "@lobehub/icons-static-svg/icons/kimi.svg";
 import openai from "@lobehub/icons-static-svg/icons/openai.svg";
 import { render } from "@testing-library/react";
 import { expect, it } from "vitest";
@@ -18,18 +21,42 @@ it("draws color brand marks as images", () => {
     expect(mark?.getAttribute("aria-hidden")).toBe("true");
 });
 
-it("masks single-color brand marks with the text color", () => {
+it.each([
+    ["openai", openai],
+    ["kimi", kimi],
+] as const)("masks the %s mark with the text color", (brand, file) => {
     const { container } = render(
         <ModelBrandIcon
-            brand="openai"
+            brand={brand}
             fallback="GPT-5.4"
         />,
     );
 
     const mark = container.querySelector("[data-slot=model-brand-icon]");
     expect(mark?.tagName).toBe("SPAN");
-    expect(mark?.getAttribute("style")).toContain(openai);
-    expect(container.querySelector("img")).toBeNull();
+    expect(mark?.classList.contains("bg-current")).toBe(true);
+    expect(mark?.getAttribute("style")).toContain(file);
+});
+
+it("keeps the blue dot of the color artwork on the Kimi mark only", () => {
+    const { container } = render(
+        <>
+            <ModelBrandIcon
+                brand="openai"
+                fallback="GPT-5.4"
+            />
+            <ModelBrandIcon
+                brand="kimi"
+                fallback="Kimi K2.5"
+            />
+        </>,
+    );
+
+    const accents = container.querySelectorAll("img");
+    expect(accents).toHaveLength(1);
+    expect(accents[0]?.getAttribute("src")).toBe(kimiColor);
+    expect(accents[0]?.className).toContain("clip-path");
+    expect(kimiColorSource).toContain('fill="#1783FF"');
 });
 
 it("shows the first letter for unknown vendors", () => {

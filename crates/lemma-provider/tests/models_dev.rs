@@ -3,19 +3,22 @@
 mod common;
 
 use std::error::Error;
+use std::sync::Arc;
 
 use lemma_core::{Failure, FailureReason};
 use lemma_provider::{
-    ModelRegistry, RegistryBudget, RegistryModel, RegistryReasoning, fetch_model_registry,
+    ModelRegistry, RegistryBudget, RegistryModel, RegistryReasoning, fetch_catalog,
 };
 use serde_json::{Value, json};
 
 use crate::common::FakeNetwork;
 
-async fn fetch(registry: &Value) -> Result<ModelRegistry, String> {
+async fn fetch(registry: &Value) -> Result<Arc<ModelRegistry>, String> {
     let network = FakeNetwork::serving(&registry.to_string());
-    let fetched = fetch_model_registry(&network.transport()).await;
-    fetched.map_err(|failure| failure.detail)
+    let fetched = fetch_catalog(&network.transport()).await;
+    fetched
+        .map(|catalog| catalog.registry)
+        .map_err(|failure| failure.detail)
 }
 
 /// The entry of `model` in a registry whose only provider serves that model.
@@ -57,8 +60,8 @@ async fn the_download_names_its_client_and_scopes_models_to_their_api_hosts()
         .to_string(),
     );
 
-    let fetched = fetch_model_registry(&network.transport()).await;
-    let registry = fetched.map_err(|failure| failure.detail)?;
+    let fetched = fetch_catalog(&network.transport()).await;
+    let registry = fetched.map_err(|failure| failure.detail)?.registry;
 
     let sent = network.sent();
     assert_eq!(sent.len(), 1, "one download: {sent:?}");
@@ -296,7 +299,7 @@ async fn a_registry_without_a_usable_provider_fails_the_fetch() {
     for body in ["{}", r#"{ "broken-provider": "not an object" }"#] {
         let network = FakeNetwork::serving(body);
 
-        let Err(failure) = fetch_model_registry(&network.transport()).await else {
+        let Err(failure) = fetch_catalog(&network.transport()).await else {
             panic!("{body} must fail the fetch");
         };
 
@@ -318,7 +321,7 @@ async fn a_body_that_is_not_the_registry_fails_the_fetch() {
     ] {
         let network = FakeNetwork::serving(body);
 
-        let Err(failure) = fetch_model_registry(&network.transport()).await else {
+        let Err(failure) = fetch_catalog(&network.transport()).await else {
             panic!("{body} must fail the fetch");
         };
 
@@ -339,7 +342,7 @@ async fn a_failed_download_is_an_upstream_failure_without_a_second_request() {
         (refusing.clone(), "upstream 503: down"),
         (oversized, "response exceeds 33554432-byte limit"),
     ] {
-        let Err(failure) = fetch_model_registry(&network.transport()).await else {
+        let Err(failure) = fetch_catalog(&network.transport()).await else {
             panic!("{detail} must fail the fetch");
         };
 

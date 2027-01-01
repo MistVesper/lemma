@@ -1,16 +1,29 @@
 use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::SystemTime;
 
 use lemma_core::{Failure, FailureReason};
-use lemma_http::{HttpTransport, TransportError};
+use lemma_http::{HttpTransport, Revalidated, TransportError};
 use serde::Deserialize;
 use serde::de::IgnoredAny;
+use tokio::task;
 
+use crate::catalog_file::CatalogFile;
 use crate::model_registry::{
     ModelRegistry, RegistryBudget, RegistryModel, RegistryProvider, RegistryReasoning, same_host,
 };
 
-const REGISTRY_URL: &str = "https://models.dev/experimental/v2.0/api.json";
+pub(crate) const MODELS_DEV_URL: &str = "https://models.dev/experimental/v2.0/api.json";
 const MAX_REGISTRY_BYTES: usize = 32 * 1024 * 1024;
+
+/// What models.dev publishes compared with the entity tag a caller holds.
+pub(crate) enum RegistryUpdate {
+    Unchanged,
+    Published {
+        registry: ModelRegistry,
+        etag: Option<String>,
+    },
+}
 
 /// A registry value that reads as absent when it does not have the form `T` expects, so one
 /// malformed value never drops the values around it.
@@ -129,22 +142,51 @@ struct CompatibilityEntry {
     reasoning_field: Slot<String>,
 }
 
-/// Downloads the model registry models.dev publishes, leaving out what it cannot read.
+/// Downloads the model registry models.dev publishes as a catalog fetched now, leaving out what
+/// it cannot read.
 ///
 /// # Errors
 ///
 /// The [`Failure`] of the request, or [`FailureReason::ProviderFailure`] when the answer is no
 /// registry or lists no usable provider.
-pub async fn fetch_model_registry(transport: &HttpTransport) -> Result<ModelRegistry, Failure> {
+pub async fn fetch_catalog(transport: &HttpTransport) -> Result<CatalogFile, Failure> {
+    match revalidate_registry(transport, None).await? {
+        RegistryUpdate::Published { registry, etag } => Ok(CatalogFile::new(
+            Arc::new(registry),
+            SystemTime::now(),
+            etag,
+        )),
+        RegistryUpdate::Unchanged => Err(unusable(
+            "models.dev answered 304 to an unconditional request".to_owned(),
+        )),
+    }
+}
+
+/// Downloads the model registry unless it still has the entity tag `etag`.
+pub(crate) async fn revalidate_registry(
+    transport: &HttpTransport,
+    etag: Option<String>,
+) -> Result<RegistryUpdate, Failure> {
     let headers = vec![(
         "User-Agent".to_owned(),
         format!("lemma/{}", env!("CARGO_PKG_VERSION")),
     )];
-    let body = transport
-        .get_bytes(REGISTRY_URL.to_owned(), headers, MAX_REGISTRY_BYTES)
+    let answer = transport
+        .get_revalidated(MODELS_DEV_URL.to_owned(), headers, MAX_REGISTRY_BYTES, etag)
         .await
         .map_err(TransportError::into_upstream_failure)?;
-    let entries: BTreeMap<String, Slot<ProviderEntry>> = serde_json::from_slice(&body)
+    let (body, etag) = match answer {
+        Revalidated::NotModified => return Ok(RegistryUpdate::Unchanged),
+        Revalidated::Modified { body, etag } => (body, etag),
+    };
+    let registry = task::spawn_blocking(move || parse_registry(&body))
+        .await
+        .map_err(|e| Failure::new(FailureReason::Internal, e.to_string()))??;
+    Ok(RegistryUpdate::Published { registry, etag })
+}
+
+fn parse_registry(body: &[u8]) -> Result<ModelRegistry, Failure> {
+    let entries: BTreeMap<String, Slot<ProviderEntry>> = serde_json::from_slice(body)
         .map_err(|e| unusable(format!("bad models.dev registry: {e}")))?;
     let providers: Vec<RegistryProvider> = entries
         .values()

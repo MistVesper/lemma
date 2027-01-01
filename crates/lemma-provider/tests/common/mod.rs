@@ -1,13 +1,33 @@
 #![allow(dead_code)]
 
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::SystemTime;
+use std::{fs, future, io};
 
 use bytes::Bytes;
 use lemma_core::{Failure, FailureReason};
-use lemma_http::{BoxResponse, ByteStream, FakeTransport, HttpTransport, TransportError};
-use lemma_provider::{ModelRegistry, RegistryModel};
+use lemma_http::{
+    BoxResponse, ByteStream, FakeTransport, HttpTransport, Revalidated, TransportError,
+};
+use lemma_provider::{CatalogFile, ModelRegistry, RegistryModel};
 use serde_json::{Value, json};
-use tokio::task;
+
+pub(crate) fn cache_path(data_dir: &Path) -> PathBuf {
+    data_dir.join("cache").join("model_registry.json")
+}
+
+/// Stores `content` as the cached model catalog of `data_dir`.
+pub(crate) fn write_cache(data_dir: &Path, content: &[u8]) -> io::Result<()> {
+    fs::create_dir_all(data_dir.join("cache"))?;
+    fs::write(cache_path(data_dir), content)
+}
+
+/// Caches `registry` in `data_dir` as fetched now, which is newer than the bundled snapshot.
+pub(crate) fn seed_catalog(data_dir: &Path, registry: &ModelRegistry) -> io::Result<()> {
+    let file = CatalogFile::new(Arc::new(registry.clone()), SystemTime::now(), None);
+    write_cache(data_dir, &serde_json::to_vec(&file)?)
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Sent {
@@ -15,11 +35,27 @@ pub(crate) struct Sent {
     pub(crate) headers: Vec<(String, String)>,
 }
 
+/// How models.dev answers.
+#[derive(Debug, Clone, Default)]
+enum ModelsDev {
+    #[default]
+    Unreachable,
+    Serving {
+        body: String,
+        etag: Option<String>,
+    },
+    Refusing {
+        status: u16,
+        body: String,
+    },
+    Silent,
+}
+
 /// A network with models.dev and vendors that list one model and refuse to generate; clones share
 /// the record of requests. A host named `unreachable` never answers.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct FakeNetwork {
-    registry: Option<Result<String, (u16, String)>>,
+    models_dev: ModelsDev,
     sent: Arc<Mutex<Vec<Sent>>>,
 }
 
@@ -29,24 +65,40 @@ impl FakeNetwork {
         Self::default()
     }
 
-    /// Where models.dev serves `body`.
+    /// Where models.dev serves `body` without an entity tag.
     pub(crate) fn serving(body: &str) -> Self {
-        Self {
-            registry: Some(Ok(body.to_owned())),
-            ..Self::default()
-        }
+        Self::answering(ModelsDev::Serving {
+            body: body.to_owned(),
+            etag: None,
+        })
     }
 
-    /// Where models.dev publishes `registry`.
-    pub(crate) fn publishing(registry: &ModelRegistry) -> Self {
-        Self::serving(&document(registry).to_string())
+    /// Where models.dev publishes `registry` with the entity tag `etag`, and answers 304 to a
+    /// request naming it.
+    pub(crate) fn publishing(registry: &ModelRegistry, etag: &str) -> Self {
+        Self::answering(ModelsDev::Serving {
+            body: document(registry).to_string(),
+            etag: Some(etag.to_owned()),
+        })
     }
 
     /// Where models.dev answers with `status` and `body`.
     pub(crate) fn refusing(status: u16, body: &str) -> Self {
+        Self::answering(ModelsDev::Refusing {
+            status,
+            body: body.to_owned(),
+        })
+    }
+
+    /// Where models.dev accepts requests and never answers.
+    pub(crate) fn silent() -> Self {
+        Self::answering(ModelsDev::Silent)
+    }
+
+    fn answering(models_dev: ModelsDev) -> Self {
         Self {
-            registry: Some(Err((status, body.to_owned()))),
-            ..Self::default()
+            models_dev,
+            sent: Arc::default(),
         }
     }
 
@@ -94,21 +146,47 @@ impl FakeTransport for FakeNetwork {
         &self,
         url: String,
         headers: Vec<(String, String)>,
-        max_bytes: usize,
+        _max_bytes: usize,
     ) -> BoxResponse<'_, Bytes> {
         self.record(url, headers);
+        Box::pin(async { Err(unreachable("connection refused")) })
+    }
+
+    /// Records `etag` as the `If-None-Match` header the real transport sends.
+    fn get_revalidated(
+        &self,
+        url: String,
+        mut headers: Vec<(String, String)>,
+        max_bytes: usize,
+        etag: Option<String>,
+    ) -> BoxResponse<'_, Revalidated> {
+        headers.extend(
+            etag.iter()
+                .map(|etag| ("If-None-Match".to_owned(), etag.clone())),
+        );
+        self.record(url, headers);
         Box::pin(async move {
-            task::yield_now().await;
-            match self.registry.clone() {
-                None => Err(unreachable("models.dev unreachable")),
-                Some(Err((status, body))) => Err(TransportError::Status { status, body }),
-                Some(Ok(body)) if body.len() > max_bytes => {
+            match self.models_dev.clone() {
+                ModelsDev::Unreachable => Err(unreachable("models.dev unreachable")),
+                ModelsDev::Refusing { status, body } => {
+                    Err(TransportError::Status { status, body })
+                }
+                ModelsDev::Silent => future::pending().await,
+                ModelsDev::Serving { etag: current, .. }
+                    if current.is_some() && current == etag =>
+                {
+                    Ok(Revalidated::NotModified)
+                }
+                ModelsDev::Serving { body, .. } if body.len() > max_bytes => {
                     Err(TransportError::Classified(Failure::new(
                         FailureReason::ProviderFailure,
                         format!("response exceeds {max_bytes}-byte limit"),
                     )))
                 }
-                Some(Ok(body)) => Ok(Bytes::from(body)),
+                ModelsDev::Serving { body, etag } => Ok(Revalidated::Modified {
+                    body: Bytes::from(body),
+                    etag,
+                }),
             }
         })
     }

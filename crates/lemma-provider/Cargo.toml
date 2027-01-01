@@ -4,13 +4,14 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+flate2.workspace = true
 futures.workspace = true
 lemma-ai.workspace = true
 lemma-core.workspace = true
 lemma-fs.workspace = true
 lemma-http.workspace = true
 rusqlite.workspace = true
-serde.workspace = true
+serde = { workspace = true, features = ["rc"] }
 serde_json.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
@@ -24,6 +25,7 @@ tokio = { workspace = true, features = ["test-util"] }
 uuid.workspace = true
 
 [build-dependencies]
+flate2.workspace = true
 lemma-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true

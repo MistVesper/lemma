@@ -14,12 +14,17 @@ const engineAddonPath = (): string =>
     path.join(__dirname, "..", "target", "release", addonFile());
 
 const iconBase = path.join(__dirname, "icons", "icon");
+const copyright = "Copyright (c) 2026-2027 wanzhao-ysy";
 
 const config: ForgeConfig = {
     packagerConfig: {
+        appCopyright: copyright,
         asar: true,
         icon: iconBase,
-        extraResource: [engineAddonPath()],
+        extraResource: [
+            engineAddonPath(),
+            path.join(__dirname, "..", "LICENSE"),
+        ],
         // Mirrors plugin-vite's default ignore (which only keeps .vite) and
         // additionally keeps the bundled web build and window icons.
         ignore: (file) => {
@@ -34,10 +39,16 @@ const config: ForgeConfig = {
         },
     },
     makers: [
-        new MakerSquirrel({ name: "lemma", setupIcon: `${iconBase}.ico` }),
+        new MakerSquirrel({
+            name: "lemma",
+            setupIcon: `${iconBase}.ico`,
+            copyright,
+        }),
         new MakerZIP({}, ["darwin"]),
-        new MakerRpm({ options: { icon: `${iconBase}.png` } }),
-        new MakerDeb({ options: { icon: `${iconBase}.png` } }),
+        new MakerRpm({
+            options: { icon: `${iconBase}.png`, license: "MIT", copyright },
+        }),
+        new MakerDeb({ options: { icon: `${iconBase}.png`, copyright } }),
     ],
     plugins: [
         new VitePlugin({

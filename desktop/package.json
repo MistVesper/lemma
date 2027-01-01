@@ -3,6 +3,7 @@
     "version": "0.1.0",
     "private": true,
     "description": "Lemma desktop client",
+    "license": "MIT",
     "author": {
         "name": "wanzhao-ysy",
         "email": "wanzhao_ysy@qq.com"

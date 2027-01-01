@@ -2,6 +2,7 @@
     "name": "lemma",
     "version": "0.1.0",
     "private": true,
+    "license": "MIT",
     "author": {
         "name": "wanzhao-ysy",
         "email": "wanzhao_ysy@qq.com"

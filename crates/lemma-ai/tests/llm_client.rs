@@ -2282,6 +2282,7 @@ async fn gemini_encodes_wire_options_grounding_and_non_streaming_json() -> Resul
             stream: Some(true),
             store: Some(false),
             thinking_level: Some("XHIGH".to_owned()),
+            thinking_budget: Some(4096),
             include_thoughts: Some(true),
             service_tier: Some("flex".to_owned()),
             max_output_tokens: Some(65_536),
@@ -2346,6 +2347,7 @@ async fn gemini_encodes_wire_options_grounding_and_non_streaming_json() -> Resul
             "mediaResolution": "MEDIA_RESOLUTION_HIGH",
             "thinkingConfig": {
                 "thinkingLevel": "XHIGH",
+                "thinkingBudget": 4096,
                 "includeThoughts": true,
             },
         })

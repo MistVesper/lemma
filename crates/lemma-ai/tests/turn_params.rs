@@ -9,7 +9,7 @@ use lemma_core::{
 };
 
 #[test]
-fn derive_handles_anthropic_thinking_tool_choice_downgrade_and_composite_caches() {
+fn derive_keeps_forced_tool_choice_while_thinking_and_assembles_composite_caches() {
     let specs = vec![
         ParamSpec {
             key: "thinking".to_owned(),
@@ -56,8 +56,8 @@ fn derive_handles_anthropic_thinking_tool_choice_downgrade_and_composite_caches(
     let wire = plan.wire;
     assert_eq!(
         wire.tool_choice.as_deref(),
-        Some("auto"),
-        "Anthropic thinking downgrades forced any to auto"
+        Some("any"),
+        "thinking keeps the forced tool choice"
     );
     assert_eq!(
         wire.cache_control,
@@ -187,10 +187,7 @@ fn derive_handles_openai_and_gemini_precedence_and_explicit_clamping() {
     );
     let gemini = gemini_plan.wire;
     assert_eq!(gemini.thinking_level.as_deref(), Some("HIGH"), "level kept");
-    assert_eq!(
-        gemini.thinking_budget, None,
-        "budget suppressed when level set"
-    );
+    assert_eq!(gemini.thinking_budget, Some(4096), "budget kept with level");
     assert_eq!(gemini.function_calling_mode.as_deref(), Some("ANY"));
 }
 
@@ -456,8 +453,16 @@ fn derive_covers_remaining_keys_builtin_fallbacks_and_domain_mismatches() {
     assert_eq!(d0.seed, Some(7));
     assert_eq!(d0.media_resolution.as_deref(), Some("high"));
     assert_eq!(d0.function_calling_mode.as_deref(), Some("AUTO"));
-    assert_eq!(d0.thinking_display, None, "disabled clears display");
-    assert_eq!(d0.thinking_budget_tokens, None, "non-enabled clears budget");
+    assert_eq!(
+        d0.thinking_display.as_deref(),
+        Some("summarized"),
+        "disabled keeps display"
+    );
+    assert_eq!(
+        d0.thinking_budget_tokens,
+        Some(2048),
+        "disabled keeps budget"
+    );
     assert_eq!(
         d0.builtin_web_search,
         Some(BuiltinWebSearchWire::Anthropic { max_uses: Some(5) })

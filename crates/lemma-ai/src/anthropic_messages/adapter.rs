@@ -272,10 +272,10 @@ fn encode_thinking(req: &ModelRequest) -> Option<ThinkingSpec<'_>> {
         .or_else(|| display.map(|_| "adaptive"))?;
     Some(ThinkingSpec {
         kind,
-        budget_tokens: opts.thinking_budget_tokens.filter(|_| kind == "enabled"),
+        budget_tokens: opts.thinking_budget_tokens,
         block_binding: binds_thinking_blocks(req).then_some(BlockBinding {
             prefix_mismatch_behavior: "drop_block",
         }),
-        display: display.filter(|_| matches!(kind, "adaptive" | "enabled")),
+        display,
     })
 }

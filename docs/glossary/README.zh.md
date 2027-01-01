@@ -37,7 +37,7 @@
 | **API 格式** | API format | 模型请求的线上协议，由 `lemma_core::ApiFormat` 按规范顺序定义：`openai-responses`、`openai-chat-completions`、`anthropic-messages` 与 `google-generative-ai`。 | `crates/lemma-core/src/api_format.rs` |
 | **模型特性** | model feature | 在模型上按 API 格式声明并与每轮请求参数共同解析的线上参数规格（`ParamSpec`）或静态开关（`CapabilityKey`）。 | `crates/lemma-provider/src/provider_model.rs`, `crates/lemma-core/src/capability_key.rs`, `crates/lemma-core/src/model_param.rs` |
 | **参数目录** | parameter catalog | `lemma-core` 中的 `PARAM_CATALOG`：各 `ApiFormat` 支持的请求参数的编译期注册表，声明每个参数键的值域模板、默认值、`ParamSurface`、线上字段路径、分组、步进值、适用厂商与推理标记。`validate_and_normalize_params` 据此校验并按目录顺序规范化模型的 `ParamSpec` 列表，`param_controls` 结合会话已存状态将已挂载规格解析为控件，`ListProvidersReply` 以 `param_catalog` 将其下发给客户端。 | `crates/lemma-core/src/param_catalog.rs`, `crates/lemma-core/src/param_catalog_data.rs`, `crates/lemma-core/src/param_controls.rs`, `crates/lemma-core/src/wire/provider_catalog.rs` |
-| **模型注册表** | model registry | `lemma-provider` 中的 `ModelRegistry`：models.dev v2 API 发布的模型元数据。`NewModels` 对与预置精确匹配的模型直接复制预置，对注册表收录的其他模型按该元数据构建，其余模型采用 API 格式的默认值。 | `crates/lemma-provider/src/model_registry.rs`, `crates/lemma-provider/src/models_dev.rs`, `crates/lemma-provider/src/published_model.rs` |
+| **模型注册表** | model registry | `lemma-provider` 中的 `ModelRegistry`：models.dev v2 API 发布的模型元数据，读取自内置快照或更新的 `cache/model_registry.json`，并在后台刷新。`NewModels` 对与预置精确匹配的模型直接复制预置，对注册表收录的其他模型按该元数据构建，其余模型采用 API 格式的默认值。 | `crates/lemma-provider/src/model_catalog.rs`, `crates/lemma-provider/src/model_registry.rs`, `crates/lemma-provider/src/models_dev.rs`, `crates/lemma-provider/src/published_model.rs` |
 | **适配器** | adapter | `lemma-ai` 中 `ModelAdapter` 的一个变体，负责规范请求/事件与特定厂商线上格式之间的转换。 | `crates/lemma-ai/src/model_adapter.rs` |
 
 ## 工具
@@ -53,7 +53,7 @@
 
 | 术语 | 英文 | 定义 | 代码锚点 |
 | --- | --- | --- | --- |
-| **引擎** | engine | `lemma-engine` 中的 `Engine`：基于单个独占加锁数据目录（`lemma.lock`、`sessions/`、`providers.json`、`auth.db`、`environment.json`、`drafts.json`、`workspaces/`、`scratch/`、`logs/`）应答 `wire` 请求与事件流订阅。 | `crates/lemma-engine/src/engine.rs` |
+| **引擎** | engine | `lemma-engine` 中的 `Engine`：基于单个独占加锁数据目录（`lemma.lock`、`sessions/`、`providers.json`、`auth.db`、`environment.json`、`drafts.json`、`cache/`、`workspaces/`、`scratch/`、`logs/`）应答 `wire` 请求与事件流订阅。 | `crates/lemma-engine/src/engine.rs` |
 | **会话视图状态** | session surface | `lemma-surface` 中的 `SessionSurface`：网页端、桌面端与 Android 共用的状态机，保存单个已打开会话的视图状态，以零 I/O 方式将用户操作、引擎应答与事件流批次归约为轮次增量、步骤详情、会话树与副作用；副作用由客户端执行，其结果按票据回报。 | `crates/lemma-surface/src/session_surface.rs` |
 | **会话列表流** | session list stream | `WatchSessions` 订阅推送的帧：首帧为完整会话列表，后续各帧为自上一帧以来变更或删除的会话。引擎由 `SessionTable` 发布这些帧，各客户端以 `SessionList` 归约。 | `crates/lemma-engine/src/agent/session_table.rs`, `crates/lemma-surface/src/session_list.rs` |
 | **事件游标** | event cursor | 随 `WatchSessionRequest` 发送的 `(epoch, after_seq)` 对，用于续接会话的 `WatchSession` 事件流。`epoch`（`>= 1`）在会话离开内存后变更（传入 `0` 跳过 epoch 校验），`seq` 在同一 epoch 内自 `1` 起单调递增（`after_seq: 0` 从当前或保留的最近一次运行起点重放）。当游标过期、落入已省略的工具输出或滞后超过工具输出保留上限时，引擎发送 `SessionFrame::Reset`，触发客户端重新加载会话消息。 | `crates/lemma-core/src/wire/watch_request.rs`, `crates/lemma-core/src/wire/watch_frame.rs`, `crates/lemma-engine/src/agent/session_watch.rs` |

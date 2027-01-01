@@ -38,6 +38,7 @@ import io.github.mistvesper.lemma.theme.rowTitle
 import io.github.mistvesper.lemma.ui.components.LemmaIconButton
 import io.github.mistvesper.lemma.ui.components.LemmaSwitch
 import io.github.mistvesper.lemma.ui.components.ModelBrandIcon
+import io.github.mistvesper.lemma.ui.components.brandFallback
 import io.github.mistvesper.lemma.ui.components.formatContextWindow
 import io.github.mistvesper.lemma.ui.components.modelBrand
 import io.github.mistvesper.lemma.ui.components.settingsCard
@@ -51,6 +52,7 @@ import io.github.mistvesper.lemma.uniffi.modelCapabilityBadges
 internal fun ModelRows(
     models: List<Model>,
     apiFormat: ApiFormat,
+    baseUrl: String,
     violationsById: Map<String, List<UiText>>,
     onEdit: (String) -> Unit,
     onEnabledChange: (String, Boolean) -> Unit,
@@ -68,6 +70,7 @@ internal fun ModelRows(
             ModelRow(
                 model = model,
                 apiFormat = apiFormat,
+                baseUrl = baseUrl,
                 violations = violationsById[model.id].orEmpty(),
                 onEdit = { onEdit(model.id) },
                 onEnabledChange = { onEnabledChange(model.id, it) },
@@ -82,6 +85,7 @@ internal fun ModelRows(
 private fun ModelRow(
     model: Model,
     apiFormat: ApiFormat,
+    baseUrl: String,
     violations: List<UiText>,
     onEdit: () -> Unit,
     onEnabledChange: (Boolean) -> Unit,
@@ -102,8 +106,8 @@ private fun ModelRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ModelBrandIcon(
-                brand = modelBrand(model.vendor, model.id),
-                fallback = model.name,
+                brand = modelBrand(model.vendor, model.id, baseUrl),
+                fallback = brandFallback(model.id, model.name),
                 size = 20.dp,
             )
             Spacer(modifier = Modifier.width(10.dp))

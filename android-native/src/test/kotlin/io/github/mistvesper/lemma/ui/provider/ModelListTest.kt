@@ -58,6 +58,7 @@ class ModelListTest {
                 ModelList(
                     models = models,
                     apiFormat = ApiFormat.OPEN_AI_CHAT_COMPLETIONS,
+                    baseUrl = "https://api.example.com",
                     fetching = false,
                     addingModels = addingModels,
                     saveFailure = saveFailure,

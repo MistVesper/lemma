@@ -41,6 +41,7 @@ import io.github.mistvesper.lemma.ui.components.settingsCard
 internal fun ModelList(
     models: List<Model>,
     apiFormat: ApiFormat,
+    baseUrl: String,
     fetching: Boolean,
     addingModels: Boolean,
     saveFailure: ClientFailure?,
@@ -169,6 +170,7 @@ internal fun ModelList(
             ModelRows(
                 models = visible,
                 apiFormat = apiFormat,
+                baseUrl = baseUrl,
                 violationsById = violationsById,
                 onEdit = onEdit,
                 onEnabledChange = onEnabledChange,

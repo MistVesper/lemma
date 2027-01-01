@@ -43,6 +43,7 @@ import io.github.mistvesper.lemma.ui.components.LemmaBottomSheet
 import io.github.mistvesper.lemma.ui.components.LemmaButton
 import io.github.mistvesper.lemma.ui.components.LemmaButtonVariant
 import io.github.mistvesper.lemma.ui.components.ModelBrandIcon
+import io.github.mistvesper.lemma.ui.components.brandFallback
 import io.github.mistvesper.lemma.ui.components.modelBrand
 import io.github.mistvesper.lemma.ui.components.modelOffers
 import io.github.mistvesper.lemma.ui.components.shortLabel
@@ -99,6 +100,7 @@ internal fun ModelPickerSheet(
                     val option = ModelChoice(endpointId, model.id)
                     ModelRow(
                         model = model,
+                        baseUrl = offer.endpoint.baseUrl,
                         selected = option == selection,
                         onClick = { onSelect(option) },
                     )
@@ -176,7 +178,12 @@ private fun OfferHeader(provider: String, apiFormat: String) {
 }
 
 @Composable
-private fun ModelRow(model: Model, selected: Boolean, onClick: () -> Unit) {
+private fun ModelRow(
+    model: Model,
+    baseUrl: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
     Row(
         modifier =
             Modifier.fillMaxWidth()
@@ -189,8 +196,8 @@ private fun ModelRow(model: Model, selected: Boolean, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ModelBrandIcon(
-            brand = modelBrand(model.vendor, model.id),
-            fallback = model.name,
+            brand = modelBrand(model.vendor, model.id, baseUrl),
+            fallback = brandFallback(model.id, model.name),
             size = 20.dp,
         )
         Column(modifier = Modifier.weight(1f)) {

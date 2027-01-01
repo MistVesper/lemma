@@ -37,7 +37,7 @@ import io.github.mistvesper.lemma.ui.components.pageInsets
 import io.github.mistvesper.lemma.ui.components.settingsCard
 
 /**
- * The providers by source, with every endpoint in view until the user collapses its provider;
+ * The providers by source, with the endpoints of a provider out of view until the user expands it;
  * [onOpen] receives the ID of an endpoint.
  */
 @Composable
@@ -48,9 +48,9 @@ internal fun ProviderListScreen(
     onNew: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var collapsed by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var expanded by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val toggle: (String) -> Unit = { id ->
-        collapsed = if (id in collapsed) collapsed - id else collapsed + id
+        expanded = if (id in expanded) expanded - id else expanded + id
     }
     val addFormat: (Provider) -> Unit = { provider ->
         viewModel.formats.open(provider, provider.endpoints.first().baseUrl)
@@ -106,7 +106,7 @@ internal fun ProviderListScreen(
                         ProviderGroup(
                             label = stringResource(R.string.provider_predefined_group),
                             providers = predefined,
-                            collapsed = collapsed,
+                            expanded = expanded,
                             onToggle = toggle,
                             onOpen = onOpen,
                             onAddFormat = addFormat,
@@ -117,7 +117,7 @@ internal fun ProviderListScreen(
                         ProviderGroup(
                             label = stringResource(R.string.provider_custom_group),
                             providers = custom,
-                            collapsed = collapsed,
+                            expanded = expanded,
                             onToggle = toggle,
                             onOpen = onOpen,
                             onAddFormat = addFormat,
@@ -134,12 +134,12 @@ internal fun ProviderListScreen(
     AddFormatSheet(addition = viewModel.formats, onOpenEndpoint = onOpen)
 }
 
-/** The cards of [providers], each expanded unless its ID is in [collapsed]. */
+/** The cards of [providers], each expanded while its ID is in [expanded]. */
 @Composable
 private fun ProviderGroup(
     label: String,
     providers: List<Provider>,
-    collapsed: List<String>,
+    expanded: List<String>,
     onToggle: (String) -> Unit,
     onOpen: (String) -> Unit,
     onAddFormat: (Provider) -> Unit,
@@ -151,7 +151,7 @@ private fun ProviderGroup(
                 key(provider.id) {
                     ProviderCard(
                         provider = provider,
-                        expanded = provider.id !in collapsed,
+                        expanded = provider.id in expanded,
                         onToggle = { onToggle(provider.id) },
                         onOpenEndpoint = onOpen,
                         onAddFormat = { onAddFormat(provider) },

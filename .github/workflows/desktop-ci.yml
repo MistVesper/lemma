@@ -185,7 +185,8 @@ jobs:
 
   package:
     name: Package
-    if: inputs.full
+    needs: test
+    if: ${{ inputs.full && !cancelled() }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { UserEvent } from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
@@ -13,43 +13,42 @@ import {
 import { ModelEditDialog } from "./ModelEditDialog";
 
 const capCatalog = [
+    wireCapabilityItem({ key: "tools", wire: "tools[].function" }),
+    wireCapabilityItem({ key: "image_input", wire: "image_url" }),
     wireCapabilityItem({
-        apiFormat: "openai-chat-completions",
-        key: "tools",
-        surface: "capability",
-        wire: "tools[].function",
+        key: "developer_role",
+        wire: 'messages[0].role: "developer"',
+        vendors: ["openai"],
     }),
     wireCapabilityItem({
-        apiFormat: "openai-chat-completions",
-        key: "image_input",
-        surface: "capability",
-        wire: "image_url",
-    }),
-    wireCapabilityItem({
-        apiFormat: "openai-chat-completions",
         key: "deepseek_web_search",
         surface: "web",
-        wire: "deepseek_web_search",
+        wire: 'tools[].type: "deepseek_web_search"',
         vendors: ["deepseek"],
     }),
 ];
 
 const paramCatalog = [
     wireParamItem({
-        apiFormat: "openai-chat-completions",
         surface: "pill",
-        wire: "reasoning_effort",
+        vendors: ["openai", "deepseek"],
         template: {
             key: "reasoning_effort",
             domain: { kind: "enum", values: ["low", "medium", "high"] },
         },
     }),
     wireParamItem({
-        apiFormat: "openai-chat-completions",
-        surface: "params",
-        wire: "store",
-        template: { key: "store", domain: { kind: "bool" } },
+        vendors: ["legacy"],
+        template: { key: "max_tokens", domain: { kind: "int_range", min: 1 } },
     }),
+    wireParamItem({
+        vendors: ["generic"],
+        template: {
+            key: "top_k",
+            domain: { kind: "int_range", min: 1, max: 100 },
+        },
+    }),
+    wireParamItem({ template: { key: "store", domain: { kind: "bool" } } }),
 ];
 
 /** A chat model whose context window is unknown unless `patch` names one. */
@@ -62,7 +61,7 @@ const chatModel = (patch: Partial<Model> = {}): Model => ({
     ...patch,
 });
 
-const renderDialog = (model: Model | null) => {
+const renderDialog = (model: Model | null, baseUrl = "https://proxy.dev") => {
     const onSave = vi.fn<(model: Model) => void>();
     const onClose = vi.fn<() => void>();
     render(
@@ -71,6 +70,7 @@ const renderDialog = (model: Model | null) => {
                 model === null ? undefined : { model, open: true, version: 1 }
             }
             apiFormat="openai-chat-completions"
+            baseUrl={baseUrl}
             capabilityCatalog={capCatalog}
             paramCatalog={paramCatalog}
             onSave={onSave}
@@ -92,6 +92,22 @@ const pick = async (user: UserEvent, select: string, option: string) => {
     await user.click(await screen.findByRole("option", { name: option }));
 };
 
+const openParameters = (user: UserEvent) =>
+    user.click(screen.getByRole("tab", { name: /^Parameters/u }));
+
+const openLibrary = async (user: UserEvent) => {
+    await user.click(screen.getByRole("button", { name: "Add parameter" }));
+    return screen.findByRole("combobox", { name: "Search parameters…" });
+};
+
+const libraryGroups = () =>
+    within(screen.getByRole("listbox"))
+        .getAllByRole("group")
+        .map((group) => [
+            group.firstElementChild?.textContent,
+            within(group).getAllByRole("option").length,
+        ]);
+
 const contextCount = () =>
     screen.getByRole<HTMLInputElement>("textbox", { name: "Context window" });
 
@@ -100,17 +116,19 @@ it("stays closed without a model", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-it("edits the identity fields and falls back to the ID for a blank name", async () => {
+it("edits the metadata and falls back to the ID for a blank name", async () => {
     const { user, saved } = renderDialog(chatModel());
 
-    expect(screen.getByRole("dialog", { name: "Edit model" })).toBeDefined();
-    expect(screen.getByLabelText("Model ID")).toHaveProperty("readOnly", true);
+    const dialog = screen.getByRole("dialog", { name: "GPT X" });
+    expect(dialog.textContent).toContain("gpt-x · OpenAI Chat Completions");
     await user.clear(screen.getByLabelText("Display name"));
+    expect(screen.getByRole("dialog", { name: "gpt-x" })).toBeDefined();
     await pick(user, "Vendor", "Anthropic");
     fireEvent.change(screen.getByLabelText("Release date"), {
         target: { value: "2026-04-24" },
     });
     await user.type(contextCount(), "131072");
+    expect(contextCount().parentElement?.textContent).toBe("128K");
     await save(user);
     expect(saved()).toMatchObject({
         name: "gpt-x",
@@ -120,7 +138,7 @@ it("edits the identity fields and falls back to the ID for a blank name", async 
     });
 
     await user.type(screen.getByLabelText("Display name"), " Fancy ");
-    await pick(user, "Vendor", "Auto-detect");
+    await pick(user, "Vendor", "Auto-detect · OpenAI");
     await user.clear(contextCount());
     await save(user);
 
@@ -128,7 +146,7 @@ it("edits the identity fields and falls back to the ID for a blank name", async 
     expect(saved()).not.toHaveProperty("contextWindow");
 });
 
-it("snaps the context window slider to common sizes and never unsets it", async () => {
+it("snaps the context window slider to common sizes between 4K and 4M", async () => {
     const { user, saved } = renderDialog(chatModel({ contextWindow: 131_072 }));
     const slider = screen.getByRole("slider", { name: "Context window" });
 
@@ -137,9 +155,10 @@ it("snaps the context window slider to common sizes and never unsets it", async 
     expect(saved()?.contextWindow).toBe(200_000);
     fireEvent.keyDown(slider, { key: "Home" });
     await save(user);
-
     expect(saved()?.contextWindow).toBe(4096);
-    expect(contextCount().placeholder).toBe("");
+    fireEvent.keyDown(slider, { key: "End" });
+    await save(user);
+    expect(saved()?.contextWindow).toBe(4_194_304);
 });
 
 it("places a count between stops at the nearest stop", async () => {
@@ -169,6 +188,16 @@ it("leaves an unknown context window empty until the slider moves from its 128K 
     expect(saved()?.contextWindow).toBe(200_000);
 });
 
+it("names the vendor found from the endpoint", () => {
+    renderDialog(
+        chatModel({ id: "custom", vendor: "" }),
+        "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    );
+    expect(
+        screen.getByRole("combobox", { name: "Vendor" }).textContent,
+    ).toContain("Auto-detect · Qwen");
+});
+
 it("keeps an unlisted vendor selectable", () => {
     renderDialog(chatModel({ vendor: "mistral" }));
     expect(
@@ -176,37 +205,58 @@ it("keeps an unlisted vendor selectable", () => {
     ).toContain("mistral");
 });
 
-it("switches capabilities and adds, configures, and removes web capabilities and parameters", async () => {
+it("switches model capabilities and lists the other ones as parameters", async () => {
     const { user, saved } = renderDialog(chatModel());
 
+    expect(screen.queryByRole("switch", { name: "Developer role" })).toBeNull();
     await user.click(screen.getByRole("switch", { name: "Tool calling" }));
     await user.click(screen.getByRole("switch", { name: "Image input" }));
+    await openParameters(user);
+    expect(screen.getByText("No parameters")).toBeDefined();
+    await openLibrary(user);
+    await user.click(screen.getByRole("option", { name: /^Developer role/u }));
+    await user.keyboard("{Escape}");
+
+    const row = screen.getByRole("group", { name: "Developer role" });
+    expect(row.textContent).toContain("OpenAI");
+    expect(row.textContent).toContain("Enabled");
+    await save(user);
+    expect(saved()?.capabilities).toEqual(["developer_role", "image_input"]);
+});
+
+it("groups the library by vendor scope and adds several parameters in a row", async () => {
+    const { user, saved } = renderDialog(chatModel());
+    await openParameters(user);
+    await openLibrary(user);
+
+    expect(libraryGroups()).toEqual([
+        ["OpenAI", 2],
+        ["Standard", 1],
+        ["Generic", 1],
+        ["Other vendors", 1],
+        ["Legacy", 1],
+    ]);
     await user.click(
-        screen.getByRole("button", { name: "Add DeepSeek web search" }),
+        screen.getByRole("option", { name: /^Reasoning effort/u }),
+    );
+    await user.click(screen.getByRole("option", { name: /^Store responses/u }));
+    expect(screen.queryByRole("option", { name: /^Store/u })).toBeNull();
+    expect(screen.getByRole("tab", { name: "Parameters 2" })).toBeDefined();
+    await user.keyboard("{Escape}");
+
+    const effort = screen.getByRole("group", { name: "Reasoning effort" });
+    await user.click(
+        within(effort).getByRole("button", { name: "Default Not sent" }),
     );
     await user.click(
-        screen.getByRole("button", { name: "Remove DeepSeek web search" }),
-    );
-    await user.click(
-        screen.getByRole("button", { name: "Add Reasoning effort" }),
-    );
-    expect(
-        screen.queryByRole("button", { name: "Add Reasoning effort" }),
-    ).toBeNull();
-    await pick(user, "New session default", "high");
-    await user.click(
-        screen.getByRole("button", { name: "Add Store responses" }),
+        await screen.findByRole("menuitemradio", { name: "high" }),
     );
     await user.click(
         screen.getByRole("button", { name: "Remove Store responses" }),
     );
-    expect(
-        screen.getByRole("button", { name: "Add Store responses" }),
-    ).toBeDefined();
     await save(user);
 
-    expect(saved()?.capabilities).toEqual(["image_input"]);
-    expect(saved()?.params).toMatchObject([
+    expect(saved()?.params).toEqual([
         {
             key: "reasoning_effort",
             domain: {
@@ -216,6 +266,33 @@ it("switches capabilities and adds, configures, and removes web capabilities and
             },
         },
     ]);
+});
+
+it("finds parameters by request path and leads to a mounted one", async () => {
+    const { user } = renderDialog(
+        chatModel({
+            vendor: "mistral",
+            id: "m",
+            params: [{ key: "store", domain: { kind: "bool" } }],
+        }),
+    );
+    await openParameters(user);
+    const search = await openLibrary(user);
+    expect(screen.queryByRole("option", { name: /^Store/u })).toBeNull();
+
+    await user.type(search, "zzz");
+    expect(screen.getByText("No matching parameters")).toBeDefined();
+    await user.clear(search);
+    await user.type(search, "messages[0]");
+    expect(libraryGroups()).toEqual([["Other vendors", 1]]);
+    await user.clear(search);
+    await user.type(search, "store{Enter}");
+
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(
+        screen.getByRole("group", { name: "Store responses" }),
+    ).toBeDefined();
+    expect(screen.getByRole("tab", { name: "Parameters 1" })).toBeDefined();
 });
 
 it("closes without saving on cancel", async () => {

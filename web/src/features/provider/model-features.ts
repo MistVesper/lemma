@@ -10,35 +10,68 @@ import {
     withCapability as setCapability,
     withModelParam as setModelParam,
 } from "@/surface/surface";
+import type { ModelBrand } from "@/ui/composites/ModelBrandIcon";
 
-export interface FeatureSummaryMeta {
+import { vendorBrand } from "./model-brand";
+
+/** What the editor shows of any capability or parameter. */
+export interface FeatureMeta {
     key: ModelFeatureKey;
     wire: string;
     vendors: readonly string[];
 }
 
-interface BasicCapabilityEntry extends FeatureSummaryMeta {
+interface CapabilityEntry extends FeatureMeta {
     enabled: boolean;
 }
 
-export type ExtendedFeatureEntry =
-    | (FeatureSummaryMeta & { entryKind: "webCapability"; mounted: boolean })
-    | (FeatureSummaryMeta & {
+/**
+ * One row of the parameter list: a request `param`, mounted while it has a
+ * `spec`, or a request `flag` that is on or off.
+ */
+export type ParameterEntry =
+    | (FeatureMeta & { entryKind: "flag"; mounted: boolean })
+    | (FeatureMeta & {
           entryKind: "param";
           catalog: ParamCatalogItem;
           spec: ParamSpec | undefined;
       });
 
-/** Basic capability switch rows for `model` under `apiFormat`. */
-export function basicCapabilityEntries(
+/** Where the library lists a parameter for a model of one vendor. */
+export type ParameterScope =
+    | "modelVendor"
+    | "standard"
+    | "generic"
+    | "otherVendors"
+    | "legacy";
+
+const SCOPE_ORDER: readonly ParameterScope[] = [
+    "modelVendor",
+    "standard",
+    "generic",
+    "otherVendors",
+    "legacy",
+];
+
+/** Capabilities of the model itself; every other one only shapes requests. */
+const MODEL_CAPABILITIES: ReadonlySet<string> = new Set([
+    "tools",
+    "image_input",
+    "audio_input",
+    "file_input",
+    "video_input",
+]);
+
+/** Tool calling and input switches of `model` under `apiFormat`. */
+export function capabilityEntries(
     model: Model,
     apiFormat: ApiFormat,
     capabilityCatalog: readonly CapabilityCatalogItem[],
-): BasicCapabilityEntry[] {
+): CapabilityEntry[] {
     return capabilityCatalog.flatMap(
-        ({ apiFormat: format, surface, key, wire, vendors }) =>
+        ({ apiFormat: format, key, wire, vendors }) =>
             format === apiFormat &&
-            surface === "capability" &&
+            MODEL_CAPABILITIES.has(key) &&
             isModelFeatureKey(key)
                 ? [
                       {
@@ -53,21 +86,39 @@ export function basicCapabilityEntries(
 }
 
 /**
- * Optional web capability flags and request parameters for `model` under
- * `apiFormat`.
+ * Request parameters of `apiFormat`, then the capabilities that
+ * `capabilityEntries` leaves out.
  */
-export function extendedFeatureEntries(
+export function parameterEntries(
     model: Model,
     apiFormat: ApiFormat,
     capabilityCatalog: readonly CapabilityCatalogItem[],
     paramCatalog: readonly ParamCatalogItem[],
-): ExtendedFeatureEntry[] {
-    const webCaps: ExtendedFeatureEntry[] = capabilityCatalog.flatMap(
-        ({ apiFormat: format, surface, key, wire, vendors }) =>
-            format === apiFormat && surface === "web" && isModelFeatureKey(key)
+): ParameterEntry[] {
+    const byKey = new Map(model.params.map((spec) => [spec.key, spec]));
+    const params = paramCatalog.flatMap((item): ParameterEntry[] => {
+        const { key } = item.template;
+        return item.apiFormat === apiFormat && isModelFeatureKey(key)
+            ? [
+                  {
+                      entryKind: "param",
+                      key,
+                      wire: item.wire,
+                      vendors: item.vendors,
+                      catalog: item,
+                      spec: byKey.get(key),
+                  },
+              ]
+            : [];
+    });
+    const flags = capabilityCatalog.flatMap(
+        ({ apiFormat: format, key, wire, vendors }): ParameterEntry[] =>
+            format === apiFormat &&
+            !MODEL_CAPABILITIES.has(key) &&
+            isModelFeatureKey(key)
                 ? [
                       {
-                          entryKind: "webCapability",
+                          entryKind: "flag",
                           key,
                           wire,
                           vendors,
@@ -76,24 +127,52 @@ export function extendedFeatureEntries(
                   ]
                 : [],
     );
-    const byKey = new Map(model.params.map((spec) => [spec.key, spec]));
-    const params: ExtendedFeatureEntry[] = paramCatalog.flatMap((item) => {
-        const { key } = item.template;
-        if (item.apiFormat !== apiFormat || !isModelFeatureKey(key)) {
-            return [];
-        }
-        return [
-            {
-                entryKind: "param",
-                key,
-                wire: item.wire,
-                vendors: item.vendors,
-                catalog: item,
-                spec: byKey.get(key),
-            },
-        ];
-    });
-    return [...webCaps, ...params];
+    return [...params, ...flags];
+}
+
+/** Whether the model sends the parameter or flag of `entry`. */
+export function isMounted(entry: ParameterEntry): boolean {
+    switch (entry.entryKind) {
+        case "flag":
+            return entry.mounted;
+        case "param":
+            return entry.spec !== undefined;
+    }
+}
+
+/**
+ * `entries` by scope for a model of vendor `brand`, without empty scopes; the
+ * vendor's own extensions come first.
+ */
+export function groupByScope(
+    entries: readonly ParameterEntry[],
+    brand: ModelBrand | undefined,
+): { scope: ParameterScope; entries: ParameterEntry[] }[] {
+    return SCOPE_ORDER.map((scope) => ({
+        scope,
+        entries: entries.filter(
+            ({ vendors }) => scopeOf(vendors, brand) === scope,
+        ),
+    })).filter((group) => group.entries.length > 0);
+}
+
+function scopeOf(
+    vendors: readonly string[],
+    brand: ModelBrand | undefined,
+): ParameterScope {
+    if (vendors.length === 0) {
+        return "standard";
+    }
+    if (vendors.includes("generic")) {
+        return "generic";
+    }
+    if (vendors.includes("legacy")) {
+        return "legacy";
+    }
+    return brand !== undefined &&
+        vendors.some((vendor) => vendorBrand(vendor) === brand)
+        ? "modelVendor"
+        : "otherVendors";
 }
 
 /**

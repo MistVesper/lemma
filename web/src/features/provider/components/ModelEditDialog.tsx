@@ -5,33 +5,27 @@ import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import type { CapabilityCatalogItem } from "@/gen/wire/CapabilityCatalogItem";
 import type { Model } from "@/gen/wire/Model";
 import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
+import { EditorDialogLayout } from "@/ui/composites/EditorDialogLayout";
+import { ModelBrandIcon } from "@/ui/composites/ModelBrandIcon";
 import { PaneSection } from "@/ui/composites/PaneSection";
-import { SettingsRow } from "@/ui/composites/SettingsField";
+import { SwitchRow } from "@/ui/composites/SwitchRow";
 import { Button } from "@/ui/primitives/button";
-import {
-    Dialog,
-    DialogBody,
-    DialogClose,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from "@/ui/primitives/dialog";
-import { Switch } from "@/ui/primitives/switch";
+import { Dialog, DialogClose, DialogContent } from "@/ui/primitives/dialog";
+import { ScrollArea } from "@/ui/primitives/scroll-area";
 
 import { API_FORMAT_I18N_KEYS } from "../api-format";
+import { brandFallback, modelBrand } from "../model-brand";
 import {
-    basicCapabilityEntries,
-    extendedFeatureEntries,
+    capabilityEntries,
+    isMounted,
+    parameterEntries,
     withCapability,
     withModelParam,
 } from "../model-features";
-import type { ExtendedFeatureEntry } from "../model-features";
-import { FeatureCard } from "./FeatureCard";
-import { FeaturePool } from "./FeaturePool";
-import { FeatureSummary } from "./FeatureSummary";
+import type { ParameterEntry } from "../model-features";
+import { FeatureDetails } from "./FeatureDetails";
 import { ModelBasicFields } from "./ModelBasicFields";
+import { ModelParamsTab } from "./ModelParamsTab";
 
 /**
  * The model being edited. A closed editor keeps its content while the dialog
@@ -43,45 +37,34 @@ export interface EditFlow {
     version: number;
 }
 
-interface ModelEditDialogProps {
-    flow: EditFlow | undefined;
+interface ModelEditorProps {
     apiFormat: ApiFormat;
+    baseUrl: string;
     capabilityCatalog: readonly CapabilityCatalogItem[];
     paramCatalog: readonly ParamCatalogItem[];
     onSave: (model: Model) => void;
-    onClose: () => void;
 }
 
 /**
- * Dialog editing one model of a provider: identity fields, capability switches,
- * and optional web capability flags and request parameters.
+ * Dialog editing one model of a provider: metadata and capabilities in one tab,
+ * and the parameters its requests carry in the other.
  */
 export function ModelEditDialog({
     flow,
-    apiFormat,
-    capabilityCatalog,
-    paramCatalog,
-    onSave,
     onClose,
-}: ModelEditDialogProps) {
-    const { t } = useTranslation();
+    ...editor
+}: ModelEditorProps & { flow: EditFlow | undefined; onClose: () => void }) {
     return (
         <Dialog
             open={flow?.open ?? false}
             onOpenChange={() => onClose()}
         >
-            <DialogContent
-                size="xl"
-                closeLabel={t("common.close")}
-            >
+            <DialogContent size="xl">
                 {flow !== undefined && (
                     <ModelEditForm
                         key={flow.version}
                         model={flow.model}
-                        apiFormat={apiFormat}
-                        capabilityCatalog={capabilityCatalog}
-                        paramCatalog={paramCatalog}
-                        onSave={onSave}
+                        {...editor}
                     />
                 )}
             </DialogContent>
@@ -92,178 +75,126 @@ export function ModelEditDialog({
 function ModelEditForm({
     model,
     apiFormat,
+    baseUrl,
     capabilityCatalog,
     paramCatalog,
     onSave,
-}: {
-    model: Model;
-    apiFormat: ApiFormat;
-    capabilityCatalog: readonly CapabilityCatalogItem[];
-    paramCatalog: readonly ParamCatalogItem[];
-    onSave: (model: Model) => void;
-}) {
+}: ModelEditorProps & { model: Model }) {
     const { t } = useTranslation();
     const [draft, setDraft] = useState(model);
-    const formatKey = API_FORMAT_I18N_KEYS[apiFormat];
-    const capabilities = basicCapabilityEntries(
-        draft,
-        apiFormat,
-        capabilityCatalog,
-    );
-    const extended = extendedFeatureEntries(
+    const name = draft.name.trim() === "" ? draft.id : draft.name.trim();
+    const brand = modelBrand(draft, baseUrl);
+    const parameters = parameterEntries(
         draft,
         apiFormat,
         capabilityCatalog,
         paramCatalog,
     );
-    const unmounted = extended.filter((entry) =>
-        entry.entryKind === "webCapability"
-            ? !entry.mounted
-            : entry.spec === undefined,
-    );
-    const mount = (entry: ExtendedFeatureEntry) => {
-        if (entry.entryKind === "webCapability") {
-            setDraft((cur) => withCapability(cur, apiFormat, entry.key, true));
-        } else {
-            setDraft((cur) =>
-                withModelParam(
-                    cur,
-                    apiFormat,
-                    entry.key,
-                    entry.catalog.template,
-                ),
-            );
+    const setCapability = (key: string, enabled: boolean) =>
+        setDraft((cur) => withCapability(cur, apiFormat, key, enabled));
+    const setMounted = (entry: ParameterEntry, mounted: boolean) => {
+        if (entry.entryKind === "flag") {
+            setCapability(entry.key, mounted);
+            return;
         }
+        const spec = mounted ? entry.catalog.template : undefined;
+        setDraft((cur) => withModelParam(cur, apiFormat, entry.key, spec));
     };
 
     return (
-        <>
-            <DialogHeader>
-                <DialogTitle>{t("provider.editModel")}</DialogTitle>
-                <DialogDescription>{t(formatKey)}</DialogDescription>
-            </DialogHeader>
-            <DialogBody>
-                <div>
-                    <ModelBasicFields
-                        model={draft}
-                        onChange={setDraft}
-                    />
-                </div>
-                <PaneSection
-                    title={t("provider.basicFeatures")}
-                    divider="top"
-                >
-                    <div className="flex flex-col">
-                        {capabilities.map((entry) => (
-                            <SettingsRow
-                                key={entry.key}
-                                label={<FeatureSummary entry={entry} />}
-                            >
-                                <Switch
-                                    checked={entry.enabled}
-                                    onCheckedChange={(on) =>
-                                        setDraft((cur) =>
-                                            withCapability(
-                                                cur,
-                                                apiFormat,
-                                                entry.key,
-                                                on,
-                                            ),
-                                        )
-                                    }
-                                    aria-label={t(
-                                        `modelFeature.${entry.key}.label`,
-                                    )}
+        <EditorDialogLayout
+            icon={
+                <ModelBrandIcon
+                    brand={brand}
+                    fallback={brandFallback(draft)}
+                />
+            }
+            title={name}
+            identifier={draft.id}
+            note={t(API_FORMAT_I18N_KEYS[apiFormat])}
+            closeLabel={t("common.close")}
+            defaultTab="model"
+            tabs={[
+                {
+                    value: "model",
+                    label: t("provider.model"),
+                    content: (
+                        <ScrollArea fade>
+                            <div className="flex flex-col gap-6 p-6">
+                                <ModelBasicFields
+                                    model={draft}
+                                    baseUrl={baseUrl}
+                                    onChange={setDraft}
                                 />
-                            </SettingsRow>
-                        ))}
-                    </div>
-                </PaneSection>
-                <PaneSection
-                    title={t("provider.extendedFeatures")}
-                    divider="top"
-                >
-                    <div className="flex flex-col gap-4">
-                        <FeaturePool
-                            entries={unmounted}
-                            onMount={mount}
-                        />
-                        {extended.map((entry) => {
-                            if (entry.entryKind === "webCapability") {
-                                return (
-                                    entry.mounted && (
-                                        <FeatureCard
-                                            key={entry.key}
-                                            entry={entry}
-                                            onUnmount={() =>
-                                                setDraft((cur) =>
-                                                    withCapability(
-                                                        cur,
-                                                        apiFormat,
-                                                        entry.key,
-                                                        false,
-                                                    ),
-                                                )
-                                            }
-                                        />
-                                    )
-                                );
-                            }
-                            return (
-                                entry.spec !== undefined && (
-                                    <FeatureCard
-                                        key={entry.key}
-                                        entry={entry}
-                                        param={{
-                                            spec: entry.spec,
-                                            catalog: entry.catalog,
-                                        }}
-                                        onChangeParam={(nextSpec) =>
-                                            setDraft((cur) =>
-                                                withModelParam(
-                                                    cur,
-                                                    apiFormat,
-                                                    entry.key,
-                                                    nextSpec,
-                                                ),
-                                            )
-                                        }
-                                        onUnmount={() =>
-                                            setDraft((cur) =>
-                                                withModelParam(
-                                                    cur,
-                                                    apiFormat,
-                                                    entry.key,
-                                                    undefined,
-                                                ),
-                                            )
-                                        }
-                                    />
+                                <PaneSection
+                                    title={t("provider.capabilities")}
+                                    divider="none"
+                                >
+                                    <div className="grid gap-x-6 sm:grid-cols-2">
+                                        {capabilityEntries(
+                                            draft,
+                                            apiFormat,
+                                            capabilityCatalog,
+                                        ).map((entry) => (
+                                            <SwitchRow
+                                                key={entry.key}
+                                                label={t(
+                                                    `modelFeature.${entry.key}.label`,
+                                                )}
+                                                checked={entry.enabled}
+                                                onCheckedChange={(on) =>
+                                                    setCapability(entry.key, on)
+                                                }
+                                            >
+                                                <FeatureDetails
+                                                    entry={entry}
+                                                    described={false}
+                                                />
+                                            </SwitchRow>
+                                        ))}
+                                    </div>
+                                </PaneSection>
+                            </div>
+                        </ScrollArea>
+                    ),
+                },
+                {
+                    value: "parameters",
+                    label: t("provider.parameters"),
+                    count: parameters.filter(isMounted).length,
+                    content: (
+                        <ModelParamsTab
+                            entries={parameters}
+                            brand={brand}
+                            onMount={(entry) => setMounted(entry, true)}
+                            onUnmount={(entry) => setMounted(entry, false)}
+                            onSpecChange={(spec) =>
+                                setDraft((cur) =>
+                                    withModelParam(
+                                        cur,
+                                        apiFormat,
+                                        spec.key,
+                                        spec,
+                                    ),
                                 )
-                            );
-                        })}
-                    </div>
-                </PaneSection>
-            </DialogBody>
-            <DialogFooter>
-                <DialogClose render={<Button variant="outline" />}>
-                    {t("common.cancel")}
-                </DialogClose>
-                <Button
-                    type="button"
-                    onClick={() =>
-                        onSave({
-                            ...draft,
-                            name:
-                                draft.name.trim() === ""
-                                    ? draft.id
-                                    : draft.name.trim(),
-                        })
-                    }
-                >
-                    {t("common.save")}
-                </Button>
-            </DialogFooter>
-        </>
+                            }
+                        />
+                    ),
+                },
+            ]}
+            footer={
+                <>
+                    <DialogClose render={<Button variant="outline" />}>
+                        {t("common.cancel")}
+                    </DialogClose>
+                    <Button
+                        type="button"
+                        onClick={() => onSave({ ...draft, name })}
+                    >
+                        {t("common.save")}
+                    </Button>
+                </>
+            }
+        />
     );
 }

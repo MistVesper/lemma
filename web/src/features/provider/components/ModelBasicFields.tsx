@@ -2,24 +2,28 @@ import { useId } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Model } from "@/gen/wire/Model";
-import { SettingsField } from "@/ui/composites/SettingsField";
 import { Input } from "@/ui/primitives/input";
 
 import { ContextWindowField } from "./ContextWindowField";
+import { EditorField } from "./EditorField";
 import { ModelVendorSelect } from "./ModelVendorSelect";
 
 interface ModelBasicFieldsProps {
     model: Model;
+    baseUrl: string;
     onChange: (model: Model) => void;
 }
 
 /**
- * Identity fields of a model draft: its fixed ID, display name, vendor, release
- * date, and context window.
+ * Editable metadata of a model draft: display name, vendor, release date, and
+ * context window.
  */
-export function ModelBasicFields({ model, onChange }: ModelBasicFieldsProps) {
+export function ModelBasicFields({
+    model,
+    baseUrl,
+    onChange,
+}: ModelBasicFieldsProps) {
     const { t } = useTranslation();
-    const idField = useId();
     const nameField = useId();
     const vendorField = useId();
     const dateField = useId();
@@ -31,20 +35,9 @@ export function ModelBasicFields({ model, onChange }: ModelBasicFieldsProps) {
         );
     };
     return (
-        <>
-            <div className="grid gap-x-4 sm:grid-cols-2">
-                <SettingsField
-                    label={t("provider.modelId")}
-                    htmlFor={idField}
-                    description={t("provider.modelIdDesc")}
-                >
-                    <Input
-                        id={idField}
-                        value={model.id}
-                        readOnly
-                    />
-                </SettingsField>
-                <SettingsField
+        <div className="flex flex-col gap-4">
+            <div className="grid gap-4 sm:grid-cols-3">
+                <EditorField
                     label={t("provider.modelName")}
                     htmlFor={nameField}
                 >
@@ -54,18 +47,20 @@ export function ModelBasicFields({ model, onChange }: ModelBasicFieldsProps) {
                         placeholder={model.id}
                         onChange={(e) => patch({ name: e.target.value })}
                     />
-                </SettingsField>
-                <SettingsField
+                </EditorField>
+                <EditorField
                     label={t("provider.modelVendor")}
                     htmlFor={vendorField}
                 >
                     <ModelVendorSelect
                         id={vendorField}
+                        modelId={model.id}
+                        baseUrl={baseUrl}
                         vendor={model.vendor}
                         onChange={(vendor) => patch({ vendor })}
                     />
-                </SettingsField>
-                <SettingsField
+                </EditorField>
+                <EditorField
                     label={t("provider.releaseDate")}
                     htmlFor={dateField}
                 >
@@ -75,12 +70,12 @@ export function ModelBasicFields({ model, onChange }: ModelBasicFieldsProps) {
                         value={model.releaseDate}
                         onChange={(e) => patch({ releaseDate: e.target.value })}
                     />
-                </SettingsField>
+                </EditorField>
             </div>
             <ContextWindowField
                 value={model.contextWindow}
                 onChange={setContextWindow}
             />
-        </>
+        </div>
     );
 }

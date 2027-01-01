@@ -54,7 +54,8 @@ function DialogOverlay({
 /**
  * `closeLabel` names the corner close button; without it the dialog has none.
  * The dialog centers below the desktop titlebar and scrolls when the window is
- * too short for it.
+ * too short for it. `xl` keeps one height and leaves padding and scrolling to
+ * its only child, an `EditorDialogLayout`.
  */
 function DialogContent({
     className,
@@ -73,7 +74,7 @@ function DialogContent({
                 data-slot="dialog-content"
                 data-size={size}
                 className={cn(
-                    "fixed top-[calc(50%+var(--titlebar-safe-top,0px)/2)] left-1/2 z-50 grid max-h-[calc(100dvh-var(--titlebar-safe-top,0px)-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-xl border border-outline bg-surface p-4 text-body text-text shadow-modal transition-[opacity,scale] duration-base ease-enter outline-none data-ending-style:scale-97 data-ending-style:opacity-0 data-ending-style:duration-fast data-starting-style:scale-97 data-starting-style:opacity-0 data-[size=xl]:max-h-[calc(100dvh-var(--titlebar-safe-top,0px)-4rem)] data-[size=xl]:grid-rows-[auto_minmax(0,1fr)_auto] motion-reduce:transition-none sm:data-[size=default]:max-w-100 sm:data-[size=lg]:max-w-120 sm:data-[size=xl]:max-w-160",
+                    "fixed top-[calc(50%+var(--titlebar-safe-top,0px)/2)] left-1/2 z-50 grid max-h-[calc(100dvh-var(--titlebar-safe-top,0px)-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-xl border border-outline bg-surface p-4 text-body text-text shadow-modal transition-[opacity,scale] duration-base ease-enter outline-none data-ending-style:scale-97 data-ending-style:opacity-0 data-ending-style:duration-fast data-starting-style:scale-97 data-starting-style:opacity-0 data-[size=xl]:h-160 data-[size=xl]:max-h-[calc(100dvh-var(--titlebar-safe-top,0px)-4rem)] data-[size=xl]:grid-rows-[minmax(0,1fr)] data-[size=xl]:overflow-hidden data-[size=xl]:p-0 motion-reduce:transition-none sm:data-[size=default]:max-w-100 sm:data-[size=lg]:max-w-120 sm:data-[size=xl]:max-w-[min(48.75rem,calc(100%-2rem))]",
                     className,
                 )}
                 {...props}

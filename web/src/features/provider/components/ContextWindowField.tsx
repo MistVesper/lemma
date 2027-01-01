@@ -2,13 +2,14 @@ import { useId } from "react";
 import { useTranslation } from "react-i18next";
 
 import { NumberField } from "@/ui/composites/NumberField";
-import { SettingsField } from "@/ui/composites/SettingsField";
 import { Slider } from "@/ui/primitives/slider";
 
 import { formatContextWindow } from "../model-capabilities";
+import { EditorField } from "./EditorField";
 
 const STOPS = [
     4096, 8192, 16_384, 32_768, 65_536, 131_072, 200_000, 1_048_576, 2_097_152,
+    4_194_304,
 ] as const;
 
 const TICK_LABELS = STOPS.map(formatContextWindow);
@@ -34,7 +35,7 @@ interface ContextWindowFieldProps {
 
 /**
  * Context window of a model: a slider snapping to common sizes beside an exact
- * token count, which is empty while the window is unknown.
+ * token count with its short form, which is empty while the window is unknown.
  */
 export function ContextWindowField({
     value,
@@ -43,7 +44,7 @@ export function ContextWindowField({
     const { t } = useTranslation();
     const id = useId();
     return (
-        <SettingsField
+        <EditorField
             label={t("provider.contextWindow")}
             htmlFor={id}
         >
@@ -76,10 +77,15 @@ export function ContextWindowField({
                     value={value ?? null}
                     min={1}
                     integer
-                    width="md"
+                    width="lg"
+                    suffix={
+                        value === undefined
+                            ? undefined
+                            : formatContextWindow(value)
+                    }
                     onValueChange={(next) => onChange(next ?? undefined)}
                 />
             </div>
-        </SettingsField>
+        </EditorField>
     );
 }

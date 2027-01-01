@@ -16,7 +16,8 @@
   "lockFileMaintenance": {
     "enabled": true,
     "schedule": ["before 6am on wednesday"],
-    "automerge": true
+    "automerge": true,
+    "minimumReleaseAge": null
   },
   "packageRules": [
     {
@@ -38,6 +39,11 @@
       "description": "Wait 7 days before proposing major updates",
       "matchUpdateTypes": ["major"],
       "minimumReleaseAge": "7 days"
+    },
+    {
+      "description": "Allow digest updates without a release timestamp instead of stalling stability-days",
+      "matchUpdateTypes": ["digest", "pinDigest"],
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
     },
     {
       "description": "Group patch updates by ecosystem and automerge once CI passes",
@@ -78,6 +84,14 @@
       "description": "Run mise tool and lockfile updates monthly to reduce CI cache churn",
       "matchManagers": ["mise"],
       "schedule": ["before 6am on the first day of the month"]
+    },
+    {
+      "description": "Group non-major GitHub Actions updates and automerge once CI passes",
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["digest", "patch", "minor"],
+      "groupName": "github-actions updates",
+      "groupSlug": "github-actions",
+      "automerge": true
     },
     {
       "description": "Do not automerge 0.0.x packages where patch updates can break",

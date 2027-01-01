@@ -89,7 +89,7 @@ class MessageComposerTest {
         compose.onNodeWithText(text, useUnmergedTree = true).performSemanticsAction(
             SemanticsActions.GetTextLayoutResult
         ) {
-            it(layouts)
+            assertTrue(it(layouts))
         }
         return layouts.single().let { it.size.width < it.multiParagraph.maxIntrinsicWidth.toInt() }
     }

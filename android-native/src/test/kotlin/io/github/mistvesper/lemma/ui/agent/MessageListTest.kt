@@ -209,7 +209,7 @@ class MessageListTest {
     private fun isCut(text: String): Boolean {
         val layouts = mutableListOf<TextLayoutResult>()
         compose.onNodeWithText(text).performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
-            it(layouts)
+            assertTrue(it(layouts))
         }
         return layouts.single().isLineEllipsized(0)
     }

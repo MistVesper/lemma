@@ -2,6 +2,8 @@ import java.io.ByteArrayOutputStream
 import java.util.Properties
 import javax.inject.Inject
 import javax.xml.parsers.DocumentBuilderFactory
+import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
+import org.jetbrains.kotlin.gradle.dsl.ReturnValueCheckerMode
 import org.w3c.dom.Element
 
 plugins {
@@ -125,6 +127,8 @@ fun Task.registerLemmaRustInputs() {
 }
 
 kotlin {
+    @OptIn(ExperimentalKotlinGradlePluginApi::class)
+    returnValueCheckerMode = ReturnValueCheckerMode.Full
     compilerOptions {
         allWarningsAsErrors = true
     }

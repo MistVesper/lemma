@@ -80,6 +80,7 @@ internal fun ProviderDetailScreen(
         ModelList(
             models = endpoint.models,
             apiFormat = endpoint.apiFormat,
+            baseUrl = endpoint.baseUrl,
             fetching = viewModel.fetchState is ModelFetchState.Fetching,
             addingModels = viewModel.addingModels,
             saveFailure = viewModel.modelSaveFailure,

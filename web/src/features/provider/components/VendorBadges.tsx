@@ -1,44 +1,44 @@
 import type { ParseKeys } from "i18next";
-import type { ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 
+import { ModelBrandIcon } from "@/ui/composites/ModelBrandIcon";
 import { Badge } from "@/ui/primitives/badge";
 
-const VENDOR_TAGS: Readonly<
-    Record<
-        string,
-        {
-            label: ParseKeys;
-            tone: NonNullable<ComponentProps<typeof Badge>["tone"]>;
-        }
-    >
-> = {
-    openai: { label: "provider.vendorOpenai", tone: "openai" },
-    deepseek: { label: "provider.vendorDeepseek", tone: "deepseek" },
-    glm: { label: "provider.vendorGlm", tone: "glm" },
-    kimi: { label: "provider.vendorKimi", tone: "kimi" },
-    qwen: { label: "provider.vendorQwen", tone: "qwen" },
-    generic: { label: "provider.vendorGeneric", tone: "warning" },
-    legacy: { label: "provider.vendorLegacy", tone: "warning" },
-};
+import { vendorBrand } from "../model-brand";
+import { VENDOR_LABELS } from "../vendor-labels";
+
+const SCOPE_LABELS: readonly (readonly [string, ParseKeys])[] = [
+    ...VENDOR_LABELS,
+    ["generic", "provider.vendorGeneric"],
+    ["legacy", "provider.vendorLegacy"],
+];
 
 /**
- * Tinted badges naming the vendors that implement a parameter outside the API
- * format's baseline specification.
+ * Neutral tags naming the vendors that implement a field outside the baseline
+ * of its API format, each with its brand mark; `generic` and `legacy` scopes
+ * are plain text.
  */
 export function VendorBadges({ vendors }: { vendors: readonly string[] }) {
     const { t } = useTranslation();
-    return vendors.flatMap((vendor) => {
-        const tag = VENDOR_TAGS[vendor];
-        return tag === undefined
-            ? []
-            : [
-                  <Badge
-                      key={vendor}
-                      tone={tag.tone}
-                  >
-                      {t(tag.label)}
-                  </Badge>,
-              ];
-    });
+    return SCOPE_LABELS.filter(([scope]) => vendors.includes(scope)).map(
+        ([scope, label]) => {
+            const brand = vendorBrand(scope);
+            return (
+                <Badge
+                    key={scope}
+                    icon={
+                        brand !== undefined && (
+                            <ModelBrandIcon
+                                brand={brand}
+                                fallback={scope}
+                                size="compact"
+                            />
+                        )
+                    }
+                >
+                    {t(label)}
+                </Badge>
+            );
+        },
+    );
 }

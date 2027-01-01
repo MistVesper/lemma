@@ -7,6 +7,7 @@ interface WireValueSelectProps<Value extends string | boolean> {
     unsetLabel: string;
     value: Value | undefined;
     choices: readonly (readonly [value: Value, wire: string])[];
+    width?: "min" | "full" | undefined;
     onValueChange: (value: Value | undefined) => void;
 }
 
@@ -19,6 +20,7 @@ export function WireValueSelect<Value extends string | boolean>({
     unsetLabel,
     value,
     choices,
+    width = "min",
     onValueChange,
 }: WireValueSelectProps<Value>) {
     const items: { value: Value | null; label: ReactNode }[] = [
@@ -33,7 +35,7 @@ export function WireValueSelect<Value extends string | boolean>({
             aria-label={label}
             items={items}
             value={value ?? null}
-            width="min"
+            width={width}
             onValueChange={(next) => onValueChange(next ?? undefined)}
         />
     );

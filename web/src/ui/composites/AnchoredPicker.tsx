@@ -1,6 +1,7 @@
 import { useId, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, ReactElement, ReactNode } from "react";
 
+import { cn } from "@/ui/lib/cn";
 import {
     Popover,
     PopoverContent,
@@ -16,6 +17,12 @@ export interface AnchoredPickerItem {
     label: string;
     sublabel?: string | undefined;
     mono?: boolean;
+    /** Extra line below the texts. */
+    detail?: ReactNode;
+    /** Text the search matches besides the label and sublabel. */
+    keywords?: string | undefined;
+    /** Lists the item only for a matching search; choosing it closes the picker. */
+    searchOnly?: boolean | undefined;
     selected?: boolean;
     onSelect: () => void;
 }
@@ -43,13 +50,17 @@ interface AnchoredPickerProps {
     groups: AnchoredPickerGroup[];
     footerAction?: AnchoredPickerFooterAction | undefined;
     multiple?: boolean | undefined;
+    /**
+     * Where the trigger stands: `composer` opens a 340px popup clear of the
+     * composer, and `toolbar` a taller 392px one aligned to the trigger's end.
+     */
+    placement?: "composer" | "toolbar" | undefined;
 }
 
 /**
- * 340px anchored searchable picker popover with grouped options, keyboard
- * navigation from the search field, and optional `header` controls above it.
- * Choosing an option closes the picker unless `multiple` options can be
- * selected.
+ * Anchored searchable picker popover with grouped options, keyboard navigation
+ * from the search field, and optional `header` controls above it. Choosing an
+ * option closes the picker unless `multiple` options can be selected.
  */
 export function AnchoredPicker({
     open,
@@ -61,6 +72,7 @@ export function AnchoredPicker({
     groups,
     footerAction,
     multiple = false,
+    placement = "composer",
 }: AnchoredPickerProps) {
     const baseId = useId();
     const [query, setQuery] = useState("");
@@ -80,17 +92,20 @@ export function AnchoredPicker({
         const matches = (text: string | undefined) =>
             text?.toLowerCase().includes(needle) ?? false;
         const filtered = groups
-            .map((group) =>
-                matches(group.label) || matches(group.meta)
-                    ? group
-                    : {
-                          ...group,
-                          items: group.items.filter(
-                              (item) =>
-                                  matches(item.label) || matches(item.sublabel),
-                          ),
-                      },
-            )
+            .map((group) => {
+                const matched = matches(group.label) || matches(group.meta);
+                return {
+                    ...group,
+                    items: group.items.filter(
+                        (item) =>
+                            (needle !== "" || item.searchOnly !== true) &&
+                            (matched ||
+                                matches(item.label) ||
+                                matches(item.sublabel) ||
+                                matches(item.keywords)),
+                    ),
+                };
+            })
             .filter((group) => group.items.length > 0);
         const flat: AnchoredPickerItem[] = [];
         const entries = filtered.map((group) => {
@@ -111,7 +126,7 @@ export function AnchoredPicker({
 
     const selectItem = (item: AnchoredPickerItem) => {
         item.onSelect();
-        if (!multiple) {
+        if (!multiple || item.searchOnly === true) {
             handleOpenChange(false);
         }
     };
@@ -156,11 +171,14 @@ export function AnchoredPicker({
         >
             <PopoverTrigger render={trigger} />
             <PopoverContent
-                align="start"
-                sideOffset={16}
+                align={placement === "toolbar" ? "end" : "start"}
+                sideOffset={placement === "toolbar" ? 4 : 16}
                 initialFocus={searchInputRef}
                 onKeyDown={handleKeyDown}
-                className="w-85 overflow-hidden"
+                className={cn(
+                    "overflow-hidden",
+                    placement === "toolbar" ? "w-98" : "w-85",
+                )}
             >
                 {header !== undefined && (
                     <div className="border-b border-border p-1">{header}</div>
@@ -182,7 +200,11 @@ export function AnchoredPicker({
                 />
                 <ScrollArea
                     fade
-                    className="max-h-[min(18rem,28vh)]"
+                    className={
+                        placement === "toolbar"
+                            ? "max-h-[min(28rem,50vh)]"
+                            : "max-h-[min(18rem,28vh)]"
+                    }
                     viewportProps={{
                         id: `${baseId}-list`,
                         role: "listbox",

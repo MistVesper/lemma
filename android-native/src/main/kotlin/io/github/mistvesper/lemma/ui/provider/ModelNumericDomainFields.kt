@@ -66,7 +66,7 @@ internal fun IntRangeDomainFields(
             )
         }
         LongInputRow(
-            label = stringResource(R.string.provider_session_default),
+            label = stringResource(R.string.provider_default_value),
             value = domain.defaultValue,
             placeholder = notSent,
             onChange = { nextDef ->
@@ -111,7 +111,7 @@ internal fun FloatRangeDomainFields(
             },
         )
         DoubleInputRow(
-            label = stringResource(R.string.provider_session_default),
+            label = stringResource(R.string.provider_default_value),
             value = domain.defaultValue,
             placeholder = stringResource(R.string.provider_not_sent),
             onChange = { nextDef ->

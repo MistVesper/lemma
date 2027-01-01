@@ -144,6 +144,7 @@ export function EndpointSettings({
             </SettingsSection>
             <ModelList
                 apiFormat={endpoint.apiFormat}
+                baseUrl={endpoint.baseUrl}
                 models={endpoint.models}
                 capabilityCatalog={capabilityCatalog}
                 paramCatalog={paramCatalog}

@@ -31,6 +31,8 @@ import { ModelRow } from "./ModelRow";
 
 interface ModelListProps extends ModelSource {
     apiFormat: ApiFormat;
+    /** Base URL of the endpoint, which tells the vendor of an unnamed model. */
+    baseUrl: string;
     models: Model[];
     capabilityCatalog: readonly CapabilityCatalogItem[];
     paramCatalog: readonly ParamCatalogItem[];
@@ -51,6 +53,7 @@ interface RemoveFlow {
  */
 export function ModelList({
     apiFormat,
+    baseUrl,
     models,
     capabilityCatalog,
     paramCatalog,
@@ -171,6 +174,7 @@ export function ModelList({
                         key={model.id}
                         model={model}
                         apiFormat={apiFormat}
+                        baseUrl={baseUrl}
                         lines={rowLines}
                         detail={model === detailed?.model ? detail : ""}
                         disabled={adding}
@@ -244,6 +248,7 @@ export function ModelList({
             <ModelEditDialog
                 flow={edit}
                 apiFormat={apiFormat}
+                baseUrl={baseUrl}
                 capabilityCatalog={capabilityCatalog}
                 paramCatalog={paramCatalog}
                 onClose={closeEditor}

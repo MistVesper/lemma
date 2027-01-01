@@ -29,7 +29,7 @@ class ModelBrandIconTest {
     @get:Rule(order = 1) val compose = createComposeRule()
 
     @Test
-    fun aModelTakesTheBrandOfItsVendorAndElseOfItsId() {
+    fun aModelTakesTheBrandOfItsVendorThenOfItsIdAndThenOfItsEndpoint() {
         val brands =
             mapOf(
                 ("anthropic" to "claude-opus-5") to ModelBrand.Claude,
@@ -39,14 +39,55 @@ class ModelBrandIconTest {
                 ("" to "gemini-2.5-flash") to ModelBrand.Gemini,
                 ("" to "deepseek-chat") to ModelBrand.DeepSeek,
                 ("" to "zhipu/glm-4.6") to ModelBrand.Zhipu,
+                ("" to "z-ai/glm-5") to ModelBrand.Zhipu,
+                ("" to "accounts/fireworks/models/qwen3-235b") to ModelBrand.Qwen,
+                ("" to "relay/o3-mini") to ModelBrand.OpenAi,
                 ("" to "moonshot-v1-8k") to ModelBrand.Kimi,
                 ("" to "qwen3-max") to ModelBrand.Qwen,
                 ("" to "gpt-5.4") to ModelBrand.OpenAi,
                 ("" to "o3-mini") to ModelBrand.OpenAi,
-                ("mistral" to "mistral-large") to null,
+                ("" to "custom-1") to ModelBrand.Claude,
             )
 
-        assertEquals(brands, brands.mapValues { (model) -> modelBrand(model.first, model.second) })
+        assertEquals(
+            brands,
+            brands.mapValues { (model) ->
+                modelBrand(model.first, model.second, "https://api.anthropic.com")
+            },
+        )
+    }
+
+    @Test
+    fun anUnnamedModelTakesTheBrandOfAnOfficialHostOnly() {
+        val brands =
+            mapOf(
+                "https://api.openai.com/v1" to ModelBrand.OpenAi,
+                "https://api.anthropic.com" to ModelBrand.Claude,
+                "https://generativelanguage.googleapis.com" to ModelBrand.Gemini,
+                "https://api.deepseek.com/v1" to ModelBrand.DeepSeek,
+                "https://open.bigmodel.cn/api/paas/v4" to ModelBrand.Zhipu,
+                "https://api.z.ai/api/paas/v4" to ModelBrand.Zhipu,
+                "https://api.moonshot.cn/v1" to ModelBrand.Kimi,
+                "https://api.moonshot.ai/v1" to ModelBrand.Kimi,
+                "https://dashscope.aliyuncs.com/compatible-mode/v1" to ModelBrand.Qwen,
+                "https://dashscope-intl.aliyuncs.com/compatible-mode/v1" to ModelBrand.Qwen,
+                "https://notz.ai" to null,
+                "https://api.openai.com.evil.dev" to null,
+                "not a url" to null,
+                "" to null,
+            )
+
+        assertEquals(
+            brands,
+            brands.mapValues { (baseUrl) -> modelBrand("mistral", "mistral-large", baseUrl) },
+        )
+    }
+
+    @Test
+    fun theFallbackLetterComesFromTheNameAndElseFromTheLastSegmentOfTheId() {
+        assertEquals("Meta Llama", brandFallback("org/llama-4", "Meta Llama"))
+        assertEquals("llama-4", brandFallback("org/llama-4", "org/llama-4"))
+        assertEquals("llama-4", brandFallback("llama-4", " "))
     }
 
     @Test

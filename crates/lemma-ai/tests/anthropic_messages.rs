@@ -793,6 +793,33 @@ async fn thinking_blocks_are_bound_only_while_the_request_thinks() -> Result<(),
 }
 
 #[tokio::test]
+async fn thinking_fields_are_sent_as_configured_for_every_thinking_type()
+-> Result<(), Box<dyn Error>> {
+    for kind in ["adaptive", "enabled", "disabled", "between_tools"] {
+        let transport = ScriptedTransport::streaming("data: {\"type\":\"message_stop\"}\n\n");
+        let request = ModelRequest {
+            wire: ResolvedWireParams {
+                stream: Some(true),
+                thinking: Some(kind.to_owned()),
+                thinking_display: Some("summarized".to_owned()),
+                thinking_budget_tokens: Some(2048),
+                ..Default::default()
+            },
+            ..json_request()
+        };
+
+        collect(&transport, endpoint(ApiFormat::AnthropicMessages), request).await?;
+
+        let body = transport.sent()[0].body.clone().ok_or("missing body")?;
+        assert_eq!(
+            body["thinking"],
+            json!({ "type": kind, "budget_tokens": 2048, "display": "summarized" })
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn unsigned_thinking_is_replayed_to_a_model_that_requires_reasoning()
 -> Result<(), Box<dyn Error>> {
     let foreign = ThinkingReplay::Gemini {

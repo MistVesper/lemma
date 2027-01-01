@@ -1,7 +1,7 @@
 import { cva } from "class-variance-authority";
 import type { VariantProps } from "class-variance-authority";
 import XIcon from "lucide-react/icons/x";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { cn } from "@/ui/lib/cn";
 
@@ -12,11 +12,6 @@ const badgeVariants = cva(
             tone: {
                 neutral: "bg-fill text-text-secondary",
                 warning: "bg-warning/10 text-warning",
-                openai: "bg-vendor-openai/10 text-vendor-openai",
-                deepseek: "bg-vendor-deepseek/10 text-vendor-deepseek",
-                glm: "bg-vendor-glm/10 text-vendor-glm",
-                kimi: "bg-vendor-kimi/10 text-vendor-kimi",
-                qwen: "bg-vendor-qwen/10 text-vendor-qwen",
             },
             mono: { true: "font-mono font-normal", false: "font-medium" },
         },
@@ -29,18 +24,21 @@ type BadgeRemoval =
     | { onRemove?: undefined; removeLabel?: undefined };
 
 /**
- * Compact borderless tag. `mono` renders a code identifier; `onRemove` adds a
- * button named `removeLabel` at the end.
+ * Compact borderless tag. `mono` renders a code identifier, `icon` precedes the
+ * text, and `onRemove` adds a button named `removeLabel` at the end.
  */
 function Badge({
     className,
     tone,
     mono = false,
+    icon,
     onRemove,
     removeLabel,
     children,
     ...props
-}: ComponentProps<"span"> & VariantProps<typeof badgeVariants> & BadgeRemoval) {
+}: ComponentProps<"span"> &
+    VariantProps<typeof badgeVariants> &
+    BadgeRemoval & { icon?: ReactNode }) {
     const Content = mono === true ? "code" : "span";
     return (
         <span
@@ -52,6 +50,7 @@ function Badge({
             )}
             {...props}
         >
+            {icon}
             <Content className="min-w-0 truncate font-[inherit]">
                 {children}
             </Content>

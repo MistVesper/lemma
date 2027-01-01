@@ -44,6 +44,11 @@ Applies to `web/src/`, which the desktop renderer also uses. Read [web/AGENTS.md
 | Status of the automatic saves of a page               | `AutoSaveStatus` from `web/src/store/`, which draws `SaveStatusPill`            |
 | Question, reply, and reply actions                    | `Message`                                                                       |
 | Message input with its notices, status, and controls  | `ComposerFrame` holding a `Textarea`                                            |
+| Dialog with tabs that edits one item                  | `EditorDialogLayout` inside a `DialogContent` of size `xl`                      |
+| Name and value rows below a header band               | `PaneTable` holding `PaneTableRow`s                                             |
+| Switch with details that toggles as a whole           | `SwitchRow`                                                                     |
+| Request field path                                    | `WirePath`                                                                      |
+| Default wire value whose options can be dropped       | `WireOptionMenu`; `WireValueSelect` when the options are fixed                  |
 
 Give every `Dialog`, `AlertDialog`, `Sheet`, and detail `Popover` an accessible name through its title part (`DialogTitle`, `AlertDialogTitle`, `SheetTitle`, `PopoverTitle`) or a labelled heading.
 

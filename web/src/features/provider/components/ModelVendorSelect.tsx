@@ -1,48 +1,59 @@
-import type { ParseKeys } from "i18next";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ModelBrandIcon } from "@/ui/composites/ModelBrandIcon";
 import { Select } from "@/ui/composites/Select";
 
-import { modelBrand } from "../model-brand";
-
-const VENDORS: readonly (readonly [vendor: string, label: ParseKeys])[] = [
-    ["openai", "provider.vendorOpenai"],
-    ["anthropic", "provider.vendorAnthropic"],
-    ["gemini", "provider.vendorGemini"],
-    ["deepseek", "provider.vendorDeepseek"],
-    ["glm", "provider.vendorGlm"],
-    ["kimi", "provider.vendorKimi"],
-    ["qwen", "provider.vendorQwen"],
-];
+import { modelBrand, vendorBrand } from "../model-brand";
+import { brandLabel, VENDOR_LABELS } from "../vendor-labels";
 
 interface ModelVendorSelectProps {
     id: string;
+    modelId: string;
+    baseUrl: string;
     vendor: string;
     onChange: (vendor: string) => void;
 }
 
 /**
- * Vendor of a model with its brand mark; Auto leaves the vendor empty so the
- * brand comes from the model ID, and an unlisted vendor stays selectable.
+ * Vendor of a model with its brand mark; Auto leaves the vendor empty and names
+ * the one found from the model ID and endpoint, and an unlisted vendor stays
+ * selectable.
  */
 export function ModelVendorSelect({
     id,
+    modelId,
+    baseUrl,
     vendor,
     onChange,
 }: ModelVendorSelectProps) {
     const { t } = useTranslation();
-    const known = VENDORS.map(([value, label]) => ({
-        value,
-        label: brandLabel(value, t(label)),
+    const detected = modelBrand({ id: modelId, vendor: "" }, baseUrl);
+    const detectedKey =
+        detected === undefined ? undefined : brandLabel(detected);
+    const known = VENDOR_LABELS.map(([value, label]) => ({
+        value: value as string,
+        label: vendorOption(value, t(label)),
     }));
     const items: { value: string | null; label: ReactNode }[] = [
-        { value: null, label: t("provider.vendorAuto") },
+        {
+            value: null,
+            label: (
+                <span className="truncate">
+                    {t("provider.vendorAuto")}
+                    {detectedKey !== undefined && (
+                        <span className="text-text-secondary">
+                            {" · "}
+                            {t(detectedKey)}
+                        </span>
+                    )}
+                </span>
+            ),
+        },
         ...known,
         ...(vendor === "" || known.some((item) => item.value === vendor)
             ? []
-            : [{ value: vendor, label: brandLabel(vendor, vendor) }]),
+            : [{ value: vendor, label: vendorOption(vendor, vendor) }]),
     ];
     return (
         <Select
@@ -55,11 +66,11 @@ export function ModelVendorSelect({
     );
 }
 
-function brandLabel(vendor: string, text: string): ReactNode {
+function vendorOption(vendor: string, text: string): ReactNode {
     return (
         <span className="flex items-center gap-2">
             <ModelBrandIcon
-                brand={modelBrand({ id: "", vendor })}
+                brand={vendorBrand(vendor)}
                 fallback={text}
             />
             {text}

@@ -2,6 +2,8 @@ package io.github.mistvesper.lemma.ui.components
 
 import androidx.annotation.DrawableRes
 import io.github.mistvesper.lemma.R
+import java.net.URI
+import java.net.URISyntaxException
 
 /**
  * A model vendor with a brand [mark], and an [accent] drawn over it when set; a mark that
@@ -38,21 +40,59 @@ private val NAME_BRANDS =
         Regex("claude") to ModelBrand.Claude,
         Regex("gemini") to ModelBrand.Gemini,
         Regex("deepseek") to ModelBrand.DeepSeek,
-        Regex("glm|zhipu") to ModelBrand.Zhipu,
+        Regex("glm|zhipu|z-ai") to ModelBrand.Zhipu,
         Regex("kimi|moonshot") to ModelBrand.Kimi,
         Regex("qwen") to ModelBrand.Qwen,
-        Regex("gpt|^o\\d|openai") to ModelBrand.OpenAi,
+        Regex("gpt|(?:^|/)o\\d|openai") to ModelBrand.OpenAi,
     )
 
-/** The brand of the model [id]: its declared [vendor], else a vendor its ID names. */
-internal fun modelBrand(vendor: String, id: String): ModelBrand? =
-    VENDOR_BRANDS[vendor] ?: brandNamedIn(id)
+private val HOST_BRANDS =
+    listOf(
+        Regex("""^api\.openai\.com$""") to ModelBrand.OpenAi,
+        Regex("""^api\.anthropic\.com$""") to ModelBrand.Claude,
+        Regex("""^generativelanguage\.googleapis\.com$""") to ModelBrand.Gemini,
+        Regex("""^api\.deepseek\.com$""") to ModelBrand.DeepSeek,
+        Regex("""(?:^|\.)(?:bigmodel\.cn|z\.ai)$""") to ModelBrand.Zhipu,
+        Regex("""(?:^|\.)(?:moonshot\.cn|moonshot\.ai)$""") to ModelBrand.Kimi,
+        Regex("""^dashscope(?:-[a-z]+)?\.aliyuncs\.com$""") to ModelBrand.Qwen,
+    )
+
+/** The brand of a catalog or declared [vendor]. */
+internal fun vendorBrand(vendor: String): ModelBrand? = VENDOR_BRANDS[vendor]
+
+/**
+ * The brand of the model [id]: its declared [vendor], else a vendor its ID names, else the vendor
+ * that serves the official API at [baseUrl].
+ */
+internal fun modelBrand(vendor: String, id: String, baseUrl: String): ModelBrand? =
+    vendorBrand(vendor)
+        ?: NAME_BRANDS.firstMatch(id.lowercase())
+        ?: HOST_BRANDS.firstMatch(hostOf(baseUrl))
+
+/**
+ * The text whose first letter stands for a model without a brand: its display [name], or the last
+ * path segment of its [id] while the name repeats the ID.
+ */
+internal fun brandFallback(id: String, name: String): String {
+    val label = name.trim()
+    return if (label.isEmpty() || label == id) id.substringAfterLast('/') else label
+}
 
 /** The brand of a provider: the vendor its [identifier] is, else one it or its [name] names. */
 internal fun providerBrand(identifier: String, name: String): ModelBrand? =
-    VENDOR_BRANDS[identifier] ?: brandNamedIn(identifier) ?: brandNamedIn(name)
+    vendorBrand(identifier)
+        ?: NAME_BRANDS.firstMatch(identifier.lowercase())
+        ?: NAME_BRANDS.firstMatch(name.lowercase())
 
-private fun brandNamedIn(text: String): ModelBrand? {
-    val lowercase = text.lowercase()
-    return NAME_BRANDS.firstOrNull { (pattern) -> pattern.containsMatchIn(lowercase) }?.second
-}
+private fun List<Pair<Regex, ModelBrand>>.firstMatch(text: String): ModelBrand? =
+    firstOrNull { (pattern) ->
+        pattern.containsMatchIn(text)
+    }
+    ?.second
+
+private fun hostOf(baseUrl: String): String =
+    try {
+        URI(baseUrl).host.orEmpty().lowercase()
+    } catch (_: URISyntaxException) {
+        ""
+    }

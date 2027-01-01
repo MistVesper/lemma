@@ -33,17 +33,28 @@ import io.github.mistvesper.lemma.ui.components.LemmaDropdownMenu
 import io.github.mistvesper.lemma.ui.components.ModelBrandIcon
 import io.github.mistvesper.lemma.ui.components.controlSurface
 import io.github.mistvesper.lemma.ui.components.modelBrand
+import io.github.mistvesper.lemma.ui.components.vendorBrand
 
-/** Vendor selector with Auto-detect, known model vendors, and fallback for unlisted vendors. */
+/**
+ * Vendor selector with Auto-detect, which names the vendor found for [modelId] at [baseUrl], the
+ * known model vendors, and an unlisted [vendor].
+ */
 @Composable
 internal fun ModelVendorSelector(
+    modelId: String,
+    baseUrl: String,
     vendor: String,
     onChange: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val interactionSource = remember { MutableInteractionSource() }
-    val autoLabel = stringResource(R.string.provider_vendor_auto)
+    val detected =
+        modelBrand(vendor = "", id = modelId, baseUrl = baseUrl)?.let(::brandLabel)?.let {
+            stringResource(it)
+        }
+    val autoLabel =
+        listOfNotNull(stringResource(R.string.provider_vendor_auto), detected).joinToString(" · ")
     val vendorLabel = stringResource(R.string.provider_model_vendor)
     val knownLabels = KNOWN_MODEL_VENDORS.associate { it.value to stringResource(it.labelRes) }
     val selectedLabel = if (vendor.isEmpty()) autoLabel else knownLabels[vendor] ?: vendor
@@ -68,7 +79,7 @@ internal fun ModelVendorSelector(
         ) {
             if (vendor.isNotEmpty()) {
                 ModelBrandIcon(
-                    brand = modelBrand(vendor, ""),
+                    brand = vendorBrand(vendor),
                     fallback = selectedLabel,
                     size = 18.dp,
                 )
@@ -139,7 +150,7 @@ private fun VendorMenuItem(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (vendor.isNotEmpty()) {
-                    ModelBrandIcon(brand = modelBrand(vendor, ""), fallback = label, size = 18.dp)
+                    ModelBrandIcon(brand = vendorBrand(vendor), fallback = label, size = 18.dp)
                 }
                 Text(
                     text = label,

@@ -4,8 +4,9 @@ import type { ParamSpec } from "@/gen/wire/ParamSpec";
 import { wireCapabilityItem, wireModel, wireParamItem } from "@/testing/wire";
 
 import {
-    basicCapabilityEntries,
-    extendedFeatureEntries,
+    capabilityEntries,
+    groupByScope,
+    parameterEntries,
     withCapability,
     withModelParam,
 } from "./model-features";
@@ -55,7 +56,7 @@ const paramCatalog = [
 ];
 
 describe("model-features", () => {
-    it("projects basic capabilities, web capabilities, and parameter entries for the API format", () => {
+    it("splits model capabilities from parameters and request flags for the API format", () => {
         const model = wireModel({
             id: "m1",
             capabilities: ["tools"],
@@ -67,12 +68,12 @@ describe("model-features", () => {
             ],
         });
 
-        const basic = basicCapabilityEntries(
+        const capabilities = capabilityEntries(
             model,
             "openai-chat-completions",
             capCatalog,
         );
-        expect(basic).toEqual([
+        expect(capabilities).toEqual([
             {
                 key: "tools",
                 wire: "tools[].function",
@@ -81,16 +82,26 @@ describe("model-features", () => {
             },
         ]);
 
-        const extended = extendedFeatureEntries(
+        const parameters = parameterEntries(
             model,
             "openai-chat-completions",
             capCatalog,
             paramCatalog,
         );
-        expect(extended.map((e) => [e.entryKind, e.key])).toEqual([
-            ["webCapability", "deepseek_web_search"],
+        expect(parameters.map((e) => [e.entryKind, e.key])).toEqual([
             ["param", "reasoning_effort"],
             ["param", "stream"],
+            ["flag", "deepseek_web_search"],
+        ]);
+        expect(
+            groupByScope(parameters, "deepseek").map(({ scope, entries }) => [
+                scope,
+                entries.map(({ key }) => key),
+            ]),
+        ).toEqual([
+            ["modelVendor", ["deepseek_web_search"]],
+            ["standard", ["stream"]],
+            ["otherVendors", ["reasoning_effort"]],
         ]);
     });
 
@@ -183,19 +194,10 @@ describe("model-features", () => {
         ];
         const bare = wireModel({ id: "m1" });
         expect(
-            basicCapabilityEntries(
-                bare,
-                "openai-chat-completions",
-                syntheticCap,
-            ),
+            capabilityEntries(bare, "openai-chat-completions", syntheticCap),
         ).toEqual([]);
         expect(
-            extendedFeatureEntries(
-                bare,
-                "openai-chat-completions",
-                syntheticCap,
-                [],
-            ),
+            parameterEntries(bare, "openai-chat-completions", syntheticCap, []),
         ).toEqual([]);
     });
 });

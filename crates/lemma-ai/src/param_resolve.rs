@@ -97,7 +97,7 @@ pub struct ResolvedWireParams {
     pub max_output_tokens: Option<i64>,
     /// OpenAI Responses `max_tool_calls`.
     pub max_tool_calls: Option<i64>,
-    /// OpenAI / Anthropic `tool_choice`; thinking turns Anthropic's `any` into `auto`.
+    /// OpenAI / Anthropic `tool_choice`.
     pub tool_choice: Option<String>,
     /// Gemini `functionCallingConfig.mode`.
     pub function_calling_mode: Option<String>,

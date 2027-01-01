@@ -7,6 +7,10 @@ provider:
     platforms: [web, android]
     en: "Add model"
     zh: "添加模型"
+  addParam:
+    platforms: [web, android]
+    en: "Add parameter"
+    zh: "添加参数"
   addPicked:
     platforms: [web, android]
     plural: count
@@ -16,10 +20,6 @@ provider:
       other: "Add {count} models"
     zh:
       other: "添加 {count} 个模型"
-  allowedValues:
-    platforms: [web, android]
-    en: "Allowed values"
-    zh: "允许的取值"
   apiFormat:
     platforms: [web, android]
     en: "API format"
@@ -76,10 +76,10 @@ provider:
     platforms: [web, android]
     en: "Base URL"
     zh: "接口地址"
-  basicFeatures:
+  capabilities:
     platforms: [web, android]
-    en: "Basic features"
-    zh: "基础特性"
+    en: "Capabilities"
+    zh: "能力"
   capabilityReasoning:
     platforms: [web, android]
     en: "Reasoning"
@@ -116,6 +116,14 @@ provider:
     platforms: [web, android]
     en: "Custom"
     zh: "自定义"
+  customOptions:
+    platforms: [web, android]
+    en: "Custom options"
+    zh: "自定义选项"
+  defaultValue:
+    platforms: [web, android]
+    en: "Default"
+    zh: "默认值"
   deleteDescription:
     platforms: [web, android]
     en: "All API keys and models for this provider will be deleted."
@@ -140,6 +148,10 @@ provider:
     platforms: [web, android]
     en: "No models yet"
     zh: "暂无模型"
+  emptyParams:
+    platforms: [web, android]
+    en: "No parameters"
+    zh: "暂无参数"
   enableNeedsKey:
     platforms: [web, android]
     en: "Add an API key to enable this provider"
@@ -191,10 +203,6 @@ provider:
     platforms: [web, android]
     en: "Enable provider"
     zh: "启用服务商"
-  extendedFeatures:
-    platforms: [web, android]
-    en: "Request parameters"
-    zh: "请求参数"
   fetchModelList:
     platforms: [web, android]
     en: "Fetch models"
@@ -219,6 +227,10 @@ provider:
     platforms: [web, android]
     en: "Max sequences"
     zh: "最多条数"
+  model:
+    platforms: [web, android]
+    en: "Model"
+    zh: "模型"
   modelAdded:
     platforms: [web, android]
     en: "Added"
@@ -243,14 +255,6 @@ provider:
     platforms: [web, android]
     en: "New provider"
     zh: "新建服务商"
-  modelId:
-    platforms: [web, android]
-    en: "Model ID"
-    zh: "模型 ID"
-  modelIdDesc:
-    platforms: [web, android]
-    en: "Can't be changed."
-    zh: "不可修改。"
   modelName:
     platforms: [web, android]
     en: "Display name"
@@ -272,10 +276,31 @@ provider:
     platforms: [web, android]
     en: "No matching models"
     zh: "没有匹配的模型"
+  noParams:
+    platforms: [web, android]
+    en: "No matching parameters"
+    zh: "没有匹配的参数"
   notSent:
     platforms: [web, android]
     en: "Not sent"
     zh: "不发送"
+  otherVendors:
+    platforms: [web, android]
+    en: "Other vendors"
+    zh: "其他厂商"
+  paramDone:
+    platforms: [android]
+    surface: mobile-shell
+    en: "Done"
+    zh: "完成"
+  paramSearchPlaceholder:
+    platforms: [web, android]
+    en: "Search parameters…"
+    zh: "搜索参数…"
+  parameters:
+    platforms: [web, android]
+    en: "Parameters"
+    zh: "参数"
   pickModelsTitle:
     platforms: [web, android]
     en: "Add models"
@@ -322,6 +347,11 @@ provider:
     params: { name: string }
     en: "Remove {name}?"
     zh: "移除 {name}？"
+  removeParam:
+    platforms: [android]
+    surface: mobile-shell
+    en: "Remove parameter"
+    zh: "移除参数"
   rename:
     platforms: [android]
     surface: mobile-shell
@@ -347,10 +377,10 @@ provider:
     platforms: [web, android]
     en: "Select all"
     zh: "全选"
-  sessionDefault:
+  standardGroup:
     platforms: [web, android]
-    en: "New session default"
-    zh: "新会话默认值"
+    en: "Standard"
+    zh: "标准"
   statusDisabled:
     platforms: [web, android]
     en: "Disabled"

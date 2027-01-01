@@ -81,41 +81,44 @@ class ProviderListScreenTest {
     }
 
     @Test
-    fun everyEndpointShowsUntilItsProviderIsCollapsed() {
+    fun endpointsShowOnlyWhileTheirProviderIsExpanded() {
         showList(relay)
+        compose.onNodeWithText("Responses").assertDoesNotExist()
+        compose.onNodeWithText("Add format").assertDoesNotExist()
+        compose.onNode(hasText("relay") and hasText("1/2")).assertIsDisplayed()
+
+        compose
+            .onNode(hasText("relay") and expandable)
+            .performSemanticsAction(SemanticsActions.Expand)
         compose.onNode(hasText("Responses") and hasText("Disabled")).assertIsDisplayed()
         compose.onNodeWithText("1/2").assertDoesNotExist()
         compose.onNode(hasText("Chat Completions") and hasText("Enabled")).performClick()
         assertEquals(listOf("relay:openai-chat-completions"), opened)
 
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithText("Responses").assertIsDisplayed()
         compose.onNode(hasText("relay") and collapsible).performClick()
         compose.onNodeWithText("Responses").assertDoesNotExist()
-        compose.onNodeWithText("Add format").assertDoesNotExist()
         compose.onNode(hasText("relay") and hasText("1/2")).assertIsDisplayed()
-
-        restoration.emulateSavedInstanceStateRestore()
-        compose.onNodeWithText("Responses").assertDoesNotExist()
-        compose
-            .onNode(hasText("relay") and expandable)
-            .performSemanticsAction(SemanticsActions.Expand)
-        compose.onNodeWithText("Responses").assertIsDisplayed()
-        compose.onNodeWithText("1/2").assertDoesNotExist()
     }
 
     @Test
     fun aCollapsedProviderWithoutAnEnabledEndpointShowsNoRatio() {
         showList(samplePredefinedProvider("deepseek", formats = TWO_FORMATS))
 
-        compose.onNodeWithText("Add format").assertDoesNotExist()
-        compose.onNode(hasText("deepseek") and collapsible).performClick()
-
+        compose.onNode(hasText("deepseek") and expandable).assertIsDisplayed()
         compose.onNodeWithText("0/2").assertDoesNotExist()
+
+        compose.onNode(hasText("deepseek") and expandable).performClick()
+        compose.onNodeWithText("Responses").assertIsDisplayed()
+        compose.onNodeWithText("Add format").assertDoesNotExist()
     }
 
     @Test
     fun aFormatAddedFromTheListOpensItsPage() {
         api.onAddProviderEndpoint = { throw ServiceException(engineDisconnectedFailure()) }
         showList(relay)
+        compose.onNodeWithText("relay").performClick()
 
         compose.onNodeWithText("Add format").performClick()
         compose.onNode(hasText("OpenAI Responses") and inSheet()).assertDoesNotExist()
@@ -146,6 +149,7 @@ class ProviderListScreenTest {
     @Test
     fun aProviderWithEveryFormatOffersNoMore() {
         showList(relay.withFormats(*ApiFormat.entries.toTypedArray()))
+        compose.onNodeWithText("relay").performClick()
 
         compose.onNodeWithText("Google").assertIsDisplayed()
         compose.onNodeWithText("Add format").assertDoesNotExist()
@@ -158,7 +162,13 @@ class ProviderListScreenTest {
         showList(relay.copy(name = name))
         val root = compose.onRoot().getBoundsInRoot()
 
+        val ratio =
+            compose
+                .onNodeWithText("1/2", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getBoundsInRoot()
         val header = row(name).assertHeightIsAtLeast(48.dp).getBoundsInRoot()
+        row(name).performClick()
         for (text in listOf("Responses", "Chat Completions", "Add format")) {
             val bounds = row(text).assertHeightIsAtLeast(48.dp).getBoundsInRoot()
             assertEquals(header.left to header.right, bounds.left to bounds.right, text)
@@ -169,10 +179,7 @@ class ProviderListScreenTest {
         val title = compose.onNode(hasText(name), useUnmergedTree = true).getBoundsInRoot()
         assertEquals(title.left.value, brandIndent.value, absoluteTolerance = 1f)
 
-        row(name).performClick()
-        val ratio = compose.onNodeWithText("1/2", useUnmergedTree = true).assertIsDisplayed()
-        assertTrue(ratio.getBoundsInRoot().left >= title.left)
-        assertTrue(ratio.getBoundsInRoot().right <= header.right)
+        assertTrue(ratio.left >= title.left && ratio.right <= header.right)
     }
 
     private fun inSheet() = hasAnyAncestor(isDialog())

@@ -939,10 +939,10 @@ async fn model_defaults_reach_the_provider_in_every_other_api_format() -> Result
         ],
     )
     .await;
-    let request = "text:1:effort:high think:adaptive/summarized ttl:1h ws:true uses:5 choice:auto";
+    let request = "text:1:effort:high think:adaptive/summarized ttl:1h ws:true uses:5 choice:any";
     assert!(
         anthropic.iter().any(|l| l == request),
-        "thinking turns a forced tool choice into `auto`: {anthropic:?}"
+        "thinking keeps a forced tool choice: {anthropic:?}"
     );
 
     let gemini = run_with_defaults(

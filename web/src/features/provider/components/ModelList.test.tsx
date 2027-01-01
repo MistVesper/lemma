@@ -50,6 +50,7 @@ function Harness({
     return (
         <ModelList
             apiFormat="openai-chat-completions"
+            baseUrl="https://api.example.com"
             models={models}
             capabilityCatalog={[]}
             paramCatalog={[]}
@@ -288,7 +289,7 @@ it("edits a model from its row and keeps the list on cancel", async () => {
     renderList({ initial: [model("gpt-4o"), model("o3")] });
 
     await user.click(screen.getAllByRole("button", { name: "Edit model" })[0]!);
-    const dialog = await screen.findByRole("dialog", { name: "Edit model" });
+    const dialog = await screen.findByRole("dialog", { name: "gpt-4o" });
     await user.type(within(dialog).getByLabelText("Display name"), " Omni");
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
 

@@ -397,6 +397,7 @@ class ProviderPagesTest {
             stored.single().endpoints.map { it.baseUrl },
         )
         Espresso.pressBack()
+        compose.onNodeWithText("p1").performClick()
         compose.onNode(hasText("Anthropic") and hasText("Disabled")).performClick()
 
         openMenu()
@@ -413,6 +414,7 @@ class ProviderPagesTest {
     fun aProviderWithEveryFormatOffersNoMore() {
         stored += sampleProvider("p1").withFormats(*ApiFormat.entries.toTypedArray())
         showProviders()
+        compose.onNodeWithText("p1").performClick()
         compose.onNodeWithText("Google").performClick()
 
         openMenu()
@@ -423,7 +425,7 @@ class ProviderPagesTest {
     }
 
     @Test
-    fun theListKeepsItsCollapsedProvidersWhileAPageIsOpen() {
+    fun theListKeepsItsExpandedProvidersWhileAPageIsOpen() {
         stored += sampleProvider("p1")
         stored += sampleProvider("p2").withFormats(*ApiFormat.entries.toTypedArray())
         showProviders()
@@ -434,7 +436,7 @@ class ProviderPagesTest {
         Espresso.pressBack()
 
         compose.onNodeWithText("Custom").assertIsDisplayed()
-        compose.onNodeWithText("Google").assertDoesNotExist()
+        compose.onNodeWithText("Google").assertExists()
     }
 
     @Test

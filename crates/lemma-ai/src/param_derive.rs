@@ -94,21 +94,6 @@ pub(crate) fn derive_turn_plan(
         });
     }
 
-    if api_format == ApiFormat::AnthropicMessages {
-        if matches!(wire.thinking.as_deref(), Some("disabled" | "between_tools")) {
-            wire.thinking_display = None;
-        }
-        if wire.thinking.as_deref() != Some("enabled") {
-            wire.thinking_budget_tokens = None;
-        }
-        if wire.tool_choice.as_deref() == Some("any") && sends_anthropic_thinking(&wire) {
-            wire.tool_choice = Some("auto".to_owned());
-        }
-    }
-    if api_format == ApiFormat::GoogleGenerativeAi && wire.thinking_level.is_some() {
-        wire.thinking_budget = None;
-    }
-
     wire.builtin_web_search = derive_builtin_web_search(
         api_format,
         capabilities,
@@ -191,14 +176,6 @@ fn derive_builtin_web_search(
         | BuiltinWebSearchWire::Glm
         | BuiltinWebSearchWire::Gemini { .. } => search,
     })
-}
-
-/// Whether an Anthropic request turns thinking on, which rules out a forced tool call.
-fn sends_anthropic_thinking(wire: &ResolvedWireParams) -> bool {
-    match wire.thinking.as_deref() {
-        Some(kind) => matches!(kind, "enabled" | "adaptive"),
-        None => wire.thinking_display.is_some(),
-    }
 }
 
 fn disables_thinking(wire: &ResolvedWireParams) -> bool {

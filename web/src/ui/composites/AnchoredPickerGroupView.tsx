@@ -92,6 +92,7 @@ export function AnchoredPickerGroupView({
                                     {item.sublabel}
                                 </span>
                             )}
+                            {item.detail}
                         </span>
                         {item.selected === true && (
                             <DrawnCheck className="size-4" />

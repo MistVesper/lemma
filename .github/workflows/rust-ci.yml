@@ -85,7 +85,7 @@ jobs:
           install_args: node just mr-boxington
 
       - name: Rust cache
-        uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718 # v1
+        uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed # v1
         with:
           cache-key-suffix: web-dist
 
@@ -159,7 +159,7 @@ jobs:
           install_args: just mr-boxington
 
       - name: Rust cache
-        uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718 # v1
+        uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed # v1
         with:
           cache-key-suffix: clippy
 
@@ -197,7 +197,7 @@ jobs:
           install_args: cargo-nextest just mr-boxington ${{ matrix.os == 'ubuntu-latest' && 'aqua:taiki-e/cargo-llvm-cov' || '' }}
 
       - name: Rust cache
-        uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718 # v1
+        uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed # v1
         with:
           cache-generation: v2
           cache-key-suffix: ${{ matrix.os == 'ubuntu-latest' && 'coverage' || 'test' }}

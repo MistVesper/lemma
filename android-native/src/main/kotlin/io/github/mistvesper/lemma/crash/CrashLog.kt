@@ -18,7 +18,7 @@ class CrashLog(
 ) : Thread.UncaughtExceptionHandler {
 
     override fun uncaughtException(thread: Thread, throwable: Throwable) {
-        runCatching { record(thread, throwable) }
+        val _ = runCatching { record(thread, throwable) }
         previous?.uncaughtException(thread, throwable)
     }
 

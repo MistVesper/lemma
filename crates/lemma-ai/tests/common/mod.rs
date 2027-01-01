@@ -11,7 +11,9 @@ use lemma_core::{
     ApiFormat, CapabilityKey, ContentBlock, Failure, FailureReason, Message, StopReason,
     TextContent, ThinkingContent, ThinkingReplay, ToolCall, ToolSpec, Usage,
 };
-use lemma_http::{BoxResponse, ByteStream, FakeTransport, HttpTransport, TransportError};
+use lemma_http::{
+    BoxResponse, ByteStream, FakeTransport, HttpTransport, Revalidated, TransportError,
+};
 use serde_json::{Value, json};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -141,6 +143,16 @@ impl FakeTransport for ScriptedTransport {
             Ok(Bytes::from(self.text.clone()))
         })
     }
+
+    fn get_revalidated(
+        &self,
+        _url: String,
+        _headers: Vec<(String, String)>,
+        _max_bytes: usize,
+        _etag: Option<String>,
+    ) -> BoxResponse<'_, Revalidated> {
+        Box::pin(async move { Err(refusal()) })
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -166,6 +178,16 @@ impl FakeTransport for RefusingTransport {
         _headers: Vec<(String, String)>,
         _max_bytes: usize,
     ) -> BoxResponse<'_, Bytes> {
+        Box::pin(async move { Err(refusal()) })
+    }
+
+    fn get_revalidated(
+        &self,
+        _url: String,
+        _headers: Vec<(String, String)>,
+        _max_bytes: usize,
+        _etag: Option<String>,
+    ) -> BoxResponse<'_, Revalidated> {
         Box::pin(async move { Err(refusal()) })
     }
 }

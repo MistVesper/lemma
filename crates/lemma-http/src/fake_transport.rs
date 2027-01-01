@@ -5,6 +5,7 @@ use futures::future::BoxFuture;
 use serde_json::Value;
 
 use crate::byte_stream::ByteStream;
+use crate::http_transport::Revalidated;
 use crate::transport_error::TransportError;
 
 /// The answer of a [`FakeTransport`].
@@ -31,4 +32,13 @@ pub trait FakeTransport: Debug + Send + Sync + 'static {
         headers: Vec<(String, String)>,
         max_bytes: usize,
     ) -> BoxResponse<'_, Bytes>;
+
+    /// Answers a conditional GET of at most `max_bytes`.
+    fn get_revalidated(
+        &self,
+        url: String,
+        headers: Vec<(String, String)>,
+        max_bytes: usize,
+        etag: Option<String>,
+    ) -> BoxResponse<'_, Revalidated>;
 }

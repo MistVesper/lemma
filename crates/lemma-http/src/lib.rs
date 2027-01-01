@@ -15,7 +15,7 @@ mod transport_error;
 pub use byte_stream::{ByteStream, collect_bytes};
 #[cfg(feature = "test-util")]
 pub use fake_transport::{BoxResponse, FakeTransport};
-pub use http_transport::HttpTransport;
+pub use http_transport::{HttpTransport, Revalidated};
 pub use json_body::serialize_body;
 pub use redactor::Redactor;
 pub use sse_frames::SseFrames;

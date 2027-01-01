@@ -9,7 +9,9 @@ use bytes::Bytes;
 use futures::{StreamExt, stream};
 use lemma_ai::{Endpoint, LlmClient, ModelError};
 use lemma_core::{ApiFormat, Failure, FailureReason};
-use lemma_http::{BoxResponse, ByteStream, FakeTransport, HttpTransport, TransportError};
+use lemma_http::{
+    BoxResponse, ByteStream, FakeTransport, HttpTransport, Revalidated, TransportError,
+};
 use serde_json::Value;
 
 use crate::common::{ask, connect};
@@ -60,6 +62,16 @@ impl FakeTransport for FailingTransport {
     ) -> BoxResponse<'_, Bytes> {
         Box::pin(async move { Err(TransportError::Classified(refusal(&self.message))) })
     }
+
+    fn get_revalidated(
+        &self,
+        _url: String,
+        _headers: Vec<(String, String)>,
+        _max_bytes: usize,
+        _etag: Option<String>,
+    ) -> BoxResponse<'_, Revalidated> {
+        Box::pin(async move { Err(TransportError::Classified(refusal(&self.message))) })
+    }
 }
 
 #[derive(Debug)]
@@ -92,6 +104,16 @@ impl FakeTransport for BodyTransport {
         _max_bytes: usize,
     ) -> BoxResponse<'_, Bytes> {
         Box::pin(async move { Err(TransportError::Classified(refusal("no page"))) })
+    }
+
+    fn get_revalidated(
+        &self,
+        _url: String,
+        _headers: Vec<(String, String)>,
+        _max_bytes: usize,
+        _etag: Option<String>,
+    ) -> BoxResponse<'_, Revalidated> {
+        Box::pin(async move { Err(TransportError::Classified(refusal("no document"))) })
     }
 }
 

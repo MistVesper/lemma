@@ -8,7 +8,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use bytes::Bytes;
 use futures::stream;
 use lemma_core::{Failure, FailureReason};
-use lemma_http::{BoxResponse, ByteStream, FakeTransport, HttpTransport, TransportError};
+use lemma_http::{
+    BoxResponse, ByteStream, FakeTransport, HttpTransport, Revalidated, TransportError,
+};
 use lemma_tool::{
     DeepSeekWebBackend, ExaWebBackend, NativeWebBackend, Tool, ToolError, WebFetchBackend,
     WebSearchBackend, WebSearchTool,
@@ -118,6 +120,20 @@ impl FakeTransport for ScriptedTransport {
             Ok(Bytes::from(text))
         })
     }
+
+    fn get_revalidated(
+        &self,
+        _url: String,
+        _headers: Vec<(String, String)>,
+        _max_bytes: usize,
+        _etag: Option<String>,
+    ) -> BoxResponse<'_, Revalidated> {
+        Box::pin(async move {
+            Err(TransportError::Classified(upstream(
+                "unexpected conditional GET",
+            )))
+        })
+    }
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -147,6 +163,16 @@ impl FakeTransport for HangingTransport {
         _headers: Vec<(String, String)>,
         _max_bytes: usize,
     ) -> BoxResponse<'_, Bytes> {
+        Box::pin(async move { pending().await })
+    }
+
+    fn get_revalidated(
+        &self,
+        _url: String,
+        _headers: Vec<(String, String)>,
+        _max_bytes: usize,
+        _etag: Option<String>,
+    ) -> BoxResponse<'_, Revalidated> {
         Box::pin(async move { pending().await })
     }
 }

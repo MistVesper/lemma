@@ -23,7 +23,7 @@ import { Badge } from "@/ui/primitives/badge";
 import { FieldError } from "@/ui/primitives/field";
 import { Switch } from "@/ui/primitives/switch";
 
-import { modelBrand } from "../model-brand";
+import { brandFallback, modelBrand } from "../model-brand";
 import { formatContextWindow, modelCapabilities } from "../model-capabilities";
 import type { ModelCapability } from "../model-capabilities";
 
@@ -53,6 +53,7 @@ const CAPABILITY_LABELS: Record<ModelCapability, ParseKeys> = {
 interface ModelRowProps {
     model: Model;
     apiFormat: ApiFormat;
+    baseUrl: string;
     lines: readonly string[];
     detail: string;
     disabled: boolean;
@@ -70,6 +71,7 @@ interface ModelRowProps {
 export function ModelRow({
     model,
     apiFormat,
+    baseUrl,
     lines,
     detail,
     disabled,
@@ -87,8 +89,8 @@ export function ModelRow({
                 label={
                     <span className="flex min-w-0 items-center gap-4">
                         <ModelBrandIcon
-                            brand={modelBrand(model)}
-                            fallback={model.name}
+                            brand={modelBrand(model, baseUrl)}
+                            fallback={brandFallback(model)}
                         />
                         <span className="flex min-w-0 flex-col gap-1">
                             <span className="flex min-w-0 items-center gap-2">

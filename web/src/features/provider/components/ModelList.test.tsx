@@ -50,6 +50,7 @@ function Harness({
     return (
         <ModelList
             apiFormat="openai-chat-completions"
+            baseUrl="https://api.example.com"
             models={models}
             capabilityCatalog={[]}
             paramCatalog={[]}

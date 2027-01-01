@@ -33,3 +33,7 @@ just rust-dev
 - [界面文案](i18n/README.zh.md)：客户端界面文案的 YAML 源文件，以及生成的网页端与 Android 资源。
 - [AGENTS.md](AGENTS.md)：仓库结构与工程约定。
 - [Skills](.agents/skills/README.md)：智能体技能的目录结构与命名。
+
+## 许可证
+
+[MIT](LICENSE)

@@ -2,6 +2,7 @@
 name = "lemma-core"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [[bin]]
 name = "export-wire"

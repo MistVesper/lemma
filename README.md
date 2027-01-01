@@ -33,3 +33,7 @@ just rust-dev
 - [Interface strings](i18n/README.md): YAML sources of the clients' UI text and the generated web and Android resources.
 - [AGENTS.md](AGENTS.md): repository layout and engineering conventions.
 - [Skills](.agents/skills/README.md): layout and naming of agent skills.
+
+## License
+
+[MIT](LICENSE)

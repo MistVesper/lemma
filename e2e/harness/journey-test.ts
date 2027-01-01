@@ -38,7 +38,7 @@ interface JourneyFixtures {
     recorder: Pick<JourneyRecorder, "step">;
 }
 
-/** The host adding a model asks for its metadata. */
+/** The host every engine refreshes its model catalog from. */
 const EXPECTED_HOST = "models.dev:443";
 
 /**

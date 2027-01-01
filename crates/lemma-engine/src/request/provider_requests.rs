@@ -183,73 +183,52 @@ fn web_kind(id: &str) -> Result<WebProviderKind, Failure> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::error::Error;
     use std::sync::Arc;
+    use std::time::SystemTime;
     use std::{env, fs};
 
-    use bytes::Bytes;
     use lemma_ai::LlmClient;
     use lemma_core::wire::{NewModelsRequest, Reply, Request};
-    use lemma_core::{ApiFormat, CapabilityKey, Failure, FailureReason};
-    use lemma_http::{BoxResponse, ByteStream, FakeTransport, HttpTransport, TransportError};
-    use lemma_provider::ProviderService;
+    use lemma_core::{ApiFormat, CapabilityKey};
+    use lemma_http::HttpTransport;
+    use lemma_provider::{
+        CatalogFile, ModelRegistry, ProviderService, RegistryModel, RegistryProvider,
+    };
     use lemma_session::SessionService;
     use lemma_workspace::{EnvironmentService, WorkspaceService};
-    use serde_json::{Value, json};
     use uuid::Uuid;
 
     use crate::agent::{Agent, ConnectionId};
 
     use super::RequestHandler;
 
-    /// Serves a model registry that lists `claude-a` and nothing else.
-    #[derive(Debug)]
-    struct OneListedModel;
-
-    impl FakeTransport for OneListedModel {
-        fn post_stream(
-            &self,
-            _url: String,
-            _headers: Vec<(String, String)>,
-            _body: Bytes,
-        ) -> BoxResponse<'_, ByteStream> {
-            Box::pin(async { Err(offline()) })
-        }
-
-        fn get_json(
-            &self,
-            _url: String,
-            _headers: Vec<(String, String)>,
-        ) -> BoxResponse<'_, Value> {
-            Box::pin(async { Err(offline()) })
-        }
-
-        fn get_bytes(
-            &self,
-            _url: String,
-            _headers: Vec<(String, String)>,
-            _max_bytes: usize,
-        ) -> BoxResponse<'_, Bytes> {
-            let registry = json!({ "anthropic": { "models": { "claude-a": {
-                "limit": { "context": 123_456 },
-                "api": { "messages": { "base_url": "https://api.anthropic.com/v1" } },
-            } } } });
-            Box::pin(async move { Ok(Bytes::from(registry.to_string())) })
-        }
-    }
-
-    fn offline() -> TransportError {
-        TransportError::Classified(Failure::new(
-            FailureReason::ProviderUnreachable,
-            "offline".to_owned(),
-        ))
+    /// A catalog newer than the bundled one that lists `claude-a` and nothing else.
+    fn one_listed_model() -> CatalogFile {
+        let model = RegistryModel {
+            context_window: Some(123_456),
+            ..RegistryModel::default()
+        };
+        let registry = ModelRegistry {
+            providers: vec![RegistryProvider {
+                api_urls: vec!["https://api.anthropic.com/v1".to_owned()],
+                models: BTreeMap::from([("claude-a".to_owned(), model)]),
+            }],
+        };
+        CatalogFile::new(Arc::new(registry), SystemTime::now(), None)
     }
 
     #[tokio::test]
     async fn new_models_carry_the_published_window_and_the_format_defaults()
     -> Result<(), Box<dyn Error>> {
         let dir = env::temp_dir().join(format!("lemma-new-models-{}", Uuid::new_v4()));
-        let transport = HttpTransport::fake(OneListedModel);
+        fs::create_dir_all(dir.join("cache"))?;
+        fs::write(
+            dir.join("cache").join("model_registry.json"),
+            serde_json::to_vec(&one_listed_model())?,
+        )?;
+        let transport = HttpTransport::new()?;
         let client = LlmClient::new(transport.clone());
         let providers = Arc::new(ProviderService::open(&dir, client, transport.clone())?);
         let environment = Arc::new(EnvironmentService::open(&dir)?);

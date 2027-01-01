@@ -9,7 +9,7 @@ use std::fs;
 use chat::{Chat, remaining_events, started};
 use common::{call, list_sessions, next_list};
 use lemma_core::wire::{RenameSessionRequest, Reply, Request, WatchRequest};
-use lemma_engine::Engine;
+use lemma_engine::{CatalogRefresh, Engine};
 use serde_json::Value;
 
 fn log_records(chat: &Chat) -> Result<Vec<Value>, Box<dyn Error>> {
@@ -53,7 +53,7 @@ async fn the_first_message_titles_an_untitled_session_in_its_own_batch()
     chat.run("answer").await;
     assert_eq!(titles(&log_records(&chat)?), ["整理 季度 report"]);
     chat.engine.close().await;
-    let reopened = Engine::open(&chat.dir.0).await?;
+    let reopened = Engine::open(&chat.dir.0, CatalogRefresh::Disabled).await?;
     assert_eq!(list_sessions(&reopened).await[0].title, "整理 季度 report");
     reopened.close().await;
     Ok(())

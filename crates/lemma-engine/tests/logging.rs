@@ -4,15 +4,15 @@ use std::error::Error;
 use std::path::Path;
 use std::{env, fs, panic};
 
-use lemma_engine::Engine;
 use lemma_engine::logging::{Console, install};
+use lemma_engine::{CatalogRefresh, Engine};
 use uuid::Uuid;
 
 #[tokio::test]
 async fn opening_the_engine_writes_its_events_to_the_log_file() -> Result<(), Box<dyn Error>> {
     let dir = env::temp_dir().join(format!("lemma-engine-log-file-{}", Uuid::new_v4()));
     install(Console::Stderr);
-    let engine = Engine::open(&dir).await?;
+    let engine = Engine::open(&dir, CatalogRefresh::Disabled).await?;
     let _ = panic::catch_unwind(|| panic!("log file event"));
     engine.close().await;
 

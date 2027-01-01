@@ -7,7 +7,7 @@ use std::fs;
 
 use common::DataDir;
 use lemma_core::wire::{Reply, Request};
-use lemma_engine::{Engine, EngineOpenError};
+use lemma_engine::{CatalogRefresh, Engine, EngineOpenError};
 use lemma_fs::DataDirLockError;
 
 fn open_error(result: Result<Engine, EngineOpenError>) -> EngineOpenError {
@@ -22,7 +22,7 @@ async fn a_data_dir_that_is_a_file_fails_the_lock_step() -> Result<(), Box<dyn E
     let dir = DataDir::new();
     fs::write(&dir.0, "")?;
 
-    let error = open_error(Engine::open(&dir.0).await);
+    let error = open_error(Engine::open(&dir.0, CatalogRefresh::Disabled).await);
     fs::remove_file(&dir.0)?;
 
     assert!(
@@ -47,7 +47,7 @@ async fn an_unparsable_settings_file_stops_startup_by_name_and_is_kept()
         let path = dir.0.join(name);
         fs::write(&path, "not json")?;
 
-        let error = open_error(Engine::open(&dir.0).await);
+        let error = open_error(Engine::open(&dir.0, CatalogRefresh::Disabled).await);
 
         assert!(
             matches!(
@@ -72,7 +72,7 @@ async fn a_new_data_dir_lists_built_in_providers_without_storing_them() -> Resul
 {
     let dir = DataDir::new();
 
-    let engine = Engine::open(&dir.0).await?;
+    let engine = Engine::open(&dir.0, CatalogRefresh::Disabled).await?;
     let models = engine.call(Request::ListProviders).await;
     let web = engine.call(Request::ListWebProviders).await;
     engine.close().await;
@@ -98,7 +98,7 @@ async fn a_sessions_path_that_is_a_file_fails_the_sessions_step() -> Result<(), 
     fs::create_dir_all(&dir.0)?;
     fs::write(dir.0.join("sessions"), "not a directory")?;
 
-    let error = open_error(Engine::open(&dir.0).await);
+    let error = open_error(Engine::open(&dir.0, CatalogRefresh::Disabled).await);
 
     assert!(matches!(error, EngineOpenError::Sessions(_)), "{error:?}");
     assert!(error.to_string().contains("open sessions"), "{error}");
@@ -109,9 +109,9 @@ async fn a_sessions_path_that_is_a_file_fails_the_sessions_step() -> Result<(), 
 async fn a_second_engine_on_the_same_data_dir_is_rejected_by_lemma_lock()
 -> Result<(), Box<dyn Error>> {
     let dir = DataDir::new();
-    let first = Engine::open(&dir.0).await?;
+    let first = Engine::open(&dir.0, CatalogRefresh::Disabled).await?;
 
-    let second = open_error(Engine::open(&dir.0).await);
+    let second = open_error(Engine::open(&dir.0, CatalogRefresh::Disabled).await);
     assert!(
         matches!(
             second,
@@ -121,7 +121,10 @@ async fn a_second_engine_on_the_same_data_dir_is_rejected_by_lemma_lock()
     );
 
     first.close().await;
-    Engine::open(&dir.0).await?.close().await;
+    Engine::open(&dir.0, CatalogRefresh::Disabled)
+        .await?
+        .close()
+        .await;
     Ok(())
 }
 
@@ -131,7 +134,7 @@ async fn a_lock_file_that_cannot_be_opened_is_not_reported_as_held() -> Result<(
     let lock_path = dir.0.join("lemma.lock");
     fs::create_dir_all(&lock_path)?;
 
-    let error = open_error(Engine::open(&dir.0).await);
+    let error = open_error(Engine::open(&dir.0, CatalogRefresh::Disabled).await);
 
     assert!(
         matches!(&error, EngineOpenError::DataDirLock(DataDirLockError::Io { operation: "open", path, .. }) if *path == lock_path),
@@ -150,14 +153,14 @@ async fn a_lock_file_that_cannot_be_opened_is_not_reported_as_held() -> Result<(
 async fn closing_frees_the_data_dir_while_clones_of_the_engine_remain() -> Result<(), Box<dyn Error>>
 {
     let dir = DataDir::new();
-    let engine = Engine::open(&dir.0).await?;
+    let engine = Engine::open(&dir.0, CatalogRefresh::Disabled).await?;
     let clone = engine.clone();
 
     engine.close().await;
-    let reopened = Engine::open(&dir.0).await?;
+    let reopened = Engine::open(&dir.0, CatalogRefresh::Disabled).await?;
     clone.close().await;
 
-    let third = open_error(Engine::open(&dir.0).await);
+    let third = open_error(Engine::open(&dir.0, CatalogRefresh::Disabled).await);
     assert!(
         matches!(
             third,
@@ -172,7 +175,7 @@ async fn closing_frees_the_data_dir_while_clones_of_the_engine_remain() -> Resul
 #[tokio::test]
 async fn shutdown_is_repeatable() -> Result<(), Box<dyn Error>> {
     let dir = DataDir::new();
-    let engine = Engine::open(&dir.0).await?;
+    let engine = Engine::open(&dir.0, CatalogRefresh::Disabled).await?;
     engine.shutdown();
     let cb = engine.shutdown_fn();
     cb();

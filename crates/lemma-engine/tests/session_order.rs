@@ -12,7 +12,7 @@ use lemma_core::wire::{
     CreateSessionRequest, ListMessagesRequest, RenameSessionRequest, Reply, Request, Session,
     SessionControl, SetMessageLabelRequest, WatchRequest,
 };
-use lemma_engine::Engine;
+use lemma_engine::{CatalogRefresh, Engine};
 
 #[tokio::test]
 async fn an_older_session_that_is_renamed_and_labeled_keeps_its_time_and_place()
@@ -68,7 +68,7 @@ async fn an_older_session_that_is_renamed_and_labeled_keeps_its_time_and_place()
     );
     chat.engine.close().await;
 
-    let reopened = Engine::open(&chat.dir.0).await?;
+    let reopened = Engine::open(&chat.dir.0, CatalogRefresh::Disabled).await?;
     let restarted = |session: Session| Session {
         last_run: None,
         control: SessionControl::Free,

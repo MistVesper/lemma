@@ -70,7 +70,7 @@ npm ci --prefer-offline
 
 Cargo 通过 `mbx`（由 `mise.toml` 的 `[wrappers.cargo]` 接管）在多 worktree 与 CI 间复用编译产物（`cargo check` 与 `cargo clippy` 构建于 `target/check/`）。可用 `mbx doctor` 检查配置，`mbx explain --last` 查看缓存命中，`MBX_DISABLE=1` 单次跳过缓存。
 
-[Cargo.toml](../Cargo.toml) 通过 `default-members` 让默认 Cargo 调用跳过两个 `cdylib` 宿主（`lemma-napi`、`lemma-uniffi`）；需要构建它们时显式传入 `-p <crate>` 或 `--workspace`。排查编译耗时或意外重编时，可运行 `cargo test -p <crate> --no-run --timings`（查看 `target/cargo-timings/cargo-timing.html`）或 `CARGO_LOG=cargo::core::compiler::fingerprint=info cargo check -p <crate>`。
+[Cargo.toml](../Cargo.toml) 通过 `default-members` 让默认 Cargo 调用跳过两个 `cdylib` 宿主（`lemma-napi`、`lemma-uniffi`）与 `lemma-uniffi-bindgen`；需要构建它们时显式传入 `-p <crate>` 或 `--workspace`。排查编译耗时或意外重编时，可运行 `cargo test -p <crate> --no-run --timings`（查看 `target/cargo-timings/cargo-timing.html`）或 `CARGO_LOG=cargo::core::compiler::fingerprint=info cargo check -p <crate>`。
 
 ### CI 工作流
 

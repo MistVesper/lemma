@@ -168,12 +168,17 @@ void test("selectChecks maps each client's host crate to that client's checks", 
     assert.ok(!napiPlan.commands.includes("just web-test"));
     assert.deepEqual(napiPlan.consentRequired, []);
 
-    const uniffiPlan = selectChecks(
-        ["crates/lemma-uniffi/uniffi.toml"],
-        DEPENDENTS,
-    );
-    assert.ok(uniffiPlan.consentRequired.includes("just android-test"));
-    assert.ok(!uniffiPlan.commands.includes("just desktop-build"));
+    for (const file of [
+        "crates/lemma-uniffi/uniffi.toml",
+        "crates/lemma-uniffi-bindgen/src/main.rs",
+    ]) {
+        const uniffiPlan = selectChecks([file], DEPENDENTS);
+        assert.ok(
+            uniffiPlan.consentRequired.includes("just android-test"),
+            file,
+        );
+        assert.ok(!uniffiPlan.commands.includes("just desktop-build"), file);
+    }
 });
 
 void test("selectChecks rebuilds web and desktop when the wire generator changes", () => {

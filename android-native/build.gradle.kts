@@ -290,9 +290,7 @@ val generateUniffiBindings =
             "cargo",
             "run",
             "-p",
-            "lemma-uniffi",
-            "--features",
-            "bindgen",
+            "lemma-uniffi-bindgen",
             "--bin",
             "uniffi-bindgen",
             "--",
@@ -307,6 +305,8 @@ val generateUniffiBindings =
             "--out-dir",
             uniffiGeneratedDir.get().asFile.absolutePath,
         )
+        inputs.file(rootProject.file("crates/lemma-uniffi-bindgen/Cargo.toml"))
+        inputs.file(rootProject.file("crates/lemma-uniffi-bindgen/src/main.rs"))
         inputs.file(rootProject.file("crates/lemma-uniffi/uniffi.toml"))
         inputs.file(rootProject.file(lemmaHostLibPath))
         outputs.dir(uniffiGeneratedDir)

@@ -70,7 +70,7 @@ npm ci --prefer-offline
 
 Cargo runs through `mbx` (via `[wrappers.cargo]` in `mise.toml`), reusing compiler outputs across worktrees and CI (`cargo check` and `cargo clippy` build in `target/check/`). Use `mbx doctor` to check setup, `mbx explain --last` to inspect cache hits, and `MBX_DISABLE=1` to bypass it for one command.
 
-Default Cargo invocations omit the `cdylib` hosts (`lemma-napi`, `lemma-uniffi`) via `default-members` in [Cargo.toml](../Cargo.toml); pass `-p <crate>` or `--workspace` when targeting them. To diagnose slow builds or unexpected rebuilds, run `cargo test -p <crate> --no-run --timings` (inspecting `target/cargo-timings/cargo-timing.html`) or `CARGO_LOG=cargo::core::compiler::fingerprint=info cargo check -p <crate>`.
+Default Cargo invocations omit the `cdylib` hosts (`lemma-napi`, `lemma-uniffi`) and `lemma-uniffi-bindgen` via `default-members` in [Cargo.toml](../Cargo.toml); pass `-p <crate>` or `--workspace` when targeting them. To diagnose slow builds or unexpected rebuilds, run `cargo test -p <crate> --no-run --timings` (inspecting `target/cargo-timings/cargo-timing.html`) or `CARGO_LOG=cargo::core::compiler::fingerprint=info cargo check -p <crate>`.
 
 ### CI workflows
 

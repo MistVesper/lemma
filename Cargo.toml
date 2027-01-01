@@ -12,6 +12,7 @@ members = [
     "crates/lemma-surface",
     "crates/lemma-tool",
     "crates/lemma-uniffi",
+    "crates/lemma-uniffi-bindgen",
     "crates/lemma-workspace",
 ]
 default-members = [

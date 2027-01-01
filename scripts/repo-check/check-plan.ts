@@ -39,6 +39,7 @@ const RULES = {
     LEMMA_TOOL_SRC: /^crates\/lemma-tool\/src\//u,
     LEMMA_NAPI_DIR: /^crates\/lemma-napi\//u,
     LEMMA_UNIFFI_DIR: /^crates\/lemma-uniffi\//u,
+    LEMMA_UNIFFI_BINDGEN_DIR: /^crates\/lemma-uniffi-bindgen\//u,
     LEMMA_CORE_WIRE_DIR: /^crates\/lemma-core\/src\/wire\//u,
     WEB_DIR: /^web\//u,
     WEB_SRC_DIR: /^web\/src\//u,
@@ -92,6 +93,7 @@ const ANDROID_FILES = [
     RULES.ANDROID_DIR,
     RULES.I18N_DIR,
     RULES.LEMMA_UNIFFI_DIR,
+    RULES.LEMMA_UNIFFI_BINDGEN_DIR,
 ];
 const DOCS_CHECK_FILES = [
     RULES.MARKDOWN_FILE,

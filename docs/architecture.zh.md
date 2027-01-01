@@ -19,6 +19,7 @@
 | 领域 | `lemma-tool` | 工具接口与注册表、在 `lemma-workspace` 中执行的文件与 `shell` 工具，以及网页搜索与抓取工具及其后端 |
 | 引擎 | `lemma-engine` | 智能体会话运行（`send_input`、`watch_session_frames`、`watch_sessions`、`abort_session`，每个会话由一个状态机驱动）、steer/follow-up 队列、记录已列出会话及其控制连接的 `SessionTable`、应答 `wire` 请求的 `Engine::call` 与 `Engine::watch`，以及供以 JSON 行通信的客户端使用的 `ClientConnection` |
 | 宿主 | `lemma-daemon`、`lemma-napi`、`lemma-uniffi` | 守护进程二进制、Electron Node-API addon 与 Android UniFFI 门面 |
+| 工具 | `lemma-uniffi-bindgen` | 供 `:android-native` 使用的独立 UniFFI Kotlin 绑定生成器 |
 
 [`architecture-rules.ts`](../scripts/repo-check/architecture-rules.ts) 强制扁平 crate 布局、crate 之间的精确依赖（`CRATE_DAG`，一个同时约束开发依赖与构建依赖的无环图）、可使用 `reqwest`、`rusqlite`、`scraper`、`libc` 与 `windows-sys` 的 crate（`EXTERNAL_OWNERS`），以及需编译为 WebAssembly 的 crate 的依赖（`PURE_CRATES`）（[crates/AGENTS.md](../crates/AGENTS.md)）。[`verify-architecture.ts`](../scripts/repo-check/verify-architecture.ts) 还强制检查 `PURE_CRATES` 中公开类型成对派生 `ts-rs` 与 UniFFI（[`contract-derive-parity.ts`](../scripts/repo-check/contract-derive-parity.ts)，单侧例外列于 `TS_ONLY_CONTRACTS`），以及无状态 WASM 与 UniFFI surface 导出一致性（[`surface-export-parity.ts`](../scripts/repo-check/surface-export-parity.ts)）。
 

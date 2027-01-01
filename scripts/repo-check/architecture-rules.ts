@@ -35,6 +35,7 @@ export const CRATE_DAG: Readonly<Record<string, readonly string[]>> = {
     "lemma-daemon": ["lemma-engine"],
     "lemma-napi": ["lemma-engine"],
     "lemma-uniffi": ["lemma-core", "lemma-engine", "lemma-surface"],
+    "lemma-uniffi-bindgen": [],
 };
 
 /**

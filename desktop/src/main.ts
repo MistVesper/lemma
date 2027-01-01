@@ -6,7 +6,6 @@ import {
     MessageChannelMain,
 } from "electron";
 import type { WebFrameMain } from "electron";
-import started from "electron-squirrel-startup";
 
 import { isAppUrl, registerAppScheme, serveApp } from "./app-protocol";
 import { appendDesktopLog } from "./desktop-log";
@@ -19,6 +18,7 @@ import {
     paintTitleBar,
 } from "./main-window";
 import type { EngineFailure } from "./main-window";
+import { handleSquirrelStartup } from "./squirrel";
 
 /** The engine as the main process sees it, from the launch to the quit. */
 type MainEngineState =
@@ -27,10 +27,6 @@ type MainEngineState =
     | { phase: "running" }
     | { phase: "failed"; failure: EngineFailure }
     | { phase: "stopping" };
-
-if (started) {
-    app.quit();
-}
 
 if (app.isPackaged) {
     app.commandLine.removeSwitch("remote-debugging-port");
@@ -168,9 +164,12 @@ const boot = () => {
     });
 };
 
-const gotTheLock = app.requestSingleInstanceLock();
+const startApp = (): void => {
+    if (!app.requestSingleInstanceLock()) {
+        app.quit();
+        return;
+    }
 
-if (gotTheLock) {
     app.on("second-instance", () => {
         const window = activeWindow();
         if (window !== null) {
@@ -205,6 +204,15 @@ if (gotTheLock) {
             app.quit();
         }
     });
-} else {
-    app.quit();
+};
+
+if (
+    !handleSquirrelStartup(
+        () => app.quit(),
+        process.platform,
+        process.argv,
+        process.execPath,
+    )
+) {
+    startApp();
 }

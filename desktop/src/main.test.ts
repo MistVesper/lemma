@@ -70,6 +70,7 @@ const mocks = vi.hoisted(() => {
             >(),
         registerAppScheme: vi.fn<() => void>(),
         serveApp: vi.fn<() => void>(),
+        handleSquirrelStartup: vi.fn<() => boolean>(() => false),
     };
 });
 
@@ -84,7 +85,9 @@ vi.mock("electron", () => ({
     },
 }));
 
-vi.mock("electron-squirrel-startup", () => ({ default: false }));
+vi.mock("./squirrel", () => ({
+    handleSquirrelStartup: mocks.handleSquirrelStartup,
+}));
 
 vi.mock("./app-protocol", () => ({
     isAppUrl: (url: string) => url.startsWith("app://lemma/"),
@@ -124,6 +127,7 @@ beforeEach(() => {
     vi.resetModules();
     mocks.handlers.clear();
     mocks.app.isPackaged = false;
+    mocks.handleSquirrelStartup.mockReturnValue(false);
     window = fakeWindow();
     opening = Promise.withResolvers<undefined>();
     mocks.createWindow.mockReturnValue(window);
@@ -156,6 +160,15 @@ it("keeps the remote-debugging switches of an unpackaged app", async () => {
     await boot();
 
     expect(mocks.app.commandLine.removeSwitch).not.toHaveBeenCalled();
+});
+
+it("skips app startup during a Squirrel lifecycle command", async () => {
+    mocks.handleSquirrelStartup.mockReturnValue(true);
+
+    await import("./main");
+
+    expect(mocks.app.requestSingleInstanceLock).not.toHaveBeenCalled();
+    expect(mocks.handlers.has("ready")).toBe(false);
 });
 
 it("loads the app once the engine is ready", async () => {

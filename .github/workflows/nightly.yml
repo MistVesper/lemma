@@ -16,7 +16,7 @@ permissions:
 
 # Each job calls the pull request workflow with `full: true`, so Nightly runs
 # the same checks and adds the Windows, macOS, and Linux arm64 legs, every
-# Android ABI, desktop packaging, and CodeQL analysis of every language.
+# Android ABI, desktop packaging, and CodeQL analysis.
 # Stagger the cross-platform workflows into three waves (rust -> desktop ->
 # android) so Nightly stays well within GitHub's hosted macOS and total job
 # concurrency caps; `!cancelled()` keeps later waves running when an earlier

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { UserEvent } from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
@@ -18,31 +18,31 @@ const capCatalog = [
     wireCapabilityItem({
         key: "developer_role",
         wire: 'messages[0].role: "developer"',
-        vendors: ["openai"],
+        scope: { case: "vendors", value: ["openai"] },
     }),
     wireCapabilityItem({
         key: "deepseek_web_search",
         surface: "web",
         wire: 'tools[].type: "deepseek_web_search"',
-        vendors: ["deepseek"],
+        scope: { case: "vendors", value: ["deepseek"] },
     }),
 ];
 
 const paramCatalog = [
     wireParamItem({
         surface: "pill",
-        vendors: ["openai", "deepseek"],
+        scope: { case: "vendors", value: ["deepseek", "openai"] },
         template: {
             key: "reasoning_effort",
             domain: { kind: "enum", values: ["low", "medium", "high"] },
         },
     }),
     wireParamItem({
-        vendors: ["legacy"],
+        scope: { case: "legacy" },
         template: { key: "max_tokens", domain: { kind: "int_range", min: 1 } },
     }),
     wireParamItem({
-        vendors: ["generic"],
+        scope: { case: "generic" },
         template: {
             key: "top_k",
             domain: { kind: "int_range", min: 1, max: 100 },
@@ -97,16 +97,35 @@ const openParameters = (user: UserEvent) =>
 
 const openLibrary = async (user: UserEvent) => {
     await user.click(screen.getByRole("button", { name: "Add parameter" }));
-    return screen.findByRole("combobox", { name: "Search parameters…" });
+    return screen.findByRole("combobox", {
+        name: "Search parameters or wire paths…",
+    });
 };
 
-const libraryGroups = () =>
+/** The names of the options in each zone of the library. */
+const libraryZones = () =>
     within(screen.getByRole("listbox"))
         .getAllByRole("group")
-        .map((group) => [
-            group.firstElementChild?.textContent,
-            within(group).getAllByRole("option").length,
-        ]);
+        .map((group) =>
+            within(group)
+                .getAllByRole("option")
+                .map((option) => featureName(option)),
+        );
+
+const featureName = (option: HTMLElement) =>
+    option.querySelector(".truncate")?.textContent;
+
+const EXIT_ROW = "[data-slot=pane-table-exit]";
+
+function required(element: Element | null | undefined): Element {
+    if (element === null || element === undefined) {
+        throw new Error("missing element");
+    }
+    return element;
+}
+
+const divider = () =>
+    document.querySelector("[data-slot=anchored-picker-divider]");
 
 const contextCount = () =>
     screen.getByRole<HTMLInputElement>("textbox", { name: "Context window" });
@@ -123,7 +142,7 @@ it("edits the metadata and falls back to the ID for a blank name", async () => {
     expect(dialog.textContent).toContain("gpt-x · OpenAI Chat Completions");
     await user.clear(screen.getByLabelText("Display name"));
     expect(screen.getByRole("dialog", { name: "gpt-x" })).toBeDefined();
-    await pick(user, "Vendor", "Anthropic");
+    await pick(user, "Vendor", "Claude");
     fireEvent.change(screen.getByLabelText("Release date"), {
         target: { value: "2026-04-24" },
     });
@@ -161,23 +180,50 @@ it("snaps the context window slider to common sizes between 4K and 4M", async ()
     expect(saved()?.contextWindow).toBe(4_194_304);
 });
 
-it("places a count between stops at the nearest stop", async () => {
-    const { user, saved } = renderDialog(
-        chatModel({ contextWindow: 1_000_000 }),
-    );
+it("places a count between stops and steps to the stop on either side", async () => {
+    const { user, saved } = renderDialog(chatModel({ contextWindow: 400_000 }));
+    const slider = screen.getByRole("slider", { name: "Context window" });
 
-    fireEvent.keyDown(screen.getByRole("slider", { name: "Context window" }), {
-        key: "ArrowRight",
-    });
+    const position = Number(slider.getAttribute("aria-valuenow"));
+    expect(position).toBeGreaterThan(6);
+    expect(position).toBeLessThan(7);
+    expect(slider.getAttribute("aria-valuetext")).toBe("400K");
+    expect(screen.queryByText("200K")?.dataset.active).toBeUndefined();
+
+    fireEvent.keyDown(slider, { key: "ArrowLeft" });
+    expect(
+        screen.getByText("200K", { selector: "[data-active]" }),
+    ).toBeDefined();
     await save(user);
+    expect(saved()?.contextWindow).toBe(200_000);
 
-    expect(saved()?.contextWindow).toBe(2_097_152);
+    await user.clear(contextCount());
+    await user.type(contextCount(), "400000");
+    act(() => slider.focus());
+    await user.keyboard("{ArrowRight}");
+    await save(user);
+    expect(saved()?.contextWindow).toBe(1_048_576);
+});
+
+it("shows counts below a thousand in full", async () => {
+    const { user } = renderDialog(chatModel({ contextWindow: 131_072 }));
+
+    await user.clear(contextCount());
+    await user.type(contextCount(), "1");
+
+    expect(contextCount().parentElement?.textContent).toBe("1");
 });
 
 it("leaves an unknown context window empty until the slider moves from its 128K stop", async () => {
     const { user, saved } = renderDialog(chatModel());
 
     expect(contextCount()).toHaveProperty("value", "");
+    expect(contextCount().placeholder).toBe("Unknown");
+    expect(
+        screen
+            .getByRole("slider", { name: "Context window" })
+            .getAttribute("aria-valuetext"),
+    ).toBe("Unknown");
     await save(user);
     expect(saved()).not.toHaveProperty("contextWindow");
 
@@ -224,18 +270,22 @@ it("switches model capabilities and lists the other ones as parameters", async (
     expect(saved()?.capabilities).toEqual(["developer_role", "image_input"]);
 });
 
-it("groups the library by vendor scope and adds several parameters in a row", async () => {
+it("splits the library into two zones and adds several parameters in a row", async () => {
     const { user, saved } = renderDialog(chatModel());
     await openParameters(user);
     await openLibrary(user);
 
-    expect(libraryGroups()).toEqual([
-        ["OpenAI", 2],
-        ["Standard", 1],
-        ["Generic", 1],
-        ["Other vendors", 1],
-        ["Legacy", 1],
+    expect(libraryZones()).toEqual([
+        ["Reasoning effort", "Developer role", "Store responses", "Top K"],
+        ["DeepSeek web search", "Max tokens"],
     ]);
+    expect(divider()).not.toBeNull();
+    expect(
+        screen.getByRole("option", { name: /^Top K/u }).textContent,
+    ).toContain("Generic");
+    expect(
+        screen.getByRole("option", { name: /^Max tokens/u }).textContent,
+    ).toContain("Legacy");
     await user.click(
         screen.getByRole("option", { name: /^Reasoning effort/u }),
     );
@@ -284,15 +334,106 @@ it("finds parameters by request path and leads to a mounted one", async () => {
     expect(screen.getByText("No matching parameters")).toBeDefined();
     await user.clear(search);
     await user.type(search, "messages[0]");
-    expect(libraryGroups()).toEqual([["Other vendors", 1]]);
-    await user.clear(search);
-    await user.type(search, "store{Enter}");
+    expect(libraryZones()).toEqual([["Developer role"]]);
+    await user.click(screen.getByRole("button", { name: "Clear search" }));
+    await user.type(search, "store");
+    expect(
+        screen.getByRole("option", { name: /^Store/u }).textContent,
+    ).toContain("Enabled");
+    await user.keyboard("{Enter}");
 
     expect(screen.queryByRole("listbox")).toBeNull();
     expect(
         screen.getByRole("group", { name: "Store responses" }),
     ).toBeDefined();
     expect(screen.getByRole("tab", { name: "Parameters 1" })).toBeDefined();
+});
+
+it.each([
+    ["DeepSeek", ["Reasoning effort", "DeepSeek web search"]],
+    ["generic", ["Top K"]],
+    ["Legacy", ["Max tokens"]],
+])(
+    "finds parameters by the scope name %s without a divider",
+    async (query, names) => {
+        const { user } = renderDialog(chatModel());
+        await openParameters(user);
+
+        await user.type(await openLibrary(user), query);
+
+        expect(libraryZones().flat()).toEqual(names);
+        expect(divider()).toBeNull();
+    },
+);
+
+it("says when every parameter is enabled", async () => {
+    const { user } = renderDialog(
+        chatModel({
+            capabilities: ["developer_role", "deepseek_web_search"],
+            params: paramCatalog.map(({ template }) => template),
+        }),
+    );
+    await openParameters(user);
+    const search = await openLibrary(user);
+
+    expect(screen.getByText("All parameters enabled")).toBeDefined();
+    await user.type(search, "zzz");
+    expect(screen.getByText("No matching parameters")).toBeDefined();
+});
+
+it("puts the vendor of the model first and emphasizes it", async () => {
+    const { user } = renderDialog(chatModel());
+    await openParameters(user);
+    await openLibrary(user);
+
+    const badges = screen
+        .getByRole("option", { name: /^Reasoning effort/u })
+        .querySelectorAll("[data-slot=badge]");
+    expect([...badges].map(({ textContent }) => textContent)).toEqual([
+        "OpenAI",
+        "DeepSeek",
+    ]);
+    expect(
+        [...badges].map(({ classList }) => classList.contains("text-text")),
+    ).toEqual([true, false]);
+});
+
+it("takes the extensions of every vendor as foreign to a custom vendor", async () => {
+    const { user } = renderDialog(
+        chatModel({ vendor: "acme" }),
+        "https://api.openai.com/v1",
+    );
+    await openParameters(user);
+    await openLibrary(user);
+
+    expect(libraryZones()).toEqual([
+        ["Store responses", "Top K"],
+        [
+            "Reasoning effort",
+            "Developer role",
+            "DeepSeek web search",
+            "Max tokens",
+        ],
+    ]);
+});
+
+it("collapses the row of a removed parameter before it leaves", async () => {
+    const { user } = renderDialog(
+        chatModel({ params: [{ key: "store", domain: { kind: "bool" } }] }),
+    );
+    await openParameters(user);
+    await user.click(
+        screen.getByRole("button", { name: "Remove Store responses" }),
+    );
+    expect(screen.queryByRole("group", { name: "Store responses" })).toBeNull();
+    expect(screen.getByRole("tab", { name: "Parameters 0" })).toBeDefined();
+    const [leaving] = document.querySelectorAll(EXIT_ROW);
+    expect(leaving?.hasAttribute("inert")).toBe(true);
+
+    fireEvent.transitionEnd(required(leaving?.firstElementChild));
+    expect(document.querySelector(EXIT_ROW)).toBe(leaving);
+    fireEvent.transitionEnd(required(leaving));
+    expect(document.querySelector(EXIT_ROW)).toBeNull();
 });
 
 it("closes without saving on cancel", async () => {

@@ -7,8 +7,10 @@ mod builtin_web_search;
 mod capability_key;
 mod content_block;
 mod endpoint_id;
+mod extension_scope;
 mod failure;
 mod field_violation;
+mod known_vendor;
 mod message;
 mod model_choice;
 mod model_features;
@@ -33,8 +35,10 @@ pub use content_block::{
     ContentBlock, TextContent, ThinkingContent, ToolCall, WebSearchContent, WebSearchSource,
 };
 pub use endpoint_id::{format_endpoint_id, parse_endpoint_id};
+pub use extension_scope::{CatalogScope, ExtensionScope};
 pub use failure::{Failure, FailureReason};
 pub use field_violation::{Field, FieldRule, FieldViolation};
+pub use known_vendor::KnownVendor;
 pub use message::{Message, StopReason};
 pub use model_choice::ModelChoice;
 pub use model_features::{

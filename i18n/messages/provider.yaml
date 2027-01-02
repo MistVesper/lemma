@@ -20,6 +20,15 @@ provider:
       other: "Add {count} models"
     zh:
       other: "添加 {count} 个模型"
+  allParamsEnabled:
+    platforms: [web, android]
+    en: "All parameters enabled"
+    zh: "已启用全部参数"
+  allowedRange:
+    platforms: [web]
+    surface: desktop-shell
+    en: "Allowed range"
+    zh: "允许范围"
   apiFormat:
     platforms: [web, android]
     en: "API format"
@@ -104,10 +113,18 @@ provider:
     platforms: [web, android]
     en: "Provider responded"
     zh: "服务商响应正常"
+  clearSearch:
+    platforms: [web, android]
+    en: "Clear search"
+    zh: "清除搜索"
   contextWindow:
     platforms: [web, android]
     en: "Context window"
     zh: "上下文窗口"
+  contextWindowUnknown:
+    platforms: [web, android]
+    en: "Unknown"
+    zh: "未知"
   createAction:
     platforms: [web, android]
     en: "Create"
@@ -272,22 +289,18 @@ provider:
     platforms: [web, android]
     en: "No limit"
     zh: "不限"
+  noMatchingParams:
+    platforms: [web, android]
+    en: "No matching parameters"
+    zh: "无匹配参数"
   noModels:
     platforms: [web, android]
     en: "No matching models"
     zh: "没有匹配的模型"
-  noParams:
-    platforms: [web, android]
-    en: "No matching parameters"
-    zh: "没有匹配的参数"
   notSent:
     platforms: [web, android]
     en: "Not sent"
     zh: "不发送"
-  otherVendors:
-    platforms: [web, android]
-    en: "Other vendors"
-    zh: "其他厂商"
   paramDone:
     platforms: [android]
     surface: mobile-shell
@@ -295,8 +308,8 @@ provider:
     zh: "完成"
   paramSearchPlaceholder:
     platforms: [web, android]
-    en: "Search parameters…"
-    zh: "搜索参数…"
+    en: "Search parameters or wire paths…"
+    zh: "搜索参数或 wire 路径…"
   parameters:
     platforms: [web, android]
     en: "Parameters"
@@ -377,10 +390,6 @@ provider:
     platforms: [web, android]
     en: "Select all"
     zh: "全选"
-  standardGroup:
-    platforms: [web, android]
-    en: "Standard"
-    zh: "标准"
   statusDisabled:
     platforms: [web, android]
     en: "Disabled"
@@ -400,8 +409,8 @@ provider:
     zh: "上限"
   vendorAnthropic:
     platforms: [web, android]
-    en: "Anthropic"
-    zh: "Anthropic"
+    en: "Claude"
+    zh: "Claude"
   vendorAuto:
     platforms: [web, android]
     en: "Auto-detect"
@@ -417,7 +426,7 @@ provider:
   vendorGeneric:
     platforms: [web, android]
     en: "Generic"
-    zh: "通用扩展"
+    zh: "通用"
   vendorGlm:
     platforms: [web, android]
     en: "GLM"
@@ -429,7 +438,7 @@ provider:
   vendorLegacy:
     platforms: [web, android]
     en: "Legacy"
-    zh: "旧版"
+    zh: "早期"
   vendorOpenai:
     platforms: [web, android]
     en: "OpenAI"

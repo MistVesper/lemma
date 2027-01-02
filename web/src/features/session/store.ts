@@ -19,12 +19,9 @@ import {
     singleFlight,
 } from "@/store/loaded-hook";
 import type { Loadable } from "@/store/loaded-hook";
-import {
-    createSessionList,
-    loadSurface,
-    reconnectDelayMs,
-} from "@/surface/surface";
+import { createSessionList, reconnectDelayMs } from "@/surface/surface";
 import type { SessionListHandle } from "@/surface/surface";
+import { loadSurface } from "@/surface/surface-module";
 
 import { addFollower, deliverFrame } from "./session-followers";
 import { withWorkspace } from "./workspace-list";

@@ -4,11 +4,12 @@ use serde::{Deserialize, Serialize};
 
 use lemma_core::wire::Provider;
 use lemma_core::{
-    ApiFormat, CapabilityKey, ModelCapabilityBadge, ModelChoice, ParamControl, ParamSpec,
-    ParamState, TurnParams, WebSearchMode,
+    ApiFormat, CapabilityKey, KnownVendor, ModelCapabilityBadge, ModelChoice, ParamControl,
+    ParamSpec, ParamState, TurnParams, WebSearchMode,
 };
 
-use crate::{model_choice, reconnect_delay};
+use crate::model_vendor::ResolvedVendor;
+use crate::{model_choice, model_vendor, reconnect_delay};
 
 /// A stateless function call dispatched across `surface.wasm` as JSON.
 ///
@@ -111,6 +112,22 @@ pub enum SurfaceFunction {
         /// Replacement spec, or `None` to remove `key`.
         next_spec: Option<ParamSpec>,
     },
+    /// Resolves the vendor of a model from its declaration, endpoint, or ID.
+    ResolveModelVendor {
+        /// Vendor declared on the model; blank when undeclared.
+        vendor: String,
+        /// Model identifier sent to the upstream API.
+        model_id: String,
+        /// Base URL of the endpoint.
+        base_url: String,
+    },
+    /// Resolves the vendor that the ID or name of a provider names.
+    ResolveProviderVendor {
+        /// Provider identifier.
+        provider_id: String,
+        /// Provider display name.
+        name: String,
+    },
 }
 
 /// The tagged answer of [`SurfaceFunction::evaluate`].
@@ -138,6 +155,10 @@ pub enum SurfaceFunctionResult {
     ModelCapabilityBadges(Vec<ModelCapabilityBadge>),
     /// Result of [`SurfaceFunction::WithModelParam`].
     WithModelParam(Vec<ParamSpec>),
+    /// Result of [`SurfaceFunction::ResolveModelVendor`].
+    ResolveModelVendor(Option<ResolvedVendor>),
+    /// Result of [`SurfaceFunction::ResolveProviderVendor`].
+    ResolveProviderVendor(Option<KnownVendor>),
 }
 
 impl SurfaceFunction {
@@ -223,6 +244,19 @@ impl SurfaceFunction {
             } => SurfaceFunctionResult::WithModelParam(lemma_core::with_model_param(
                 api_format, params, &key, next_spec,
             )),
+            Self::ResolveModelVendor {
+                vendor,
+                model_id,
+                base_url,
+            } => SurfaceFunctionResult::ResolveModelVendor(model_vendor::resolve_model_vendor(
+                &vendor, &model_id, &base_url,
+            )),
+            Self::ResolveProviderVendor { provider_id, name } => {
+                SurfaceFunctionResult::ResolveProviderVendor(model_vendor::resolve_provider_vendor(
+                    &provider_id,
+                    &name,
+                ))
+            }
         }
     }
 }
@@ -371,6 +405,27 @@ mod tests {
             }
         }))?;
         assert_eq!(cleared, json!({ "case": "withModelParam", "value": [] }));
+
+        let vendor = run_json(json!({
+            "method": "resolveModelVendor",
+            "params": { "vendor": "acme", "modelId": "gpt-5", "baseUrl": "" }
+        }))?;
+        assert_eq!(
+            vendor,
+            json!({
+                "case": "resolveModelVendor",
+                "value": { "case": "custom", "value": "acme" }
+            })
+        );
+
+        let provider_vendor = run_json(json!({
+            "method": "resolveProviderVendor",
+            "params": { "providerId": "google", "name": "Work" }
+        }))?;
+        assert_eq!(
+            provider_vendor,
+            json!({ "case": "resolveProviderVendor", "value": "gemini" })
+        );
         Ok(())
     }
 }

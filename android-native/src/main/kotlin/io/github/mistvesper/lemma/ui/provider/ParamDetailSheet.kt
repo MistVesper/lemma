@@ -18,6 +18,7 @@ import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.core.ParamCatalogItem
 import io.github.mistvesper.lemma.core.ParamDomain
 import io.github.mistvesper.lemma.core.ParamSpec
+import io.github.mistvesper.lemma.surface.ResolvedVendor
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.LemmaBottomSheet
 import io.github.mistvesper.lemma.ui.components.LemmaButton
@@ -30,6 +31,7 @@ import io.github.mistvesper.lemma.ui.components.LemmaButtonVariant
 @Composable
 internal fun ParamDetailSheet(
     entry: ParameterEntry,
+    currentVendor: ResolvedVendor?,
     onChange: (ParamSpec) -> Unit,
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
@@ -44,6 +46,7 @@ internal fun ParamDetailSheet(
         ) {
             FeatureHeading(
                 meta = entry.meta,
+                currentVendor = currentVendor,
                 modifier = Modifier.semantics { heading() },
                 style = LemmaTheme.typography.title,
             )
@@ -103,12 +106,14 @@ private fun ParamDomainFields(
     when (val domain = spec.domain) {
         is ParamDomain.Bool ->
             BoolOptions(
+                paramKey = key,
                 value = domain.defaultValue,
                 onPick = { onPick(ParamSpec(key, ParamDomain.Bool(it))) },
                 modifier = modifier,
             )
         is ParamDomain.Enum ->
             EnumOptions(
+                paramKey = key,
                 choices = (template as? ParamDomain.Enum)?.values ?: domain.values,
                 domain = domain,
                 onPick = { onPick(ParamSpec(key, domain.copy(defaultValue = it))) },

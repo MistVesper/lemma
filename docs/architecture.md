@@ -9,7 +9,7 @@ Read this before changing anything under `crates/`. Terms follow the [glossary](
 | Layer | Crates | Responsibility |
 | --- | --- | --- |
 | Contracts | `lemma-core` | Canonical trace types, the `Failure` type, algebraic model parameter catalog with the request parameter and web search mode rules clients share, and the `wire` types clients exchange with the engine |
-| Surface | `lemma-surface` | View state of one open session, reduced without I/O from user actions, engine replies, and watch frames into the turn list, step details, session tree, token usage, and the calls and watches the client performs; the session list, reduced from `WatchSessions` frames; also model selection and the watch reconnect delay |
+| Surface | `lemma-surface` | View state of one open session, reduced without I/O from user actions, engine replies, and watch frames into the turn list, step details, session tree, token usage, and the calls and watches the client performs; the session list, reduced from `WatchSessions` frames; also model selection, the vendor of a model or provider, and the watch reconnect delay |
 | Infrastructure | `lemma-fs` | JSON files replaced atomically and the exclusive lock on a data directory |
 | Infrastructure | `lemma-http` | HTTP transport with its timeouts, server-sent event framing, classification of transport errors into a `Failure`, and redaction of credentials |
 | Domain | `lemma-ai` | Vendor wire adapters of the four API formats, resolution of model parameters into request fields, and model listing |

@@ -8,7 +8,7 @@ it("marks an identifier up as code and other text as plain text", () => {
     render(
         <>
             <Badge mono>top_p</Badge>
-            <Badge tone="warning">Legacy</Badge>
+            <Badge tone="strong">Legacy</Badge>
         </>,
     );
 

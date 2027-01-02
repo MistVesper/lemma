@@ -1,4 +1,5 @@
 use crate::api_format::ApiFormat::GoogleGenerativeAi as GE;
+use crate::extension_scope::CatalogScope::{Legacy, Standard};
 use crate::model_param::ParamSurface::{Params as SP, Pill as SL};
 use crate::param_catalog_data::{
     ParamCatalogEntry, UiSpec, choice, entry, flag, float, int, list, ui, ui_step,
@@ -32,38 +33,68 @@ const U_SEED: UiSpec = ui_step(SP, "generationConfig.seed", 1.0);
 const U_MEDIA: UiSpec = ui(SP, "generationConfig.mediaResolution");
 
 pub(super) const ENTRIES: &[ParamCatalogEntry] = &[
-    entry(GE, K::Stream, flag(Some(true)), U_STREAM, &[]),
-    entry(GE, K::Store, flag(Some(false)), U_STORE, &[]),
-    entry(GE, K::ThinkingLevel, choice(GE_LEVELS, None), U_LEVEL, &[]),
+    entry(GE, K::Stream, flag(Some(true)), U_STREAM, Standard),
+    entry(GE, K::Store, flag(Some(false)), U_STORE, Standard),
+    entry(
+        GE,
+        K::ThinkingLevel,
+        choice(GE_LEVELS, None),
+        U_LEVEL,
+        Standard,
+    ),
     entry(
         GE,
         K::ThinkingBudget,
         int(Some(-1), Some(32_768), None),
         U_BUDGET,
-        &["legacy"],
+        Legacy,
     ),
-    entry(GE, K::IncludeThoughts, flag(Some(true)), U_INC_TH, &[]),
-    entry(GE, K::ServiceTier, choice(GE_TIERS, None), U_TIER, &[]),
+    entry(GE, K::IncludeThoughts, flag(Some(true)), U_INC_TH, Standard),
+    entry(GE, K::ServiceTier, choice(GE_TIERS, None), U_TIER, Standard),
     entry(
         GE,
         K::MaxOutputTokens,
         int(Some(1), Some(65_536), None),
         U_MAX_OUT,
-        &[],
+        Standard,
     ),
     entry(
         GE,
         K::FunctionCallingMode,
         choice(GE_TOOLS, None),
         U_FC_MODE,
-        &[],
+        Standard,
     ),
-    entry(GE, K::Temperature, float(0.0, 2.0, None), U_TEMP, &[]),
-    entry(GE, K::TopP, float(0.0, 1.0, None), U_TOP_P, &[]),
-    entry(GE, K::TopK, int(Some(1), Some(100), None), U_TOP_K, &[]),
-    entry(GE, K::StopSequences, list(5), U_STOP, &[]),
-    entry(GE, K::PresencePenalty, float(-2.0, 2.0, None), U_PRES, &[]),
-    entry(GE, K::FrequencyPenalty, float(-2.0, 2.0, None), U_FREQ, &[]),
-    entry(GE, K::Seed, int(None, None, None), U_SEED, &[]),
-    entry(GE, K::MediaResolution, choice(GE_MEDIA, None), U_MEDIA, &[]),
+    entry(GE, K::Temperature, float(0.0, 2.0, None), U_TEMP, Standard),
+    entry(GE, K::TopP, float(0.0, 1.0, None), U_TOP_P, Standard),
+    entry(
+        GE,
+        K::TopK,
+        int(Some(1), Some(100), None),
+        U_TOP_K,
+        Standard,
+    ),
+    entry(GE, K::StopSequences, list(5), U_STOP, Standard),
+    entry(
+        GE,
+        K::PresencePenalty,
+        float(-2.0, 2.0, None),
+        U_PRES,
+        Standard,
+    ),
+    entry(
+        GE,
+        K::FrequencyPenalty,
+        float(-2.0, 2.0, None),
+        U_FREQ,
+        Standard,
+    ),
+    entry(GE, K::Seed, int(None, None, None), U_SEED, Standard),
+    entry(
+        GE,
+        K::MediaResolution,
+        choice(GE_MEDIA, None),
+        U_MEDIA,
+        Standard,
+    ),
 ];

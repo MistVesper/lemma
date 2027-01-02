@@ -15,8 +15,9 @@ use thiserror::Error;
 
 pub use surface::{
     SessionList, SessionSurface, capability_enabled, model_capability_badges,
-    offers_builtin_web_search, param_controls, pick_model, reconnect_delay_ms, turn_params,
-    web_search_mode_for, with_capability, with_model_param,
+    offers_builtin_web_search, param_controls, pick_model, reconnect_delay_ms,
+    resolve_model_vendor, resolve_provider_vendor, turn_params, web_search_mode_for,
+    with_capability, with_model_param,
 };
 
 uniffi::setup_scaffolding!();

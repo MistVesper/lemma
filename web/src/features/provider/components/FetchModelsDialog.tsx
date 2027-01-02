@@ -155,7 +155,7 @@ function RemoteModelPicker({
         <>
             <SearchInput
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onValueChange={setQuery}
                 aria-label={t("provider.modelSearchPlaceholder")}
                 placeholder={t("provider.modelSearchPlaceholder")}
             />

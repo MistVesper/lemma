@@ -1,32 +1,45 @@
 package io.github.mistvesper.lemma.ui.provider
 
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTouchHeightIsEqualTo
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.client.sampleModel
 import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.CapabilityCatalogItem
 import io.github.mistvesper.lemma.core.CapabilityKey
+import io.github.mistvesper.lemma.core.ExtensionScope
+import io.github.mistvesper.lemma.core.KnownVendor
 import io.github.mistvesper.lemma.core.Model
 import io.github.mistvesper.lemma.core.ParamCatalogItem
 import io.github.mistvesper.lemma.core.ParamDomain
 import io.github.mistvesper.lemma.core.ParamSpec
 import io.github.mistvesper.lemma.core.ParamSurface
+import io.github.mistvesper.lemma.surface.ResolvedVendor
 import io.github.mistvesper.lemma.theme.LemmaTheme
-import io.github.mistvesper.lemma.ui.components.ModelBrand
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -34,6 +47,7 @@ import kotlin.test.assertTrue
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 class ModelEditScreenTest {
@@ -47,14 +61,21 @@ class ModelEditScreenTest {
                 key = "image_input",
                 surface = ParamSurface.CAPABILITY,
                 wire = "messages[].content[].image_url",
-                vendors = emptyList(),
+                scope = ExtensionScope.Standard,
             ),
             CapabilityCatalogItem(
                 apiFormat = ApiFormat.OPEN_AI_CHAT_COMPLETIONS,
                 key = "deepseek_web_search",
                 surface = ParamSurface.WEB,
                 wire = "enable_search",
-                vendors = listOf("deepseek"),
+                scope = ExtensionScope.Vendors(listOf(KnownVendor.DEEPSEEK)),
+            ),
+            CapabilityCatalogItem(
+                apiFormat = ApiFormat.OPEN_AI_CHAT_COMPLETIONS,
+                key = "developer_role",
+                surface = ParamSurface.CAPABILITY,
+                wire = "messages[0].role",
+                scope = ExtensionScope.Vendors(listOf(KnownVendor.ANTHROPIC)),
             ),
         )
 
@@ -71,7 +92,7 @@ class ModelEditScreenTest {
                 wire = "reasoning_effort",
                 group = "reasoning",
                 step = null,
-                vendors = listOf("openai"),
+                scope = ExtensionScope.Vendors(listOf(KnownVendor.DEEPSEEK, KnownVendor.OPENAI)),
                 reasoning = true,
             ),
             ParamCatalogItem(
@@ -81,7 +102,7 @@ class ModelEditScreenTest {
                 wire = "temperature",
                 group = "",
                 step = 0.1,
-                vendors = emptyList(),
+                scope = ExtensionScope.Standard,
                 reasoning = false,
             ),
             ParamCatalogItem(
@@ -91,7 +112,7 @@ class ModelEditScreenTest {
                 wire = "max_tokens",
                 group = "",
                 step = 1.0,
-                vendors = listOf("legacy"),
+                scope = ExtensionScope.Legacy,
                 reasoning = false,
             ),
             ParamCatalogItem(
@@ -101,7 +122,7 @@ class ModelEditScreenTest {
                 wire = "stop",
                 group = "",
                 step = null,
-                vendors = emptyList(),
+                scope = ExtensionScope.Standard,
                 reasoning = false,
             ),
             ParamCatalogItem(
@@ -111,7 +132,7 @@ class ModelEditScreenTest {
                 wire = "stream",
                 group = "",
                 step = null,
-                vendors = emptyList(),
+                scope = ExtensionScope.Standard,
                 reasoning = false,
             ),
         )
@@ -140,6 +161,20 @@ class ModelEditScreenTest {
     }
 
     private fun inSheet(text: String) = compose.onNode(hasText(text) and hasAnyAncestor(isDialog()))
+
+    private fun inSheetHeading(text: String) =
+        compose.onNode(hasText(text) and isHeading() and hasAnyAncestor(isDialog()))
+
+    /** The bounds of the first tag in the sheet named [text]. */
+    private fun inSheetBadge(text: String) =
+        compose
+            .onAllNodes(hasText(text) and hasAnyAncestor(isDialog()), useUnmergedTree = true)
+            .onFirst()
+            .getBoundsInRoot()
+
+    private fun openTab(name: String) {
+        compose.onNode(hasText(name) and hasClickAction()).performClick()
+    }
 
     private fun openParameter(name: String) {
         compose.onNode(hasText(name) and hasClickAction()).performClick()
@@ -180,7 +215,7 @@ class ModelEditScreenTest {
     @Test
     fun addsParametersFromTheLibraryAndRemovesOneFromItsDetails() {
         showEditor(sampleModel("gpt-5"))
-        compose.onNode(hasText("Parameters") and hasClickAction()).performClick()
+        openTab("Parameters")
 
         compose.onNodeWithText("Add parameter").performClick()
         inSheet("Streaming").assertDoesNotExist()
@@ -203,7 +238,7 @@ class ModelEditScreenTest {
     @Test
     fun picksADefaultAndDropsAnOptionInTheParameterDetails() {
         showEditor(sampleModel("gpt-5").copy(params = listOf(paramCatalog[0].template)))
-        compose.onNode(hasText("Parameters") and hasClickAction()).performClick()
+        openTab("Parameters")
 
         openParameter("Reasoning effort")
         inSheet("Custom options").assertIsDisplayed()
@@ -218,24 +253,146 @@ class ModelEditScreenTest {
     }
 
     @Test
-    fun parametersGroupByTheVendorOfTheModel() {
-        assertEquals(ParameterScope.Standard, parameterScope(emptyList(), ModelBrand.OpenAi))
-        assertEquals(
-            ParameterScope.ModelVendor,
-            parameterScope(listOf("openai", "kimi"), ModelBrand.Kimi),
-        )
-        assertEquals(ParameterScope.OtherVendors, parameterScope(listOf("openai"), null))
-        assertEquals(ParameterScope.Generic, parameterScope(listOf("generic"), ModelBrand.Qwen))
-        assertEquals(ParameterScope.Legacy, parameterScope(listOf("legacy"), ModelBrand.Qwen))
+    @Config(qualifiers = NARROW_SCREEN)
+    fun theLibrarySplitsIntoTwoZonesAndFindsParametersByScopeName() {
+        showEditor(sampleModel("gpt-5").copy(params = emptyList(), capabilities = emptyList()))
+        openTab("Parameters")
+        compose.onNodeWithText("Add parameter").performClick()
+
+        assertTrue(inSheetBadge("OpenAI").left < inSheetBadge("DeepSeek").left)
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Max tokens"))
+        val divider = compose.onNodeWithTag(ZONE_DIVIDER).getBoundsInRoot()
+        val firstBelow = inSheet("DeepSeek web search").getBoundsInRoot()
+        assertTrue(inSheet("Streaming").getBoundsInRoot().bottom <= divider.top)
+        assertTrue(divider.bottom <= firstBelow.top)
+        assertTrue(firstBelow.bottom <= inSheet("Max tokens").getBoundsInRoot().top)
+
+        val search = compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+        search.performTextInput("Legacy")
+        inSheet("Max tokens").assertIsDisplayed()
+        inSheet("Reasoning effort").assertDoesNotExist()
+        compose.onNodeWithTag(ZONE_DIVIDER).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Clear search").performClick()
+        inSheet("Reasoning effort").assertIsDisplayed()
+        search.performTextInput("Claude")
+        inSheet("Developer role").assertIsDisplayed()
+        search.performTextReplacement("zzz")
+        inSheet("No matching parameters").assertIsDisplayed()
+
+        val done = inSheet("Done")
+        done.assertTouchHeightIsEqualTo(48.dp).assertHeightIsEqualTo(36.dp)
+        val title = inSheetHeading("Add parameter").getBoundsInRoot()
+        val button = done.getBoundsInRoot()
+        assertTrue(button.top < title.bottom && button.left >= title.right, "$title $button")
+        assertTrue(button.right <= 360.dp, "$button")
+        done.performClick()
+        compose.onNode(isDialog()).assertDoesNotExist()
     }
 
     @Test
-    fun nearestContextWindowStopSnapsLogarithmically() {
-        assertEquals(0, nearestContextWindowStop(4096L))
-        assertEquals(5, nearestContextWindowStop(131_072L))
-        assertEquals(6, nearestContextWindowStop(200_000L))
-        assertEquals(7, nearestContextWindowStop(1_048_576L))
-        assertEquals(8, nearestContextWindowStop(2_097_152L))
-        assertEquals(9, nearestContextWindowStop(4_194_304L))
+    fun theLibrarySaysWhenEveryParameterIsEnabled() {
+        showEditor(
+            sampleModel("gpt-5")
+                .copy(
+                    params = paramCatalog.map { it.template },
+                    capabilities =
+                        listOf(CapabilityKey.DEEPSEEK_WEB_SEARCH, CapabilityKey.DEVELOPER_ROLE),
+                )
+        )
+        openTab("Parameters")
+        compose.onNodeWithText("Add parameter").performClick()
+
+        inSheet("All parameters enabled").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = NARROW_SCREEN)
+    fun theDetailsCommitATypedDefaultOnDoneAndFitANarrowScreen() {
+        showEditor(sampleModel("gpt-5").copy(params = listOf(paramCatalog[2].template)))
+        openTab("Parameters")
+        openParameter("Max tokens")
+
+        val fields = compose.onAllNodes(hasSetTextAction() and hasAnyAncestor(isDialog()))
+        fields[0].performTextInput("4096")
+        fields[0].assert(hasText("4096"))
+        assertTrue(
+            inSheet("Default").getBoundsInRoot().top < inSheet("Upper limit").getBoundsInRoot().top
+        )
+        for (button in listOf("Remove parameter", "Done")) {
+            val bounds = inSheet(button).assertIsDisplayed().getBoundsInRoot()
+            assertTrue(bounds.left >= 0.dp && bounds.right <= 360.dp, "$button $bounds")
+        }
+        inSheet("Done").performClick()
+        compose.onNodeWithText("4096").assertIsDisplayed()
+
+        assertEquals(
+            listOf(ParamSpec("max_tokens", ParamDomain.IntRange(1L, null, 4096L))),
+            save().params,
+        )
+    }
+
+    @Test
+    fun aParameterRemovedWhileItsFieldHasADraftStaysRemoved() {
+        showEditor(sampleModel("gpt-5").copy(params = listOf(paramCatalog[2].template)))
+        openTab("Parameters")
+        openParameter("Max tokens")
+
+        compose
+            .onAllNodes(hasSetTextAction() and hasAnyAncestor(isDialog()))[0]
+            .performTextInput("4096")
+        inSheet("Remove parameter").performClick()
+
+        assertEquals(emptyList(), save().params)
+    }
+
+    @Test
+    fun savingCommitsTheContextWindowBeingTyped() {
+        showEditor(sampleModel("gpt-5").copy(contextWindow = null))
+
+        compose.onNodeWithText("Unknown").assertExists()
+        val window =
+            compose.onNode(
+                hasSetTextAction() and hasAnyAncestor(hasContentDescription("Context window"))
+            )
+        window.performTextInput("400000")
+
+        assertEquals(400_000L, save().contextWindow)
+        window.performTextReplacement("0")
+        assertEquals(1L, save().contextWindow)
+    }
+
+    @Test
+    fun parametersGroupByTheVendorOfTheModel() {
+        val vendors = ExtensionScope.Vendors(listOf(KnownVendor.OPENAI, KnownVendor.KIMI))
+        val kimi = ResolvedVendor.Known(KnownVendor.KIMI)
+        assertEquals(ParameterScope.ModelVendor, parameterScope(vendors, kimi))
+        assertEquals(
+            ParameterScope.OtherVendors,
+            parameterScope(vendors, ResolvedVendor.Known(KnownVendor.QWEN)),
+        )
+        assertEquals(
+            ParameterScope.OtherVendors,
+            parameterScope(vendors, ResolvedVendor.Custom("kimi-fork")),
+        )
+        assertEquals(ParameterScope.OtherVendors, parameterScope(vendors, null))
+        assertEquals(ParameterScope.Standard, parameterScope(ExtensionScope.Standard, kimi))
+        assertEquals(ParameterScope.Generic, parameterScope(ExtensionScope.Generic, kimi))
+        assertEquals(ParameterScope.Legacy, parameterScope(ExtensionScope.Legacy, kimi))
+    }
+
+    @Test
+    fun contextWindowsStandBetweenStopsOnALogarithmicScale() {
+        assertEquals(0f, contextWindowPosition(1L))
+        assertEquals(0f, contextWindowPosition(4096L))
+        assertEquals(0.5f, contextWindowPosition(5793L), 0.001f)
+        assertEquals(5f, contextWindowPosition(131_072L))
+        assertEquals(6f, contextWindowPosition(200_000L))
+        assertEquals(6.418f, contextWindowPosition(400_000L), 0.001f)
+        assertEquals(9f, contextWindowPosition(4_194_304L))
+        assertEquals(9f, contextWindowPosition(9_000_000L))
+    }
+
+    private companion object {
+        const val NARROW_SCREEN = "w360dp-h891dp"
     }
 }

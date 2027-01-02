@@ -13,5 +13,12 @@ class ContextWindowFormatTest {
         assertEquals("1M", formatContextWindow(1_048_576L))
         assertEquals("2M", formatContextWindow(2_097_152L))
         assertEquals("1.5M", formatContextWindow(1_500_000L))
+        assertEquals("1K", formatContextWindow(1000L))
+    }
+
+    @Test
+    fun countsBelowAThousandStayInFull() {
+        assertEquals("999", formatContextWindow(999L))
+        assertEquals("1", formatContextWindow(1L))
     }
 }

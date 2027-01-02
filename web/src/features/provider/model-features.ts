@@ -1,5 +1,7 @@
+import type { ResolvedVendor } from "@/gen/surface/ResolvedVendor";
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import type { CapabilityCatalogItem } from "@/gen/wire/CapabilityCatalogItem";
+import type { ExtensionScope } from "@/gen/wire/ExtensionScope";
 import type { Model } from "@/gen/wire/Model";
 import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
 import type { ParamSpec } from "@/gen/wire/ParamSpec";
@@ -10,15 +12,12 @@ import {
     withCapability as setCapability,
     withModelParam as setModelParam,
 } from "@/surface/surface";
-import type { ModelBrand } from "@/ui/composites/ModelBrandIcon";
-
-import { vendorBrand } from "./model-brand";
 
 /** What the editor shows of any capability or parameter. */
 export interface FeatureMeta {
     key: ModelFeatureKey;
     wire: string;
-    vendors: readonly string[];
+    scope: ExtensionScope;
 }
 
 interface CapabilityEntry extends FeatureMeta {
@@ -38,19 +37,17 @@ export type ParameterEntry =
       });
 
 /** Where the library lists a parameter for a model of one vendor. */
-export type ParameterScope =
+type LibraryScope =
     | "modelVendor"
     | "standard"
     | "generic"
     | "otherVendors"
     | "legacy";
 
-const SCOPE_ORDER: readonly ParameterScope[] = [
-    "modelVendor",
-    "standard",
-    "generic",
-    "otherVendors",
-    "legacy",
+/** The scopes of each library zone; models accept those of the first one. */
+const LIBRARY_ZONES: readonly (readonly LibraryScope[])[] = [
+    ["modelVendor", "standard", "generic"],
+    ["otherVendors", "legacy"],
 ];
 
 /** Capabilities of the model itself; every other one only shapes requests. */
@@ -69,7 +66,7 @@ export function capabilityEntries(
     capabilityCatalog: readonly CapabilityCatalogItem[],
 ): CapabilityEntry[] {
     return capabilityCatalog.flatMap(
-        ({ apiFormat: format, key, wire, vendors }) =>
+        ({ apiFormat: format, key, wire, scope }) =>
             format === apiFormat &&
             MODEL_CAPABILITIES.has(key) &&
             isModelFeatureKey(key)
@@ -77,7 +74,7 @@ export function capabilityEntries(
                       {
                           key,
                           wire,
-                          vendors,
+                          scope,
                           enabled: capabilityEnabled(model.capabilities, key),
                       },
                   ]
@@ -104,7 +101,7 @@ export function parameterEntries(
                       entryKind: "param",
                       key,
                       wire: item.wire,
-                      vendors: item.vendors,
+                      scope: item.scope,
                       catalog: item,
                       spec: byKey.get(key),
                   },
@@ -112,7 +109,7 @@ export function parameterEntries(
             : [];
     });
     const flags = capabilityCatalog.flatMap(
-        ({ apiFormat: format, key, wire, vendors }): ParameterEntry[] =>
+        ({ apiFormat: format, key, wire, scope }): ParameterEntry[] =>
             format === apiFormat &&
             !MODEL_CAPABILITIES.has(key) &&
             isModelFeatureKey(key)
@@ -121,7 +118,7 @@ export function parameterEntries(
                           entryKind: "flag",
                           key,
                           wire,
-                          vendors,
+                          scope,
                           mounted: capabilityEnabled(model.capabilities, key),
                       },
                   ]
@@ -141,38 +138,37 @@ export function isMounted(entry: ParameterEntry): boolean {
 }
 
 /**
- * `entries` by scope for a model of vendor `brand`, without empty scopes; the
- * vendor's own extensions come first.
+ * `entries` in library order for a model of `vendor`, split into zones without
+ * the empty ones; the vendor's own extensions come first.
  */
-export function groupByScope(
+export function libraryZones(
     entries: readonly ParameterEntry[],
-    brand: ModelBrand | undefined,
-): { scope: ParameterScope; entries: ParameterEntry[] }[] {
-    return SCOPE_ORDER.map((scope) => ({
-        scope,
-        entries: entries.filter(
-            ({ vendors }) => scopeOf(vendors, brand) === scope,
+    vendor: ResolvedVendor | undefined,
+): ParameterEntry[][] {
+    return LIBRARY_ZONES.map((scopes) =>
+        scopes.flatMap((listed) =>
+            entries.filter(
+                ({ scope }) => libraryScope(scope, vendor) === listed,
+            ),
         ),
-    })).filter((group) => group.entries.length > 0);
+    ).filter((zone) => zone.length > 0);
 }
 
-function scopeOf(
-    vendors: readonly string[],
-    brand: ModelBrand | undefined,
-): ParameterScope {
-    if (vendors.length === 0) {
-        return "standard";
+function libraryScope(
+    scope: ExtensionScope,
+    vendor: ResolvedVendor | undefined,
+): LibraryScope {
+    switch (scope.case) {
+        case "standard":
+        case "generic":
+        case "legacy":
+            return scope.case;
+        case "vendors":
+            return vendor?.case === "known" &&
+                scope.value.includes(vendor.value)
+                ? "modelVendor"
+                : "otherVendors";
     }
-    if (vendors.includes("generic")) {
-        return "generic";
-    }
-    if (vendors.includes("legacy")) {
-        return "legacy";
-    }
-    return brand !== undefined &&
-        vendors.some((vendor) => vendorBrand(vendor) === brand)
-        ? "modelVendor"
-        : "otherVendors";
 }
 
 /**

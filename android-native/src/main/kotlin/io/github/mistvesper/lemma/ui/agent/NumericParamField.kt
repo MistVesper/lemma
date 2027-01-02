@@ -4,18 +4,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import io.github.mistvesper.lemma.ui.components.DecimalTextField
+import io.github.mistvesper.lemma.ui.components.IntegerTextField
 import io.github.mistvesper.lemma.ui.components.LemmaSlider
-import io.github.mistvesper.lemma.ui.components.LemmaTextField
 import kotlin.math.round
 import kotlin.math.roundToLong
 
@@ -32,7 +27,6 @@ internal fun IntParamField(
     onChange: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var text by remember(value) { mutableStateOf(value.toString()) }
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -47,23 +41,16 @@ internal fun IntParamField(
                 onValueChange = { raw ->
                     val snapped = snapValue(raw.toDouble(), min.toDouble(), step).roundToLong()
                     val clamped = snapped.coerceIn(min, max)
-                    text = clamped.toString()
                     onChange(clamped)
                 },
                 modifier = Modifier.weight(1f),
             )
         }
-        LemmaTextField(
-            value = text,
-            onValueChange = { raw ->
-                text = raw
-                raw.trim().toLongOrNull()?.let { parsed ->
-                    val low = min ?: Long.MIN_VALUE
-                    val high = max ?: Long.MAX_VALUE
-                    onChange(parsed.coerceIn(low, high))
-                }
-            },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        IntegerTextField(
+            value = value,
+            min = min,
+            max = max,
+            onCommit = { next -> next?.let(onChange) },
             modifier = Modifier.width(120.dp),
         )
     }
@@ -80,7 +67,6 @@ internal fun FloatParamField(
     onChange: (Double) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var text by remember(value) { mutableStateOf(value.toString()) }
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -94,21 +80,16 @@ internal fun FloatParamField(
                 label = label,
                 onValueChange = { raw ->
                     val snapped = snapValue(raw.toDouble(), min, step).coerceIn(min, max)
-                    text = snapped.toString()
                     onChange(snapped)
                 },
                 modifier = Modifier.weight(1f),
             )
         }
-        LemmaTextField(
-            value = text,
-            onValueChange = { raw ->
-                text = raw
-                raw.trim().toDoubleOrNull()?.let { parsed ->
-                    onChange(parsed.coerceIn(min, max))
-                }
-            },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        DecimalTextField(
+            value = value,
+            min = min,
+            max = max,
+            onCommit = { next -> next?.let(onChange) },
             modifier = Modifier.width(120.dp),
         )
     }

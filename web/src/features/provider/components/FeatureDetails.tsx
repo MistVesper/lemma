@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 
+import type { ResolvedVendor } from "@/gen/surface/ResolvedVendor";
 import { TruncatedText } from "@/ui/composites/TruncatedText";
 import { WirePath } from "@/ui/composites/WirePath";
 
@@ -8,12 +9,17 @@ import { VendorBadges } from "./VendorBadges";
 
 interface FeatureDetailsProps {
     entry: FeatureMeta;
+    currentVendor: ResolvedVendor | undefined;
     /** Shows what the field does between its name and its request path. */
     described: boolean;
 }
 
 /** Name, vendor scope, and request path of a capability or parameter. */
-export function FeatureDetails({ entry, described }: FeatureDetailsProps) {
+export function FeatureDetails({
+    entry,
+    currentVendor,
+    described,
+}: FeatureDetailsProps) {
     const { t } = useTranslation();
     return (
         <span className="flex min-w-0 flex-col items-start gap-1">
@@ -21,7 +27,10 @@ export function FeatureDetails({ entry, described }: FeatureDetailsProps) {
                 <span className="text-body font-medium">
                     {t(`modelFeature.${entry.key}.label`)}
                 </span>
-                <VendorBadges vendors={entry.vendors} />
+                <VendorBadges
+                    scope={entry.scope}
+                    currentVendor={currentVendor}
+                />
             </span>
             {described && (
                 <span className="max-w-full text-caption text-text-tertiary">

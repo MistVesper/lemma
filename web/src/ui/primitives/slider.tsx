@@ -2,11 +2,21 @@ import { Slider as SliderPrimitive } from "@base-ui/react/slider";
 
 import { cn } from "@/ui/lib/cn";
 
+/**
+ * Slider with one labelled thumb per value. `valueText` is what assistive
+ * technology announces instead of the number, and a `muted` tone marks a
+ * position that stands for no value.
+ */
 function Slider<Value extends number | readonly number[]>({
     className,
     "aria-label": ariaLabel,
+    valueText,
+    tone = "default",
     ...props
-}: SliderPrimitive.Root.Props<Value>) {
+}: SliderPrimitive.Root.Props<Value> & {
+    valueText?: string | undefined;
+    tone?: "default" | "muted" | undefined;
+}) {
     const thumbs = [props.value ?? props.defaultValue].flat();
 
     return (
@@ -25,7 +35,10 @@ function Slider<Value extends number | readonly number[]>({
                 >
                     <SliderPrimitive.Indicator
                         data-slot="slider-range"
-                        className="bg-primary select-none data-horizontal:h-full data-vertical:w-full"
+                        className={cn(
+                            "select-none data-horizontal:h-full data-vertical:w-full",
+                            tone === "muted" ? "bg-outline" : "bg-primary",
+                        )}
                     />
                 </SliderPrimitive.Track>
                 {thumbs.map((_, index) => (
@@ -34,8 +47,14 @@ function Slider<Value extends number | readonly number[]>({
                         key={index}
                         index={index}
                         aria-label={ariaLabel}
+                        aria-valuetext={valueText}
                         data-slot="slider-thumb"
-                        className="relative block size-4 shrink-0 rounded-full border border-primary bg-surface transition-colors select-none after:absolute after:-inset-2 hover:bg-hover has-focus-visible:bg-selected has-focus-visible:outline-hidden data-dragging:bg-selected motion-reduce:transition-none contrast-more:has-focus-visible:outline-2 contrast-more:has-focus-visible:outline-offset-2 contrast-more:has-focus-visible:outline-text contrast-more:has-focus-visible:outline-solid data-disabled:pointer-events-none data-disabled:opacity-50"
+                        className={cn(
+                            "relative block size-4 shrink-0 rounded-full border bg-surface transition-colors select-none after:absolute after:-inset-2 hover:bg-hover has-focus-visible:bg-selected has-focus-visible:outline-hidden data-dragging:bg-selected motion-reduce:transition-none contrast-more:has-focus-visible:outline-2 contrast-more:has-focus-visible:outline-offset-2 contrast-more:has-focus-visible:outline-text contrast-more:has-focus-visible:outline-solid data-disabled:pointer-events-none data-disabled:opacity-50",
+                            tone === "muted"
+                                ? "border-text-tertiary"
+                                : "border-primary",
+                        )}
                     />
                 ))}
             </SliderPrimitive.Control>

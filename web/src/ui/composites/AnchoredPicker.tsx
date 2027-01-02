@@ -24,6 +24,8 @@ export interface AnchoredPickerItem {
     /** Lists the item only for a matching search; choosing it closes the picker. */
     searchOnly?: boolean | undefined;
     selected?: boolean;
+    /** Replaces the check of a selected item at the end of the row. */
+    trailing?: ReactNode;
     onSelect: () => void;
 }
 
@@ -46,8 +48,13 @@ interface AnchoredPickerProps {
     trigger: ReactElement;
     header?: ReactNode;
     searchPlaceholder: string;
+    /** Shown when no item matches the search. */
     emptyText: string;
+    /** Shown instead of `emptyText` while the search is blank. */
+    exhaustedText?: string | undefined;
     groups: AnchoredPickerGroup[];
+    /** Draws a line between groups while the search is blank. */
+    divided?: boolean | undefined;
     footerAction?: AnchoredPickerFooterAction | undefined;
     multiple?: boolean | undefined;
     /**
@@ -69,7 +76,9 @@ export function AnchoredPicker({
     header,
     searchPlaceholder,
     emptyText,
+    exhaustedText = emptyText,
     groups,
+    divided = false,
     footerAction,
     multiple = false,
     placement = "composer",
@@ -87,8 +96,8 @@ export function AnchoredPicker({
         onOpenChange(nextOpen);
     };
 
+    const needle = query.trim().toLowerCase();
     const { groupedEntries, flatItems } = useMemo(() => {
-        const needle = query.trim().toLowerCase();
         const matches = (text: string | undefined) =>
             text?.toLowerCase().includes(needle) ?? false;
         const filtered = groups
@@ -114,7 +123,7 @@ export function AnchoredPicker({
             return { group, offset };
         });
         return { groupedEntries: entries, flatItems: flat };
-    }, [groups, query]);
+    }, [groups, needle]);
 
     const safeIndex =
         flatItems.length === 0
@@ -187,8 +196,8 @@ export function AnchoredPicker({
                     inputRef={searchInputRef}
                     variant="flush"
                     value={query}
-                    onChange={(event) => {
-                        setQuery(event.currentTarget.value);
+                    onValueChange={(next) => {
+                        setQuery(next);
                         setActiveIndex(0);
                     }}
                     placeholder={searchPlaceholder}
@@ -222,13 +231,16 @@ export function AnchoredPicker({
                                 role="presentation"
                                 className="px-2 py-6 text-center text-small text-text-secondary"
                             >
-                                {emptyText}
+                                {needle === "" ? exhaustedText : emptyText}
                             </div>
                         ) : (
                             groupedEntries.map(({ group, offset }) => (
                                 <AnchoredPickerGroupView
                                     key={group.id}
                                     baseId={baseId}
+                                    divided={
+                                        divided && needle === "" && offset > 0
+                                    }
                                     group={group}
                                     offset={offset}
                                     safeIndex={safeIndex}

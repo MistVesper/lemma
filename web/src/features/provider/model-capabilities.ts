@@ -20,9 +20,12 @@ export function modelCapabilities(
 
 /**
  * A compact token count such as `200K` or `1M`, in binary units when the count
- * is a multiple of 1024 but not of 1000 (`131072` is `128K`).
+ * is a multiple of 1024 but not of 1000 (`131072` is `128K`), and in full below 1000.
  */
 export function formatContextWindow(tokens: number): string {
+    if (tokens < 1000) {
+        return String(tokens);
+    }
     const base = tokens % 1000 !== 0 && tokens % 1024 === 0 ? 1024 : 1000;
     const [value, unit] =
         tokens >= base * base

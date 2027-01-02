@@ -7,13 +7,15 @@ import androidx.compose.ui.res.stringResource
 import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.CapabilityCatalogItem
+import io.github.mistvesper.lemma.core.ExtensionScope
+import io.github.mistvesper.lemma.core.KnownVendor
 import io.github.mistvesper.lemma.core.Model
 import io.github.mistvesper.lemma.core.ParamCatalogItem
 import io.github.mistvesper.lemma.core.ParamSpec
 import io.github.mistvesper.lemma.i18n.modelFeatureDescription
 import io.github.mistvesper.lemma.i18n.modelFeatureLabel
-import io.github.mistvesper.lemma.ui.components.ModelBrand
-import io.github.mistvesper.lemma.ui.components.vendorBrand
+import io.github.mistvesper.lemma.surface.ResolvedVendor
+import io.github.mistvesper.lemma.ui.components.known
 import io.github.mistvesper.lemma.uniffi.capabilityEnabled
 import io.github.mistvesper.lemma.uniffi.withCapability
 import io.github.mistvesper.lemma.uniffi.withModelParam
@@ -22,7 +24,7 @@ import io.github.mistvesper.lemma.uniffi.withModelParam
 internal data class FeatureMeta(
     val key: String,
     val wire: String,
-    val vendors: List<String>,
+    val scope: ExtensionScope,
 )
 
 internal data class CapabilityEntry(val meta: FeatureMeta, val enabled: Boolean)
@@ -55,38 +57,31 @@ internal enum class ParameterScope {
     Legacy,
 }
 
-internal data class ModelVendorOption(val value: String, @StringRes val labelRes: Int)
+/** The scopes of the first library zone, whose parameters suit the model. */
+private val SUITABLE_SCOPES =
+    setOf(ParameterScope.ModelVendor, ParameterScope.Standard, ParameterScope.Generic)
 
-internal val KNOWN_MODEL_VENDORS: List<ModelVendorOption> =
-    listOf(
-        ModelVendorOption("openai", R.string.provider_vendor_openai),
-        ModelVendorOption("anthropic", R.string.provider_vendor_anthropic),
-        ModelVendorOption("gemini", R.string.provider_vendor_gemini),
-        ModelVendorOption("deepseek", R.string.provider_vendor_deepseek),
-        ModelVendorOption("glm", R.string.provider_vendor_glm),
-        ModelVendorOption("kimi", R.string.provider_vendor_kimi),
-        ModelVendorOption("qwen", R.string.provider_vendor_qwen),
-    )
+/** The string naming this vendor. */
+@get:StringRes
+internal val KnownVendor.labelRes: Int
+    get() =
+        when (this) {
+            KnownVendor.OPENAI -> R.string.provider_vendor_openai
+            KnownVendor.ANTHROPIC -> R.string.provider_vendor_anthropic
+            KnownVendor.GEMINI -> R.string.provider_vendor_gemini
+            KnownVendor.DEEPSEEK -> R.string.provider_vendor_deepseek
+            KnownVendor.GLM -> R.string.provider_vendor_glm
+            KnownVendor.KIMI -> R.string.provider_vendor_kimi
+            KnownVendor.QWEN -> R.string.provider_vendor_qwen
+        }
 
-private const val GENERIC_SCOPE = "generic"
-private const val LEGACY_SCOPE = "legacy"
-
-/** The vendors and scopes a catalog entry can name, in display order. */
-internal val SCOPE_LABELS: List<ModelVendorOption> =
-    KNOWN_MODEL_VENDORS +
-        listOf(
-            ModelVendorOption(GENERIC_SCOPE, R.string.provider_vendor_generic),
-            ModelVendorOption(LEGACY_SCOPE, R.string.provider_vendor_legacy),
-        )
+/** The name a model declares this vendor by. */
+internal val KnownVendor.slug: String
+    get() = name.lowercase()
 
 /** Capabilities of the model itself; every other one only shapes requests. */
 private val MODEL_CAPABILITIES =
     setOf("tools", "image_input", "audio_input", "file_input", "video_input")
-
-/** The string naming the vendor of [brand]. */
-@StringRes
-internal fun brandLabel(brand: ModelBrand): Int? =
-    KNOWN_MODEL_VENDORS.find { vendorBrand(it.value) == brand }?.labelRes
 
 @Composable
 @ReadOnlyComposable
@@ -108,7 +103,7 @@ internal fun capabilityEntries(
         .filter { it.apiFormat == apiFormat && it.key in MODEL_CAPABILITIES }
         .map { item ->
             CapabilityEntry(
-                meta = FeatureMeta(item.key, item.wire, item.vendors),
+                meta = FeatureMeta(item.key, item.wire, item.scope),
                 enabled = capabilityEnabled(model.capabilities, item.key),
             )
         }
@@ -127,7 +122,7 @@ internal fun parameterEntries(
             .map { item ->
                 val key = item.template.key
                 ParameterEntry.Param(
-                    meta = FeatureMeta(key, item.wire, item.vendors),
+                    meta = FeatureMeta(key, item.wire, item.scope),
                     catalog = item,
                     spec = byKey[key],
                 )
@@ -137,22 +132,39 @@ internal fun parameterEntries(
             .filter { it.apiFormat == apiFormat && it.key !in MODEL_CAPABILITIES }
             .map { item ->
                 ParameterEntry.Flag(
-                    meta = FeatureMeta(item.key, item.wire, item.vendors),
+                    meta = FeatureMeta(item.key, item.wire, item.scope),
                     mounted = capabilityEnabled(model.capabilities, item.key),
                 )
             }
     return params + flags
 }
 
-/** The scope of a catalog entry limited to [vendors] for a model of [brand]. */
-internal fun parameterScope(vendors: List<String>, brand: ModelBrand?): ParameterScope =
-    when {
-        vendors.isEmpty() -> ParameterScope.Standard
-        GENERIC_SCOPE in vendors -> ParameterScope.Generic
-        LEGACY_SCOPE in vendors -> ParameterScope.Legacy
-        brand != null && vendors.any { vendorBrand(it) == brand } -> ParameterScope.ModelVendor
-        else -> ParameterScope.OtherVendors
+/** Where the library lists a catalog entry of [scope] for a model of [vendor]. */
+internal fun parameterScope(scope: ExtensionScope, vendor: ResolvedVendor?): ParameterScope =
+    when (scope) {
+        ExtensionScope.Standard -> ParameterScope.Standard
+        ExtensionScope.Generic -> ParameterScope.Generic
+        ExtensionScope.Legacy -> ParameterScope.Legacy
+        is ExtensionScope.Vendors ->
+            if (vendor?.known in scope.v1) ParameterScope.ModelVendor
+            else ParameterScope.OtherVendors
     }
+
+/**
+ * [parameters] in library order for a model of [vendor], split into those that suit the model and
+ * the rest, without an empty zone.
+ */
+internal fun libraryZones(
+    parameters: List<ParameterEntry>,
+    vendor: ResolvedVendor?,
+): List<List<ParameterEntry>> =
+    parameters
+        .map { parameterScope(it.meta.scope, vendor) to it }
+        .sortedBy { (scope) -> scope }
+        .partition { (scope) -> scope in SUITABLE_SCOPES }
+        .toList()
+        .filter { it.isNotEmpty() }
+        .map { zone -> zone.map { (_, entry) -> entry } }
 
 /** Returns [model] with capability [key] set to [enabled], in catalog order for [apiFormat]. */
 internal fun modelWithCapability(

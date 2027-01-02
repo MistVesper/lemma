@@ -24,7 +24,6 @@ import {
     capabilityEnabled,
     createSessionList,
     SessionSurfaceHandle,
-    loadSurface,
     modelCapabilityBadges,
     offersBuiltinWebSearch,
     paramControls,
@@ -35,6 +34,7 @@ import {
     withCapability,
     withModelParam,
 } from "./surface";
+import { loadSurface } from "./surface-module";
 
 const NOW = 1_700_000_000_000;
 

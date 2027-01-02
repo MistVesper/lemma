@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -89,6 +90,7 @@ private fun RequestParamRow(param: ParamControl, onChange: (ParamState) -> Unit)
     var helpExpanded by remember(param.name) { mutableStateOf(false) }
     val state = param.paramState()
     val enabled = state.isOn()
+    val focusManager = LocalFocusManager.current
 
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -113,7 +115,10 @@ private fun RequestParamRow(param: ParamControl, onChange: (ParamState) -> Unit)
             Spacer(modifier = Modifier.weight(1f))
             LemmaSwitch(
                 checked = enabled,
-                onCheckedChange = { nextOn -> onChange(state.withOn(nextOn)) },
+                onCheckedChange = { nextOn ->
+                    focusManager.clearFocus()
+                    onChange(state.withOn(nextOn))
+                },
                 modifier = Modifier.semantics { contentDescription = label },
             )
         }

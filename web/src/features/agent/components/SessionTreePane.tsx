@@ -147,8 +147,8 @@ export function SessionTreePane({
                     aria-controls={treeId}
                     value={query}
                     onKeyDown={(e) => handleKeyNavigation(e, false)}
-                    onChange={(event) => {
-                        setQuery(event.currentTarget.value);
+                    onValueChange={(next) => {
+                        setQuery(next);
                         setCursor(0);
                     }}
                     placeholder={t("session.treeSearchPlaceholder")}

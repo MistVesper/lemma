@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -19,7 +20,8 @@ import io.github.mistvesper.lemma.theme.LemmaTheme
 
 /**
  * The decorative mark of [brand] at [size], or a tile with the first letter of [fallback] for a
- * vendor without one.
+ * vendor without one. A [monochrome] mark has no accent and takes the color [tint], as does a mark
+ * without a color of its own.
  */
 @Composable
 internal fun ModelBrandIcon(
@@ -27,6 +29,8 @@ internal fun ModelBrandIcon(
     fallback: String,
     size: Dp,
     modifier: Modifier = Modifier,
+    monochrome: Boolean = false,
+    tint: Color = LemmaTheme.colors.text,
 ) {
     if (brand == null) {
         Box(
@@ -44,19 +48,20 @@ internal fun ModelBrandIcon(
     } else {
         Box(modifier = modifier.size(size)) {
             Image(
-                painter = painterResource(brand.mark),
+                painter = painterResource(if (monochrome) brand.monoMark else brand.mark),
                 contentDescription = null,
-                colorFilter =
-                    if (brand.followsText) ColorFilter.tint(LemmaTheme.colors.text) else null,
+                colorFilter = if (monochrome || brand.followsText) ColorFilter.tint(tint) else null,
                 modifier = Modifier.fillMaxSize(),
             )
-            brand.accent?.let {
-                Image(
-                    painter = painterResource(it),
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
+            brand.accent
+                ?.takeUnless { monochrome }
+                ?.let {
+                    Image(
+                        painter = painterResource(it),
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
         }
     }
 }

@@ -9,12 +9,7 @@ import io.github.mistvesper.lemma.core.ParamControlVariant
 import io.github.mistvesper.lemma.core.ParamState
 import io.github.mistvesper.lemma.ui.components.WireSelectOption
 import io.github.mistvesper.lemma.ui.components.WireValueSelect
-
-private val BOOL_PARAM_OPTIONS =
-    listOf(
-        WireSelectOption(true, "true"),
-        WireSelectOption(false, "false"),
-    )
+import io.github.mistvesper.lemma.ui.components.wireOptionText
 
 /** Picks the wire value a bool or choice [ParamControl] sends, or "Not sent" to switch it off. */
 @Composable
@@ -31,7 +26,10 @@ internal fun ParamChoiceSelect(
             WireValueSelect(
                 label = label,
                 value = state.value.takeIf { state.on },
-                options = BOOL_PARAM_OPTIONS,
+                options =
+                    listOf(true, false).map {
+                        WireSelectOption(it, wireOptionText(param.name, it.toString()))
+                    },
                 unsetLabel = unsetLabel,
                 onValueChange = { next ->
                     onChange(
@@ -47,7 +45,8 @@ internal fun ParamChoiceSelect(
             WireValueSelect(
                 label = label,
                 value = state.value.takeIf { state.on },
-                options = variant.values.map { WireSelectOption(it, it) },
+                options =
+                    variant.values.map { WireSelectOption(it, wireOptionText(param.name, it)) },
                 unsetLabel = unsetLabel,
                 onValueChange = { next ->
                     onChange(

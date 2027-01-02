@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::api_format::ApiFormat;
+use crate::extension_scope::ExtensionScope;
 use crate::model_choice::ModelChoice;
 use crate::model_param::{ParamSpec, ParamSurface};
 use crate::wire::provider::Provider;
@@ -36,8 +37,8 @@ pub struct CapabilityCatalogItem {
     pub surface: ParamSurface,
     /// Request field path shown in tooltips.
     pub wire: String,
-    /// Vendors the capability is limited to; empty for every vendor.
-    pub vendors: Vec<String>,
+    /// Vendors accepting the capability.
+    pub scope: ExtensionScope,
 }
 
 /// One request parameter an API format offers.
@@ -59,8 +60,8 @@ pub struct ParamCatalogItem {
     /// Step of numeric controls, when suggested.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub step: Option<f64>,
-    /// Vendors the parameter is limited to; empty for every vendor.
-    pub vendors: Vec<String>,
+    /// Vendors accepting the parameter.
+    pub scope: ExtensionScope,
     /// Whether a model mounting the parameter is reasoning-capable.
     pub reasoning: bool,
 }

@@ -6,6 +6,7 @@ mod openai_responses;
 
 use crate::api_format::ApiFormat;
 use crate::capability_key::CapabilityKey;
+use crate::extension_scope::CatalogScope;
 use crate::model_param::{ParamDomain, ParamSpec, ParamSurface};
 use crate::param_key::ParamKey;
 
@@ -94,8 +95,8 @@ pub struct CapabilityCatalogEntry {
     pub surface: ParamSurface,
     /// Wire field path displayed in tooltips.
     pub wire: &'static str,
-    /// Vendor filter tags, if vendor-specific.
-    pub vendors: &'static [&'static str],
+    /// Vendors accepting the field.
+    pub scope: CatalogScope,
 }
 
 /// Static parameter catalog metadata for one `(ApiFormat, ParamKey)`.
@@ -115,8 +116,8 @@ pub struct ParamCatalogEntry {
     pub group: &'static str,
     /// Optional UI step hint for numeric controls.
     pub step: Option<f64>,
-    /// Vendor filter tags, if vendor-specific.
-    pub vendors: &'static [&'static str],
+    /// Vendors accepting the field.
+    pub scope: CatalogScope,
 }
 
 #[derive(Clone, Copy)]
@@ -201,7 +202,7 @@ pub(super) const fn entry(
     key: ParamKey,
     template: TemplateDomain,
     ui_spec: UiSpec,
-    vendors: &'static [&'static str],
+    scope: CatalogScope,
 ) -> ParamCatalogEntry {
     ParamCatalogEntry {
         api_format,
@@ -211,7 +212,7 @@ pub(super) const fn entry(
         wire: ui_spec.wire,
         group: ui_spec.group,
         step: ui_spec.step,
-        vendors,
+        scope,
     }
 }
 
@@ -264,7 +265,7 @@ mod tests {
             ParamKey::Temperature,
             float(0.0, 2.0, Some(1.0)),
             stepped,
-            &["openai"],
+            CatalogScope::Standard,
         );
         assert_eq!(built.wire, "temp");
         assert_eq!(built.step, Some(0.1));

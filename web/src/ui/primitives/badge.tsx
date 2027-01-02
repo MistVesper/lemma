@@ -11,7 +11,7 @@ const badgeVariants = cva(
         variants: {
             tone: {
                 neutral: "bg-fill text-text-secondary",
-                warning: "bg-warning/10 text-warning",
+                strong: "bg-fill text-text",
             },
             mono: { true: "font-mono font-normal", false: "font-medium" },
         },
@@ -24,8 +24,9 @@ type BadgeRemoval =
     | { onRemove?: undefined; removeLabel?: undefined };
 
 /**
- * Compact borderless tag. `mono` renders a code identifier, `icon` precedes the
- * text, and `onRemove` adds a button named `removeLabel` at the end.
+ * Compact borderless tag, whose text a `strong` tone emphasizes. `mono` renders
+ * a code identifier, `icon` precedes the text, and `onRemove` adds a button
+ * named `removeLabel` at the end.
  */
 function Badge({
     className,

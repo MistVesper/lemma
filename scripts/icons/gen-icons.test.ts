@@ -9,8 +9,13 @@ import {
     findDrawableProblems,
     renderAndroidDrawables,
 } from "./android-drawables.ts";
+import { loadBrandPaths, readBrandPaths } from "./brand-icon.ts";
+import { expandPathData } from "./expand-path-data.ts";
 import { loadLucideIcon, resolveIconName } from "./lucide-icon.ts";
-import { renderVectorDrawable } from "./render-vector-drawable.ts";
+import {
+    renderBrandDrawable,
+    renderVectorDrawable,
+} from "./render-vector-drawable.ts";
 import type { IconShape } from "./render-vector-drawable.ts";
 
 const pathDataOf = (shape: IconShape): string | undefined =>
@@ -150,7 +155,9 @@ void test("findDrawableProblems reports stale, missing, and unlisted icons", (t)
     for (const file of ["icon_x.xml", "icon_extra.xml", "icon_stop.xml"]) {
         fs.writeFileSync(path.join(directory, file), "stale");
     }
-    fs.writeFileSync(path.join(directory, "brand_openai.xml"), "brand");
+    for (const file of ["brand_old.xml", "brand_claude.xml", "ic_logo.xml"]) {
+        fs.writeFileSync(path.join(directory, file), "brand");
+    }
 
     assert.deepEqual(
         findDrawableProblems(
@@ -158,12 +165,60 @@ void test("findDrawableProblems reports stale, missing, and unlisted icons", (t)
             new Map([
                 ["icon_menu.xml", "menu"],
                 ["icon_x.xml", "x"],
+                ["brand_zai.xml", "zai"],
             ]),
         ),
         [
             "icon_menu.xml: missing",
             "icon_x.xml: out of date",
-            "icon_extra.xml: neither in ANDROID_ICONS nor in HAND_AUTHORED_DRAWABLES",
+            "brand_zai.xml: missing",
+            "brand_old.xml: neither generated nor in HAND_AUTHORED_DRAWABLES",
+            "icon_extra.xml: neither generated nor in HAND_AUTHORED_DRAWABLES",
         ],
+    );
+});
+
+void test("expandPathData separates arc flags and packed decimals", () => {
+    assert.equal(
+        expandPathData("probe", "M9.2 8.658v-.26a.797.797 0 00-.856 0L1 2z"),
+        "M9.2,8.658v-0.26a0.797,0.797,0,0,0,-0.856,0L1,2z",
+    );
+    assert.equal(
+        expandPathData("probe", "m1-2a1 1 0 110 3 2 2 0 012.5.5"),
+        "m1,-2a1,1,0,1,1,0,3,2,2,0,0,1,2.5,0.5",
+    );
+    for (const data of ["M1", "z1", "a1 1 0 2 0 1 1", "M1 ?", "b1"]) {
+        assert.throws(() => expandPathData("probe", data), /probe: /u, data);
+    }
+});
+
+void test("readBrandPaths accepts only plain paths on the 24-unit grid", () => {
+    const root = '<svg fill-rule="evenodd" viewBox="0 0 24 24">';
+    assert.deepEqual(
+        readBrandPaths(
+            "probe",
+            `${root}<title>Probe</title><path d="M0 0z"></path><path d="M1 1z"></path></svg>`,
+        ),
+        ["M0 0z", "M1 1z"],
+    );
+    for (const svg of [
+        `${root}</svg>`,
+        `${root}<path d="M0 0z" fill="red"></path></svg>`,
+        `${root}<path d="M0 0z"></path><circle r="1"></circle></svg>`,
+        '<svg viewBox="0 0 24 24"><path d="M0 0z"></path></svg>',
+        '<svg fill-rule="evenodd" viewBox="0 0 32 32"><path d="M0 0z"></path></svg>',
+    ]) {
+        assert.throws(() => readBrandPaths("probe", svg), /probe: expected/u);
+    }
+    assert.equal(loadBrandPaths("kimi").length, 2);
+});
+
+void test("renderBrandDrawable fills each path and silences long path data", () => {
+    const short = renderBrandDrawable(["M0,0z", "M1,1z"]);
+    assert.equal(short.match(/android:fillType="evenOdd"/gu)?.length, 2);
+    assert.doesNotMatch(short, /VectorPath/u);
+    assert.match(
+        renderBrandDrawable([`M0,0${"h1".repeat(400)}`]),
+        /tools:ignore="VectorPath">/u,
     );
 });

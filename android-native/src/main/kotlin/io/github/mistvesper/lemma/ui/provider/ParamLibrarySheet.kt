@@ -12,9 +12,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,77 +26,110 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.R
+import io.github.mistvesper.lemma.core.ExtensionScope
+import io.github.mistvesper.lemma.surface.ResolvedVendor
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.LemmaBottomSheet
-import io.github.mistvesper.lemma.ui.components.LemmaButton
+import io.github.mistvesper.lemma.ui.components.LemmaCompactButton
+import io.github.mistvesper.lemma.ui.components.LemmaIconButton
 import io.github.mistvesper.lemma.ui.components.LemmaTextField
-import io.github.mistvesper.lemma.ui.components.ModelBrand
+
+/** Key and test tag of the line between the two zones. */
+internal const val ZONE_DIVIDER = "zone-divider"
 
 /**
- * The searchable library of the parameters a model of [brand] lacks, by vendor scope; it stays open
- * to add several. A search also finds mounted parameters, whose key [onOpen] receives.
+ * The searchable library of the parameters a model of [currentVendor] lacks, with those that suit
+ * the model above a line and the rest below; it stays open to add several. A search also finds
+ * mounted parameters, whose key [onOpen] receives.
  */
 @Composable
 internal fun ParamLibrarySheet(
     parameters: List<ParameterEntry>,
-    brand: ModelBrand?,
+    currentVendor: ResolvedVendor?,
     onAdd: (ParameterEntry) -> Unit,
     onOpen: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
-    val labels = parameters.associate { it.meta.key to featureLabelText(it.meta.key) }
+    val searchTexts = parameters.associate { it.meta.key to searchTexts(it.meta) }
     val text = query.trim()
-    val groups =
-        parameters
-            .filter { entry ->
+    val listState = rememberLazyListState()
+    LaunchedEffect(text) { listState.scrollToItem(0) }
+    val zones =
+        libraryZones(
+            parameters.filter { entry ->
                 if (text.isEmpty()) !entry.mounted
-                else entry.matches(text, labels.getValue(entry.meta.key))
-            }
-            .groupBy { parameterScope(it.meta.vendors, brand) }
-            .toSortedMap()
+                else searchTexts.getValue(entry.meta.key).any { it.contains(text, true) }
+            },
+            currentVendor,
+        )
     LemmaBottomSheet(
         onDismiss = onDismiss,
         title = stringResource(R.string.provider_add_param),
+        titleAction = {
+            LemmaCompactButton(
+                text = stringResource(R.string.provider_param_done),
+                onClick = onDismiss,
+            )
+        },
     ) {
         LemmaTextField(
             value = query,
             onValueChange = { query = it },
             placeholder = stringResource(R.string.provider_param_search_placeholder),
             leadingIcon = R.drawable.icon_search,
+            trailingContent =
+                if (query.isEmpty()) {
+                    null
+                } else {
+                    {
+                        LemmaIconButton(
+                            icon = R.drawable.icon_x,
+                            contentDescription = stringResource(R.string.provider_clear_search),
+                            onClick = { query = "" },
+                            tint = LemmaTheme.colors.textSecondary,
+                        )
+                    }
+                },
         )
         Spacer(modifier = Modifier.height(8.dp))
-        LazyColumn(modifier = Modifier.weight(1f, fill = false).fillMaxWidth()) {
-            groups.forEach { (scope, entries) ->
-                item(key = scope.name) {
-                    Text(
-                        text = scopeLabel(scope, brand),
-                        style = LemmaTheme.typography.small.copy(fontWeight = FontWeight.Medium),
-                        color = LemmaTheme.colors.textTertiary,
-                        modifier =
-                            Modifier.padding(top = 12.dp, bottom = 4.dp).semantics { heading() },
-                    )
+        LazyColumn(
+            modifier = Modifier.weight(1f, fill = false).fillMaxWidth(),
+            state = listState,
+        ) {
+            zones.forEachIndexed { index, zone ->
+                if (index > 0 && text.isEmpty()) {
+                    item(key = ZONE_DIVIDER) {
+                        HorizontalDivider(
+                            thickness = 1.dp,
+                            color = LemmaTheme.colors.border,
+                            modifier = Modifier.padding(vertical = 4.dp).testTag(ZONE_DIVIDER),
+                        )
+                    }
                 }
-                items(entries, key = { it.meta.key }) { entry ->
+                items(zone, key = { it.meta.key }) { entry ->
                     LibraryRow(
                         entry = entry,
+                        currentVendor = currentVendor,
                         onClick = { if (entry.mounted) onOpen(entry.meta.key) else onAdd(entry) },
                     )
                 }
             }
-            if (groups.isEmpty()) {
+            if (zones.isEmpty()) {
                 item(key = "empty") {
                     Text(
-                        text = stringResource(R.string.provider_no_params),
+                        text =
+                            stringResource(
+                                if (text.isEmpty()) R.string.provider_all_params_enabled
+                                else R.string.provider_no_matching_params
+                            ),
                         style = LemmaTheme.typography.body,
                         color = LemmaTheme.colors.textSecondary,
                         textAlign = TextAlign.Center,
@@ -102,17 +138,16 @@ internal fun ParamLibrarySheet(
                 }
             }
         }
-        LemmaButton(
-            text = stringResource(R.string.provider_param_done),
-            onClick = onDismiss,
-            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-        )
     }
 }
 
 /** One parameter of the library, marked as enabled once the model has it. */
 @Composable
-private fun LibraryRow(entry: ParameterEntry, onClick: () -> Unit) {
+private fun LibraryRow(
+    entry: ParameterEntry,
+    currentVendor: ResolvedVendor?,
+    onClick: () -> Unit,
+) {
     val addLabel = stringResource(R.string.provider_mount_feature, featureLabelText(entry.meta.key))
     Row(
         modifier =
@@ -132,7 +167,7 @@ private fun LibraryRow(entry: ParameterEntry, onClick: () -> Unit) {
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            FeatureHeading(meta = entry.meta)
+            FeatureHeading(meta = entry.meta, currentVendor = currentVendor)
             Text(
                 text = featureDescriptionText(entry.meta.key),
                 style = LemmaTheme.typography.small,
@@ -157,19 +192,17 @@ private fun LibraryRow(entry: ParameterEntry, onClick: () -> Unit) {
     }
 }
 
+/** What a search matches in the parameter of [meta]: its names and those of its scope. */
 @Composable
 @ReadOnlyComposable
-private fun scopeLabel(scope: ParameterScope, brand: ModelBrand?): String =
-    stringResource(
-        when (scope) {
-            ParameterScope.ModelVendor ->
-                brand?.let(::brandLabel) ?: R.string.provider_other_vendors
-            ParameterScope.Standard -> R.string.provider_standard_group
-            ParameterScope.Generic -> R.string.provider_vendor_generic
-            ParameterScope.OtherVendors -> R.string.provider_other_vendors
-            ParameterScope.Legacy -> R.string.provider_vendor_legacy
+private fun searchTexts(meta: FeatureMeta): List<String> =
+    listOf(featureLabelText(meta.key), meta.key, meta.wire) +
+        when (val scope = meta.scope) {
+            ExtensionScope.Standard -> emptyList()
+            ExtensionScope.Generic ->
+                listOf("generic", stringResource(R.string.provider_vendor_generic))
+            ExtensionScope.Legacy ->
+                listOf("legacy", stringResource(R.string.provider_vendor_legacy))
+            is ExtensionScope.Vendors ->
+                scope.v1.flatMap { listOf(it.slug, stringResource(it.labelRes)) }
         }
-    )
-
-private fun ParameterEntry.matches(text: String, label: String): Boolean =
-    (listOf(label, meta.key, meta.wire) + meta.vendors).any { it.contains(text, ignoreCase = true) }

@@ -79,6 +79,10 @@ provider:
 
 Every entry covers both platforms, and every `failure.rule.*` entry declares exactly the `field` string parameter, which carries the text of `failure.field.<field>`. [`failure_copy.rs`](../crates/lemma-core/tests/failure_copy.rs) checks these rules and fails when a key is missing or extra; run `cargo nextest run -p lemma-core` after editing the file.
 
+## Model option labels
+
+`modelFeature.option.<value>` names each value of the choice and boolean parameters in lowercase, and `modelFeature.<parameter>.option.<value>` overrides the name where one parameter gives the value another meaning. Clients show the wire value beside the name unless the two differ only in case. [`model_feature_copy.rs`](../crates/lemma-core/tests/model_feature_copy.rs) fails when a value of the parameter catalog has no name or a name has no value.
+
 ## Writing UI text
 
 Write the shortest text that leaves no doubt about the action. Terms follow [glossary.yaml](../docs/glossary/glossary.yaml). [`message-style.ts`](../scripts/i18n/message-style.ts) checks periods, placeholders, failure sentences, ellipses, tone, capitalization, punctuation, and spacing on every `just i18n-gen`; add a new product name or acronym to its proper-noun lists.

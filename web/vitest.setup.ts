@@ -2,7 +2,7 @@ import { cleanup } from "@testing-library/react";
 import { afterEach, beforeAll } from "vitest";
 
 import { i18n } from "./src/i18n";
-import { loadSurface } from "./src/surface/surface";
+import { loadSurface } from "./src/surface/surface-module";
 
 Object.defineProperty(document.documentElement, "animate", {
     value: Reflect.get(Element.prototype, "animate"),

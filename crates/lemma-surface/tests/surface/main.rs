@@ -9,6 +9,7 @@ mod json;
 mod loading;
 mod messages;
 mod model_choice;
+mod model_vendor;
 mod sending;
 mod session_list;
 mod steps;

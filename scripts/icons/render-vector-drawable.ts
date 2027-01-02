@@ -2,7 +2,15 @@
 export type IconShape = readonly [string, Readonly<Record<string, string>>];
 
 const STROKE_WIDTH = 1.75;
+/** Limit of the Android Lint `VectorPath` check. */
 const MAX_PATH_DATA_LENGTH = 800;
+const ANDROID_NAMESPACE =
+    'xmlns:android="http://schemas.android.com/apk/res/android"';
+const TOOLS_NAMESPACE = 'xmlns:tools="http://schemas.android.com/tools"';
+const VECTOR_SIZE = `    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24"`;
 const SHAPE_ATTRIBUTES: Readonly<Record<string, readonly string[]>> = {
     path: ["d"],
     circle: ["cx", "cy", "r"],
@@ -27,11 +35,28 @@ export function renderVectorDrawable(
         checkAttributes(name, shape);
         return renderPath(checkedPathData(name, shape));
     });
-    return `<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp"
-    android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
+    return `<vector ${ANDROID_NAMESPACE}
+${VECTOR_SIZE}>
+${paths.join("\n")}
+</vector>
+`;
+}
+
+/**
+ * Renders the filled paths of a 24-unit single-color mark as an Android vector
+ * drawable in black, which clients tint. Long path data suppresses the Android
+ * Lint `VectorPath` check.
+ */
+export function renderBrandDrawable(pathData: readonly string[]): string {
+    const isLong = pathData.some((data) => data.length > MAX_PATH_DATA_LENGTH);
+    const paths = pathData.map(
+        (data) => `    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="${data}" />`,
+    );
+    return `<vector ${ANDROID_NAMESPACE}
+${isLong ? `    ${TOOLS_NAMESPACE}\n` : ""}${VECTOR_SIZE}${isLong ? '\n    tools:ignore="VectorPath"' : ""}>
 ${paths.join("\n")}
 </vector>
 `;

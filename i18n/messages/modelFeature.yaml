@@ -116,6 +116,11 @@ modelFeature:
       platforms: [web, android]
       en: "Controls whether the model may, must, or must not invoke tools."
       zh: "控制模型是否允许、必须或禁止调用工具。"
+    option:
+      none:
+        platforms: [web, android]
+        en: "Disabled"
+        zh: "禁用"
   glm_web_search:
     label:
       platforms: [web, android]
@@ -206,6 +211,179 @@ modelFeature:
       platforms: [web, android]
       en: "Sets visual token resolution used when encoding images and video."
       zh: "设置编码图片与视频时采用的视觉分辨率档位。"
+  option:
+    "true":
+      platforms: [web, android]
+      en: "On"
+      zh: "开启"
+    "false":
+      platforms: [web, android]
+      en: "Off"
+      zh: "关闭"
+    none:
+      platforms: [web, android]
+      en: "None"
+      zh: "无"
+    minimal:
+      platforms: [web, android]
+      en: "Minimal"
+      zh: "最低"
+    low:
+      platforms: [web, android]
+      en: "Low"
+      zh: "低"
+    medium:
+      platforms: [web, android]
+      en: "Medium"
+      zh: "中"
+    high:
+      platforms: [web, android]
+      en: "High"
+      zh: "高"
+    xhigh:
+      platforms: [web, android]
+      en: "Extra high"
+      zh: "超高"
+    max:
+      platforms: [web, android]
+      en: "Max"
+      zh: "最大"
+    enabled:
+      platforms: [web, android]
+      en: "Enabled"
+      zh: "开启"
+    disabled:
+      platforms: [web, android]
+      en: "Disabled"
+      zh: "关闭"
+    adaptive:
+      platforms: [web, android]
+      en: "Adaptive"
+      zh: "自适应"
+    between_tools:
+      platforms: [web, android]
+      en: "Between tools"
+      zh: "工具间隙"
+    auto:
+      platforms: [web, android]
+      en: "Auto"
+      zh: "自动"
+    required:
+      platforms: [web, android]
+      en: "Required"
+      zh: "必须"
+    any:
+      platforms: [web, android]
+      en: "Required"
+      zh: "必须"
+    validated:
+      platforms: [web, android]
+      en: "Validated"
+      zh: "校验"
+    default:
+      platforms: [web, android]
+      en: "Default"
+      zh: "默认"
+    flex:
+      platforms: [web, android]
+      en: "Flex"
+      zh: "弹性"
+    scale:
+      platforms: [web, android]
+      en: "Scale"
+      zh: "规模"
+    priority:
+      platforms: [web, android]
+      en: "Priority"
+      zh: "优先"
+    fast:
+      platforms: [web, android]
+      en: "Fast"
+      zh: "快速"
+    ultrafast:
+      platforms: [web, android]
+      en: "Ultrafast"
+      zh: "极速"
+    standard:
+      platforms: [web, android]
+      en: "Standard"
+      zh: "标准"
+    standard_only:
+      platforms: [web, android]
+      en: "Standard only"
+      zh: "仅标准"
+    pro:
+      platforms: [web, android]
+      en: "Pro"
+      zh: "专业"
+    concise:
+      platforms: [web, android]
+      en: "Concise"
+      zh: "简洁"
+    detailed:
+      platforms: [web, android]
+      en: "Detailed"
+      zh: "详细"
+    current_turn:
+      platforms: [web, android]
+      en: "Current turn"
+      zh: "当前轮"
+    all_turns:
+      platforms: [web, android]
+      en: "All turns"
+      zh: "所有轮"
+    summarized:
+      platforms: [web, android]
+      en: "Summarized"
+      zh: "摘要"
+    omitted:
+      platforms: [web, android]
+      en: "Omitted"
+      zh: "省略"
+    implicit:
+      platforms: [web, android]
+      en: "Implicit"
+      zh: "隐式"
+    explicit:
+      platforms: [web, android]
+      en: "Explicit"
+      zh: "显式"
+    in_memory:
+      platforms: [web, android]
+      en: "In memory"
+      zh: "内存"
+    "24h":
+      platforms: [web, android]
+      en: "24 hours"
+      zh: "24 小时"
+    "5m":
+      platforms: [web, android]
+      en: "5 minutes"
+      zh: "5 分钟"
+    "30m":
+      platforms: [web, android]
+      en: "30 minutes"
+      zh: "30 分钟"
+    "1h":
+      platforms: [web, android]
+      en: "1 hour"
+      zh: "1 小时"
+    "12h":
+      platforms: [web, android]
+      en: "12 hours"
+      zh: "12 小时"
+    media_resolution_low:
+      platforms: [web, android]
+      en: "Low"
+      zh: "低"
+    media_resolution_medium:
+      platforms: [web, android]
+      en: "Medium"
+      zh: "中"
+    media_resolution_high:
+      platforms: [web, android]
+      en: "High"
+      zh: "高"
   parallel_tool_calls:
     label:
       platforms: [web, android]
@@ -287,6 +465,11 @@ modelFeature:
       platforms: [web, android]
       en: "Controls how much reasoning the model performs before answering."
       zh: "控制模型在输出答案前投入的推理深度。"
+    option:
+      none:
+        platforms: [web, android]
+        en: "Off"
+        zh: "关闭"
   reasoning_mode:
     label:
       platforms: [web, android]
@@ -458,6 +641,11 @@ modelFeature:
       platforms: [web, android]
       en: "Controls whether tool invocation is automatic, required, or disabled."
       zh: "控制工具调用为自动、强制或禁用。"
+    option:
+      none:
+        platforms: [web, android]
+        en: "Disabled"
+        zh: "禁用"
   tools:
     label:
       platforms: [web, android]

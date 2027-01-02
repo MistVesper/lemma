@@ -17,12 +17,12 @@ if (!process.argv.includes("--check")) {
     for (const [file, xml] of drawables) {
         fs.writeFileSync(path.join(DRAWABLE_DIR, file), xml);
     }
-    console.log(`Generated ${drawables.size} Android icons`);
+    console.log(`Generated ${drawables.size} Android drawables`);
 }
 
 const problems = findDrawableProblems(DRAWABLE_DIR, drawables);
 if (problems.length > 0) {
     throw new Error(
-        `Android icons do not match the manifest (run 'just icons-gen'):\n  ${problems.join("\n  ")}`,
+        `Android drawables do not match the manifest (run 'just icons-gen'):\n  ${problems.join("\n  ")}`,
     );
 }

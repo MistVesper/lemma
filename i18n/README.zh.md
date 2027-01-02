@@ -79,6 +79,10 @@ provider:
 
 每个条目都覆盖两个平台；每个 `failure.rule.*` 条目必须且只能声明 `field` 字符串参数，其值为 `failure.field.<field>` 的文案。[`failure_copy.rs`](../crates/lemma-core/tests/failure_copy.rs) 校验这些规则，并在键缺失或多余时失败；编辑该文件后运行 `cargo nextest run -p lemma-core`。
 
+## 模型选项名称
+
+`modelFeature.option.<value>` 为枚举参数与布尔参数的每个取值提供名称，键为取值的小写形式；某个参数赋予取值其他含义时，用 `modelFeature.<parameter>.option.<value>` 覆盖名称。客户端在名称旁显示 wire 值，两者仅大小写不同时只显示一次。参数目录中的取值缺少名称，或名称没有对应取值时，[`model_feature_copy.rs`](../crates/lemma-core/tests/model_feature_copy.rs) 失败。
+
 ## 编写界面文案
 
 用最短的文字说清操作。术语以 [glossary.yaml](../docs/glossary/glossary.yaml) 为准。每次运行 `just i18n-gen` 时，[`message-style.ts`](../scripts/i18n/message-style.ts) 都会检查句号、占位符、失败文案的分句、省略号、语气、大小写、标点与空格；新的产品名或缩写需加入其中的专有名词列表。

@@ -6,28 +6,34 @@ const NOTICE =
 
 /**
  * Renders `ModelFeatureResources.kt` mapping engine `modelFeature` keys to
- * Android string resource IDs for labels and descriptions.
+ * Android string resource IDs for labels, descriptions, and option labels.
  */
 export function renderAndroidModelFeatures(
     entries: readonly MessageEntry[],
 ): string {
     const labels = new Map<string, string>();
     const descriptions = new Map<string, string>();
+    const options = new Map<string, string>();
+    const optionOverrides = new Map<string, string>();
 
     for (const entry of entries) {
         if (!entry.platforms.includes("android")) {
             continue;
         }
-        const [namespace, key, field] = entry.keyPath;
+        const [namespace, key, field, option] = entry.keyPath;
         if (
             namespace !== "modelFeature" ||
             key === undefined ||
-            entry.keyPath.length !== 3
+            field === undefined
         ) {
             continue;
         }
         const resource = `R.string.${androidName(entry.keyPath)}`;
-        if (field === "label") {
+        if (key === "option") {
+            options.set(field, resource);
+        } else if (field === "option" && option !== undefined) {
+            optionOverrides.set(`${key}.${option}`, resource);
+        } else if (field === "label") {
             labels.set(key, resource);
         } else if (field === "desc") {
             descriptions.set(key, resource);
@@ -46,19 +52,30 @@ export function renderAndroidModelFeatures(
         "",
         renderLookup("modelFeatureDescription", descriptions),
         "",
+        "@StringRes",
+        "fun modelFeatureOptionLabel(paramKey: String, wireValue: String): Int? {",
+        "    val option = wireValue.lowercase()",
+        '    return optionOverride("$paramKey.$option") ?: sharedOption(option)',
+        "}",
+        "",
+        renderLookup("optionOverride", optionOverrides, "private "),
+        "",
+        renderLookup("sharedOption", options, "private "),
+        "",
     ].join("\n");
 }
 
 function renderLookup(
     name: string,
     mapping: ReadonlyMap<string, string>,
+    visibility = "",
 ): string {
     const branches = [...mapping.entries()]
         .toSorted(([a], [b]) => a.localeCompare(b))
         .map(([key, resource]) => `        "${key}" -> ${resource}`);
     return [
         "@StringRes",
-        `fun ${name}(key: String): Int? =`,
+        `${visibility}fun ${name}(key: String): Int? =`,
         "    when (key) {",
         ...branches,
         "        else -> null",

@@ -206,6 +206,7 @@ impl Engine {
     /// Aborts active runs, ends every watch and network call, and rejects later calls.
     pub fn shutdown(&self) {
         self.inner.agent.shutdown();
+        self.inner.providers.cancel_catalog_refresh();
     }
 
     /// Returns a `'static` callback that invokes [`Self::shutdown`].

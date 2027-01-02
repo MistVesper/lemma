@@ -23,7 +23,7 @@ static BUNDLED: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/models_dev_sna
 pub struct CatalogFile {
     schema_version: u32,
     source_url: String,
-    /// When models.dev last confirmed the registry, stored in whole Unix seconds.
+    /// When the registry was downloaded from models.dev, stored in whole Unix seconds.
     #[serde(with = "unix_seconds")]
     pub fetched_at: SystemTime,
     /// Entity tag of the download, when models.dev sent one.
@@ -50,7 +50,7 @@ impl CatalogFile {
     /// # Errors
     ///
     /// [`io::ErrorKind::InvalidData`] when `json` is no catalog, has another schema version or
-    /// source URL, or lists no provider.
+    /// source URL, has an entity tag that no HTTP header can carry, or lists no provider.
     pub fn from_json(json: &[u8]) -> io::Result<Self> {
         let file: Self = serde_json::from_slice(json)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
@@ -62,6 +62,11 @@ impl CatalogFile {
         }
         if file.source_url != MODELS_DEV_URL {
             return Err(invalid(format!("unknown source {}", file.source_url)));
+        }
+        if let Some(etag) = &file.etag
+            && !is_header_text(etag)
+        {
+            return Err(invalid(format!("invalid entity tag {etag:?}")));
         }
         if file.registry.providers.is_empty() {
             return Err(invalid("no provider".to_owned()));
@@ -80,6 +85,11 @@ impl CatalogFile {
         GzDecoder::new(BUNDLED).read_to_end(&mut json)?;
         Self::from_json(&json)
     }
+}
+
+/// Whether `value` is non-empty and holds only printable ASCII.
+fn is_header_text(value: &str) -> bool {
+    !value.is_empty() && value.bytes().all(|byte| matches!(byte, 0x20..=0x7e))
 }
 
 fn invalid(detail: String) -> io::Error {

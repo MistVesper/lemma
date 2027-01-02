@@ -138,6 +138,9 @@ async fn an_unusable_cache_falls_back_to_the_bundled_snapshot_and_is_kept()
         with("source_url", json!("https://example.com/api.json")),
         with("registry", json!({ "providers": [] })),
         with("fetched_at", json!(u64::MAX)),
+        with("etag", json!("W/\"a\"\r\n")),
+        with("etag", json!("W/\"\u{e9}\"")),
+        with("etag", json!("")),
     ] {
         let dir = TempDir::new()?;
         write_cache(&dir.0, content.as_bytes())?;
@@ -205,11 +208,30 @@ async fn a_changed_registry_replaces_the_bundled_one_and_survives_a_restart()
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_unchanged_registry_is_kept_and_its_fetch_time_renewed() -> Result<(), Box<dyn Error>> {
+async fn an_unchanged_bundled_registry_is_not_cached() -> Result<(), Box<dyn Error>> {
     let dir = TempDir::new()?;
-    let bundled_at = bundled()?.fetched_at;
-    let file = catalog(7, bundled_at, "W/\"same\"");
-    write_cache(&dir.0, &serde_json::to_vec(&file)?)?;
+    let etag = bundled()?.etag.ok_or("the snapshot has no entity tag")?;
+    let network = FakeNetwork::publishing(&registry(8), &etag);
+    let providers = service(&dir, &network)?;
+
+    providers.start_catalog_refresh().await;
+    time::sleep(SETTLED).await;
+
+    assert_eq!(entity_tags(&network), [Some(etag)]);
+    let (id, window) = bundled_model()?;
+    assert_eq!(window_of(&providers, &id).await, Some(window), "{id}");
+    providers.close().await;
+    assert!(!dir.0.join("cache").exists(), "nothing is written");
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_unchanged_cached_registry_keeps_its_file_and_its_download_time()
+-> Result<(), Box<dyn Error>> {
+    let dir = TempDir::new()?;
+    let file = catalog(7, bundled()?.fetched_at, "W/\"same\"");
+    let before = serde_json::to_vec_pretty(&file)?;
+    write_cache(&dir.0, &before)?;
     let network = FakeNetwork::publishing(&registry(8), "W/\"same\"");
     let providers = service(&dir, &network)?;
 
@@ -217,10 +239,7 @@ async fn an_unchanged_registry_is_kept_and_its_fetch_time_renewed() -> Result<()
     time::sleep(SETTLED).await;
 
     assert_eq!(window_of(&providers, MODEL).await, Some(7));
-    let cached = dir.cached()?;
-    assert!(cached.fetched_at > bundled_at, "{:?}", cached.fetched_at);
-    assert_eq!(cached.registry, file.registry);
-    assert_eq!(cached.etag, file.etag);
+    assert_eq!(fs::read(cache_path(&dir.0))?, before);
 
     time::sleep(REFRESH_INTERVAL).await;
     assert_eq!(
@@ -229,6 +248,16 @@ async fn an_unchanged_registry_is_kept_and_its_fetch_time_renewed() -> Result<()
         "refreshed again after two hours"
     );
     providers.close().await;
+
+    let mut aged = dir.cached()?;
+    aged.fetched_at -= Duration::from_secs(1);
+    write_cache(&dir.0, &serde_json::to_vec(&aged)?)?;
+    let upgraded = service(&dir, &FakeNetwork::offline())?;
+    assert_eq!(
+        window_of(&upgraded, MODEL).await,
+        None,
+        "a snapshot bundled one second after the download takes precedence"
+    );
     Ok(())
 }
 

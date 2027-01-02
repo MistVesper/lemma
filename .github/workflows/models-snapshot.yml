@@ -2,7 +2,7 @@ name: Models snapshot
 
 on:
   schedule:
-    - cron: "0 0 * * 1"
+    - cron: "23 2 * * 1"
   workflow_dispatch:
 
 concurrency:
@@ -23,6 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
+      actions: write
       contents: write
       pull-requests: write
     steps:
@@ -53,20 +54,52 @@ jobs:
           SNAPSHOT: crates/lemma-provider/models-dev/snapshot.json
           BRANCH: chore/models-snapshot
           TITLE: "chore(provider): update models.dev snapshot"
+        shell: bash
         run: |
+          pr=$(gh pr list --head "$BRANCH" --base main --state open --json number,isCrossRepository \
+            --jq 'map(select(.isCrossRepository | not)) | .[0].number // empty')
           if git diff --quiet -- "$SNAPSHOT"; then
-            echo "The snapshot is unchanged."
+            echo "main already has this snapshot."
+            if [ -n "$pr" ]; then
+              gh pr close "$pr" --delete-branch --comment "main already has this snapshot."
+            fi
             exit 0
           fi
+
+          gh auth setup-git
+          if [ -n "$pr" ] \
+            && [ "$(gh pr view "$pr" --json mergeable --jq .mergeable)" = MERGEABLE ] \
+            && git fetch --depth=1 origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" \
+            && cmp --silent <(jq -S .registry "$SNAPSHOT") \
+              <(git show "origin/$BRANCH:$SNAPSHOT" | jq -S .registry); then
+            echo "Pull request #$pr already has this registry."
+            exit 0
+          fi
+
+          cargo test -p lemma-provider --lib --test models_dev --test model_catalog
+
+          providers='.registry.providers | length'
+          models='[.registry.providers[].models | length] | add'
+          providers_before=$(git show "HEAD:$SNAPSHOT" | jq "$providers")
+          models_before=$(git show "HEAD:$SNAPSHOT" | jq "$models")
+          providers_after=$(jq "$providers" "$SNAPSHOT")
+          models_after=$(jq "$models" "$SNAPSHOT")
+          body="Model metadata bundled with \`lemma-provider\`, downloaded from models.dev by \`just models-snapshot\`.
+
+          | Count | Before | After |
+          | --- | ---: | ---: |
+          | Providers | $providers_before | $providers_after |
+          | Models | $models_before | $models_after |"
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          gh auth setup-git
-          git switch --create "$BRANCH"
           git add "$SNAPSHOT"
           git commit --message "$TITLE"
-          git push --force origin "$BRANCH"
-          open=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq length)
-          if [ "$open" -eq 0 ]; then
-            gh pr create --head "$BRANCH" --base main --title "$TITLE" \
-              --body "Model metadata bundled with \`lemma-provider\`, downloaded from models.dev by \`just models-snapshot\`."
+          git push --force origin "HEAD:refs/heads/$BRANCH"
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" --body "$body"
+          else
+            gh pr create --head "$BRANCH" --base main --title "$TITLE" --body "$body"
           fi
+          gh workflow run repo-ci.yml --ref "$BRANCH"
+          gh workflow run rust-ci.yml --ref "$BRANCH"

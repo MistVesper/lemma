@@ -80,7 +80,7 @@ Pull request and `main` push runs use one Ubuntu runner per job; the `ubuntu-lat
 
 Each job installs only the mise tools its `install_args` names: every workflow sets `MISE_AUTO_INSTALL: false`, so no command installs the rest of `mise.toml` on demand, and a job that needs another tool adds it to `install_args`.
 
-The [Models snapshot workflow](../.github/workflows/models-snapshot.yml) runs `just models-snapshot` every week and, when the snapshot changed, creates or updates one pull request from `chore/models-snapshot`.
+The [Models snapshot workflow](../.github/workflows/models-snapshot.yml) runs `just models-snapshot` every week and, when the snapshot changed, creates or updates one pull request from `chore/models-snapshot` and dispatches Repo CI and Rust CI on that branch.
 
 [Repo CI](../.github/workflows/repo-ci.yml) enforces `just actions-lint-check` before merge, running `arbitre --strict-exit` configured by [.github/arbitre.yaml](../.github/arbitre.yaml) (with `shellcheck` for `run:` scripts) across `.github/`; `just check-plan` selects this recipe when `.github/` or `mise.toml` changes.
 
@@ -102,4 +102,4 @@ During annual board rollover from `Lemma Product <YYYY>` to `Lemma Product <YYYY
 Repository-owned data that a generator or build reads uses YAML or JSON by content; third-party tool configuration uses the format its tool reads.
 
 - **YAML:** hand-written text that needs comments or bilingual prose, such as UI strings in [i18n/](../i18n/README.md), [glossary.yaml](glossary/glossary.yaml), and [translation-pairing records](pairing/README.md) (`foo.pairing.yaml`).
-- **JSON:** structured data bound to a JSON-based standard or parsed by a Rust build, such as [design/tokens.json](../design/tokens.json) (W3C Design Tokens format) and predefined provider presets in [crates/lemma-provider/presets/](../crates/lemma-provider/presets/) (baked by `crates/lemma-provider/build.rs` with `serde_json`). `just models-snapshot` downloads the models.dev registry into `crates/lemma-provider/models-dev/snapshot.json`, which the same build script compresses into the binary; run it after raising the schema version of `CatalogFile`.
+- **JSON:** structured data bound to a JSON-based standard or parsed by a Rust build, such as [design/tokens.json](../design/tokens.json) (W3C Design Tokens format) and predefined provider presets in [crates/lemma-provider/presets/](../crates/lemma-provider/presets/) (baked by `crates/lemma-provider/build.rs` with `serde_json`). `just models-snapshot` downloads the models.dev registry into `crates/lemma-provider/models-dev/snapshot.json`, which the same build script compresses into the binary; run it after raising the schema version of `CatalogFile`. The build script reads the file while `just models-snapshot` compiles, so when it is missing or contains merge conflict markers, restore it first with `git checkout origin/main -- crates/lemma-provider/models-dev/snapshot.json`.

@@ -490,7 +490,7 @@ async fn update_validates_the_base_url_and_models() -> Result<(), Box<dyn Error>
                     enabled: true,
                     context_window: Some(128_000),
                     vendor: " openai ".to_owned(),
-                    release_date: " 2026-05-01 ".to_owned(),
+                    release_date: " 2026-05 ".to_owned(),
                     capabilities: vec![CapabilityKey::Tools],
                     params: vec![ParamSpec {
                         key: "stream".to_owned(),
@@ -1568,7 +1568,7 @@ async fn published_metadata_fills_a_model_of_an_unknown_endpoint() -> Result<(),
         tool_call: Some(false),
         image_input: true,
         audio_input: true,
-        release_date: Some("2026-10-15".to_owned()),
+        release_date: Some("2026-10".to_owned()),
         reasoning_field: Some("reasoning_content".to_owned()),
         ..reasoning(true, &["none", "low", "max", "ultra"], None)
     };
@@ -1585,7 +1585,7 @@ async fn published_metadata_fills_a_model_of_an_unknown_endpoint() -> Result<(),
     let responses = new_model(ApiFormat::OpenAiResponses, url, "m", published).await?;
 
     assert_eq!(chat.context_window, Some(200_000));
-    assert_eq!(chat.release_date, "2026-10-15");
+    assert_eq!(chat.release_date, "2026-10-01");
     assert_eq!(
         chat.capabilities,
         vec![

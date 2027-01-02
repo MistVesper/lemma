@@ -3,10 +3,10 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use lemma_core::wire::{Provider, SessionListFrame};
 use lemma_core::{
-    ApiFormat, CapabilityKey, ModelCapabilityBadge, ModelChoice, ParamControl, ParamSpec,
-    ParamState, TurnParams, WebSearchMode,
+    ApiFormat, CapabilityKey, KnownVendor, ModelCapabilityBadge, ModelChoice, ParamControl,
+    ParamSpec, ParamState, TurnParams, WebSearchMode,
 };
-use lemma_surface::{ListedSession, SurfaceInput, SurfaceOutput, TreeRow};
+use lemma_surface::{ListedSession, ResolvedVendor, SurfaceInput, SurfaceOutput, TreeRow};
 
 /// View state of one open session.
 ///
@@ -198,4 +198,23 @@ pub fn with_model_param(
     next_spec: Option<ParamSpec>,
 ) -> Vec<ParamSpec> {
     lemma_core::with_model_param(api_format, params, key, next_spec)
+}
+
+/// The vendor of model `model_id`: the declared `vendor`, else the one whose official API
+/// `base_url` addresses, else the one the ID names; `None` when nothing names one.
+#[must_use]
+#[uniffi::export]
+pub fn resolve_model_vendor(
+    vendor: &str,
+    model_id: &str,
+    base_url: &str,
+) -> Option<ResolvedVendor> {
+    lemma_surface::resolve_model_vendor(vendor, model_id, base_url)
+}
+
+/// The vendor that `provider_id` names, else the one `name` names.
+#[must_use]
+#[uniffi::export]
+pub fn resolve_provider_vendor(provider_id: &str, name: &str) -> Option<KnownVendor> {
+    lemma_surface::resolve_provider_vendor(provider_id, name)
 }

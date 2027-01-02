@@ -8,7 +8,7 @@ pub(crate) fn capability_catalog() -> Vec<wire::CapabilityCatalogItem> {
             key: entry.key.as_str().to_owned(),
             surface: entry.surface,
             wire: entry.wire.to_owned(),
-            vendors: owned(entry.vendors),
+            scope: entry.scope.to_extension_scope(),
         })
         .collect()
 }
@@ -23,12 +23,8 @@ pub(crate) fn param_catalog() -> Vec<wire::ParamCatalogItem> {
             wire: entry.wire.to_owned(),
             group: entry.group.to_owned(),
             step: entry.step,
-            vendors: owned(entry.vendors),
+            scope: entry.scope.to_extension_scope(),
             reasoning: entry.key.is_reasoning(),
         })
         .collect()
-}
-
-fn owned(vendors: &[&str]) -> Vec<String> {
-    vendors.iter().map(|&vendor| vendor.to_owned()).collect()
 }

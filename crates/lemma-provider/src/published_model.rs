@@ -5,6 +5,7 @@ use lemma_core::{
 
 use crate::model_registry::{RegistryBudget, RegistryModel};
 use crate::provider_model::ProviderModel;
+use crate::release_date;
 
 /// Default output limit of a model whose published limit would leave no room for the prompt, or
 /// whose context window is unknown.
@@ -38,7 +39,9 @@ pub(crate) fn build(
         })
         .collect();
     ProviderModel {
-        release_date: published.release_date.clone().unwrap_or_default(),
+        release_date: release_date::normalize(
+            published.release_date.as_deref().unwrap_or_default(),
+        ),
         capabilities: capabilities(&defaults.capabilities, api_format, published, vendor_models),
         params,
         ..defaults

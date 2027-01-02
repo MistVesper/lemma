@@ -10,6 +10,7 @@ use lemma_core::{
 use serde::{Deserialize, Serialize};
 
 use crate::provider_error::ProviderError;
+use crate::release_date;
 
 /// One model entry configured on a provider.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -96,7 +97,7 @@ pub(crate) fn validate_models(
             model.name.clone_from(&model.id);
         }
         model.vendor = model.vendor.trim().to_owned();
-        model.release_date = model.release_date.trim().to_owned();
+        model.release_date = release_date::normalize(model.release_date.trim());
         if model.id.is_empty() {
             violations.push(FieldViolation::new(
                 Field::ModelId { model_index },

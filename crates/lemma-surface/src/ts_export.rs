@@ -77,6 +77,14 @@ fn the_types_of_the_surface_export_as_typescript() -> Result<(), Box<dyn Error>>
             &function_result,
             r#"{ "case": "withModelParam", "value": Array<ParamSpec> }"#,
         ),
+        (
+            &function_result,
+            r#"{ "case": "resolveModelVendor", "value": ResolvedVendor | null }"#,
+        ),
+        (
+            &function_result,
+            r#"{ "case": "resolveProviderVendor", "value": KnownVendor | null }"#,
+        ),
     ] {
         assert!(
             declaration.contains(expected),

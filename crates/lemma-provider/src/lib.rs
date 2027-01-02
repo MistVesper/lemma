@@ -14,6 +14,7 @@ mod provider_file;
 mod provider_model;
 mod provider_service;
 mod published_model;
+mod release_date;
 mod stored_provider;
 mod stored_web_provider;
 mod web_provider_kind;

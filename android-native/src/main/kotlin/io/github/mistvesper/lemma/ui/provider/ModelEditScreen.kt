@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -36,6 +37,7 @@ import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.CapabilityCatalogItem
 import io.github.mistvesper.lemma.core.Model
 import io.github.mistvesper.lemma.core.ParamCatalogItem
+import io.github.mistvesper.lemma.surface.ResolvedVendor
 import io.github.mistvesper.lemma.theme.LemmaMonoFontFamily
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.LemmaButton
@@ -43,8 +45,10 @@ import io.github.mistvesper.lemma.ui.components.LemmaButtonVariant
 import io.github.mistvesper.lemma.ui.components.LemmaIconButton
 import io.github.mistvesper.lemma.ui.components.LemmaSwitch
 import io.github.mistvesper.lemma.ui.components.ModelBrandIcon
+import io.github.mistvesper.lemma.ui.components.brand
 import io.github.mistvesper.lemma.ui.components.brandFallback
-import io.github.mistvesper.lemma.ui.components.modelBrand
+import io.github.mistvesper.lemma.ui.components.known
+import io.github.mistvesper.lemma.uniffi.resolveModelVendor
 
 /** The sheet over the model editor. */
 private sealed interface ModelEditorSheet {
@@ -76,7 +80,12 @@ internal fun ModelEditScreen(
     var tab by remember(model.id) { mutableStateOf(ModelEditorTab.Model) }
     var sheet by remember(model.id) { mutableStateOf<ModelEditorSheet>(ModelEditorSheet.Closed) }
     val name = draft.name.trim().ifEmpty { draft.id }
-    val brand = modelBrand(draft.vendor, draft.id, baseUrl)
+    var revealedKey by remember(model.id) { mutableStateOf<String?>(null) }
+    val focusManager = LocalFocusManager.current
+    val vendor =
+        remember(draft.vendor, draft.id, baseUrl) {
+            resolveModelVendor(draft.vendor, draft.id, baseUrl)
+        }
     val capabilities =
         remember(draft, apiFormat, capabilityCatalog) {
             capabilityEntries(draft, apiFormat, capabilityCatalog)
@@ -97,7 +106,7 @@ internal fun ModelEditScreen(
     ) {
         ModelEditorTopBar(name = name, id = draft.id, onBack = onCancel) {
             ModelBrandIcon(
-                brand = brand,
+                brand = vendor?.known?.brand,
                 fallback = brandFallback(draft.id, draft.name),
                 size = 24.dp,
             )
@@ -119,6 +128,7 @@ internal fun ModelEditScreen(
                     )
                     CapabilityRows(
                         capabilities = capabilities,
+                        currentVendor = vendor,
                         onToggle = { key, enabled ->
                             draft = modelWithCapability(draft, apiFormat, key, enabled)
                         },
@@ -127,6 +137,9 @@ internal fun ModelEditScreen(
             ModelEditorTab.Parameters ->
                 ParameterRows(
                     parameters = mounted,
+                    currentVendor = vendor,
+                    revealedKey = revealedKey.takeIf { sheet == ModelEditorSheet.Closed },
+                    onReveal = { revealedKey = null },
                     onOpen = { sheet = ModelEditorSheet.Detail(it) },
                     modifier = Modifier.weight(1f),
                 )
@@ -147,7 +160,10 @@ internal fun ModelEditScreen(
             }
             LemmaButton(
                 text = stringResource(R.string.common_save),
-                onClick = { onSave(draft.copy(name = name)) },
+                onClick = {
+                    focusManager.clearFocus()
+                    onSave(draft.copy(name = draft.name.trim().ifEmpty { draft.id }))
+                },
                 modifier = Modifier.weight(1f),
             )
         }
@@ -157,9 +173,15 @@ internal fun ModelEditScreen(
         ModelEditorSheet.Library ->
             ParamLibrarySheet(
                 parameters = parameters,
-                brand = brand,
-                onAdd = { draft = modelWithMounted(draft, apiFormat, it, mounted = true) },
-                onOpen = { sheet = ModelEditorSheet.Detail(it) },
+                currentVendor = vendor,
+                onAdd = {
+                    draft = modelWithMounted(draft, apiFormat, it, mounted = true)
+                    revealedKey = it.meta.key
+                },
+                onOpen = {
+                    sheet = ModelEditorSheet.Detail(it)
+                    revealedKey = it
+                },
                 onDismiss = { sheet = ModelEditorSheet.Closed },
             )
         is ModelEditorSheet.Detail ->
@@ -168,8 +190,11 @@ internal fun ModelEditScreen(
                 ?.let { entry ->
                     ParamDetailSheet(
                         entry = entry,
+                        currentVendor = vendor,
                         onChange = { spec ->
-                            draft = modelWithParam(draft, apiFormat, spec.key, spec)
+                            if (draft.params.any { it.key == spec.key }) {
+                                draft = modelWithParam(draft, apiFormat, spec.key, spec)
+                            }
                         },
                         onRemove = {
                             sheet = ModelEditorSheet.Closed
@@ -223,6 +248,7 @@ private fun ModelEditorTopBar(
 @Composable
 private fun CapabilityRows(
     capabilities: List<CapabilityEntry>,
+    currentVendor: ResolvedVendor?,
     onToggle: (String, Boolean) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp)) {
@@ -251,7 +277,7 @@ private fun CapabilityRows(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    FeatureHeading(meta = entry.meta)
+                    FeatureHeading(meta = entry.meta, currentVendor = currentVendor)
                     WirePath(path = entry.meta.wire)
                 }
                 LemmaSwitch(checked = entry.enabled, onCheckedChange = null)

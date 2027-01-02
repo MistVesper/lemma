@@ -4,13 +4,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import io.github.mistvesper.lemma.core.ParamControl
 import io.github.mistvesper.lemma.core.ParamControlMeta
 import io.github.mistvesper.lemma.core.ParamControlVariant
@@ -92,5 +96,46 @@ class RequestParamsSheetTest {
 
         compose.onNodeWithContentDescription("Remove END").performClick()
         assertEquals(ParamState.StringList(on = true, value = listOf("DONE")), stopState)
+    }
+
+    @Test
+    fun anIntegerCommitsOnDoneAndDoesNotTurnBackOnWithItsSwitch() {
+        var state by mutableStateOf<ParamState>(ParamState.Int(on = true, value = 2048L))
+        compose.setContent {
+            LemmaTheme {
+                RequestParamsSheet(
+                    params =
+                        listOf(
+                            ParamControl(
+                                name = "thinking_budget_tokens",
+                                meta = ParamControlMeta(ParamSurface.PARAMS, "budget_tokens", ""),
+                                variant =
+                                    ParamControlVariant.Int(
+                                        min = 1024L,
+                                        max = 32_000L,
+                                        step = 1024.0,
+                                        defaultValue = null,
+                                        state = state,
+                                    ),
+                            )
+                        ),
+                    onChange = { _, next -> state = next },
+                    onDismiss = {},
+                )
+            }
+        }
+        val field = compose.onNode(hasSetTextAction())
+
+        field.performTextClearance()
+        for (digit in "4096") field.performTextInput(digit.toString())
+        compose.runOnIdle { assertEquals(ParamState.Int(on = true, value = 2048L), state) }
+        field.performImeAction()
+        compose.runOnIdle { assertEquals(ParamState.Int(on = true, value = 4096L), state) }
+
+        field.performTextReplacement("5")
+        compose
+            .onNode(hasContentDescription("Thinking token budget") and isToggleable())
+            .performClick()
+        compose.runOnIdle { assertEquals(false, (state as ParamState.Int).on) }
     }
 }

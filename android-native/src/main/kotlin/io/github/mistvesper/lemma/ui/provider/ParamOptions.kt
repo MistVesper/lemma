@@ -14,22 +14,25 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.core.ParamDomain
-import io.github.mistvesper.lemma.theme.LemmaMonoFontFamily
+import io.github.mistvesper.lemma.theme.DISABLED_ALPHA
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.LemmaIconButton
+import io.github.mistvesper.lemma.ui.components.wireOptionText
 
 /** The default [value] of a boolean parameter; picking null leaves the field out of requests. */
 @Composable
 internal fun BoolOptions(
+    paramKey: String,
     value: Boolean?,
     onPick: (Boolean?) -> Unit,
     modifier: Modifier = Modifier,
@@ -38,8 +41,8 @@ internal fun BoolOptions(
         OptionsLabel(text = stringResource(R.string.provider_default_value))
         UnsetOption(selected = value == null, onClick = { onPick(null) })
         listOf(true, false).forEach { option ->
-            WireOption(
-                wire = option.toString(),
+            OptionRow(
+                text = wireOptionText(paramKey, option.toString()),
                 selected = value == option,
                 enabled = true,
                 onClick = { onPick(option) },
@@ -54,6 +57,7 @@ internal fun BoolOptions(
  */
 @Composable
 internal fun EnumOptions(
+    paramKey: String,
     choices: List<String>,
     domain: ParamDomain.Enum,
     onPick: (String?) -> Unit,
@@ -68,8 +72,8 @@ internal fun EnumOptions(
         choices.forEach { choice ->
             val offered = choice in allowed
             Row(verticalAlignment = Alignment.CenterVertically) {
-                WireOption(
-                    wire = choice,
+                OptionRow(
+                    text = wireOptionText(paramKey, choice),
                     selected = domain.defaultValue == choice,
                     enabled = offered,
                     onClick = { onPick(choice) },
@@ -107,8 +111,7 @@ private fun OptionsLabel(text: String) {
 @Composable
 private fun UnsetOption(selected: Boolean, onClick: () -> Unit) {
     OptionRow(
-        text = stringResource(R.string.provider_not_sent),
-        fontFamily = null,
+        text = AnnotatedString(stringResource(R.string.provider_not_sent)),
         selected = selected,
         enabled = true,
         onClick = onClick,
@@ -116,27 +119,8 @@ private fun UnsetOption(selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun WireOption(
-    wire: String,
-    selected: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    OptionRow(
-        text = wire,
-        fontFamily = LemmaMonoFontFamily,
-        selected = selected,
-        enabled = enabled,
-        onClick = onClick,
-        modifier = modifier,
-    )
-}
-
-@Composable
 private fun OptionRow(
-    text: String,
-    fontFamily: FontFamily?,
+    text: AnnotatedString,
     selected: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
@@ -160,9 +144,9 @@ private fun OptionRow(
     ) {
         Text(
             text = text,
-            style = LemmaTheme.typography.body.copy(fontFamily = fontFamily),
-            color = if (enabled) LemmaTheme.colors.text else LemmaTheme.colors.textTertiary,
-            modifier = Modifier.weight(1f),
+            style = LemmaTheme.typography.body,
+            color = LemmaTheme.colors.text,
+            modifier = Modifier.weight(1f).alpha(if (enabled) 1f else DISABLED_ALPHA),
         )
         if (selected) {
             Icon(

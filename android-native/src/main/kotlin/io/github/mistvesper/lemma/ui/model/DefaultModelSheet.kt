@@ -39,8 +39,8 @@ import io.github.mistvesper.lemma.ui.components.LemmaButton
 import io.github.mistvesper.lemma.ui.components.LemmaButtonVariant
 import io.github.mistvesper.lemma.ui.components.ModelBrandIcon
 import io.github.mistvesper.lemma.ui.components.brandFallback
-import io.github.mistvesper.lemma.ui.components.modelBrand
 import io.github.mistvesper.lemma.ui.components.modelOffers
+import io.github.mistvesper.lemma.ui.components.rememberModelBrand
 import io.github.mistvesper.lemma.ui.components.shortLabel
 
 /**
@@ -181,7 +181,7 @@ private fun DefaultModelRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ModelBrandIcon(
-            brand = modelBrand(model.vendor, model.id, baseUrl),
+            brand = rememberModelBrand(model.vendor, model.id, baseUrl),
             fallback = brandFallback(model.id, model.name),
             size = 20.dp,
         )

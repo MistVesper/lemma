@@ -3,23 +3,22 @@ package io.github.mistvesper.lemma.ui.provider
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.core.ParamDomain
 import io.github.mistvesper.lemma.core.ParamSpec
+import io.github.mistvesper.lemma.ui.components.DecimalTextField
+import io.github.mistvesper.lemma.ui.components.IntegerTextField
 import io.github.mistvesper.lemma.ui.components.LemmaField
-import io.github.mistvesper.lemma.ui.components.LemmaTextField
 
-/** Numeric bounds and default editors for [ParamDomain.IntRange] parameters. */
+/**
+ * The default value of a [ParamDomain.IntRange] parameter above the bounds its model accepts. A
+ * count that starts at 1 has only an upper limit, and an integer without bounds in the [template]
+ * shows none.
+ */
 @Composable
 internal fun IntRangeDomainFields(
     key: String,
@@ -29,56 +28,52 @@ internal fun IntRangeDomainFields(
     modifier: Modifier = Modifier,
 ) {
     val floor = template?.min
-    val unbounded = floor == null && domain.min == null
+    val low = domain.min ?: floor
     val noLimit = stringResource(R.string.provider_no_limit)
-    val notSent = stringResource(R.string.provider_not_sent)
+    val update = { next: ParamDomain.IntRange -> onChange(ParamSpec(key, next)) }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (!unbounded) {
+        LemmaField(label = stringResource(R.string.provider_default_value)) {
+            IntegerTextField(
+                value = domain.defaultValue,
+                min = low,
+                max = domain.max,
+                placeholder = stringResource(R.string.provider_not_sent),
+                onCommit = { update(domain.copy(defaultValue = it)) },
+            )
+        }
+        if (low != null) {
             if (floor != 1L) {
-                LongInputRow(
-                    label = stringResource(R.string.provider_range_min),
-                    value = domain.min,
-                    placeholder = noLimit,
-                    onChange = { nextMin ->
-                        val resolved = nextMin ?: floor
-                        val clamped =
-                            resolved?.coerceIn(
-                                floor ?: Long.MIN_VALUE,
-                                domain.max ?: Long.MAX_VALUE,
-                            )
-                        onChange(ParamSpec(key, domain.copy(min = clamped)))
-                    },
-                )
+                LemmaField(label = stringResource(R.string.provider_range_min)) {
+                    IntegerTextField(
+                        value = domain.min,
+                        min = floor,
+                        max = domain.max,
+                        placeholder = noLimit,
+                        onCommit = { update(domain.copy(min = it ?: floor)) },
+                    )
+                }
             }
-            LongInputRow(
+            LemmaField(
                 label =
                     stringResource(
                         if (floor == 1L) R.string.provider_upper_limit
                         else R.string.provider_range_max
-                    ),
-                value = domain.max,
-                placeholder = noLimit,
-                onChange = { nextMax ->
-                    val low = domain.min ?: floor ?: Long.MIN_VALUE
-                    onChange(ParamSpec(key, domain.copy(max = nextMax?.coerceAtLeast(low))))
-                },
-            )
+                    )
+            ) {
+                IntegerTextField(
+                    value = domain.max,
+                    min = low,
+                    max = null,
+                    placeholder = noLimit,
+                    onCommit = { update(domain.copy(max = it)) },
+                )
+            }
         }
-        LongInputRow(
-            label = stringResource(R.string.provider_default_value),
-            value = domain.defaultValue,
-            placeholder = notSent,
-            onChange = { nextDef ->
-                val low = domain.min ?: floor ?: Long.MIN_VALUE
-                val high = domain.max ?: Long.MAX_VALUE
-                onChange(ParamSpec(key, domain.copy(defaultValue = nextDef?.coerceIn(low, high))))
-            },
-        )
     }
 }
 
-/** Numeric bounds and default editors for [ParamDomain.FloatRange] parameters. */
+/** The default value of a [ParamDomain.FloatRange] parameter above the bounds its model accepts. */
 @Composable
 internal fun FloatRangeDomainFields(
     key: String,
@@ -87,38 +82,34 @@ internal fun FloatRangeDomainFields(
     onChange: (ParamSpec) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val update = { next: ParamDomain.FloatRange -> onChange(ParamSpec(key, next)) }
+
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        DoubleInputRow(
-            label = stringResource(R.string.provider_range_min),
-            value = domain.min,
-            placeholder = "",
-            onChange = { nextMin ->
-                if (nextMin != null) {
-                    val low = template?.min ?: Double.NEGATIVE_INFINITY
-                    onChange(ParamSpec(key, domain.copy(min = nextMin.coerceIn(low, domain.max))))
-                }
-            },
-        )
-        DoubleInputRow(
-            label = stringResource(R.string.provider_range_max),
-            value = domain.max,
-            placeholder = "",
-            onChange = { nextMax ->
-                if (nextMax != null) {
-                    val high = template?.max ?: Double.POSITIVE_INFINITY
-                    onChange(ParamSpec(key, domain.copy(max = nextMax.coerceIn(domain.min, high))))
-                }
-            },
-        )
-        DoubleInputRow(
-            label = stringResource(R.string.provider_default_value),
-            value = domain.defaultValue,
-            placeholder = stringResource(R.string.provider_not_sent),
-            onChange = { nextDef ->
-                val clamped = nextDef?.coerceIn(domain.min, domain.max)
-                onChange(ParamSpec(key, domain.copy(defaultValue = clamped)))
-            },
-        )
+        LemmaField(label = stringResource(R.string.provider_default_value)) {
+            DecimalTextField(
+                value = domain.defaultValue,
+                min = domain.min,
+                max = domain.max,
+                placeholder = stringResource(R.string.provider_not_sent),
+                onCommit = { update(domain.copy(defaultValue = it)) },
+            )
+        }
+        LemmaField(label = stringResource(R.string.provider_range_min)) {
+            DecimalTextField(
+                value = domain.min,
+                min = template?.min,
+                max = domain.max,
+                onCommit = { next -> next?.let { update(domain.copy(min = it)) } },
+            )
+        }
+        LemmaField(label = stringResource(R.string.provider_range_max)) {
+            DecimalTextField(
+                value = domain.max,
+                min = domain.min,
+                max = template?.max,
+                onCommit = { next -> next?.let { update(domain.copy(max = it)) } },
+            )
+        }
     }
 }
 
@@ -130,61 +121,14 @@ internal fun StringListDomainFields(
     onChange: (ParamSpec) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LongInputRow(
-        label = stringResource(R.string.provider_max_sequences),
-        value = domain.maxItems.toLong(),
-        placeholder = "",
-        onChange = { next ->
-            if (next != null && next >= 1L) {
-                onChange(ParamSpec(key, ParamDomain.StringList(next.toInt())))
-            }
-        },
-        modifier = modifier,
-    )
-}
-
-@Composable
-private fun LongInputRow(
-    label: String,
-    value: Long?,
-    placeholder: String,
-    onChange: (Long?) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var text by remember(value) { mutableStateOf(value?.toString().orEmpty()) }
-    LemmaField(label = label, modifier = modifier) {
-        LemmaTextField(
-            value = text,
-            onValueChange = { raw ->
-                text = raw
-                val trimmed = raw.trim()
-                if (trimmed.isEmpty()) onChange(null) else trimmed.toLongOrNull()?.let(onChange)
+    LemmaField(label = stringResource(R.string.provider_max_sequences), modifier = modifier) {
+        IntegerTextField(
+            value = domain.maxItems.toLong(),
+            min = 1L,
+            max = Int.MAX_VALUE.toLong(),
+            onCommit = { next ->
+                next?.let { onChange(ParamSpec(key, ParamDomain.StringList(it.toInt()))) }
             },
-            placeholder = placeholder,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        )
-    }
-}
-
-@Composable
-private fun DoubleInputRow(
-    label: String,
-    value: Double?,
-    placeholder: String,
-    onChange: (Double?) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var text by remember(value) { mutableStateOf(value?.toString().orEmpty()) }
-    LemmaField(label = label, modifier = modifier) {
-        LemmaTextField(
-            value = text,
-            onValueChange = { raw ->
-                text = raw
-                val trimmed = raw.trim()
-                if (trimmed.isEmpty()) onChange(null) else trimmed.toDoubleOrNull()?.let(onChange)
-            },
-            placeholder = placeholder,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         )
     }
 }

@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,10 +35,11 @@ import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.theme.rowTitle
 import io.github.mistvesper.lemma.ui.components.LemmaDisclosureChevron
 import io.github.mistvesper.lemma.ui.components.ModelBrandIcon
+import io.github.mistvesper.lemma.ui.components.brand
 import io.github.mistvesper.lemma.ui.components.disclosureSemantics
-import io.github.mistvesper.lemma.ui.components.providerBrand
 import io.github.mistvesper.lemma.ui.components.settingsRowColors
 import io.github.mistvesper.lemma.ui.components.shortLabel
+import io.github.mistvesper.lemma.uniffi.resolveProviderVendor
 
 private val BRAND_SIZE = 24.dp
 
@@ -190,8 +192,12 @@ private fun AddFormatRow(count: Int, onClick: () -> Unit) {
 
 @Composable
 private fun ProviderBrand(provider: Provider) {
+    val brand =
+        remember(provider.id, provider.name) {
+            resolveProviderVendor(provider.id, provider.name)?.brand
+        }
     ModelBrandIcon(
-        brand = providerBrand(provider.id, provider.name),
+        brand = brand,
         fallback = provider.name,
         size = BRAND_SIZE,
     )

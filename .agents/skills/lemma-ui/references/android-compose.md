@@ -47,11 +47,20 @@ Provide `MotionScheme.expressive()` in the theme and select a spring by the prop
 - Wrap fields that are saved together in `commitOnFocusLeave`, and pass the same commit as `onDone` of each field.
 - Save typed edits before a switch, check, or fetch that depends on them: tapping a control leaves the focus in the field.
 
+## Numbers
+
+- Enter numbers through `IntegerTextField` and `DecimalTextField`. They leave the text alone while it is typed, and clamp and commit it once the focus leaves, on Done, or when the field goes away.
+- Call `clearFocus()` of the `FocusManager` before a button reads or changes the state such a field edits, because a tap leaves the focus in the field.
+
 ## Predictive back
 
 - Pass `predictivePopEnterTransition` and `predictivePopExitTransition` to `NavHost`; its pop transitions do not apply during a gesture. Use a linear `tween`, because a spring reaches most of its distance in the first third of its duration and leaves no response for the rest of the gesture.
 - Use the `ModalDrawerSheet` overload with a `drawerState` parameter. It handles the back gesture and covers the edge exposed when the drawer overshoots.
 - Verify a completed gesture, a cancelled gesture, and a back button press separately.
+
+## System animations
+
+Skip highlights and item animations while `rememberAnimationsEnabled()` is false, which reads the animator duration scale of the system.
 
 ## Experimental APIs
 

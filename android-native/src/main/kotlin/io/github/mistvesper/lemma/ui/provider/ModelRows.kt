@@ -40,7 +40,7 @@ import io.github.mistvesper.lemma.ui.components.LemmaSwitch
 import io.github.mistvesper.lemma.ui.components.ModelBrandIcon
 import io.github.mistvesper.lemma.ui.components.brandFallback
 import io.github.mistvesper.lemma.ui.components.formatContextWindow
-import io.github.mistvesper.lemma.ui.components.modelBrand
+import io.github.mistvesper.lemma.ui.components.rememberModelBrand
 import io.github.mistvesper.lemma.ui.components.settingsCard
 import io.github.mistvesper.lemma.uniffi.modelCapabilityBadges
 
@@ -106,7 +106,7 @@ private fun ModelRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ModelBrandIcon(
-                brand = modelBrand(model.vendor, model.id, baseUrl),
+                brand = rememberModelBrand(model.vendor, model.id, baseUrl),
                 fallback = brandFallback(model.id, model.name),
                 size = 20.dp,
             )

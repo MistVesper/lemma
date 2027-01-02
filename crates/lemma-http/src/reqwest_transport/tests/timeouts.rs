@@ -102,3 +102,34 @@ async fn a_get_whose_answer_never_arrives_fails_as_a_provider_timeout() -> Resul
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn a_get_whose_body_stalls_fails_as_a_provider_timeout() -> Result<(), Box<dyn Error>> {
+    let router = Router::new().route(
+        "/models",
+        get(|| async {
+            let first = stream::iter([Ok::<_, Infallible>(Bytes::from_static(b"{"))]);
+            Body::from_stream(first.chain(stream::pending()))
+        }),
+    );
+    let url = format!("{}/models", serve(router).await?);
+    let transport = ReqwestTransport::with_timeouts(LONG, Duration::from_millis(500))?;
+
+    let (json, bytes) = tokio::join!(
+        transport.get_json(url.clone(), Vec::new()),
+        transport.get_bytes(url.clone(), Vec::new(), 1024),
+    );
+
+    for error in [json.err(), bytes.err()] {
+        assert!(
+            matches!(
+                &error,
+                Some(TransportError::Classified(failure))
+                    if failure.reason == FailureReason::ProviderTimeout
+                        && failure.detail.contains("read response body: ")
+            ),
+            "{error:?}"
+        );
+    }
+    Ok(())
+}

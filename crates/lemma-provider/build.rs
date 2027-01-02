@@ -3,6 +3,7 @@
 use std::error::Error;
 use std::fmt::{self, Write as _};
 use std::fs::File;
+use std::io::Write as _;
 use std::path::Path;
 use std::{env, fs};
 
@@ -13,7 +14,7 @@ use lemma_core::{
     validate_and_normalize_params,
 };
 use serde::Deserialize;
-use serde_json::Value;
+use serde::de::IgnoredAny;
 
 const SNAPSHOT_FILE: &str = "models-dev/snapshot.json";
 
@@ -48,6 +49,17 @@ struct PresetModel {
     capabilities: Vec<CapabilityKey>,
     #[serde(default)]
     params: Vec<ParamSpec>,
+}
+
+/// The part of the snapshot this script checks; the tests of `CatalogFile` check all of it.
+#[derive(Deserialize)]
+struct SnapshotFile {
+    registry: SnapshotRegistry,
+}
+
+#[derive(Deserialize)]
+struct SnapshotRegistry {
+    providers: Vec<IgnoredAny>,
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -112,14 +124,14 @@ fn main() -> Result<(), Box<dyn Error>> {
 
 fn compress_snapshot(target: &Path) -> Result<(), Box<dyn Error>> {
     println!("cargo:rerun-if-changed={SNAPSHOT_FILE}");
-    let snapshot: Value = serde_json::from_slice(&fs::read(SNAPSHOT_FILE)?)
-        .map_err(|e| format!("{SNAPSHOT_FILE}: {e}"))?;
-    let providers = snapshot["registry"]["providers"].as_array();
-    if providers.is_none_or(Vec::is_empty) {
+    let raw = fs::read(SNAPSHOT_FILE)?;
+    let snapshot: SnapshotFile =
+        serde_json::from_slice(&raw).map_err(|e| format!("{SNAPSHOT_FILE}: {e}"))?;
+    if snapshot.registry.providers.is_empty() {
         return Err(format!("{SNAPSHOT_FILE}: no provider").into());
     }
     let mut encoder = GzEncoder::new(File::create(target)?, Compression::best());
-    serde_json::to_writer(&mut encoder, &snapshot)?;
+    encoder.write_all(&raw)?;
     encoder.finish()?;
     Ok(())
 }

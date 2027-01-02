@@ -88,7 +88,9 @@ impl<T: Clone + Default + Serialize + DeserializeOwned> JsonFile<T> {
 
 /// Atomically replaces `path` with `value` as JSON, through a synced
 /// `<path>.tmp` that only the owner can access on Unix. The directory of `path`
-/// must exist. Blocks the thread until the content is on disk.
+/// must exist. Blocks the thread until the content is on disk. Every write of one
+/// `path` uses the same `<path>.tmp`, so the caller must serialize concurrent
+/// writes to that `path`.
 ///
 /// # Errors
 ///

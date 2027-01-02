@@ -82,10 +82,15 @@ impl ModelCatalog {
         }
     }
 
+    /// Cancels the worker without waiting for it; it cannot be started again.
+    pub(crate) fn cancel_refresh(&self) {
+        self.shared.closing.cancel();
+    }
+
     /// Cancels the worker and waits until it has ended. When the returned future is dropped, the
     /// next call resumes waiting.
     pub(crate) async fn close(&self) {
-        self.shared.closing.cancel();
+        self.cancel_refresh();
         let mut worker = self.worker.lock().await;
         if let Some(running) = worker.as_mut() {
             if let Err(error) = running.await {
@@ -99,7 +104,7 @@ impl ModelCatalog {
 
 impl Drop for ModelCatalog {
     fn drop(&mut self) {
-        self.shared.closing.cancel();
+        self.cancel_refresh();
     }
 }
 
@@ -141,14 +146,17 @@ impl Shared {
             tracing::debug!(%rejection, "model catalog refresh skipped");
             return;
         }
-        let current = read(active);
+        let etag = read(active).etag;
         let answer = tokio::select! {
             biased;
             () = self.closing.cancelled() => return,
-            answer = models_dev::revalidate_registry(&self.transport, current.etag.clone()) => answer,
+            answer = models_dev::revalidate_registry(&self.transport, etag) => answer,
         };
         let (registry, etag) = match answer {
-            Ok(RegistryUpdate::Unchanged) => (current.registry, current.etag),
+            Ok(RegistryUpdate::Unchanged) => {
+                self.settle(attempt, AttemptOutcome::Succeeded);
+                return;
+            }
             Ok(RegistryUpdate::Published { registry, etag }) => (Arc::new(registry), etag),
             Err(failure) => {
                 tracing::warn!(error = %failure.detail, "model catalog refresh failed");

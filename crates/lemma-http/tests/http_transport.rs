@@ -427,18 +427,26 @@ async fn a_post_stream_asks_for_an_uncompressed_body() -> Result<(), Box<dyn Err
     );
     let base = serve(router).await?;
 
-    let stream = HttpTransport::new()?
-        .post_stream(
-            format!("{base}/stream"),
-            Vec::new(),
-            Bytes::from_static(b"{}"),
-        )
-        .await?;
-    let accepted = collect_bytes(stream)
-        .await
-        .map_err(|failure| failure.detail)?;
+    for headers in [
+        Vec::new(),
+        vec![("Accept-Encoding".to_owned(), "gzip".to_owned())],
+    ] {
+        let stream = HttpTransport::new()?
+            .post_stream(
+                format!("{base}/stream"),
+                headers.clone(),
+                Bytes::from_static(b"{}"),
+            )
+            .await?;
+        let accepted = collect_bytes(stream)
+            .await
+            .map_err(|failure| failure.detail)?;
 
-    assert_eq!(accepted, b"identity", "the only Accept-Encoding value");
+        assert_eq!(
+            accepted, b"identity",
+            "the only Accept-Encoding value with caller headers {headers:?}"
+        );
+    }
     Ok(())
 }
 

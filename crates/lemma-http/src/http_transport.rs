@@ -27,9 +27,9 @@ pub enum Revalidated {
 /// HTTP layer of every outgoing request; clones share one underlying client.
 ///
 /// Connecting is limited to 15 seconds and a GET to 20 seconds in total. A POST stream fails after
-/// 15 minutes without response headers or without another body chunk. A GET accepts gzip, and its
-/// size limit applies to the decoded body; a POST asks for an uncompressed stream, so that no
-/// gateway holds events back to compress them.
+/// 15 minutes without response headers or without another body chunk. A GET accepts gzip, and
+/// [`Self::get_bytes`] and [`Self::get_revalidated`] apply their `max_bytes` to the decoded body; a
+/// POST asks for an uncompressed stream, so that no gateway holds events back to compress them.
 #[derive(Debug, Clone)]
 pub struct HttpTransport(Backend);
 

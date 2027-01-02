@@ -70,6 +70,12 @@ impl ProviderService {
         self.model_catalog.start_refresh().await;
     }
 
+    /// Cancels the background refresh of the model catalog, with a download in progress, without
+    /// waiting for it to end; [`Self::close`] waits. The refresh cannot be started again.
+    pub fn cancel_catalog_refresh(&self) {
+        self.model_catalog.cancel_refresh();
+    }
+
     /// Ends the background refresh of the model catalog: cancels a download in progress and waits
     /// for a cache write that has started. Every other method keeps working, and closing again is
     /// harmless.

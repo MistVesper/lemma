@@ -10,7 +10,8 @@ pub(crate) fn unreachable(detail: impl Display) -> Failure {
     )
 }
 
-/// The service did not answer in time: connect, response-header, or stream idle timeout.
+/// The service did not answer in time: connect, response-header, response-body, or stream idle
+/// timeout.
 pub(crate) fn timeout(detail: impl Display) -> Failure {
     Failure::new(
         FailureReason::ProviderTimeout,

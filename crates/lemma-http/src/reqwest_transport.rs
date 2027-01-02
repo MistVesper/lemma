@@ -3,7 +3,8 @@ use std::time::Duration;
 use bytes::Bytes;
 use futures::{StreamExt, stream};
 use lemma_core::Failure;
-use reqwest::{Client, ClientBuilder, RequestBuilder, Response, StatusCode, header};
+use reqwest::header::{self, HeaderMap, HeaderValue};
+use reqwest::{Client, ClientBuilder, RequestBuilder, Response, StatusCode};
 use serde_json::Value;
 use tokio::time;
 
@@ -50,14 +51,18 @@ impl ReqwestTransport {
         headers: Vec<(String, String)>,
         body: Bytes,
     ) -> Result<ByteStream, TransportError> {
+        let uncompressed = HeaderValue::from_static("identity");
         let req = with_headers(
             self.client
                 .post(&url)
                 .header(header::CONTENT_TYPE, "application/json")
-                .header(header::ACCEPT_ENCODING, "identity")
                 .body(body),
             headers,
-        );
+        )
+        .headers(HeaderMap::from_iter([(
+            header::ACCEPT_ENCODING,
+            uncompressed,
+        )]));
         let idle = self.stream_idle_timeout;
         let resp = time::timeout(idle, send(req))
             .await
@@ -192,8 +197,15 @@ async fn error_body(resp: Response) -> Result<String, TransportError> {
     Ok(String::from_utf8_lossy(&body).into_owned())
 }
 
+/// The response body ended early: a timeout is the provider's, every other cause interrupted the
+/// reply.
 fn read_failure(cause: &reqwest::Error) -> TransportError {
-    TransportError::Classified(failure::interrupted(format!("read response body: {cause}")))
+    let detail = format!("read response body: {cause}");
+    TransportError::Classified(if cause.is_timeout() {
+        failure::timeout(detail)
+    } else {
+        failure::interrupted(detail)
+    })
 }
 
 fn with_headers(mut req: RequestBuilder, headers: Vec<(String, String)>) -> RequestBuilder {

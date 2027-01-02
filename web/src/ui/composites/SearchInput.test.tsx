@@ -11,7 +11,7 @@ function Harness({ variant }: { variant?: "field" | "flush" }) {
         <SearchInput
             variant={variant}
             value={value}
-            onChange={(e) => setValue(e.currentTarget.value)}
+            onValueChange={setValue}
             placeholder="Filter items"
         />
     );
@@ -32,4 +32,18 @@ it("renders bordered and flush search inputs", async () => {
     expect(
         box.closest<HTMLElement>("[data-slot='search-input']")?.dataset.variant,
     ).toBe("flush");
+});
+
+it("clears its text and keeps the focus", async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    const box = screen.getByRole("searchbox", { name: "Filter items" });
+    expect(screen.queryByRole("button", { name: "Clear search" })).toBeNull();
+
+    await user.type(box, "abc");
+    await user.click(screen.getByRole("button", { name: "Clear search" }));
+
+    expect(box).toHaveProperty("value", "");
+    expect(document.activeElement).toBe(box);
+    expect(screen.queryByRole("button", { name: "Clear search" })).toBeNull();
 });

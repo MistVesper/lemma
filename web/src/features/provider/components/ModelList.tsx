@@ -164,7 +164,7 @@ export function ModelList({
                     <div className="py-2">
                         <SearchInput
                             value={query}
-                            onChange={(e) => setQuery(e.target.value)}
+                            onValueChange={setQuery}
                             placeholder={t("provider.modelSearchPlaceholder")}
                         />
                     </div>

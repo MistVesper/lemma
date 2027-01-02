@@ -14,6 +14,9 @@ import {
     DropdownMenuTrigger,
 } from "@/ui/primitives/dropdown-menu";
 
+import { WireOptionLabel } from "./WireOptionLabel";
+import type { WireOption } from "./WireOptionLabel";
+
 interface WireOptionMenuProps {
     label: string;
     unsetLabel: string;
@@ -22,7 +25,7 @@ interface WireOptionMenuProps {
     addLabel: (wire: string) => string;
     removeLabel: (wire: string) => string;
     value: string | undefined;
-    choices: readonly string[];
+    choices: readonly WireOption<string>[];
     allowed: readonly string[];
     onValueChange: (value: string | undefined) => void;
     onAllowedChange: (allowed: string[]) => void;
@@ -45,6 +48,15 @@ export function WireOptionMenu({
     onValueChange,
     onAllowedChange,
 }: WireOptionMenuProps) {
+    const selected = choices.find(({ wire }) => wire === value);
+    const toggle = (toggled: string) =>
+        onAllowedChange(
+            choices
+                .map(({ wire }) => wire)
+                .filter(
+                    (wire) => allowed.includes(wire) !== (wire === toggled),
+                ),
+        );
     return (
         <DropdownMenu>
             <DropdownMenuTrigger
@@ -57,10 +69,13 @@ export function WireOptionMenu({
                 }
             >
                 <span className="sr-only">{label}</span>
-                {value === undefined ? (
+                {selected === undefined ? (
                     <span className="truncate">{unsetLabel}</span>
                 ) : (
-                    <span className="truncate font-mono">{value}</span>
+                    <WireOptionLabel
+                        label={selected.label}
+                        wire={selected.wire}
+                    />
                 )}
                 <ChevronsUpDownIcon
                     aria-hidden="true"
@@ -82,7 +97,7 @@ export function WireOptionMenu({
                     </DropdownMenuRadioItem>
                     <DropdownMenuGroup>
                         <DropdownMenuLabel>{optionsLabel}</DropdownMenuLabel>
-                        {choices.map((wire) => {
+                        {choices.map(({ wire, label: name }) => {
                             const offered = allowed.includes(wire);
                             return (
                                 <div
@@ -94,9 +109,12 @@ export function WireOptionMenu({
                                         value={wire}
                                         disabled={!offered}
                                         closeOnClick
-                                        className="min-w-0 flex-1 font-mono"
+                                        className="min-w-0 flex-1"
                                     >
-                                        {wire}
+                                        <WireOptionLabel
+                                            label={name}
+                                            wire={wire}
+                                        />
                                     </DropdownMenuRadioItem>
                                     <DropdownMenuItem
                                         closeOnClick={false}
@@ -109,17 +127,7 @@ export function WireOptionMenu({
                                                 : addLabel(wire)
                                         }
                                         className="w-8 shrink-0 justify-center px-0 text-text-secondary"
-                                        onClick={() =>
-                                            onAllowedChange(
-                                                choices.filter((choice) =>
-                                                    choice === wire
-                                                        ? !offered
-                                                        : allowed.includes(
-                                                              choice,
-                                                          ),
-                                                ),
-                                            )
-                                        }
+                                        onClick={() => toggle(wire)}
                                     >
                                         {offered ? (
                                             <XIcon className="size-3.5" />

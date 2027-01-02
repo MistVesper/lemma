@@ -16,14 +16,22 @@ export function isModelFeatureKey(key: string): key is ModelFeatureKey {
 }
 
 /**
- * The localized name of value `wire` of parameter `paramKey`, whose own label
- * precedes the one shared by all parameters, or `wire` itself without either.
+ * `values` of parameter `paramKey` with their wire text and localized names; a
+ * value without a name keeps its wire text.
  */
-export function wireOptionLabel(
+export function wireOptions<Value extends string | boolean>(
     t: TFunction,
     paramKey: string,
-    wire: string,
-): string {
+    values: readonly Value[],
+): { value: Value; wire: string; label: string }[] {
+    return values.map((value) => {
+        const wire = String(value);
+        return { value, wire, label: optionLabel(t, paramKey, wire) };
+    });
+}
+
+/** The name `paramKey` gives `wire`, else the one all parameters share. */
+function optionLabel(t: TFunction, paramKey: string, wire: string): string {
     const option = wire.toLowerCase();
     const key = [
         `modelFeature.${paramKey}.option.${option}`,

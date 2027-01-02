@@ -79,7 +79,7 @@ export const wireParamItem = (
     surface: "params",
     wire: init.template.key,
     group: "",
-    vendors: [],
+    scope: { case: "standard" },
     reasoning: false,
     ...init,
 });
@@ -91,7 +91,7 @@ export const wireCapabilityItem = (
     apiFormat: "openai-chat-completions",
     surface: "capability",
     wire: init.key,
-    vendors: [],
+    scope: { case: "standard" },
     ...init,
 });
 

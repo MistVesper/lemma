@@ -45,9 +45,10 @@ Applies to `web/src/`, which the desktop renderer also uses. Read [web/AGENTS.md
 | Question, reply, and reply actions                    | `Message`                                                                       |
 | Message input with its notices, status, and controls  | `ComposerFrame` holding a `Textarea`                                            |
 | Dialog with tabs that edits one item                  | `EditorDialogLayout` inside a `DialogContent` of size `xl`                      |
-| Name and value rows below a header band               | `PaneTable` holding `PaneTableRow`s                                             |
+| Name and value rows below a header band               | `PaneTable` holding `PaneTableRow`s; `PaneTableExit` collapses a removed row    |
 | Switch with details that toggles as a whole           | `SwitchRow`                                                                     |
 | Request field path                                    | `WirePath`                                                                      |
+| Range of a number beside its field                    | `RangePopover`, whose outlined button shows the range and opens its bounds      |
 | Default wire value whose options can be dropped       | `WireOptionMenu`; `WireValueSelect` when the options are fixed                  |
 
 Give every `Dialog`, `AlertDialog`, `Sheet`, and detail `Popover` an accessible name through its title part (`DialogTitle`, `AlertDialogTitle`, `SheetTitle`, `PopoverTitle`) or a labelled heading.
@@ -169,7 +170,8 @@ Use CSS only; the client has no JavaScript animation runtime. `ease-enter` is `c
 3. **Text shimmer.** Wrap the text of work in progress in `ShimmerText`: a running step, the summary of a turn that has one, and the run status. The light crosses the text every 1.7s. Reduced motion and forced colors show plain text. Clear `active` once the work ends, and keep a text that says what runs.
 4. **Drawn check.** `DrawnCheck` draws its stroke over 260ms after 40ms (`stroke-dasharray: 1`, `stroke-dashoffset` from 1 to 0) each time it mounts. Use it for copy confirmations and selected options.
 5. **Switch press.** While pressed, the thumb widens from 16px to 19px toward the free side over `duration-fast`. Its `translate` runs over `duration-slow` with `ease-enter`.
-6. **Highlight.** Fade the background and text color of interactive rows over `duration-fast`. In a segmented toggle, move one pill between the segments with a `translate` and `width` transition over `duration-base` instead of recoloring each segment.
+6. **Row removal.** Remove the data at once and let an inert copy of the row collapse from `grid-rows-[1fr]` to `grid-rows-[0fr]` over `duration-base`, starting from `starting:` variants; drop the copy on `transitionend`.
+7. **Highlight.** Fade the background and text color of interactive rows over `duration-fast`. In a segmented toggle, move one pill between the segments with a `translate` and `width` transition over `duration-base` instead of recoloring each segment.
 
 ## Automatic saves
 

@@ -79,6 +79,34 @@ export function PaneTableRow({
     );
 }
 
+/**
+ * A row that has left its `PaneTable`: it collapses without taking focus or
+ * input, then calls `onExited`. Reduced motion hides it at once.
+ */
+export function PaneTableExit({
+    onExited,
+    children,
+}: {
+    onExited: () => void;
+    children: ReactNode;
+}) {
+    return (
+        <div
+            inert
+            aria-hidden="true"
+            data-slot="pane-table-exit"
+            onTransitionEnd={(event) => {
+                if (event.target === event.currentTarget) {
+                    onExited();
+                }
+            }}
+            className="grid grid-rows-[0fr] opacity-0 transition-[grid-template-rows,opacity] duration-base ease-enter motion-reduce:transition-none starting:grid-rows-[1fr] starting:opacity-100"
+        >
+            <div className="min-h-0 overflow-hidden">{children}</div>
+        </div>
+    );
+}
+
 function revealRow(row: HTMLElement | null) {
     row?.scrollIntoView({ block: "nearest" });
 }

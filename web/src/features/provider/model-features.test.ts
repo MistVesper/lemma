@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 
+import type { ResolvedVendor } from "@/gen/surface/ResolvedVendor";
 import type { ParamSpec } from "@/gen/wire/ParamSpec";
 import { wireCapabilityItem, wireModel, wireParamItem } from "@/testing/wire";
 
 import {
     capabilityEntries,
-    groupByScope,
+    libraryZones,
     parameterEntries,
     withCapability,
     withModelParam,
@@ -23,7 +24,7 @@ const capCatalog = [
         key: "deepseek_web_search",
         surface: "web",
         wire: 'tools[].type: "deepseek_web_search"',
-        vendors: ["deepseek"],
+        scope: { case: "vendors", value: ["deepseek"] },
     }),
     wireCapabilityItem({
         apiFormat: "openai-chat-completions",
@@ -38,7 +39,7 @@ const paramCatalog = [
         apiFormat: "openai-chat-completions",
         surface: "pill",
         wire: "reasoning_effort",
-        vendors: ["openai"],
+        scope: { case: "vendors", value: ["openai"] },
         template: {
             key: "reasoning_effort",
             domain: { kind: "enum", values: ["low", "medium", "high"] },
@@ -77,7 +78,7 @@ describe("model-features", () => {
             {
                 key: "tools",
                 wire: "tools[].function",
-                vendors: [],
+                scope: { case: "standard" },
                 enabled: true,
             },
         ]);
@@ -93,16 +94,22 @@ describe("model-features", () => {
             ["param", "stream"],
             ["flag", "deepseek_web_search"],
         ]);
-        expect(
-            groupByScope(parameters, "deepseek").map(({ scope, entries }) => [
-                scope,
-                entries.map(({ key }) => key),
-            ]),
-        ).toEqual([
-            ["modelVendor", ["deepseek_web_search"]],
-            ["standard", ["stream"]],
-            ["otherVendors", ["reasoning_effort"]],
+        const keysFor = (vendor: ResolvedVendor | undefined) =>
+            libraryZones(parameters, vendor).map((zone) =>
+                zone.map(({ key }) => key),
+            );
+        expect(keysFor({ case: "known", value: "deepseek" })).toEqual([
+            ["deepseek_web_search", "stream"],
+            ["reasoning_effort"],
         ]);
+        const foreign = [
+            ["stream"],
+            ["reasoning_effort", "deepseek_web_search"],
+        ];
+        expect(keysFor({ case: "custom", value: "deepseek-fork" })).toEqual(
+            foreign,
+        );
+        expect(keysFor(undefined)).toEqual(foreign);
     });
 
     it("toggles capabilities and mounts, reorders, and unmounts parameters cleanly", () => {

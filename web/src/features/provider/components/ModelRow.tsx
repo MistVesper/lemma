@@ -23,7 +23,7 @@ import { Badge } from "@/ui/primitives/badge";
 import { FieldError } from "@/ui/primitives/field";
 import { Switch } from "@/ui/primitives/switch";
 
-import { brandFallback, modelBrand } from "../model-brand";
+import { brandFallback, modelVendor, vendorBrand } from "../model-brand";
 import { formatContextWindow, modelCapabilities } from "../model-capabilities";
 import type { ModelCapability } from "../model-capabilities";
 
@@ -89,7 +89,7 @@ export function ModelRow({
                 label={
                     <span className="flex min-w-0 items-center gap-4">
                         <ModelBrandIcon
-                            brand={modelBrand(model, baseUrl)}
+                            brand={vendorBrand(modelVendor(model, baseUrl))}
                             fallback={brandFallback(model)}
                         />
                         <span className="flex min-w-0 flex-col gap-1">

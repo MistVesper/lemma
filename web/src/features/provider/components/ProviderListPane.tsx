@@ -122,7 +122,7 @@ export function ProviderListPane({
                     {listed.length > 0 && (
                         <SearchInput
                             value={query}
-                            onChange={(e) => setQuery(e.target.value)}
+                            onValueChange={setQuery}
                             placeholder={t("provider.searchPlaceholder")}
                         />
                     )}

@@ -214,7 +214,7 @@ it("switches the selected model's levels above the search and names the first on
     });
     expect(screen.getByRole("button", { name: "Model One" })).toBeDefined();
 
-    await pick(user, "Thinking switch", "false");
+    await pick(user, "Thinking switch", "Off false");
     expect(onChangeParam).toHaveBeenLastCalledWith("enable_thinking", {
         kind: "bool",
         on: true,

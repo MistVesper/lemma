@@ -14,7 +14,7 @@ import { Dialog, DialogClose, DialogContent } from "@/ui/primitives/dialog";
 import { ScrollArea } from "@/ui/primitives/scroll-area";
 
 import { API_FORMAT_I18N_KEYS } from "../api-format";
-import { brandFallback, modelBrand } from "../model-brand";
+import { brandFallback, modelVendor, vendorBrand } from "../model-brand";
 import {
     capabilityEntries,
     isMounted,
@@ -83,7 +83,7 @@ function ModelEditForm({
     const { t } = useTranslation();
     const [draft, setDraft] = useState(model);
     const name = draft.name.trim() === "" ? draft.id : draft.name.trim();
-    const brand = modelBrand(draft, baseUrl);
+    const vendor = modelVendor(draft, baseUrl);
     const parameters = parameterEntries(
         draft,
         apiFormat,
@@ -105,8 +105,9 @@ function ModelEditForm({
         <EditorDialogLayout
             icon={
                 <ModelBrandIcon
-                    brand={brand}
+                    brand={vendorBrand(vendor)}
                     fallback={brandFallback(draft)}
+                    size="header"
                 />
             }
             title={name}
@@ -148,6 +149,7 @@ function ModelEditForm({
                                             >
                                                 <FeatureDetails
                                                     entry={entry}
+                                                    currentVendor={vendor}
                                                     described={false}
                                                 />
                                             </SwitchRow>
@@ -165,7 +167,7 @@ function ModelEditForm({
                     content: (
                         <ModelParamsTab
                             entries={parameters}
-                            brand={brand}
+                            currentVendor={vendor}
                             onMount={(entry) => setMounted(entry, true)}
                             onUnmount={(entry) => setMounted(entry, false)}
                             onSpecChange={(spec) =>

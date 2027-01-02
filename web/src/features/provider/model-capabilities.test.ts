@@ -69,6 +69,10 @@ it.each([
     [1_500_000, "1.5M"],
     [32_768, "32K"],
     [8_192, "8K"],
+    [1_024, "1K"],
+    [1_000, "1K"],
+    [999, "999"],
+    [1, "1"],
 ])("formats %i tokens as %s", (tokens, label) => {
     expect(formatContextWindow(tokens)).toBe(label);
 });

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { UserEvent } from "@testing-library/user-event";
 import { useState } from "react";
@@ -46,13 +46,20 @@ const replace = async (user: UserEvent, name: string, text: string) => {
     await user.keyboard(text);
 };
 
+const openBounds = async (user: UserEvent, summary: string) => {
+    await user.click(
+        screen.getByRole("button", { name: `Allowed range ${summary}` }),
+    );
+    await screen.findByRole("dialog", { name: "Allowed range" });
+};
+
 it("sets a boolean default or leaves the field unsent", async () => {
     const { user, last } = renderField({
         key: "store",
         domain: { kind: "bool" },
     });
 
-    await pick(user, "false");
+    await pick(user, "Off false");
     expect(last()).toEqual({ kind: "bool", default_value: false });
     await pick(user, "Not sent");
     expect(last()).toEqual({ kind: "bool" });
@@ -98,23 +105,29 @@ it("drops and offers options, and unsets a default that is no longer offered", a
     expect(last()).toEqual({ kind: "enum", values: ["low", "medium"] });
 });
 
-it("edits the upper limit and default of a count", async () => {
+it("edits the default of a count inline and its upper limit in a popover", async () => {
     const { user, last } = renderField({
         key: "max_tokens",
         domain: { kind: "int_range", min: 1, max: 32_768 },
     });
 
+    expect(screen.getAllByRole("textbox")).toHaveLength(1);
+    await user.type(textbox("Default"), "2048");
+    await openBounds(user, "≤32K");
     expect(screen.queryByRole("textbox", { name: "Minimum" })).toBeNull();
     await user.clear(textbox("Upper limit"));
-    expect(last()).toEqual({ kind: "int_range", min: 1 });
+    expect(last()).toEqual({ kind: "int_range", min: 1, default_value: 2048 });
     await user.type(textbox("Upper limit"), "8192");
-    await user.type(textbox("Default"), "2048");
     expect(last()).toEqual({
         kind: "int_range",
         min: 1,
         max: 8192,
         default_value: 2048,
     });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const trigger = screen.getByRole("button", { name: "Allowed range ≤8192" });
+    expect(document.activeElement).toBe(trigger);
 });
 
 it("edits both bounds of an integer range and restores the catalog minimum", async () => {
@@ -123,6 +136,7 @@ it("edits both bounds of an integer range and restores the catalog minimum", asy
         domain: { kind: "int_range", min: -1, max: 32_768 },
     });
 
+    await openBounds(user, "-1–32K");
     await replace(user, "Minimum", "0");
     expect(last()).toMatchObject({ min: 0 });
     await user.clear(textbox("Minimum"));
@@ -137,15 +151,31 @@ it("keeps the bounds of a float range when a field is cleared", async () => {
         domain: { kind: "float_range", min: 0, max: 2 },
     });
 
+    await user.type(textbox("Default"), "0.7");
+    await openBounds(user, "0–2");
     await user.clear(textbox("Minimum"));
     await user.clear(textbox("Maximum"));
-    await user.type(textbox("Default"), "0.7");
     expect(last()).toEqual({
         kind: "float_range",
         min: 0,
         max: 2,
         default_value: 0.7,
     });
+});
+
+it.each([
+    [{ min: 1 }, "No limit"],
+    [{ min: 1024 }, "≥1024"],
+    [{ min: 1024, max: 32_000 }, "1024–32K"],
+])("summarizes the bounds %o as %s", (bounds, summary) => {
+    renderField({
+        key: "thinking_budget_tokens",
+        domain: { kind: "int_range", ...bounds },
+    });
+
+    expect(
+        screen.getByRole("button", { name: `Allowed range ${summary}` }),
+    ).toBeDefined();
 });
 
 it("shows no bounds for an unbounded integer", async () => {
@@ -155,6 +185,7 @@ it("shows no bounds for an unbounded integer", async () => {
     });
 
     expect(screen.getAllByRole("textbox")).toHaveLength(1);
+    expect(screen.queryByRole("button")).toBeNull();
     await user.type(textbox("Default"), "42");
     expect(last()).toEqual({ kind: "int_range", default_value: 42 });
     await user.clear(textbox("Default"));

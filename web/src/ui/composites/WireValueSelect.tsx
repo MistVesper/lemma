@@ -2,11 +2,14 @@ import type { ReactNode } from "react";
 
 import { Select } from "@/ui/composites/Select";
 
+import { WireOptionLabel } from "./WireOptionLabel";
+import type { WireOption } from "./WireOptionLabel";
+
 interface WireValueSelectProps<Value extends string | boolean> {
     label: string;
     unsetLabel: string;
     value: Value | undefined;
-    choices: readonly (readonly [value: Value, wire: string])[];
+    choices: readonly WireOption<Value>[];
     width?: "min" | "full" | undefined;
     onValueChange: (value: Value | undefined) => void;
 }
@@ -25,9 +28,14 @@ export function WireValueSelect<Value extends string | boolean>({
 }: WireValueSelectProps<Value>) {
     const items: { value: Value | null; label: ReactNode }[] = [
         { value: null, label: unsetLabel },
-        ...choices.map(([choice, wire]) => ({
+        ...choices.map(({ value: choice, wire, label: name }) => ({
             value: choice,
-            label: <span className="font-mono">{wire}</span>,
+            label: (
+                <WireOptionLabel
+                    label={name}
+                    wire={wire}
+                />
+            ),
         })),
     ];
     return (

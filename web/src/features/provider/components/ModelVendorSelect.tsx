@@ -4,8 +4,8 @@ import { useTranslation } from "react-i18next";
 import { ModelBrandIcon } from "@/ui/composites/ModelBrandIcon";
 import { Select } from "@/ui/composites/Select";
 
-import { modelBrand, vendorBrand } from "../model-brand";
-import { brandLabel, VENDOR_LABELS } from "../vendor-labels";
+import { modelVendor, vendorBrand } from "../model-brand";
+import { KNOWN_VENDORS, VENDOR_LABELS } from "../vendor-labels";
 
 interface ModelVendorSelectProps {
     id: string;
@@ -17,7 +17,7 @@ interface ModelVendorSelectProps {
 
 /**
  * Vendor of a model with its brand mark; Auto leaves the vendor empty and names
- * the one found from the model ID and endpoint, and an unlisted vendor stays
+ * the one found from the endpoint and model ID, and an unlisted vendor stays
  * selectable.
  */
 export function ModelVendorSelect({
@@ -28,12 +28,12 @@ export function ModelVendorSelect({
     onChange,
 }: ModelVendorSelectProps) {
     const { t } = useTranslation();
-    const detected = modelBrand({ id: modelId, vendor: "" }, baseUrl);
-    const detectedKey =
-        detected === undefined ? undefined : brandLabel(detected);
-    const known = VENDOR_LABELS.map(([value, label]) => ({
+    const detected = vendorBrand(
+        modelVendor({ id: modelId, vendor: "" }, baseUrl),
+    );
+    const known = KNOWN_VENDORS.map((value) => ({
         value: value as string,
-        label: vendorOption(value, t(label)),
+        label: vendorOption(value, t(VENDOR_LABELS[value])),
     }));
     const items: { value: string | null; label: ReactNode }[] = [
         {
@@ -41,10 +41,10 @@ export function ModelVendorSelect({
             label: (
                 <span className="truncate">
                     {t("provider.vendorAuto")}
-                    {detectedKey !== undefined && (
+                    {detected !== undefined && (
                         <span className="text-text-secondary">
                             {" · "}
-                            {t(detectedKey)}
+                            {t(VENDOR_LABELS[detected])}
                         </span>
                     )}
                 </span>
@@ -70,7 +70,7 @@ function vendorOption(vendor: string, text: string): ReactNode {
     return (
         <span className="flex items-center gap-2">
             <ModelBrandIcon
-                brand={vendorBrand(vendor)}
+                brand={vendorBrand(modelVendor({ id: "", vendor }, ""))}
                 fallback={text}
             />
             {text}

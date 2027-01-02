@@ -84,7 +84,7 @@ it("switches bool, choice, and float parameters on and off and shows wire names 
     ).toBeNull();
 
     await toggle(user, "Store responses");
-    await pick(user, "Store responses", "false");
+    await pick(user, "Store responses", "Off false");
     expect(onChange).toHaveBeenLastCalledWith("store", {
         kind: "bool",
         on: true,

@@ -1,21 +1,25 @@
 import type { ParseKeys } from "i18next";
 
-import type { ModelBrand } from "@/ui/composites/ModelBrandIcon";
+import type { KnownVendor } from "@/gen/wire/KnownVendor";
 
-import { vendorBrand } from "./model-brand";
+/** Vendors a model can declare, in the order clients list them. */
+export const KNOWN_VENDORS: readonly KnownVendor[] = [
+    "openai",
+    "anthropic",
+    "gemini",
+    "deepseek",
+    "glm",
+    "kimi",
+    "qwen",
+];
 
-/** Vendors a model can declare, in the order selectors list them. */
-export const VENDOR_LABELS = [
-    ["openai", "provider.vendorOpenai"],
-    ["anthropic", "provider.vendorAnthropic"],
-    ["gemini", "provider.vendorGemini"],
-    ["deepseek", "provider.vendorDeepseek"],
-    ["glm", "provider.vendorGlm"],
-    ["kimi", "provider.vendorKimi"],
-    ["qwen", "provider.vendorQwen"],
-] as const satisfies readonly (readonly [string, ParseKeys])[];
-
-/** The translation key naming the vendor with `brand`. */
-export function brandLabel(brand: ModelBrand): ParseKeys | undefined {
-    return VENDOR_LABELS.find(([vendor]) => vendorBrand(vendor) === brand)?.[1];
-}
+/** The translation key naming each vendor. */
+export const VENDOR_LABELS = {
+    openai: "provider.vendorOpenai",
+    anthropic: "provider.vendorAnthropic",
+    gemini: "provider.vendorGemini",
+    deepseek: "provider.vendorDeepseek",
+    glm: "provider.vendorGlm",
+    kimi: "provider.vendorKimi",
+    qwen: "provider.vendorQwen",
+} as const satisfies Record<KnownVendor, ParseKeys>;

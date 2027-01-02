@@ -6,6 +6,7 @@ import type { AnchoredPickerGroup, AnchoredPickerItem } from "./AnchoredPicker";
 export function AnchoredPickerGroupView({
     baseId,
     group,
+    divided,
     offset,
     safeIndex,
     onHoverIndex,
@@ -13,6 +14,8 @@ export function AnchoredPickerGroupView({
 }: {
     baseId: string;
     group: AnchoredPickerGroup;
+    /** Draws a line above the group. */
+    divided: boolean;
     offset: number;
     safeIndex: number;
     onHoverIndex: (index: number) => void;
@@ -33,6 +36,13 @@ export function AnchoredPickerGroupView({
             }
             className="pb-1"
         >
+            {divided && (
+                <div
+                    role="presentation"
+                    data-slot="anchored-picker-divider"
+                    className="-mx-1 mb-1 h-px bg-border"
+                />
+            )}
             {group.label !== undefined && (
                 <div
                     role="presentation"
@@ -94,9 +104,10 @@ export function AnchoredPickerGroupView({
                             )}
                             {item.detail}
                         </span>
-                        {item.selected === true && (
-                            <DrawnCheck className="size-4" />
-                        )}
+                        {item.trailing ??
+                            (item.selected === true && (
+                                <DrawnCheck className="size-4" />
+                            ))}
                     </button>
                 );
             })}
